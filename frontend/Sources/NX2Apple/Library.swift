@@ -130,10 +130,10 @@ extension LibraryGame {
     /// The rows of launcher.json are saved choices (SavedChoices) and are not passed: the app reads them itself, and a value here
     /// would override a choice made elsewhere.
     func launchEnvironment(_ settings: [LaunchSetting]) -> [String: String] {
-        Dictionary(uniqueKeysWithValues: settings.filter { !$0.storeBacked && $0.env != MacGameMode.optionEnv }.compactMap { s in
+        Dictionary(settings.filter { !$0.storeBacked && $0.env != MacGameMode.optionEnv }.compactMap { s in
             let v = launchValue(s)
             return s.unsetValue == v ? nil : (s.env, v)
-        })
+        }, uniquingKeysWith: { _, new in new })
     }
 
     /// DM_ROMFS_OVERLAY for the mods switched on that can be used, in the list's order: where two replace one file, the
@@ -586,7 +586,7 @@ final class GameLibrary: ObservableObject {
         func real(_ path: String?) -> String? { path.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } }
         var game = games.first { $0.titleID == titleID } ?? games.first { model.gameTitleID == nil && real($0.inputs["base"]?.first) == real(model.basePath) }
             ?? LibraryGame(titleID: titleID, name: Self.title(for: model.gameFolder?.folder ?? model.basePath, repo: model.repo.path, titleID: titleID))
-        game.inputs = Dictionary(uniqueKeysWithValues: model.slots.map { ($0.id, $0.paths) })
+        game.inputs = Dictionary(model.slots.map { ($0.id, $0.paths) }, uniquingKeysWith: { _, new in new })
         // A game folder is kept as the folder: Build again reads it anew (LauncherView.configureBuild).
         if let folder = model.gameFolder { game.inputs[GameLibrary.folderInput] = [folder.scriptInput] }
         game.outputDirectory = model.outDir

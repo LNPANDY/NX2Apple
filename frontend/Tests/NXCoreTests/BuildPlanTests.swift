@@ -122,4 +122,86 @@ final class BuildPlanTests: XCTestCase {
         XCTAssertEqual(stages.first?.state, .done)
         XCTAssertEqual(stages.last?.state, .pending)
     }
+
+    func testMultiStageSurveyResettingK1ArchivesAllPrepStagesWithoutDuplicateIDs() {
+        let input = BuildPlanInput(
+            upstream: .nxnative,
+            target: BuildTarget.mac,
+            preflightEnabled: true,
+            titleID: nil,
+            engineRoot: ""
+        )
+        var stages = BuildPlan.initialStages(for: input)
+
+        func step(_ k: Int, _ name: String, _ state: StepState) {
+            BuildPlan.upsertScriptStage(
+                k: k, name: name, state: state, detail: "", percent: state == .done ? 100 : nil,
+                started: Date(), into: &stages
+            )
+            XCTAssertEqual(Set(stages.map(\.id)).count, stages.count, "duplicate stage IDs after (\(k), \(name), \(state))")
+            let scriptTotal = stages.filter { $0.id > 0 && $0.id < 1000 }.count
+            _ = BuildProgress.segments(stages: stages, totalStages: scriptTotal)
+        }
+
+        // Exact provisional build prep flow (build ID lookup + 3-stage survey + main plan reset at k=1):
+        step(1, "build ID lookup", .running)
+        step(1, "build ID lookup", .done)
+        step(1, "survey: RomFS manifest", .running)
+        step(1, "survey: RomFS manifest", .done)
+        step(2, "survey: code modules", .running)
+        step(2, "survey: code modules", .done)
+        step(3, "survey: imports vs host hooks", .running)
+        step(3, "survey: imports vs host hooks", .done)
+
+        // Main build resets k=1 back to extract and adds dynamic provisional checks:
+        step(1, "extract v0", .running)
+        step(1, "extract v0", .done)
+        step(2, "rewrite", .running)
+        step(2, "rewrite", .done)
+        step(3, "heap check", .running)
+        step(3, "heap check", .done)
+        step(4, "address regions", .running)
+        step(4, "address regions", .done)
+        step(5, "shader split", .running)
+
+        XCTAssertEqual(
+            stages.map(\.name),
+            [
+                "build ID lookup",
+                "survey: RomFS manifest",
+                "survey: code modules",
+                "survey: imports vs host hooks",
+                "extract v0",
+                "rewrite",
+                "heap check",
+                "address regions",
+                "shader split",
+                "Mac shaders",
+                "Mac host",
+                "Mac app",
+                "preflight",
+            ]
+        )
+        XCTAssertEqual(Set(stages.map(\.id)).count, stages.count)
+    }
+
+    func testLaterMatchAndDynamicShiftAvoidOccupiedNonPendingStageIDs() {
+        var stages = [
+            Stage(id: 1, name: "extract v0", state: .done),
+            Stage(id: 2, name: "rewrite", state: .pending),
+            Stage(id: 3, name: "survey: imports vs host hooks", state: .done),
+            Stage(id: 4, name: "GL shader capture", state: .pending),
+            Stage(id: 5, name: "GL shaders", state: .pending),
+            Stage(id: 1000, name: "preflight", state: .pending),
+        ]
+        BuildPlan.upsertScriptStage(k: 2, name: "GL shader capture", state: .running, detail: "", percent: nil, started: Date(), into: &stages)
+        XCTAssertEqual(Set(stages.map(\.id)).count, stages.count)
+        XCTAssertEqual(stages.map(\.id), [1, 2, 3, 4, 1000])
+        XCTAssertEqual(stages.map(\.name), ["extract v0", "GL shader capture", "survey: imports vs host hooks", "GL shaders", "preflight"])
+
+        BuildPlan.upsertScriptStage(k: 4, name: "Pipeline archive", state: .running, detail: "", percent: nil, started: Date(), into: &stages)
+        XCTAssertEqual(Set(stages.map(\.id)).count, stages.count)
+        let segs = BuildProgress.segments(stages: stages, totalStages: 5)
+        XCTAssertEqual(segs.count, 6)
+    }
 }

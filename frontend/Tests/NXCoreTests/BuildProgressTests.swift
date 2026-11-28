@@ -407,4 +407,22 @@ final class BuildProgressTests: XCTestCase {
             XCTAssertEqual(weakDateSymbols, [String](), "\(unit.name) emitted weak-imported Foundation.Date symbol(s)")
         }
     }
+
+    func testSegmentsDeduplicatesDuplicateStageIDsWithoutTrapping() {
+        let stages = [
+            Stage(id: 1, name: "extract v0", state: .done),
+            Stage(id: 2, name: "survey: code modules", state: .done),
+            Stage(id: 3, name: "survey: imports vs host hooks", state: .done),
+            Stage(id: 3, name: "extract", state: .running, percent: 50),
+            Stage(id: 4, name: "rewrite", state: .pending),
+            Stage(id: 1000, name: "preflight", state: .pending),
+        ]
+        let segments = BuildProgress.segments(stages: stages, totalStages: 4)
+        XCTAssertEqual(segments.map(\.id), [1, 2, 3, 4, 1000])
+        XCTAssertEqual(segments[2].state, .running)
+        XCTAssertEqual(segments[2].fraction ?? -1, 0.5, accuracy: 0.001)
+
+        let fraction = BuildProgress.overallFraction(stages: stages, totalStages: 4, floor: 0)
+        XCTAssertNotNil(fraction)
+    }
 }

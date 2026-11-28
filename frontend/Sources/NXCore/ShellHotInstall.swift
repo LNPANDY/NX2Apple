@@ -321,7 +321,10 @@ extension ShellInstaller {
             }
             notes.append(contentsOf: checked.notes)
         }
-        let pickedByID = Dictionary(uniqueKeysWithValues: games.map { ($0.titleID.uppercased(), $0.pickedArtwork) })
+        let pickedByID = Dictionary(
+            games.map { ($0.titleID.uppercased(), $0.pickedArtwork) },
+            uniquingKeysWith: { first, new in new ?? first }
+        )
         for game in library.games {
             let picked = pickedByID[game.titleID.uppercased()] ?? nil
             _ = ShellInstall.placeBanner(titleID: game.titleID, framework: game.framework, banners: banners, picked: picked, ensureCached: ensureBanner)

@@ -85,12 +85,12 @@ final class LibraryArtworkStateCache {
     }
 
     func states(for games: [LibraryGame], buildingID: UUID?, queuedTitleIDs: Set<String> = [], connectedTitleIDs: Set<String> = []) -> [UUID: LibraryArtworkState] {
-        Dictionary(uniqueKeysWithValues: games.map {
+        Dictionary(games.map {
             let normalizedID = $0.titleID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             let onDevice = connectedTitleIDs.contains(normalizedID)
             let isQueued = queuedTitleIDs.contains(normalizedID)
             return ($0.id, state(for: $0, building: buildingID == $0.id, queued: isQueued, onConnectedDevice: onDevice))
-        })
+        }, uniquingKeysWith: { _, new in new })
     }
 
     func invalidate(id: UUID? = nil) {

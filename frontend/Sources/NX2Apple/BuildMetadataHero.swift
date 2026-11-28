@@ -229,7 +229,10 @@ struct BuildQueueHero: View {
         }
         .dsAnimation(reduceMotion ? nil : .easeOut(duration: 0.2), value: games.map(\.id))
         .task(id: games.map(\.id)) {
-            icons = Dictionary(uniqueKeysWithValues: games.compactMap { game in artwork(game.entries[0]).map { (game.id, $0) } })
+            icons = Dictionary(
+                games.compactMap { game in artwork(game.entries[0]).map { (game.id, $0) } },
+                uniquingKeysWith: { _, new in new }
+            )
         }
     }
 }

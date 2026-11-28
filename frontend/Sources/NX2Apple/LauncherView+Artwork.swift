@@ -17,9 +17,9 @@ extension LauncherView {
     func refreshArtwork() {
         previewGeneration += 1
         heroIcon = nil
-        artwork = Dictionary(uniqueKeysWithValues: library.games.compactMap { game in
+        artwork = Dictionary(library.games.compactMap { game in
             GameLibrary.artwork(for: displayed(game), slot: .thumbnail, repo: stores.repo.path, banners: library.artworkDirectory, maxPixel: ArtworkImages.cardPixels).map { (game.id, $0) }
-        })
+        }, uniquingKeysWith: { _, new in new })
         refreshHeroArtwork()
     }
 

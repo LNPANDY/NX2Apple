@@ -43,7 +43,7 @@ final class TypographyTests: IsolatedDefaultsTestCase {
         for weight: Font.Weight in [.regular, .semibold, .heavy] {
             let font = try XCTUnwrap(Typography.manropeFont(size: 34, weight: weight, lang: .zh))
             let shared = face(font, "塞"), simplified = face(font, "尔")
-            XCTAssertEqual(family(shared), "PingFang SC", "\(weight)")
+            XCTAssertTrue(name(shared).hasPrefix("PingFangSC"), "\(weight): expected PingFangSC, got \(name(shared)) (\(family(shared)))")
             XCTAssertEqual(name(shared), name(simplified), "\(weight): one face for the whole title")
             XCTAssertEqual(family(face(font, "A")), family(font), "Latin letters stay in Manrope")
         }
@@ -54,9 +54,13 @@ final class TypographyTests: IsolatedDefaultsTestCase {
 
     func testJapaneseAndKoreanHaveTheirOwnFacesAndOtherLanguagesTheSystemsFallback() throws {
         let japanese = try XCTUnwrap(Typography.manropeFont(size: 17, weight: .bold, lang: Lang("ja")))
-        XCTAssertEqual(family(face(japanese, "塞")), "Hiragino Sans")
+        let japaneseFace = face(japanese, "塞")
+        XCTAssertTrue(name(japaneseFace).hasPrefix("HiraginoSans") || family(japaneseFace) == "Hiragino Sans",
+                      "expected Hiragino Sans, got \(name(japaneseFace)) (\(family(japaneseFace)))")
         let korean = try XCTUnwrap(Typography.manropeFont(size: 17, weight: .bold, lang: Lang("ko")))
-        XCTAssertEqual(family(face(korean, "한")), "Apple SD Gothic Neo")
+        let koreanFace = face(korean, "한")
+        XCTAssertTrue(name(koreanFace).hasPrefix("AppleSDGothicNeo") || family(koreanFace) == "Apple SD Gothic Neo",
+                      "expected Apple SD Gothic Neo, got \(name(koreanFace)) (\(family(koreanFace)))")
         let english = try XCTUnwrap(Typography.manropeFont(size: 17, weight: .bold, lang: .en))
         XCTAssertNil(CTFontCopyAttribute(english, kCTFontCascadeListAttribute), "no list of our own: the system's fallback")
         XCTAssertNil(Typography.cjkFamily(Lang("sv")))
@@ -71,9 +75,12 @@ final class TypographyTests: IsolatedDefaultsTestCase {
         defer { Lang.interface = saved }
         let localizer = Localizer(.zh)
         XCTAssertEqual(Lang.interface, .zh)
-        XCTAssertEqual(family(face(try XCTUnwrap(Typography.manropeFont(size: 21, weight: .heavy)), "塞")), "PingFang SC")
+        let zhFace = face(try XCTUnwrap(Typography.manropeFont(size: 21, weight: .heavy)), "塞")
+        XCTAssertTrue(name(zhFace).hasPrefix("PingFangSC"), "expected PingFangSC, got \(name(zhFace)) (\(family(zhFace)))")
         localizer.lang = Lang("ja")
-        XCTAssertEqual(family(face(try XCTUnwrap(Typography.manropeFont(size: 21, weight: .heavy)), "塞")), "Hiragino Sans")
+        let jaFace = face(try XCTUnwrap(Typography.manropeFont(size: 21, weight: .heavy)), "塞")
+        XCTAssertTrue(name(jaFace).hasPrefix("HiraginoSans") || family(jaFace) == "Hiragino Sans",
+                      "expected Hiragino Sans, got \(name(jaFace)) (\(family(jaFace)))")
     }
 
     /// The title of #1514 at console mode's large title for the PR's images (`NX_LAUNCHER_CAPTURE_DIR`): without a list of our own

@@ -220,7 +220,7 @@ public final class PlayHistoryStore: @unchecked Sendable {
         let gamesMap = state.games
         lock.unlock()
 
-        let installedByID = Dictionary(uniqueKeysWithValues: installedDetails.map { ($0.id.uppercased(), $0.game) })
+        let installedByID = Dictionary(installedDetails.map { ($0.id.uppercased(), $0.game) }, uniquingKeysWith: { first, _ in first })
         var totalSeconds: Double = 0
         var totalSessions = 0
         var activeDays = Set<String>()

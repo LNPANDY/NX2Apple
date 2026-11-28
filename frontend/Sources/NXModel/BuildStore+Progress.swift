@@ -85,6 +85,7 @@ extension BuildStore {
         }
         let k = (e["k"] as? NSNumber)?.intValue ?? 0
         func stage(_ update: (inout Stage) -> Void) {
+            guard k > 0 else { return }
             if let i = stages.firstIndex(where: { $0.id == k }) {
                 update(&stages[i])
             } else {
