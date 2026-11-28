@@ -43,7 +43,7 @@ import SwiftUI
             }
             set {
                 let current = now()
-                attempts = Dictionary(uniqueKeysWithValues: newValue.map { ($0.uppercased(), current) })
+                attempts = Dictionary(newValue.map { ($0.uppercased(), current) }, uniquingKeysWith: { _, new in new })
             }
         }
 

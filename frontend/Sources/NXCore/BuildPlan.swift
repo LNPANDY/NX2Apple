@@ -280,12 +280,59 @@ package enum BuildPlan {
         return .other(lower)
     }
 
+    /// Returns a guaranteed-unique prep stage ID (`<= 0`) that does not collide with existing prep stages.
+    package static func nextPrepStageID(in stages: [Stage]) -> Int {
+        let prepIDs = stages.filter { $0.id <= 0 }.map(\.id)
+        let existing = Set(prepIDs)
+        var candidate = (prepIDs.max() ?? -100) + 1
+        if candidate > 0 || existing.contains(candidate) {
+            candidate = min(0, (prepIDs.min() ?? 1) - 1)
+            while existing.contains(candidate) { candidate -= 1 }
+        }
+        return candidate
+    }
+
+    private static func deduplicatedByID(_ stages: [Stage]) -> [Stage] {
+        var indexByID: [Int: Int] = [:]
+        var out: [Stage] = []
+        out.reserveCapacity(stages.count)
+        for stage in stages {
+            if let existing = indexByID[stage.id] {
+                out[existing] = stage
+            } else {
+                indexByID[stage.id] = out.count
+                out.append(stage)
+            }
+        }
+        return out
+    }
+
+    private static func reassignPendingIDs(
+        in script: inout [Stage],
+        where shouldMove: (Stage) -> Bool,
+        startingAt minimumID: Int
+    ) {
+        let fixedIDs = Set(script.filter { $0.state != .pending || !shouldMove($0) }.map(\.id))
+        var nextID = minimumID
+        for idx in script.indices where script[idx].state == .pending && shouldMove(script[idx]) {
+            while fixedIDs.contains(nextID) { nextID += 1 }
+            let s = script[idx]
+            if s.id != nextID {
+                script[idx] = Stage(
+                    id: nextID, name: s.name, state: s.state, detail: s.detail, percent: s.percent,
+                    started: s.started, eta: s.eta, etaAt: s.etaAt, nameKey: s.nameKey, nameArgument: s.nameArgument, weight: s.weight
+                )
+            }
+            nextID += 1
+        }
+    }
+
     /// Replaces unstarted script stages (`id < 1000`) with an explicit `{"ev":"plan","stages":[...]}` list from the script.
     package static func applyScriptPlan(_ names: [String], to stages: inout [Stage]) {
         guard !names.isEmpty else { return }
-        let prep = stages.filter { $0.id <= 0 }
-        let startedScript = stages.filter { $0.id > 0 && $0.id < 1000 && $0.state != .pending }
-        let post = stages.filter { $0.id >= 1000 }
+        let prep = deduplicatedByID(stages.filter { $0.id <= 0 }).sorted { $0.id < $1.id }
+        let startedScript = deduplicatedByID(stages.filter { $0.id > 0 && $0.id < 1000 && $0.state != .pending })
+        let post = deduplicatedByID(stages.filter { $0.id >= 1000 }).sorted { $0.id < $1.id }
         var mergedScript = startedScript
         for (idx, rawName) in names.enumerated() {
             let stageID = idx + 1
@@ -306,34 +353,38 @@ package enum BuildPlan {
         started: Date?,
         into stages: inout [Stage]
     ) {
+        guard k > 0, k < 1000 else { return }
         let incomingKind = canonicalKind(of: name)
-        var prep = stages.filter { $0.id <= 0 }
-        var script = stages.filter { $0.id > 0 && $0.id < 1000 }.sorted { $0.id < $1.id }
-        let post = stages.filter { $0.id >= 1000 }
+        var prep = deduplicatedByID(stages.filter { $0.id <= 0 }).sorted { $0.id < $1.id }
+        var script = deduplicatedByID(stages.filter { $0.id > 0 && $0.id < 1000 }).sorted { $0.id < $1.id }
+        let post = deduplicatedByID(stages.filter { $0.id >= 1000 }).sorted { $0.id < $1.id }
 
         // Pre-plan stages (`decompress NSZ`, `build ID lookup`, `survey: ...`) run with k=1..3 before main `PROG.plan(...)`
-        // resets k=1 at `extract`. Archive completed prep stages to negative IDs so main stage 1 aligns cleanly.
+        // resets k=1 at `extract` (or switches prep phases). Archive all leading prep stages to unique negative IDs so
+        // remaining pending script stages never collide with surviving `.done` prep stages.
         if k == 1,
            state == .running,
            let existingOne = script.first(where: { $0.id == 1 }),
            existingOne.state != .pending,
-           canonicalKind(of: existingOne.name) != incomingKind,
-           canonicalKind(of: existingOne.name) == .prep {
-            let nextPrepID = (prep.map(\.id).max() ?? -100) + 1
-            let archived = Stage(
-                id: min(0, nextPrepID), name: existingOne.name, state: existingOne.state, detail: existingOne.detail,
-                percent: existingOne.percent, started: existingOne.started, eta: existingOne.eta, etaAt: existingOne.etaAt,
-                nameKey: existingOne.nameKey, nameArgument: existingOne.nameArgument, weight: existingOne.weight
-            )
-            prep.append(archived)
-            script.removeAll { $0.id == 1 }
-            for idx in script.indices where script[idx].id > 1 && script[idx].state == .pending {
-                let s = script[idx]
-                script[idx] = Stage(
-                    id: s.id - 1, name: s.name, state: s.state, detail: s.detail, percent: s.percent,
-                    started: s.started, eta: s.eta, etaAt: s.etaAt, nameKey: s.nameKey, nameArgument: s.nameArgument, weight: s.weight
-                )
+           canonicalKind(of: existingOne.name) == .prep,
+           incomingKind != .prep || (existingOne.state == .done && existingOne.name != name) {
+            let prepPrefix = Array(script.prefix(while: { $0.state != .pending && canonicalKind(of: $0.name) == .prep }))
+            let archivedIDs = Set(prepPrefix.map(\.id))
+            for s in prepPrefix {
+                let prepID = nextPrepStageID(in: prep)
+                prep.append(Stage(
+                    id: prepID, name: s.name, state: s.state, detail: s.detail,
+                    percent: s.percent, started: s.started, eta: s.eta, etaAt: s.etaAt,
+                    nameKey: s.nameKey, nameArgument: s.nameArgument, weight: s.weight
+                ))
             }
+            let maxArchivedID = prepPrefix.map(\.id).max() ?? 1
+            script.removeAll { archivedIDs.contains($0.id) }
+            reassignPendingIDs(
+                in: &script,
+                where: { $0.id > maxArchivedID },
+                startingAt: max(1, maxArchivedID - prepPrefix.count + 1)
+            )
         }
 
         // If a provisional build predicted NVN (`shader split` + `Mac/iOS shaders`) but runtime enters GL or Vulkan capture,
@@ -357,40 +408,35 @@ package enum BuildPlan {
                 if !detail.isEmpty { script[exactIndex].detail = detail }
                 if let percent { script[exactIndex].percent = percent }
                 if state == .running, script[exactIndex].started == nil { script[exactIndex].started = started ?? Date() }
-                stages = prep.sorted { $0.id < $1.id } + script.sorted { $0.id < $1.id } + post
+                stages = prep.sorted { $0.id < $1.id } + deduplicatedByID(script).sorted { $0.id < $1.id } + post
                 return
             }
             // `existing` at id == k is a different `.pending` stage: either a predicted stage was skipped, or a new stage was inserted.
             if let laterMatch = script.firstIndex(where: { $0.id > k && $0.state == .pending && canonicalKind(of: $0.name) == incomingKind }) {
                 let matchedID = script[laterMatch].id
-                let delta = matchedID - k
-                // Drop skipped pending stages between k and matchedID, then pull matched & later pending stages forward.
-                script.removeAll { $0.id >= k && $0.id < matchedID && $0.state == .pending }
-                for idx in script.indices where script[idx].id >= matchedID && script[idx].state == .pending {
-                    let s = script[idx]
-                    let newID = s.id - delta
-                    script[idx] = Stage(
-                        id: newID, name: newID == k && !name.isEmpty ? name : s.name,
-                        state: newID == k ? state : s.state,
-                        detail: newID == k ? detail : s.detail,
-                        percent: newID == k ? percent : s.percent,
-                        started: newID == k && state == .running ? (started ?? Date()) : s.started,
-                        eta: s.eta, etaAt: s.etaAt, nameKey: s.nameKey, nameArgument: s.nameArgument,
-                        weight: newID == k && !name.isEmpty ? BuildProgress.stageWeight(name: name, nameKey: s.nameKey) : s.weight
-                    )
+                var updated = script[laterMatch]
+                if !name.isEmpty {
+                    updated.name = name
+                    updated.weight = BuildProgress.stageWeight(name: name, nameKey: updated.nameKey)
                 }
-                stages = prep.sorted { $0.id < $1.id } + script.sorted { $0.id < $1.id } + post
+                updated.state = state
+                if !detail.isEmpty { updated.detail = detail }
+                if let percent { updated.percent = percent }
+                if state == .running, updated.started == nil { updated.started = started ?? Date() }
+                script.removeAll { $0.id >= k && $0.id <= matchedID && $0.state == .pending }
+                script.append(Stage(
+                    id: k, name: updated.name, state: updated.state, detail: updated.detail, percent: updated.percent,
+                    started: updated.started, eta: updated.eta, etaAt: updated.etaAt,
+                    nameKey: updated.nameKey, nameArgument: updated.nameArgument, weight: updated.weight
+                ))
+                script.sort { $0.id < $1.id }
+                reassignPendingIDs(in: &script, where: { $0.id > matchedID }, startingAt: k + 1)
+                stages = prep.sorted { $0.id < $1.id } + deduplicatedByID(script).sorted { $0.id < $1.id } + post
                 return
             }
             // Newly discovered dynamic stage (e.g. second extract version, NRO capture, heap check, Pipeline archive):
-            // shift pending script stages at >= k by +1 and insert at k.
-            for idx in script.indices where script[idx].id >= k && script[idx].state == .pending {
-                let s = script[idx]
-                script[idx] = Stage(
-                    id: s.id + 1, name: s.name, state: s.state, detail: s.detail, percent: s.percent,
-                    started: s.started, eta: s.eta, etaAt: s.etaAt, nameKey: s.nameKey, nameArgument: s.nameArgument, weight: s.weight
-                )
-            }
+            // shift pending script stages at >= k forward without colliding with any fixed stage and insert at k.
+            reassignPendingIDs(in: &script, where: { $0.id >= k }, startingAt: k + 1)
             if state != .pending {
                 script.append(Stage(id: k, name: name, state: state, detail: detail, percent: percent, started: started ?? Date()))
             }
@@ -398,30 +444,27 @@ package enum BuildPlan {
             script.append(Stage(id: k, name: name, state: state, detail: detail, percent: percent, started: started ?? Date()))
         }
 
-        stages = prep.sorted { $0.id < $1.id } + script.sorted { $0.id < $1.id } + post
+        stages = prep.sorted { $0.id < $1.id } + deduplicatedByID(script).sorted { $0.id < $1.id } + post
     }
 
     private static func replacePendingShaderPlan(in script: [Stage], with replacement: String, afterID k: Int) -> [Stage] {
         var out: [Stage] = []
         var replaced = false
-        var shift = 0
+        var firstReplacedID: Int?
         for s in script {
             let kind = canonicalKind(of: s.name)
             if s.id >= k && s.state == .pending && (kind == .shaderSplit || kind == .macShaders || kind == .iosShaders) {
                 if !replaced {
                     replaced = true
+                    firstReplacedID = s.id
                     out.append(Stage(id: s.id, name: replacement, state: .pending))
-                } else {
-                    shift += 1
                 }
                 continue
             }
-            if shift > 0 && s.state == .pending {
-                out.append(Stage(id: s.id - shift, name: s.name, state: s.state, detail: s.detail, percent: s.percent,
-                                 started: s.started, eta: s.eta, etaAt: s.etaAt, nameKey: s.nameKey, nameArgument: s.nameArgument, weight: s.weight))
-            } else {
-                out.append(s)
-            }
+            out.append(s)
+        }
+        if let firstReplacedID {
+            reassignPendingIDs(in: &out, where: { $0.id > firstReplacedID }, startingAt: firstReplacedID + 1)
         }
         return out
     }

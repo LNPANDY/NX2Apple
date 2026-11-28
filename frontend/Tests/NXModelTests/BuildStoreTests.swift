@@ -927,4 +927,39 @@ import XCTest
         XCTAssertTrue(ActiveOperation.Kind.building.buildsGame)
         XCTAssertFalse(ActiveOperation.Kind.renewingSignature.buildsGame, "a re-sign never marks a game as building")
     }
+
+    func testProvisionalSurveyToMainBuildEventStreamNeverProducesDuplicateStageIDs() {
+        let store = makeStore()
+        store.target = BuildTarget.mac
+        store.seedBuildPlan()
+
+        let events = [
+            #"{"ev":"stage","k":1,"n":1,"name":"build ID lookup","step":"reading the code modules"}"#,
+            #"{"ev":"stage_end","k":1,"name":"build ID lookup","ok":true,"elapsed":1.0,"summary":"no profile registers its main build"}"#,
+            #"{"ev":"stage","k":1,"n":3,"name":"survey: RomFS manifest","step":""}"#,
+            #"{"ev":"stage_end","k":1,"name":"survey: RomFS manifest","ok":true,"elapsed":2.0,"summary":""}"#,
+            #"{"ev":"stage","k":2,"n":3,"name":"survey: code modules","step":"reading"}"#,
+            #"{"ev":"progress","k":2,"name":"survey: code modules","step":"rewrite sites in main","done":1,"total":2,"unit":"modules","frac":0.5}"#,
+            #"{"ev":"stage_end","k":2,"name":"survey: code modules","ok":true,"elapsed":3.0,"summary":""}"#,
+            #"{"ev":"stage","k":3,"n":3,"name":"survey: imports vs host hooks","step":""}"#,
+            #"{"ev":"stage_end","k":3,"name":"survey: imports vs host hooks","ok":true,"elapsed":1.0,"summary":""}"#,
+            #"{"ev":"stage","k":1,"n":6,"name":"extract v0","step":""}"#,
+            #"{"ev":"progress","k":1,"name":"extract v0","done":10,"total":100,"unit":"files","frac":0.1}"#,
+            #"{"ev":"stage_end","k":1,"name":"extract v0","ok":true,"elapsed":5.0,"summary":"100 files"}"#,
+            #"{"ev":"stage","k":2,"n":6,"name":"rewrite","step":"checking the inputs"}"#,
+            #"{"ev":"stage_end","k":2,"name":"rewrite","ok":true,"elapsed":2.0,"summary":"main"}"#,
+            #"{"ev":"stage","k":3,"n":8,"name":"heap check","step":"booting the game"}"#,
+            #"{"ev":"stage_end","k":3,"name":"heap check","ok":true,"elapsed":4.0,"summary":"ok"}"#,
+            #"{"ev":"stage","k":4,"n":8,"name":"address regions","step":"booting the game"}"#,
+            #"{"ev":"stage_end","k":4,"name":"address regions","ok":true,"elapsed":4.0,"summary":"ok"}"#,
+            #"{"ev":"stage","k":5,"n":8,"name":"shader split","step":"splitting"}"#,
+        ]
+
+        for line in events {
+            store.ingest(line + "\n")
+            XCTAssertEqual(Set(store.stages.map(\.id)).count, store.stages.count, "duplicate stage IDs after: \(line)")
+            let segs = BuildProgress.segments(stages: store.stages, totalStages: store.totalStages)
+            XCTAssertFalse(segs.isEmpty)
+        }
+    }
 }

@@ -680,9 +680,9 @@ public struct ShellHostConfig: Sendable {
         }
         let scanned = GameCatalogue.scan(root: config.gamesRoot, hotRoot: config.hotFrameworksRoot, gameDataRoot: config.appDataRoot).filter { !isDeleted($0) }
         let built = scanned.map(detail(for:))
-        let order = LibraryOrder.ids(of: built.map(\.game), lastPlayed: Dictionary(uniqueKeysWithValues: scanned.compactMap { e in
-            effectiveLastPlayed(e.id).map { (e.id, $0) } }))
-        let position = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        let order = LibraryOrder.ids(of: built.map(\.game), lastPlayed: Dictionary(scanned.compactMap { e in
+            effectiveLastPlayed(e.id).map { (e.id, $0) } }, uniquingKeysWith: { max($0, $1) }))
+        let position = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         entries = scanned.sorted { position[$0.id] ?? 0 < position[$1.id] ?? 0 }
         details = built.sorted { position[$0.id] ?? 0 < position[$1.id] ?? 0 }
         rebuildActivityLog()
@@ -1358,7 +1358,7 @@ public struct ShellHostConfig: Sendable {
             guard pickGeneration[id] == generation, let latestEntry = entry(id) else { return }
             if !folderMatchesGame {
                 // Keep any previously working folder bookmark intact when the newly picked folder has no data for this game.
-                let knownTitles = Dictionary(uniqueKeysWithValues: entries.map { ($0.id.uppercased(), $0.title) })
+                let knownTitles = Dictionary(entries.map { ($0.id.uppercased(), $0.title) }, uniquingKeysWith: { first, _ in first })
                 var identityOwners: [RomfsIdentity: String] = [:]
                 var ambiguousIdentities = Set<RomfsIdentity>()
                 for other in entries where other.id.caseInsensitiveCompare(id) != .orderedSame {

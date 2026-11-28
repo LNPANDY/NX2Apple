@@ -457,7 +457,10 @@ package enum BuildProgress {
     package static func overallFraction(stages: [Stage], totalStages: Int, floor: Double = 0) -> Double? {
         let clampedFloor = min(max(floor, 0), 0.995)
         let active = stages.last(where: { $0.state == .running })
-        let scriptStages = stages.filter { $0.id > 0 && $0.id < 1000 }
+        let scriptStages = Dictionary(
+            stages.filter { $0.id > 0 && $0.id < 1000 }.map { ($0.id, $0) },
+            uniquingKeysWith: { _, new in new }
+        ).values.sorted { $0.id < $1.id }
         let postStages = stages.filter { $0.id >= 1000 }
         let prepStages = stages.filter { $0.id <= 0 }
         let knownMaxScriptID = max(totalStages, scriptStages.map(\.id).max() ?? 0)
@@ -527,7 +530,8 @@ package enum BuildProgress {
         }
 
         var scriptByID: [Int: ProgressSegment] = Dictionary(
-            uniqueKeysWithValues: scriptStages.map { ($0.id, segment(for: $0)) }
+            scriptStages.map { ($0.id, segment(for: $0)) },
+            uniquingKeysWith: { _, new in new }
         )
         if knownMaxScriptID > 0 && !(allScriptDone && !postStages.isEmpty) {
             for id in 1...knownMaxScriptID where !presentScriptIDs.contains(id) {

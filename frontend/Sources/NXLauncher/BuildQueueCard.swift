@@ -130,7 +130,10 @@ package struct BuildQueueCard: View {
         })
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: queue.games.map(\.id))
         .task(id: queue.entries.map(\.id)) {
-            icons = Dictionary(uniqueKeysWithValues: queue.games.compactMap { game in artwork(game.entries[0]).map { (game.id, $0) } })
+            icons = Dictionary(
+                queue.games.compactMap { game in artwork(game.entries[0]).map { (game.id, $0) } },
+                uniquingKeysWith: { _, new in new }
+            )
         }
 
     }

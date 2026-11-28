@@ -74,7 +74,7 @@ public struct GameSettingsStore {
     }
 
     public func values() -> [String: String] {
-        Dictionary(uniqueKeysWithValues: profile.settings.map { ($0.env, value(of: $0)) })
+        Dictionary(profile.settings.map { ($0.env, value(of: $0)) }, uniquingKeysWith: { _, new in new })
     }
 
     /// Saves a choice. False when the game has no such setting or does not offer the value. A choice equal to what the

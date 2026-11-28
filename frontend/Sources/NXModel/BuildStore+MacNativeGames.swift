@@ -690,7 +690,7 @@ extension BuildStore {
             if !detail.isEmpty { stages[existing].detail = detail }
             stages[existing].percent = nil
         } else {
-            let nextPrepID = min(0, (stages.filter { $0.id <= 0 }.map(\.id).max() ?? -100) + 1)
+            let nextPrepID = BuildPlan.nextPrepStageID(in: stages)
             stages.append(Stage(id: nextPrepID, name: name, state: .running, detail: detail, percent: nil, started: Date()))
             stages.sort { $0.id < $1.id }
         }
