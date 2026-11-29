@@ -170,7 +170,13 @@ import XCTest
         XCTAssertEqual(store.savedKeys, "", "a folder scan fills the row and saves nothing")
         store.take(dropped: [folder])
         XCTAssertEqual(store.savedKeys, "", "nor does a dropped folder")
-        let dropped = try file("dropped.keys")
+        let binaryDropped = temporary.appendingPathComponent("00000-2000.keys").path
+        try Data("DMPSOIX1\0\0\0\0".utf8).write(to: URL(fileURLWithPath: binaryDropped))
+        store.take(dropped: [binaryDropped])
+        XCTAssertEqual(store.savedKeys, "", "a dropped binary pipeline cache .keys file is never saved as keys")
+        let dropped = temporary.appendingPathComponent("dropped.keys").path
+        let validKeys = "header_key = " + String(repeating: "aa", count: 32) + "\n"
+        try Data(validKeys.utf8).write(to: URL(fileURLWithPath: dropped))
         store.take(dropped: [dropped])
         XCTAssertEqual(store.savedKeys, dropped, "a keys file dropped itself is a choice")
     }

@@ -99,4 +99,45 @@ final class GameInputsTests: XCTestCase {
         XCTAssertNil(check(.dlc, "game.nsp"), "no title ID in the name: the build script reads it from the package")
         XCTAssertNil(check(.keys, "prod.keys"))
     }
+
+    func testFolderScanSkipsBuildArtifactsPrefersProdKeysAndRejectsBinaryIndexes() throws {
+        let base = try file("Game [0100000000010000][v0].nsp", size: 64, in: "scan")
+
+        // Built outputs and shader pipeline cache folders must be skipped completely.
+        let validKeyContent = "header_key = " + String(repeating: "aa", count: 32) + "\n"
+        let appKeys = temporary.appendingPathComponent("scan/Game.app/Contents/pso/prewarm-01.keys")
+        try FileManager.default.createDirectory(at: appKeys.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(validKeyContent.utf8).write(to: appKeys)
+
+        let saveKeys = temporary.appendingPathComponent("scan/save/pso_archive/00000-2000.keys")
+        try FileManager.default.createDirectory(at: saveKeys.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("DMPSOIX1\0\0\0\0".utf8).write(to: saveKeys)
+
+        let stageKeys = temporary.appendingPathComponent("scan/0100000000010000_stage/cache.keys")
+        try FileManager.default.createDirectory(at: stageKeys.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(validKeyContent.utf8).write(to: stageKeys)
+
+        let scannedWithoutKeys = GameInputs.inputFiles(in: temporary.appendingPathComponent("scan").path)
+        XCTAssertFalse(scannedWithoutKeys.contains { $0.hasSuffix(".keys") })
+        XCTAssertEqual(GameInputs.classify(scannedWithoutKeys), GameInputs.Found(base: base, keys: nil))
+
+        // Direct classification of binary or non-key .keys files must reject them.
+        let binaryKeys = temporary.appendingPathComponent("direct-binary.keys")
+        try Data("DMPSOIX1\0\0\0\0".utf8).write(to: binaryKeys)
+        let proseKeys = temporary.appendingPathComponent("notes.keys")
+        try Data("hotkey = space\n".utf8).write(to: proseKeys)
+        XCTAssertFalse(GameInputs.looksLikeKeys(binaryKeys.path))
+        XCTAssertFalse(GameInputs.looksLikeKeys(proseKeys.path))
+        XCTAssertNil(GameInputs.classify([base, binaryKeys.path, proseKeys.path]).keys)
+
+        // A valid key-value .keys file is accepted when no prod.keys is present, and prod.keys still wins.
+        let altKeys = temporary.appendingPathComponent("scan/console.keys")
+        try Data(validKeyContent.utf8).write(to: altKeys)
+        XCTAssertTrue(GameInputs.looksLikeKeys(altKeys.path))
+        XCTAssertEqual(GameInputs.classify([base, binaryKeys.path, altKeys.path]).keys, altKeys.path)
+
+        let prodKeys = temporary.appendingPathComponent("scan/prod.keys")
+        try Data(validKeyContent.utf8).write(to: prodKeys)
+        XCTAssertEqual(GameInputs.classify([altKeys.path, base, prodKeys.path]).keys, prodKeys.path)
+    }
 }

@@ -269,7 +269,9 @@ enum PackageControl {
     /// The decrypted NCA header with its four section headers (0xC00 bytes). An NCA3 runs XTS over all six sectors in order, an NCA2
     /// encrypts each section header as sector 0.
     static func ncaHeader(_ file: Reader, at offset: UInt64, key: [UInt8]) -> [UInt8]? {
-        guard let raw = file.read(offset, 0xC00), let head = KeyCheck.xts(Array(raw[0..<0x400]), key: key, encrypt: false) else { return nil }
+        guard let raw = file.read(offset, 0xC00) else { return nil }
+        if KeyCheck.isPlainHeader(raw) { return raw }
+        guard let head = KeyCheck.xts(Array(raw[0..<0x400]), key: key, encrypt: false) else { return nil }
         switch String(bytes: head[0x200..<0x204], encoding: .ascii) {
         case "NCA3": return KeyCheck.xts(raw, key: key, encrypt: false)
         case "NCA2":

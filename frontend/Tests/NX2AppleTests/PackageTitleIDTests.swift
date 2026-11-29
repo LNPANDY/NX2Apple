@@ -112,4 +112,35 @@ import XCTest
         XCTAssertEqual(library.rememberInputs(stores.build), found.id)
         XCTAssertEqual(library.games.map(\.titleID), ["0100000000010000"])
     }
+
+    func testPlaintextNCA3AndNCA2HeadersReturnTitleID() throws {
+        func plainNCA(magic: String, type: UInt8, programID: UInt64) -> [UInt8] {
+            var h = [UInt8](repeating: 0, count: KeyCheck.headerBytes)
+            h.replaceSubrange(0x200..<0x204, with: Array(magic.utf8))
+            h[0x205] = type
+            h[0x220] = 3
+            for i in 0..<8 { h[0x210 + i] = UInt8((programID >> (8 * UInt64(i))) & 0xFF) }
+            return h
+        }
+        func makePFS0(name: String, files: [(String, [UInt8])]) throws -> String {
+            var names: [UInt8] = [], entries: [UInt8] = [], data: [UInt8] = []
+            func le(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8((v >> (8 * $0)) & 0xFF) } }
+            for (file, bytes) in files {
+                entries += le(data.count, 8) + le(bytes.count, 8) + le(names.count, 4) + le(0, 4)
+                names += Array(file.utf8) + [0]
+                data += bytes
+            }
+            while names.count % 0x20 != 0 { names.append(0) }
+            let url = temporary.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: url.path, contents: Data(Array("PFS0".utf8) + le(files.count, 4) + le(names.count, 4) + le(0, 4) + entries + names + data))
+            return url.path
+        }
+
+        let nsp3 = try makePFS0(name: "Games/Repacked3.nsp", files: [("meta.cnmt.nca", plainNCA(magic: "NCA3", type: 1, programID: 0x0100_0000_0001_0000))])
+        let nsp2 = try makePFS0(name: "Games/Repacked2.nsp", files: [("meta.cnmt.nca", plainNCA(magic: "NCA2", type: 1, programID: 0x0100_0000_0002_0000))])
+        XCTAssertEqual(PackageTitleID.read(nsp3, headerKey: headerKey), 0x0100_0000_0001_0000)
+        XCTAssertEqual(PackageTitleID.read(nsp2, headerKey: headerKey), 0x0100_0000_0002_0000)
+        XCTAssertEqual(PackageTitleID.read(nsp3, headerKey: []), 0x0100_0000_0001_0000)
+    }
 }

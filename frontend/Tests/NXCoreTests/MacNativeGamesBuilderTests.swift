@@ -350,6 +350,27 @@ final class MacNativeGamesBuilderTests: XCTestCase {
         XCTAssertEqual(PackageHeaderTitleID.readHex16(path: renamedNSP.path, keysPath: keysURL.path), "0100F2C0115B6000")
         XCTAssertNil(PackageHeaderTitleID.readHex16(path: renamedNSP.path, keysPath: ""))
 
+        // Verify plaintext NCA3/NCA2 headers are accepted directly and truncated headers are safely rejected.
+        var plainNCA2 = plainHeader
+        plainNCA2.replaceSubrange(0x200..<0x204, with: Array("NCA2".utf8))
+        var pfsPlain = Array("PFS0".utf8)
+        func appendPlainLE32(_ v: UInt32) { pfsPlain += (0..<4).map { UInt8((v >> (8 * $0)) & 0xFF) } }
+        func appendPlainLE64(_ v: UInt64) { pfsPlain += (0..<8).map { UInt8((v >> (8 * $0)) & 0xFF) } }
+        appendPlainLE32(1)
+        appendPlainLE32(UInt32(ncaName.count))
+        appendPlainLE32(0)
+        appendPlainLE64(0)
+        appendPlainLE64(UInt64(plainNCA2.count))
+        appendPlainLE32(0)
+        appendPlainLE32(0)
+        pfsPlain += ncaName
+        pfsPlain += plainNCA2
+        let plainNSP = temporary.appendingPathComponent("PlainRenamed.nsp")
+        try Data(pfsPlain).write(to: plainNSP)
+        XCTAssertEqual(PackageHeaderTitleID.readHex16(path: plainNSP.path, keysPath: keysURL.path), "0100F2C0115B6000")
+        XCTAssertFalse(PackageHeaderTitleID.isPlainHeader(Array(plainNCA2[0..<0x204])))
+        XCTAssertNil(PackageHeaderTitleID.plainHeader(Array(plainNCA2[0..<0x204]), headerKey: headerKey))
+
         // Verify PEP 668 / permission / network classification and EXTERNALLY-MANAGED marker detection.
         XCTAssertEqual(Toolchain.classifyNszInstallFailure("error: externally-managed-environment\nPEP 668"), .pep668)
         XCTAssertEqual(Toolchain.classifyNszInstallFailure("PermissionError: [Errno 13] Permission denied"), .permissionDenied)

@@ -43,12 +43,39 @@ package enum GameInputs {
             let low = name.lowercased()
             if isDir.boolValue {
                 // the pipeline's own output, and anything hidden: never walk back into those
-                if low == "archive" || low == "xcode" || low.hasSuffix("_build") || low.hasSuffix("_survey") { enumerator?.skipDescendants() }
+                // and what a built game keeps beside its files: app bundles, and the pipeline caches under save/ whose
+                // index files end in .keys (pso_archive/00000-2000.keys, pso/...-prewarm-01.keys) and are not key files
+                if low == "archive" || low == "xcode" || low.hasSuffix("_build") || low.hasSuffix("_survey")
+                    || low.hasSuffix("_stage") || low.hasSuffix(".app") || low == "save" || low == "pso" || low == "pso_archive" {
+                    enumerator?.skipDescendants()
+                }
                 continue
             }
             files.append(path)
         }
         return files
+    }
+
+    /// A key list as dumped from a console: text lines of `name = hex`. A pipeline index that ends in .keys (binary,
+    /// "DMPSOIX1") is not one, so a folder holding a built game's caches no longer offers it as prod.keys.
+    package static func looksLikeKeys(_ path: String) -> Bool {
+        guard let f = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? f.close() }
+        guard let head = try? f.read(upToCount: 16384),
+              !head.contains(0),
+              let text = String(data: head, encoding: .utf8) else { return false }
+        return text.split(whereSeparator: \.isNewline).contains { rawLine in
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.utf8.first == 0x23 || trimmed.utf8.first == 0x3B { return false }
+            let parts = trimmed.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { return false }
+            let name = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = parts[1].trimmingCharacters(in: .whitespaces)
+            guard name.contains("key"), value.count >= 16, value.count % 2 == 0 else { return false }
+            return value.utf8.allSatisfy { b in
+                (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+            }
+        }
     }
 
     /// NSP/XCI (and their compressed NSZ/XCZ) sorted by the title ID in the file name, plus the first prod.keys.
@@ -60,7 +87,18 @@ package enum GameInputs {
             let name = (path as NSString).lastPathComponent
             let low = name.lowercased()
             if name.hasPrefix("._") { continue }   // an AppleDouble file macOS writes beside every real file on exFAT/FAT drives: its name carries the same [title ID], so counting it made one update read as two
-            if found.keys == nil && (low == "prod.keys" || low.hasSuffix(".keys")) { found.keys = path; continue }
+            if low == "prod.keys" {
+                if found.keys == nil || (found.keys! as NSString).lastPathComponent.lowercased() != "prod.keys" {
+                    found.keys = path
+                }
+                continue
+            }
+            if low.hasSuffix(".keys") {
+                if found.keys == nil && looksLikeKeys(path) {
+                    found.keys = path
+                }
+                continue
+            }
             guard ["nsp", "xci", "nsz", "xcz"].contains((low as NSString).pathExtension) else { continue }
             let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int ?? 0
             guard size > 0 else { continue }   // an incomplete download leaves 0-byte files behind

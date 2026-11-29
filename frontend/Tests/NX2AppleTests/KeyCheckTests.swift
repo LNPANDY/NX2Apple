@@ -162,6 +162,41 @@ import NXModel
                        "no firmware named past the table")
     }
 
+    func testPlaintextNCAHeadersAreAcceptedForNCA3AndNCA2AndRejectTruncated() throws {
+        func plainHeader(magic: String, generation: UInt8, rightsID: Bool = true) -> [UInt8] {
+            var h = [UInt8](repeating: 0, count: 0xC00)
+            h.replaceSubrange(0x200..<0x204, with: Array(magic.utf8))
+            h[0x206] = 2
+            h[0x207] = 0
+            h[0x220] = generation
+            if rightsID {
+                h[0x230] = 0x01
+                h[0x23F] = generation
+            }
+            return h
+        }
+
+        XCTAssertFalse(KeyCheck.isPlainHeader(Array(plainHeader(magic: "NCA3", generation: 0x13)[0..<0x204])),
+                       "headers shorter than 0x400 must be rejected without crashing")
+        XCTAssertNil(KeyCheck.plainHeader(Array(plainHeader(magic: "NCA3", generation: 0x13)[0..<0x204]), headerKey: headerKey))
+
+        let nca3 = plainHeader(magic: "NCA3", generation: 0x13)
+        let nca2 = plainHeader(magic: "NCA2", generation: 0x0C, rightsID: false)
+        let nsp3 = try pfs0([("a.nca", nca3)], name: "Repacked3 [0100000000010000].nsp")
+        let nsp2 = try pfs0([("b.nca", nca2)], name: "Repacked2 [0100000000020000].nsp")
+        let goodKeys = try keysFile(["header_key = " + hex(headerKey), key("titlekek_12"), key("key_area_key_application_0b")])
+        XCTAssertEqual(KeyCheck.run(.init(keys: goodKeys, files: [nsp3])), .fits)
+        XCTAssertEqual(KeyCheck.run(.init(keys: goodKeys, files: [nsp2])), .fits)
+
+        let olderKeys = try keysFile(["header_key = " + hex(headerKey), key("key_area_key_application_0b")])
+        XCTAssertEqual(KeyCheck.run(.init(keys: olderKeys, files: [nsp3])), .tooOld(part: .base, generation: 0x13, missing: "titlekek_12"))
+
+        // Wrong header_key still rejects encrypted NCA headers.
+        let encryptedNSP = try pfs0([("enc.nca", ncaHeader(generation: 0x13))], name: "Encrypted [0100000000030000].nsp")
+        let wrongKeys = try keysFile(["header_key = " + hex((0..<32).map { UInt8(0x20 + $0) }), key("titlekek_12")])
+        XCTAssertEqual(KeyCheck.run(.init(keys: wrongKeys, files: [encryptedNSP])), .wrongHeaderKey(file: "Encrypted [0100000000030000].nsp"))
+    }
+
     // MARK: Visual QA (matched by --filter testRenderLauncherForVisualQA)
 
     @MainActor func testRenderLauncherForVisualQAKeyCheck() throws {

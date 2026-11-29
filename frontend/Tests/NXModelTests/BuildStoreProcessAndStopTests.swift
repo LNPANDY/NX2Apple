@@ -416,4 +416,45 @@ import XCTest
         XCTAssertNil(store.failure)
         XCTAssertNil(store.installRecovery.pending)
     }
+
+    func testDMSHCASIsForwardedToChildProcessOnlyWhenTrimmedNonEmpty() throws {
+        let runner = ChunkedRunner()
+        let deviceStore = DeviceStore(runner: runner, xcrun: "/usr/bin/true", defaults: defaults, listDevices: { _ in [] }, readTeams: { [] })
+        let store = BuildStore(localizer: localizer, runner: runner, repo: repo, deps: deps, engine: engine, devices: deviceStore, defaults: defaults)
+        store.target = BuildTarget.mac
+        let base = temporary.appendingPathComponent("Game [0100000000001000].nsp")
+        let keys = temporary.appendingPathComponent("prod.keys")
+        try Data([0]).write(to: base)
+        try Data([0]).write(to: keys)
+        store.updateSlot("base") { $0.paths = [base.path] }
+        store.updateSlot("keys") { $0.paths = [keys.path] }
+        store.outDir = temporary.path
+
+        var capturedEnv: [String: String]?
+        runner.onStartInspect = { launch in capturedEnv = launch.environment }
+        runner.exitStatus = 1
+
+        store.launcherEnvironment = ["DMSH_CAS": "  /Users/test/ShaderCAS  ", "UNRELATED_SECRET": "must_not_leak"]
+        XCTAssertEqual(store.toolEnvironment(python: "/usr/bin/python3")["DMSH_CAS"], "/Users/test/ShaderCAS")
+        XCTAssertNil(store.toolEnvironment(python: "/usr/bin/python3")["UNRELATED_SECRET"])
+
+        store.startBuild()
+        drainMainQueue()
+        XCTAssertEqual(capturedEnv?["DMSH_CAS"], "/Users/test/ShaderCAS")
+        XCTAssertNil(capturedEnv?["UNRELATED_SECRET"])
+
+        capturedEnv = nil
+        store.launcherEnvironment = ["DMSH_CAS": "   \n\t "]
+        XCTAssertNil(store.toolEnvironment(python: "/usr/bin/python3")["DMSH_CAS"])
+        store.startBuild()
+        drainMainQueue()
+        XCTAssertNil(capturedEnv?["DMSH_CAS"])
+
+        capturedEnv = nil
+        store.launcherEnvironment = [:]
+        XCTAssertNil(store.toolEnvironment(python: "/usr/bin/python3")["DMSH_CAS"])
+        store.startBuild()
+        drainMainQueue()
+        XCTAssertNil(capturedEnv?["DMSH_CAS"])
+    }
 }

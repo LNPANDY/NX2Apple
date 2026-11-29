@@ -149,8 +149,24 @@ enum KeyCheck {
     // MARK: NCA headers
 
     /// The bytes of the header that matter here: the magic at 0x200, both key generation fields and the rights ID
-    /// (0x200...0x23F, sector 1). Two sectors are decrypted because XTS needs whole ones.
+    /// Two sectors are decrypted because XTS needs whole ones.
     static let headerBytes = 0x400
+
+    /// True when the header is already in the clear: its magic at 0x200 reads NCA3 or NCA2 without decryption.
+    /// Repacked packages (a base game merged with its update, a converted dump) store their NCA headers this way,
+    /// and the extractor reads them as they are, so the header_key has nothing to open there.
+    static func isPlainHeader(_ h: [UInt8]) -> Bool {
+        guard h.count >= headerBytes else { return false }
+        let magic = String(bytes: h[0x200..<0x204], encoding: .ascii) ?? ""
+        return magic == "NCA3" || magic == "NCA2"
+    }
+
+    /// The header in the clear: as it is when it already is, else decrypted with the header_key. nil when neither works.
+    static func plainHeader(_ h: [UInt8], headerKey: [UInt8]?) -> [UInt8]? {
+        if isPlainHeader(h) { return h }
+        guard let headerKey, headerKey.count == 32 else { return nil }
+        return xts(h, key: headerKey, encrypt: false)
+    }
 
     /// The key a decrypted NCA header needs, and its master key revision. nil when it is not an NCA header (wrong key).
     /// The revision is the larger of the two key generation fields (0x206 for the oldest firmware, 0x220 since 3.0.1),
@@ -273,7 +289,7 @@ enum KeyCheck {
             }
             // A damaged NCA among good ones is the file's problem, not the keys': only a key that opens none is wrong.
             let opened = ncas.compactMap { nca -> (revision: Int, key: String)? in
-                guard headerKey.count == 32, let plain = xts(nca.header, key: headerKey, encrypt: false) else { return nil }
+                guard let plain = plainHeader(nca.header, headerKey: headerKey) else { return nil }
                 return needs(header: plain)
             }
             if opened.isEmpty {
