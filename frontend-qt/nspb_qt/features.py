@@ -346,243 +346,35 @@ class KeyCheck:
 
 
 # ---------------------------------------------------------------------------
-# CheatFiles (mirrors CheatFiles.swift)
+# CheatFiles (delegated to nspb_qt.cheats for full fetch/analyze/bake support)
 # ---------------------------------------------------------------------------
 
-@dataclass
-class CheatItem:
-    name: str
-    lines: list[str] = field(default_factory=list)
-    is_master: bool = False
-
-    @property
-    def is_valid(self) -> bool:
-        if not self.lines:
-            return False
-        for ln in self.lines:
-            parts = ln.split()
-            if not parts or any(len(p) != 8 or not all(c in '0123456789abcdefABCDEF' for c in p) for p in parts):
-                return False
-        return True
-
-    @property
-    def runs_once(self) -> bool:
-        if not self.is_valid:
-            return False
-        for ln in self.lines:
-            first = ln.split()[0].upper()
-            if not (first.startswith('04') or first.startswith('08')):
-                return False
-        return True
-
-
-@dataclass
-class CheatBuildFile:
-    build_id: str
-    path: str
-    cheats: list[CheatItem]
-    enabled: set[str]
-
-
-class CheatFiles:
-    BUILD_ID_RE = re.compile(r'^([0-9A-Fa-f]{16})\.txt$')
-
-    @staticmethod
-    def cheats_dir(title_id: str, work_dir: str | None = None, archive_dir: str | None = None, state_dir: Path | None = None) -> str:
-        tid = title_id.upper()
-        if archive_dir and os.path.isdir(archive_dir):
-            return os.path.join(archive_dir, 'cheats')
-        if work_dir and os.path.isdir(work_dir):
-            return os.path.join(work_dir, 'cheats', tid)
-        from . import library as lib
-        base = state_dir or lib.default_state_dir()
-        return str(base / 'cheats' / tid)
-
-    @staticmethod
-    def read_build_id(work_dir: str | None = None, ipa_path: str | None = None, title_id: str = '') -> str | None:
-        # 1. Check <work_dir>/main.fixups.tsv or <work_dir>/<tid>/main.fixups.tsv
-        candidates: list[str] = []
-        if work_dir and os.path.isdir(work_dir):
-            candidates.append(os.path.join(work_dir, 'main.fixups.tsv'))
-            if title_id:
-                candidates.append(os.path.join(work_dir, title_id.upper(), 'main.fixups.tsv'))
-            try:
-                for sub in os.listdir(work_dir):
-                    p = os.path.join(work_dir, sub, 'main.fixups.tsv')
-                    if os.path.isfile(p):
-                        candidates.append(p)
-            except OSError:
-                pass
-
-        for p in candidates:
-            if os.path.isfile(p):
-                bid = CheatFiles._parse_fixups_build_id_file(p)
-                if bid:
-                    return bid
-
-        # 2. Check inside .ipa
-        if ipa_path and os.path.isfile(ipa_path):
-            try:
-                with zipfile.ZipFile(ipa_path, 'r') as zf:
-                    for name in zf.namelist():
-                        if name.endswith('main.fixups.tsv'):
-                            head = zf.read(name)[:1024].decode('utf-8', errors='replace')
-                            bid = CheatFiles._parse_fixups_build_id_text(head)
-                            if bid:
-                                return bid
-            except Exception:
-                pass
-        return None
-
-    @staticmethod
-    def _parse_fixups_build_id_file(path: str) -> str | None:
-        try:
-            with open(path, encoding='utf-8', errors='replace') as f:
-                return CheatFiles._parse_fixups_build_id_text(f.read(1024))
-        except OSError:
-            return None
-
-    @staticmethod
-    def _parse_fixups_build_id_text(text: str) -> str | None:
-        for line in text.splitlines():
-            if line.startswith('# BUILD_ID'):
-                parts = line.split()
-                if len(parts) >= 3 and len(parts[2]) >= 16:
-                    cand = parts[2][:16].upper()
-                    if all(c in '0123456789ABCDEF' for c in cand):
-                        return cand
-        return None
-
-    @staticmethod
-    def parse_txt(text: str) -> list[CheatItem]:
-        items: list[CheatItem] = []
-        curr: CheatItem | None = None
-        for raw in text.splitlines():
-            line = raw.strip()
-            if not line or line.startswith('#') or line.startswith('//'):
-                continue
-            if line.startswith('[') and line.endswith(']') and len(line) > 2:
-                curr = CheatItem(name=line[1:-1].strip(), is_master=False)
-                items.append(curr)
-            elif line.startswith('{') and line.endswith('}') and len(line) > 2:
-                curr = CheatItem(name=line[1:-1].strip(), is_master=True)
-                items.append(curr)
-            elif curr is not None:
-                curr.lines.append(line)
-        return items
-
-    @staticmethod
-    def load_folder(folder: str, title_id: str) -> tuple[bool, list[CheatBuildFile]]:
-        """Return (master_enabled, build_files)."""
-        tid = title_id.upper()
-        off_marker = os.path.join(folder, f'.cheats-off-{tid}')
-        master_on = not os.path.exists(off_marker)
-        if not os.path.isdir(folder):
-            return master_on, []
-        files: list[CheatBuildFile] = []
-        try:
-            entries = sorted(os.listdir(folder))
-        except OSError:
-            return master_on, []
-        for name in entries:
-            m = CheatFiles.BUILD_ID_RE.match(name)
-            if not m:
-                continue
-            bid = m.group(1).upper()
-            txt_path = os.path.join(folder, name)
-            en_path = os.path.join(folder, f'{bid}.enabled')
-            try:
-                text = Path(txt_path).read_text(encoding='utf-8', errors='replace')
-            except OSError:
-                continue
-            cheats = CheatFiles.parse_txt(text)
-            enabled: set[str] = set()
-            if os.path.isfile(en_path):
-                try:
-                    for ln in Path(en_path).read_text(encoding='utf-8', errors='replace').splitlines():
-                        s = ln.strip()
-                        if s:
-                            enabled.add(s)
-                except OSError:
-                    pass
-            files.append(CheatBuildFile(build_id=bid, path=txt_path, cheats=cheats, enabled=enabled))
-        return master_on, files
-
-    @staticmethod
-    def set_master(folder: str, title_id: str, enabled: bool) -> None:
-        os.makedirs(folder, exist_ok=True)
-        off_marker = os.path.join(folder, f'.cheats-off-{title_id.upper()}')
-        if enabled:
-            if os.path.exists(off_marker):
-                try:
-                    os.remove(off_marker)
-                except OSError:
-                    pass
-        else:
-            try:
-                Path(off_marker).write_text('', encoding='utf-8')
-            except OSError:
-                pass
-
-    @staticmethod
-    def set_cheat_enabled(folder: str, build_id: str, cheat_name: str, enabled: bool) -> None:
-        os.makedirs(folder, exist_ok=True)
-        bid = build_id.upper()
-        en_path = Path(folder) / f'{bid}.enabled'
-        current: list[str] = []
-        if en_path.is_file():
-            try:
-                current = [ln.strip() for ln in en_path.read_text(encoding='utf-8', errors='replace').splitlines() if ln.strip()]
-            except OSError:
-                current = []
-        if enabled and cheat_name not in current:
-            current.append(cheat_name)
-        elif not enabled and cheat_name in current:
-            current = [x for x in current if x != cheat_name]
-        try:
-            en_path.write_text('\n'.join(current) + ('\n' if current else ''), encoding='utf-8')
-        except OSError:
-            pass
-
-    @staticmethod
-    def import_paths(paths: list[str], dest_folder: str, title_id: str = '') -> tuple[int, list[str]]:
-        """Import <buildID>.txt files from given file or directory paths. Return (imported_count, rejected_names)."""
-        os.makedirs(dest_folder, exist_ok=True)
-        imported = 0
-        rejected: list[str] = []
-        for p in paths:
-            if os.path.isfile(p):
-                bn = os.path.basename(p)
-                m = CheatFiles.BUILD_ID_RE.match(bn)
-                if m:
-                    dst = os.path.join(dest_folder, f'{m.group(1).upper()}.txt')
-                    try:
-                        if os.path.abspath(p) != os.path.abspath(dst):
-                            shutil.copy2(p, dst)
-                        imported += 1
-                    except OSError:
-                        rejected.append(bn)
-                else:
-                    rejected.append(bn)
-            elif os.path.isdir(p):
-                for root, _, files in os.walk(p):
-                    if title_id and len(title_id) == 16:
-                        # If walking an Atmosphere SD card with many title IDs, filter by title_id if present in path
-                        other_tids = re.findall(r'[0-9A-Fa-f]{16}', root)
-                        if other_tids and all(t.upper() != title_id.upper() for t in other_tids):
-                            continue
-                    for fn in files:
-                        m = CheatFiles.BUILD_ID_RE.match(fn)
-                        if m:
-                            src = os.path.join(root, fn)
-                            dst = os.path.join(dest_folder, f'{m.group(1).upper()}.txt')
-                            try:
-                                if os.path.abspath(src) != os.path.abspath(dst):
-                                    shutil.copy2(src, dst)
-                                imported += 1
-                            except OSError:
-                                pass
-        return imported, rejected
+from .cheats import (  # noqa: E402, F401
+    BAKE_MODE_ALL,
+    BAKE_MODE_SELECTED,
+    CAP_CODE_BAKED,
+    CAP_CODE_NEEDS_BAKE,
+    CAP_DATA_READY,
+    CAP_FIXED_HEAP,
+    CAP_MALFORMED,
+    CAP_UNSAFE_CODE,
+    CheatBakeSelection,
+    CheatBuildFile,
+    CheatCapabilitySummary,
+    CheatEntryAnalysis,
+    CheatFetchOutcome,
+    CheatFetchReceipt,
+    CheatFiles,
+    CheatItem,
+    CheatMainFixupsMetadata,
+    CheatOnlineCandidate,
+    CheatTrampolineEntry,
+    CheatTrampolineMetadata,
+    CheatTrippedReceipt,
+    analyze_cheat_entry,
+    apply_online_candidate,
+    fetch_online_cheats,
+)
 
 
 # ---------------------------------------------------------------------------

@@ -1436,7 +1436,7 @@ class MainWindow(QMainWindow):
         act_build.triggered.connect(lambda: (self.m.load_game_from_library(g), self._switch_page('builds')))
 
         act_cheats = menu.addAction(self.m.t('cheats.menu'))
-        act_cheats.triggered.connect(lambda: CheatsDialog(self.m, g, self).exec())
+        act_cheats.triggered.connect(lambda: self._open_library_cheats(g))
 
         act_art = menu.addAction(self.m.t('library.changeArtwork'))
         act_art.triggered.connect(lambda: self._pick_custom_artwork(g))
@@ -2222,11 +2222,68 @@ class MainWindow(QMainWindow):
         self.bc_switch.toggled.connect(self._on_bc_toggled)
         rbc_lay.addWidget(self.bc_switch)
         grp.add_row(r_bc)
+        grp.add_divider()
+
+        # Auto-fetch & bake cheats row (opt.autoFetchCheats) + quick Manage Cheats button
+        r_cheats = QWidget()
+        rch_lay = QHBoxLayout(r_cheats)
+        rch_lay.setContentsMargins(18, 12, 18, 12)
+        rch_lay.setSpacing(12)
+        chcol = QVBoxLayout()
+        chcol.setSpacing(2)
+        self.auto_fetch_cheats_title_lbl = QLabel(self.m.t('opt.autoFetchCheats'))
+        self.auto_fetch_cheats_title_lbl.setObjectName('rowTitle')
+        self.auto_fetch_cheats_note_lbl = QLabel(self.m.t('opt.autoFetchCheats.note'))
+        self.auto_fetch_cheats_note_lbl.setObjectName('muted')
+        self.auto_fetch_cheats_note_lbl.setWordWrap(True)
+        chcol.addWidget(self.auto_fetch_cheats_title_lbl)
+        chcol.addWidget(self.auto_fetch_cheats_note_lbl)
+        rch_lay.addLayout(chcol, 1)
+        self.build_cheats_btn = QPushButton(self.m.t('cheats.menu'))
+        self.build_cheats_btn.clicked.connect(self._open_current_build_cheats)
+        rch_lay.addWidget(self.build_cheats_btn)
+        self.auto_fetch_cheats_switch = LauncherSwitch(self.m.auto_fetch_cheats)
+        self.auto_fetch_cheats_switch.toggled.connect(self._on_auto_fetch_cheats_toggled)
+        rch_lay.addWidget(self.auto_fetch_cheats_switch)
+        grp.add_row(r_cheats)
 
         return grp
 
     def _on_bc_toggled(self, checked: bool) -> None:
         self.m.bc_on_cpu = checked
+
+    def _on_auto_fetch_cheats_toggled(self, checked: bool) -> None:
+        self.m.set_auto_fetch_cheats(checked)
+
+    def _open_library_cheats(self, g: lib.LibraryGame) -> None:
+        dlg = CheatsDialog(self.m, g, self)
+        dlg.exec()
+        if getattr(dlg, 'fast_bake_started', False):
+            self._switch_page('builds')
+
+    def _open_current_build_cheats(self) -> None:
+        tid = ''
+        name = ''
+        work_dir = ''
+        if self.m.game_folder is not None:
+            tid = (self.m.game_folder.title_id or '').strip().upper()
+            name = self.m.game_folder.name or tid
+        elif self.m.base_path:
+            tid = inputs.build_key(self.m.base_path, self.m.keys_path)
+            name = Path(self.m.base_path).stem
+        if not tid:
+            return
+        lib_game = next((g for g in self.m.library.games if (g.title_id or '').upper() == tid), None)
+        if lib_game is None:
+            out_base = self.m.out_dir or (str(Path(self.m.base_path).parent) if self.m.base_path else '')
+            work_dir = str(Path(out_base, f'{tid}_build')) if out_base else ''
+            lib_game = lib.LibraryGame(
+                title_id=tid,
+                name=name or tid,
+                work_dir=work_dir,
+                output_dir=out_base,
+            )
+        CheatsDialog(self.m, lib_game, self).exec()
 
     def _build_install_card(self) -> CardGroup:
         grp = CardGroup(title=self.m.t('dev.section'))
@@ -3665,6 +3722,9 @@ class MainWindow(QMainWindow):
         self.target_group.set_title(t('section.target'))
         self.bc_title_lbl.setText(t('opt.bc'))
         self.bc_note_lbl.setText(t('opt.bc.note'))
+        self.auto_fetch_cheats_title_lbl.setText(t('opt.autoFetchCheats'))
+        self.auto_fetch_cheats_note_lbl.setText(t('opt.autoFetchCheats.note'))
+        self.build_cheats_btn.setText(t('cheats.menu'))
 
         self.stages_card.set_title(t('prog.title'))
         self.log_group.set_title(t('build.log'))
@@ -4157,6 +4217,12 @@ class MainWindow(QMainWindow):
         self.files_group.setEnabled(not running)
         self.target_group.setEnabled(not running)
         self.ipa_kind_seg.setEnabled(not running)
+        has_build_target = bool(self.m.game_folder is not None or self.m.base_path)
+        self.build_cheats_btn.setEnabled((not running) and has_build_target)
+        if self.auto_fetch_cheats_switch.isChecked() != self.m.auto_fetch_cheats:
+            self.auto_fetch_cheats_switch.blockSignals(True)
+            self.auto_fetch_cheats_switch.setChecked(self.m.auto_fetch_cheats)
+            self.auto_fetch_cheats_switch.blockSignals(False)
         # A previous export can still be revealed or copied to a drive.
         self.install_group.setVisible(expanded or os.path.exists(self._effective_ipa_path())
                                       or os.path.isdir(self._effective_archive_path()))

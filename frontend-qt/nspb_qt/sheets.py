@@ -3,18 +3,21 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -22,11 +25,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import cheats as cheats_mod
 from . import features as feat
 from . import library as lib
 from . import platform_util as pu
 from . import style
-from .widgets import CardGroup, LauncherSwitch, StatusDot, install_keyboard_focus_filter
+from .widgets import CardGroup, LauncherSegmented, LauncherSwitch, StatusDot, install_keyboard_focus_filter
 
 if TYPE_CHECKING:
     from .model import Model
@@ -317,15 +321,158 @@ class DeleteGameDialog(QDialog):
         self.accept()
 
 
+class CheatsPreviewDialog(QDialog):
+    """Compare online community cheats against a preserved local file (merge / replace / keep)."""
+
+    def __init__(
+        self,
+        model: 'Model',
+        candidate: cheats_mod.CheatOnlineCandidate,
+        local_count: int,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.m = model
+        self.candidate = candidate
+        self.chosen_action = 'keep'  # 'keep' | 'merge' | 'replace'
+        self.setWindowTitle(self.m.t('cheats.preview.title'))
+        self.setMinimumSize(640, 520)
+        style.ensure_app_theme()
+        self.setStyleSheet(style.STYLESHEET)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(12)
+
+        title = QLabel(self.m.t('cheats.preview.title'))
+        title.setStyleSheet('font-size: 19px; font-weight: 800;')
+        lay.addWidget(title)
+
+        sub = QLabel(self.m.t('cheats.preview.subtitle', candidate.build_id))
+        sub.setObjectName('muted')
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+
+        summary_parts = [
+            self.m.t('cheats.preview.countsSummary', local_count, len(candidate.entries)),
+            self.m.t('cheats.preview.badgeAdded', len(candidate.added_names)),
+            self.m.t('cheats.preview.badgeSameName', len(candidate.same_names)),
+            self.m.t('cheats.preview.badgeLocalOnly', len(candidate.local_only_names)),
+        ]
+        summary_lbl = QLabel(' · '.join(summary_parts))
+        summary_lbl.setObjectName('muted')
+        summary_lbl.setWordWrap(True)
+        lay.addWidget(summary_lbl)
+
+        if candidate.sources:
+            src_lbl = QLabel(self.m.t('cheats.preview.sources', ', '.join(candidate.sources)))
+            src_lbl.setObjectName('muted')
+            src_lbl.setWordWrap(True)
+            lay.addWidget(src_lbl)
+
+        self.mode_seg = LauncherSegmented(
+            [
+                ('list', self.m.t('cheats.preview.modeList')),
+                ('raw', self.m.t('cheats.preview.modeRaw')),
+            ],
+            selected='list',
+        )
+        self.mode_seg.changed.connect(self._on_mode_changed)
+        lay.addWidget(self.mode_seg)
+
+        self.list_scroll = QScrollArea()
+        self.list_scroll.setWidgetResizable(True)
+        list_host = QWidget()
+        list_lay = QVBoxLayout(list_host)
+        list_lay.setContentsMargins(0, 0, 0, 0)
+        list_lay.setSpacing(6)
+        added_set = set(candidate.added_names)
+        same_set = set(candidate.same_names)
+        if not candidate.entries:
+            empty_lbl = QLabel(self.m.t('cheats.preview.emptyList'))
+            empty_lbl.setObjectName('muted')
+            list_lay.addWidget(empty_lbl)
+        else:
+            grp = CardGroup()
+            for idx, it in enumerate(candidate.entries):
+                if idx > 0:
+                    grp.add_divider()
+                row = QWidget()
+                rl = QHBoxLayout(row)
+                rl.setContentsMargins(14, 8, 14, 8)
+                nm = QLabel(it.name)
+                nm.setObjectName('rowTitle')
+                rl.addWidget(nm, 1)
+                tags: list[str] = []
+                if it.is_master:
+                    tags.append(self.m.t('cheats.preview.tagMaster'))
+                if it.name in added_set:
+                    tags.append(self.m.t('cheats.preview.tagAdded'))
+                elif it.name in same_set:
+                    tags.append(self.m.t('cheats.preview.tagSameName'))
+                if tags:
+                    tl = QLabel(' · '.join(tags))
+                    tl.setObjectName('muted')
+                    rl.addWidget(tl)
+                grp.add_row(row)
+            list_lay.addWidget(grp)
+        list_lay.addStretch(1)
+        self.list_scroll.setWidget(list_host)
+        lay.addWidget(self.list_scroll, 1)
+
+        self.raw_view = QPlainTextEdit()
+        self.raw_view.setReadOnly(True)
+        self.raw_view.setPlainText(candidate.raw_text)
+        self.raw_view.hide()
+        lay.addWidget(self.raw_view, 1)
+
+        bak_hint = QLabel(self.m.t('cheats.preview.backupHint', f'{candidate.build_id}.txt'))
+        bak_hint.setObjectName('muted')
+        bak_hint.setWordWrap(True)
+        lay.addWidget(bak_hint)
+
+        foot = QHBoxLayout()
+        keep_btn = QPushButton(self.m.t('cheats.preview.keepLocal'))
+        keep_btn.clicked.connect(lambda: self._finish('keep'))
+        foot.addWidget(keep_btn)
+        foot.addStretch(1)
+        if candidate.added_names:
+            merge_btn = QPushButton(self.m.t('cheats.preview.mergeAdded', len(candidate.added_names)))
+            merge_btn.setObjectName('primary')
+            merge_btn.clicked.connect(lambda: self._finish('merge'))
+            foot.addWidget(merge_btn)
+        replace_btn = QPushButton(self.m.t('cheats.preview.replaceOnline'))
+        replace_btn.clicked.connect(lambda: self._finish('replace'))
+        foot.addWidget(replace_btn)
+        lay.addLayout(foot)
+        install_keyboard_focus_filter(self)
+
+    def _on_mode_changed(self, mode: str) -> None:
+        is_raw = mode == 'raw'
+        self.list_scroll.setVisible(not is_raw)
+        self.raw_view.setVisible(is_raw)
+
+    def _finish(self, action: str) -> None:
+        self.chosen_action = action
+        self.accept()
+
+
 class CheatsDialog(QDialog):
-    """Atmosphere cheat manager dialog mirroring CheatsView.swift."""
+    """Atmosphere cheat manager dialog mirroring CheatsView.swift with fetch, safety badges, selective bake, and fast bake."""
+
+    _fetchDone = Signal(int, object)  # (generation, CheatFetchOutcome)
 
     def __init__(self, model: 'Model', game: lib.LibraryGame, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.m = model
         self.game = game
-        self.setWindowTitle(f"{self.m.t('cheats.title')} — {game.name}")
-        self.setMinimumSize(620, 520)
+        self._fetch_gen = 0
+        self._fetching = False
+        self._online_candidate: cheats_mod.CheatOnlineCandidate | None = None
+        self.fast_bake_started = False
+
+        self.setWindowTitle(f"{self.m.t('cheats.title')} · {game.name}")
+        self.setMinimumSize(680, 600)
         style.ensure_app_theme()
         self.setStyleSheet(style.STYLESHEET)
 
@@ -334,21 +481,37 @@ class CheatsDialog(QDialog):
             work_dir=game.work_dir,
             archive_dir=game.archive_path if game.has_archive else None,
         )
-        self.build_id = feat.CheatFiles.read_build_id(
+        fw_path = str(Path(game.work_dir, 'shell-framework', f'DmGame{game.title_id.upper()}.framework')) if game.work_dir else None
+        self.fixups_meta = feat.CheatFiles.read_fixups_metadata(
             work_dir=game.work_dir,
             ipa_path=game.ipa_path if game.has_ipa else None,
             title_id=game.title_id,
+            framework_path=fw_path,
         )
+        self.trampolines = feat.CheatFiles.read_trampolines_metadata(
+            work_dir=game.work_dir,
+            ipa_path=game.ipa_path if game.has_ipa else None,
+            title_id=game.title_id,
+            framework_path=fw_path,
+        )
+        self.build_id = self.fixups_meta.build_id or (self.trampolines.build_id if self.trampolines else None)
+        self.main_rx_end = self.fixups_meta.main_rx_end or (self.trampolines.main_rx_end if self.trampolines else None)
+
+        self._fetchDone.connect(self._on_fetch_done)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 22, 24, 20)
-        lay.setSpacing(14)
+        lay.setSpacing(12)
 
         head = QHBoxLayout()
         title = QLabel(f"{self.m.t('cheats.title')} · {game.name}")
         title.setStyleSheet('font-size: 20px; font-weight: 800;')
         head.addWidget(title)
         head.addStretch(1)
+
+        self.fetch_btn = QPushButton(self.m.t('cheats.fetchOnline'))
+        self.fetch_btn.clicked.connect(self._start_online_fetch)
+        head.addWidget(self.fetch_btn)
 
         import_btn = QPushButton(self.m.t('cheats.import'))
         import_btn.clicked.connect(self._import_cheats)
@@ -364,11 +527,32 @@ class CheatsDialog(QDialog):
         ios_note.setWordWrap(True)
         lay.addWidget(ios_note)
 
-        # Master switch & Build ID card
+        # Fuse banner (shown if 30s anti-crash guard tripped)
+        self.fuse_card = CardGroup()
+        fuse_row = QWidget()
+        fl = QHBoxLayout(fuse_row)
+        fl.setContentsMargins(16, 10, 16, 10)
+        fcol = QVBoxLayout()
+        self.fuse_title = QLabel(self.m.t('cheats.fuseTrippedTitle'))
+        self.fuse_title.setStyleSheet(f'color: {style.AMBER}; font-weight: 700;')
+        self.fuse_msg = QLabel('')
+        self.fuse_msg.setObjectName('muted')
+        self.fuse_msg.setWordWrap(True)
+        fcol.addWidget(self.fuse_title)
+        fcol.addWidget(self.fuse_msg)
+        fl.addLayout(fcol, 1)
+        fuse_dismiss = QPushButton(self.m.t('cheats.fuseDismiss'))
+        fuse_dismiss.clicked.connect(self._dismiss_fuse)
+        fl.addWidget(fuse_dismiss)
+        self.fuse_card.add_row(fuse_row)
+        self.fuse_card.hide()
+        lay.addWidget(self.fuse_card)
+
+        # Master switch, Build ID, Online status & Selective Bake mode card
         top_group = CardGroup()
         mrow = QWidget()
         mrl = QHBoxLayout(mrow)
-        mrl.setContentsMargins(18, 12, 18, 12)
+        mrl.setContentsMargins(18, 10, 18, 10)
         mcol = QVBoxLayout()
         mt = QLabel(self.m.t('cheats.master'))
         mt.setObjectName('rowTitle')
@@ -385,7 +569,7 @@ class CheatsDialog(QDialog):
 
         brow = QWidget()
         brl = QHBoxLayout(brow)
-        brl.setContentsMargins(18, 12, 18, 12)
+        brl.setContentsMargins(18, 10, 18, 10)
         bt = QLabel(self.m.t('cheats.buildLabel'))
         bt.setObjectName('rowTitle')
         brl.addWidget(bt, 1)
@@ -393,10 +577,62 @@ class CheatsDialog(QDialog):
         bval.setObjectName('mono')
         brl.addWidget(bval)
         top_group.add_row(brow)
+        top_group.add_divider()
+
+        # Online database status row
+        frow = QWidget()
+        frl = QHBoxLayout(frow)
+        frl.setContentsMargins(18, 10, 18, 10)
+        fscol = QVBoxLayout()
+        self.fetch_title_lbl = QLabel(self.m.t('cheats.fetch.statusIdle'))
+        self.fetch_title_lbl.setObjectName('rowTitle')
+        self.fetch_detail_lbl = QLabel('')
+        self.fetch_detail_lbl.setObjectName('muted')
+        self.fetch_detail_lbl.setWordWrap(True)
+        fscol.addWidget(self.fetch_title_lbl)
+        fscol.addWidget(self.fetch_detail_lbl)
+        frl.addLayout(fscol, 1)
+        self.compare_btn = QPushButton(self.m.t('cheats.fetch.viewCandidate'))
+        self.compare_btn.clicked.connect(self._open_online_preview)
+        self.compare_btn.hide()
+        frl.addWidget(self.compare_btn)
+        top_group.add_row(frow)
+
+        # Selective bake mode row
+        self.bake_mode_divider = top_group.add_divider()
+        self.bake_mode_row = QWidget()
+        bml = QHBoxLayout(self.bake_mode_row)
+        bml.setContentsMargins(18, 10, 18, 10)
+        bmcol = QVBoxLayout()
+        bm_title = QLabel(self.m.t('cheats.bakeMode.title'))
+        bm_title.setObjectName('rowTitle')
+        bm_note = QLabel(self.m.t('cheats.bakeMode.note'))
+        bm_note.setObjectName('muted')
+        bm_note.setWordWrap(True)
+        bmcol.addWidget(bm_title)
+        bmcol.addWidget(bm_note)
+        bml.addLayout(bmcol, 1)
+        self.bake_mode_seg = LauncherSegmented(
+            [
+                (cheats_mod.BAKE_MODE_ALL, self.m.t('cheats.bakeMode.all')),
+                (cheats_mod.BAKE_MODE_SELECTED, self.m.t('cheats.bakeMode.selected')),
+            ],
+            selected=cheats_mod.BAKE_MODE_ALL,
+        )
+        self.bake_mode_seg.changed.connect(self._on_bake_mode_changed)
+        bml.addWidget(self.bake_mode_seg)
+        top_group.add_row(self.bake_mode_row)
         lay.addWidget(top_group)
+
+        # Overview card
+        self.overview_lbl = QLabel('')
+        self.overview_lbl.setObjectName('muted')
+        self.overview_lbl.setWordWrap(True)
+        lay.addWidget(self.overview_lbl)
 
         self.status_lbl = QLabel('')
         self.status_lbl.setObjectName('muted')
+        self.status_lbl.setWordWrap(True)
         lay.addWidget(self.status_lbl)
 
         self.scroll = QScrollArea()
@@ -408,8 +644,23 @@ class CheatsDialog(QDialog):
         self.scroll.setWidget(self.list_host)
         lay.addWidget(self.scroll, 1)
 
+        # Windows-specific transfer guidance matching current ipa_kind
+        self.win_hint_lbl = QLabel(self._win_transfer_hint())
+        self.win_hint_lbl.setObjectName('muted')
+        self.win_hint_lbl.setWordWrap(True)
+        lay.addWidget(self.win_hint_lbl)
+
         foot = QHBoxLayout()
-        foot.addStretch(1)
+        self.fast_bake_btn = QPushButton(self.m.t('cheats.fastBake'))
+        self.fast_bake_btn.setObjectName('primary')
+        self.fast_bake_btn.clicked.connect(self._run_fast_bake)
+        foot.addWidget(self.fast_bake_btn)
+
+        self.fast_bake_reason = QLabel('')
+        self.fast_bake_reason.setObjectName('muted')
+        self.fast_bake_reason.setWordWrap(True)
+        foot.addWidget(self.fast_bake_reason, 1)
+
         done_btn = QPushButton(self.m.t('free.done'))
         done_btn.setObjectName('creamPill')
         done_btn.clicked.connect(self.accept)
@@ -419,16 +670,99 @@ class CheatsDialog(QDialog):
         self._reload()
         install_keyboard_focus_filter(self)
 
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self._fetch_gen += 1
+        super().closeEvent(event)
+
+    def _win_transfer_hint(self) -> str:
+        kind = getattr(self.m, 'ipa_kind', 'shared')
+        key = {
+            'framework': 'cheats.fastBakeWinHint.framework',
+            'oneGame': 'cheats.fastBakeWinHint.oneGame',
+        }.get(kind, 'cheats.fastBakeWinHint.shared')
+        return self.m.t(key)
+
+    def _refresh_fetch_card(self) -> None:
+        can_fetch = (not self._fetching) and bool(cheats_mod.normalize_hex16(self.game.title_id) and self.build_id)
+        self.fetch_btn.setEnabled(can_fetch)
+        if self._fetching:
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.fetching'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.fetchingDetail'))
+            self.compare_btn.hide()
+            return
+        if not self.build_id:
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusIdle'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNoBuild'))
+            self.compare_btn.hide()
+            return
+        rec = feat.CheatFiles.load_fetch_receipt(self.folder, self.build_id)
+        if rec is None:
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusIdle'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailIdle'))
+            self.compare_btn.hide()
+            return
+        if rec.status == 'found':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusFetched', rec.entry_count))
+            if rec.sources:
+                self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailFetched', ', '.join(rec.sources)))
+            else:
+                self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailFetchedNoSource'))
+        elif rec.status == 'preserved':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusPreserved'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
+        elif rec.status == 'not_found':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNotFound'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+        elif rec.status == 'offline':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusOffline'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
+        else:
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusIdle'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailIdle'))
+        self.compare_btn.setVisible(
+            self._online_candidate is not None and self._online_candidate.build_id == self.build_id
+        )
+
     def _reload(self) -> None:
         while self.list_layout.count():
             it = self.list_layout.takeAt(0)
             if it.widget():
                 it.widget().deleteLater()
 
+        tripped = feat.CheatFiles.load_tripped_receipt(self.folder)
+        if tripped is not None:
+            if tripped.items:
+                self.fuse_msg.setText(self.m.t('cheats.fuseTrippedItems', ', '.join(tripped.items)))
+            else:
+                self.fuse_msg.setText(self.m.t('cheats.fuseTrippedMaster'))
+            self.fuse_card.show()
+        else:
+            self.fuse_card.hide()
+
+        self._refresh_fetch_card()
         master_on, files = feat.CheatFiles.load_folder(self.folder, self.game.title_id)
+        self.master_sw.blockSignals(True)
         self.master_sw.setChecked(master_on)
+        self.master_sw.blockSignals(False)
+
+        curr_file = next(
+            (bf for bf in files if self.build_id is None or bf.build_id.upper() == self.build_id.upper()),
+            None,
+        )
+        sel = (
+            feat.CheatFiles.load_bake_selection(self.folder, curr_file.build_id)
+            if curr_file is not None
+            else cheats_mod.CheatBakeSelection()
+        )
+        self._bake_selection = sel
+        self.bake_mode_seg.set_selected(sel.mode)
+        self.bake_mode_row.setVisible(curr_file is not None)
+        if self.bake_mode_divider is not None:
+            self.bake_mode_divider.setVisible(curr_file is not None)
 
         if not files:
+            self.overview_lbl.setText('')
+            self._update_fast_bake_controls(curr_file=None, summary=cheats_mod.CheatCapabilitySummary())
             empty = CardGroup()
             r = QWidget()
             rl = QHBoxLayout(r)
@@ -442,35 +776,84 @@ class CheatsDialog(QDialog):
             self.list_layout.addStretch(1)
             return
 
+        active_summary = cheats_mod.CheatCapabilitySummary()
+        selected_set = set(sel.selected_names)
+
         for bf in files:
             is_curr = (self.build_id is None) or (bf.build_id.upper() == self.build_id.upper())
             badge = self.m.t('cheats.thisBuild') if is_curr else self.m.t('cheats.otherBuild')
             grp = CardGroup(title=f'{bf.build_id} · {badge}')
-            for idx, ch in enumerate(bf.cheats):
+            analyses = [
+                cheats_mod.analyze_cheat_entry(
+                    ch,
+                    main_rx_end=self.main_rx_end,
+                    trampolines=self.trampolines if is_curr else None,
+                )
+                for ch in bf.cheats
+            ]
+            if is_curr:
+                active_summary = cheats_mod.CheatCapabilitySummary.from_analyses(analyses)
+
+            for idx, an in enumerate(analyses):
+                ch = an.item
                 if idx > 0:
                     grp.add_divider()
                 row = QWidget()
                 rl = QHBoxLayout(row)
                 rl.setContentsMargins(18, 10, 18, 10)
+                rl.setSpacing(10)
+
+                if is_curr and sel.mode == cheats_mod.BAKE_MODE_SELECTED and ch.is_valid and not ch.is_master and an.capability != cheats_mod.CAP_UNSAFE_CODE:
+                    cb = QCheckBox()
+                    cb.setChecked(ch.name in selected_set)
+                    cb.toggled.connect(
+                        lambda checked, b=bf.build_id, cname=ch.name: self._on_bake_item_toggled(b, cname, checked)
+                    )
+                    rl.addWidget(cb)
+
                 col = QVBoxLayout()
                 t_lbl = QLabel(ch.name)
                 t_lbl.setObjectName('rowTitle')
                 col.addWidget(t_lbl)
-                if not ch.is_valid:
-                    sub = QLabel(self.m.t('cheats.broken'))
-                    sub.setStyleSheet(f'color: {style.RED}; font-size: 11.5px;')
-                    col.addWidget(sub)
-                elif ch.is_master:
-                    sub = QLabel(self.m.t('cheats.alwaysOn'))
-                    sub.setObjectName('muted')
-                    col.addWidget(sub)
-                elif ch.runs_once:
-                    sub = QLabel(self.m.t('cheats.once'))
-                    sub.setObjectName('muted')
+
+                sub_parts: list[str] = []
+                sub_color = ''
+                if an.capability == cheats_mod.CAP_MALFORMED:
+                    sub_parts.append(self.m.t('cheats.broken'))
+                    sub_color = style.RED
+                elif an.capability == cheats_mod.CAP_UNSAFE_CODE:
+                    sub_parts.append(self.m.t('cheats.cap.unsafeCode'))
+                    if an.unsafe_detail:
+                        sub_parts.append(self.m.t('cheats.unsafeDetail', an.unsafe_detail))
+                    sub_color = style.RED
+                elif an.capability == cheats_mod.CAP_CODE_BAKED:
+                    sub_parts.append(self.m.t('cheats.cap.codeBaked'))
+                    sub_color = style.GREEN
+                elif an.capability == cheats_mod.CAP_CODE_NEEDS_BAKE:
+                    sub_parts.append(self.m.t('cheats.cap.codeNeedsBake'))
+                    sub_color = style.AMBER
+                elif an.capability == cheats_mod.CAP_FIXED_HEAP:
+                    sub_parts.append(self.m.t('cheats.fixedAddressBadge'))
+                    sub_color = style.AMBER
+                else:
+                    sub_parts.append(self.m.t('cheats.cap.dataReady'))
+
+                if ch.is_master and ch.is_valid:
+                    sub_parts.append(self.m.t('cheats.alwaysOn'))
+                elif ch.runs_once and an.capability == cheats_mod.CAP_DATA_READY:
+                    sub_parts.append(self.m.t('cheats.once'))
+
+                if sub_parts:
+                    sub = QLabel(' · '.join(sub_parts))
+                    if sub_color:
+                        sub.setStyleSheet(f'color: {sub_color}; font-size: 11.5px;')
+                    else:
+                        sub.setObjectName('muted')
+                    sub.setWordWrap(True)
                     col.addWidget(sub)
                 rl.addLayout(col, 1)
 
-                if ch.is_valid and not ch.is_master and is_curr:
+                if ch.is_valid and not ch.is_master and is_curr and an.capability != cheats_mod.CAP_UNSAFE_CODE:
                     sw = LauncherSwitch(ch.name in bf.enabled)
                     sw.toggled.connect(
                         lambda checked, b=bf.build_id, cname=ch.name: feat.CheatFiles.set_cheat_enabled(
@@ -482,8 +865,154 @@ class CheatsDialog(QDialog):
             self.list_layout.addWidget(grp)
         self.list_layout.addStretch(1)
 
+        stat_parts: list[str] = []
+        if active_summary.data_ready:
+            stat_parts.append(self.m.t('cheats.stat.dataReady', active_summary.data_ready))
+        if active_summary.code_baked:
+            stat_parts.append(self.m.t('cheats.stat.codeBaked', active_summary.code_baked))
+        if active_summary.code_needs_bake:
+            stat_parts.append(self.m.t('cheats.stat.codeNeedsBake', active_summary.code_needs_bake))
+        if active_summary.fixed_heap:
+            stat_parts.append(self.m.t('cheats.stat.fixedHeap', active_summary.fixed_heap))
+        if active_summary.unsafe_code:
+            stat_parts.append(self.m.t('cheats.stat.unsafeCode', active_summary.unsafe_code))
+        if active_summary.code_needs_bake > 0:
+            hint = self.m.t('cheats.overview.needsBakeHint', active_summary.code_needs_bake)
+        elif active_summary.code_baked > 0:
+            hint = self.m.t('cheats.overview.allBakedHint')
+        elif active_summary.data_ready > 0:
+            hint = self.m.t('cheats.overview.allDataHint')
+        else:
+            hint = ''
+        self.overview_lbl.setText(' · '.join(stat_parts) + (f'\n{hint}' if hint else ''))
+        self._update_fast_bake_controls(curr_file=curr_file, summary=active_summary)
+
+    def _update_fast_bake_controls(
+        self,
+        *,
+        curr_file: cheats_mod.CheatBuildFile | None,
+        summary: cheats_mod.CheatCapabilitySummary,
+    ) -> None:
+        can_run, why = self.m.can_fast_bake_cheats(
+            self.game.title_id,
+            work_dir=self.game.work_dir,
+            out_dir=self.game.output_dir or self.m.out_dir,
+        )
+        has_bakeable = curr_file is not None and (
+            summary.code_needs_bake > 0
+            or summary.code_baked > 0
+            or (self._bake_selection.mode == cheats_mod.BAKE_MODE_SELECTED and bool(self._bake_selection.selected_names))
+        )
+        enabled = bool(can_run and has_bakeable and not self._fetching)
+        self.fast_bake_btn.setEnabled(enabled)
+        self.fast_bake_reason.setText('' if enabled else (why if not can_run else ''))
+
     def _on_master_toggled(self, checked: bool) -> None:
         feat.CheatFiles.set_master(self.folder, self.game.title_id, checked)
+
+    def _on_bake_mode_changed(self, mode: str) -> None:
+        if not self.build_id:
+            return
+        cur_names = list(self._bake_selection.selected_names)
+        if mode == cheats_mod.BAKE_MODE_SELECTED and not cur_names:
+            # Pre-seed selection with currently enabled cheats so the user starts from a sensible set.
+            _, files = feat.CheatFiles.load_folder(self.folder, self.game.title_id)
+            curr = next((bf for bf in files if bf.build_id.upper() == self.build_id.upper()), None)
+            if curr is not None:
+                cur_names = [ch.name for ch in curr.cheats if ch.is_valid and not ch.is_master and ch.name in curr.enabled]
+        feat.CheatFiles.save_bake_selection(self.folder, self.build_id, mode, cur_names)
+        self._reload()
+
+    def _on_bake_item_toggled(self, build_id: str, cheat_name: str, checked: bool) -> None:
+        sel = feat.CheatFiles.load_bake_selection(self.folder, build_id)
+        names = list(sel.selected_names)
+        if checked and cheat_name not in names:
+            names.append(cheat_name)
+        elif not checked and cheat_name in names:
+            names = [n for n in names if n != cheat_name]
+        feat.CheatFiles.save_bake_selection(self.folder, build_id, sel.mode, names)
+        self._bake_selection = feat.CheatFiles.load_bake_selection(self.folder, build_id)
+
+    def _dismiss_fuse(self) -> None:
+        feat.CheatFiles.clear_tripped_receipt(self.folder)
+        self.fuse_card.hide()
+
+    def _start_online_fetch(self) -> None:
+        if self._fetching or not self.build_id:
+            return
+        self._fetching = True
+        self._fetch_gen += 1
+        gen = self._fetch_gen
+        tid = self.game.title_id
+        bid = self.build_id
+        folder = self.folder
+        self._refresh_fetch_card()
+
+        def worker() -> None:
+            outcome = cheats_mod.fetch_online_cheats(tid, bid, folder)
+            self._fetchDone.emit(gen, outcome)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_fetch_done(self, gen: int, outcome: object) -> None:
+        if gen != self._fetch_gen:
+            return
+        self._fetching = False
+        if isinstance(outcome, cheats_mod.CheatFetchOutcome):
+            self._online_candidate = outcome.candidate
+            if outcome.status == 'found':
+                self.status_lbl.setText(self.m.t('cheats.fetch.done', outcome.entry_count))
+            elif outcome.status == 'preserved':
+                self.status_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
+            elif outcome.status == 'not_found':
+                self.status_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+            elif outcome.status == 'offline':
+                self.status_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
+        self._reload()
+
+    def _open_online_preview(self) -> None:
+        cand = self._online_candidate
+        if cand is None:
+            return
+        _, files = feat.CheatFiles.load_folder(self.folder, self.game.title_id)
+        curr = next((bf for bf in files if bf.build_id.upper() == cand.build_id.upper()), None)
+        local_cnt = len(curr.cheats) if curr is not None else 0
+        dlg = CheatsPreviewDialog(self.m, cand, local_cnt, self)
+        if dlg.exec() == QDialog.Accepted and dlg.chosen_action in ('merge', 'replace'):
+            cnt, bak = cheats_mod.apply_online_candidate(self.folder, cand, mode=dlg.chosen_action)
+            if dlg.chosen_action == 'merge':
+                self.status_lbl.setText(self.m.t('cheats.fetch.mergedDone', cnt, bak))
+            else:
+                self.status_lbl.setText(self.m.t('cheats.fetch.replacedDone', cnt, bak))
+            self._online_candidate = None
+            self._reload()
+
+    def _run_fast_bake(self) -> None:
+        if not self.build_id:
+            return
+        cheat_file: str | None = None
+        sel = feat.CheatFiles.load_bake_selection(self.folder, self.build_id)
+        if sel.mode == cheats_mod.BAKE_MODE_SELECTED:
+            src_txt = Path(self.folder) / f'{self.build_id}.txt'
+            stage_dir = Path(self.game.work_dir, '_selected_cheats') if self.game.work_dir else Path(self.folder, '.selected')
+            stage_file = stage_dir / f'{self.build_id}.txt'
+            written = feat.CheatFiles.write_filtered_cheat_file(src_txt, stage_file, sel.selected_names)
+            if written <= 0:
+                self.status_lbl.setText(self.m.t('cheats.nothingFound'))
+                return
+            cheat_file = str(stage_file)
+        ok, why = self.m.start_fast_bake_cheats(
+            self.game.title_id,
+            cheat_dir=self.folder,
+            cheat_file=cheat_file,
+            out_dir=self.game.output_dir or self.m.out_dir,
+            game_name=self.game.name,
+        )
+        if ok:
+            self.fast_bake_started = True
+            self.accept()
+        elif why:
+            self.status_lbl.setText(why)
 
     def _import_cheats(self) -> None:
         files, _ = QFileDialog.getOpenFileNames(
