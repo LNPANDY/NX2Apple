@@ -30,10 +30,10 @@ enum PackageTitleID {
     /// game and an update or add-on meta NCA, the base game Title ID wins. nil when the package has no readable meta NCA or when
     /// the key does not open it.
     static func read(_ path: String, headerKey: [UInt8]) -> UInt64? {
-        guard headerKey.count == 32, case let .pfs0(ncas) = KeyCheck.readContainer(path) else { return nil }
+        guard case let .pfs0(ncas) = KeyCheck.readContainer(path) else { return nil }
         var metaIDs: [UInt64] = []
         for nca in ncas {
-            guard let plain = KeyCheck.xts(nca.header, key: headerKey, encrypt: false),
+            guard let plain = KeyCheck.plainHeader(nca.header, headerKey: headerKey),
                   let found = programID(header: plain),
                   found.meta else { continue }
             metaIDs.append(found.id)

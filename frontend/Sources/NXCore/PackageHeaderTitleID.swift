@@ -28,7 +28,6 @@ package enum PackageHeaderTitleID {
     }
 
     package static func read(path: String, headerKey: [UInt8]) -> UInt64? {
-        guard headerKey.count == 32 else { return nil }
         let ext = (path as NSString).pathExtension.lowercased()
         let headers: [[UInt8]]
         if ext == "xci" || ext == "xcz" {
@@ -43,7 +42,7 @@ package enum PackageHeaderTitleID {
 
         var metaIDs: [UInt64] = []
         for enc in headers {
-            guard let plain = aesXTS(enc, key: headerKey, encrypt: false),
+            guard let plain = plainHeader(enc, headerKey: headerKey),
                   let found = programID(header: plain),
                   found.meta else { continue }
             metaIDs.append(found.id)
@@ -51,6 +50,18 @@ package enum PackageHeaderTitleID {
         if let base = metaIDs.first(where: { $0 & 0x1FFF == 0 }) { return base }
         if let aligned = metaIDs.first(where: { $0 & 0xFFF == 0 }) { return aligned }
         return metaIDs.first
+    }
+
+    package static func isPlainHeader(_ h: [UInt8]) -> Bool {
+        guard h.count >= headerBytes else { return false }
+        let magic = String(bytes: h[0x200..<0x204], encoding: .ascii) ?? ""
+        return magic == "NCA3" || magic == "NCA2"
+    }
+
+    package static func plainHeader(_ h: [UInt8], headerKey: [UInt8]?) -> [UInt8]? {
+        if isPlainHeader(h) { return h }
+        guard let headerKey, headerKey.count == 32 else { return nil }
+        return aesXTS(h, key: headerKey, encrypt: false)
     }
 
     package static func loadHeaderKey(keysPath: String) -> [UInt8]? {

@@ -133,4 +133,13 @@ final class PackageControlTests: XCTestCase {
         let validXCI = try write(F.xci([("c.nca", F.controlNCA(programID: titleID, nacp: F.nacp(names), rightsID: nil))]), "ShortSource.xci")
         XCTAssertNil(read(validXCI, keys: shortKeys))
     }
+
+    func testPlaintextNCAHeaderControlNCAIsRead() throws {
+        var nca = F.controlNCA(programID: titleID, nacp: F.nacp(names), rightsID: nil, encrypted: false)
+        // Decrypt the synthetic NCA header once to simulate a repacked package carrying an unencrypted NCA3 header.
+        let plainHeader = try XCTUnwrap(KeyCheck.xts(Array(nca[0..<0xC00]), key: F.headerKey, encrypt: false))
+        nca.replaceSubrange(0..<0xC00, with: plainHeader)
+        let nsp = try write(F.partition([("c.nca", nca)]), "PlainHeader.nsp")
+        XCTAssertEqual(read(nsp), expected)
+    }
 }

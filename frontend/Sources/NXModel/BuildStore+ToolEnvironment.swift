@@ -34,6 +34,10 @@ extension BuildStore {
         denv.merge(BundledTools.environment(for: py)) { $1 }
         // The engine finds the build seeds itself (build_seed.py): a moved seed root goes to every engine process (BuildCacheRoots)
         denv.merge(seedEnvironment) { $1 }
+        // Forward DMSH_CAS when explicitly configured in the launcher environment so shader CAS stays on fast local storage.
+        if let cas = launcherEnvironment["DMSH_CAS"]?.trimmingCharacters(in: .whitespacesAndNewlines), !cas.isEmpty {
+            denv["DMSH_CAS"] = cas
+        }
         return ProxyEnvironment.merged(into: denv)
     }
 }
