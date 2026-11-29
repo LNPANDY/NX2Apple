@@ -8828,6 +8828,190 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                     build_app.main([str(out_ipa)])
                 self.assertEqual(ctx_mp.exception.code, 1)
 
+    def test_swift_cdecl_stubs_cover_all_windows_direct_calls(self) -> None:
+        import re
+
+        repo_root = Path(__file__).resolve().parents[2]
+        engine_root = repo_root / 'engine'
+        swift_dir = engine_root / 'dm' / 'ios' / 'Sources'
+        win_ios_dir = QT / 'nspb_qt' / 'win' / 'ios'
+        self.assertTrue(swift_dir.is_dir(), f'missing synced engine sources: {swift_dir}')
+
+        def strip_comments(src: str, *, strip_strings: bool) -> str:
+            out: list[str] = []
+            i = 0
+            n = len(src)
+            while i < n:
+                ch = src[i]
+                nxt = src[i + 1] if i + 1 < n else ''
+                if ch == '/' and nxt == '/':
+                    out.append('  ')
+                    i += 2
+                    while i < n and src[i] != '\n':
+                        out.append(' ')
+                        i += 1
+                    continue
+                if ch == '/' and nxt == '*':
+                    out.append('  ')
+                    i += 2
+                    while i < n:
+                        if src[i] == '*' and i + 1 < n and src[i + 1] == '/':
+                            out.append('  ')
+                            i += 2
+                            break
+                        out.append('\n' if src[i] == '\n' else ' ')
+                        i += 1
+                    continue
+                if ch in ('"', "'"):
+                    quote = ch
+                    out.append(quote)
+                    i += 1
+                    while i < n:
+                        c = src[i]
+                        if c == '\\' and i + 1 < n:
+                            if strip_strings:
+                                out.append(' ')
+                                out.append('\n' if src[i + 1] == '\n' else ' ')
+                            else:
+                                out.append(c)
+                                out.append(src[i + 1])
+                            i += 2
+                            continue
+                        if c == quote:
+                            out.append(quote)
+                            i += 1
+                            break
+                        out.append('\n' if (strip_strings and c == '\n') else (' ' if strip_strings else c))
+                        i += 1
+                    continue
+                out.append(ch)
+                i += 1
+            return ''.join(out)
+
+        def strip_ifndef_block(src: str, macro: str) -> str:
+            out: list[str] = []
+            # Stack entries: (is_target_ifndef, currently_emitting)
+            stack: list[tuple[bool, bool]] = []
+            target_re = re.compile(rf'^\s*#\s*ifndef\s+{re.escape(macro)}\b')
+            if_re = re.compile(r'^\s*#\s*if(?:def|ndef)?\b')
+            else_re = re.compile(r'^\s*#\s*(?:else|elif)\b')
+            endif_re = re.compile(r'^\s*#\s*endif\b')
+            for line in src.splitlines(keepends=True):
+                if target_re.match(line):
+                    stack.append((True, False))
+                    out.append('\n' if line.endswith('\n') else '')
+                    continue
+                if if_re.match(line):
+                    parent_emit = all(e for _, e in stack)
+                    stack.append((False, parent_emit))
+                    out.append(line if parent_emit else ('\n' if line.endswith('\n') else ''))
+                    continue
+                if else_re.match(line) and stack:
+                    is_target, cur_emit = stack[-1]
+                    if is_target:
+                        stack[-1] = (True, not cur_emit)
+                        out.append('\n' if line.endswith('\n') else '')
+                        continue
+                if endif_re.match(line) and stack:
+                    is_target, _ = stack.pop()
+                    if is_target:
+                        out.append('\n' if line.endswith('\n') else '')
+                        continue
+                if all(e for _, e in stack):
+                    out.append(line)
+                else:
+                    out.append('\n' if line.endswith('\n') else '')
+            return ''.join(out)
+
+        cdecl_syms: set[str] = set()
+        for swift_file in sorted(swift_dir.glob('*.swift')):
+            cleaned_swift = strip_comments(swift_file.read_text(encoding='utf-8'), strip_strings=False)
+            cdecl_syms.update(re.findall(r'@_cdecl\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)', cleaned_swift))
+        self.assertTrue(
+            {'dm_show_launcher', 'dm_game_menu', 'dm_prewarm_upload_schedule', 'dm_cheat_scanner_teardown'}
+            <= cdecl_syms,
+            f'unexpected Swift @_cdecl scan result: {sorted(cdecl_syms)}',
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_gen = Path(td)
+            (fake_gen / 'game_profile.h').write_text('// stub\n', encoding='utf-8')
+            host_files, _ = build_app.host_sources(engine_root, fake_gen)
+        host_c_m = [p for p in host_files if p.suffix in ('.c', '.m', '.mm')]
+
+        semi = chr(59)
+        decl_prefix_re = re.compile(
+            rf'(?:^|[{semi}{{}}])\s*'
+            r'(?:extern\s+|static\s+|inline\s+|__attribute__\s*\(\([^)]*\)\)\s*)*'
+            r'(?:[A-Za-z_][A-Za-z0-9_]*\s+[\s\*]*)$'
+        )
+        def direct_calls(sources: list[Path]) -> dict[str, list[str]]:
+            refs: dict[str, list[str]] = {}
+            for src_path in sources:
+                cleaned = strip_comments(src_path.read_text(encoding='utf-8', errors='replace'), strip_strings=True)
+                for sym in sorted(cdecl_syms):
+                    sym_esc = re.escape(sym)
+                    if not re.search(rf'\b{sym_esc}\b', cleaned):
+                        continue
+                    weak_re = re.compile(
+                        rf'__attribute__\s*\(\([^)]*\bweak(?:_import)?\b[^)]*\)\)[^{semi}{{}}]*\b{sym_esc}\b'
+                        rf'|\b{sym_esc}\b[^{semi}{{}}]*__attribute__\s*\(\([^)]*\bweak(?:_import)?\b[^)]*\)\)'
+                    )
+                    if weak_re.search(cleaned):
+                        continue
+                    for m in re.finditer(rf'\b{sym_esc}\b', cleaned):
+                        prefix = cleaned[max(0, m.start() - 160):m.start()]
+                        if decl_prefix_re.search(prefix):
+                            continue
+                        refs.setdefault(sym, []).append(str(src_path.relative_to(repo_root)))
+                        break
+            return refs
+
+        def defined_in(sources: list[Path], *, framework_mode: bool) -> set[str]:
+            found: set[str] = set()
+            for src_path in sources:
+                text = src_path.read_text(encoding='utf-8', errors='replace')
+                if framework_mode:
+                    text = strip_ifndef_block(text, 'DM_SHELL_FRAMEWORK')
+                cleaned = strip_comments(text, strip_strings=True)
+                for sym in cdecl_syms:
+                    def_re = re.compile(rf'\b{re.escape(sym)}\s*\([^{semi}{{}}]*\)\s*\{{')
+                    if def_re.search(cleaned):
+                        found.add(sym)
+            return found
+
+        standalone_callers = host_c_m + sorted(swift_dir.glob('*.m'))
+        framework_callers = host_c_m + [
+            engine_root / 'dm' / 'ios' / 'framework' / 'DmGameMarker.m',
+            engine_root / 'dm' / 'ios' / 'framework' / 'ShellGlue.m',
+            swift_dir / 'front_ios.m',
+            swift_dir / 'DmGamepad.m',
+            swift_dir / 'CloudSaves.m',
+            swift_dir / 'DataBookmark.m',
+        ]
+        win_ios_sources = [win_ios_dir / 'Launcher.m']
+        build_app_text = (QT / 'nspb_qt' / 'win' / 'build_app.py').read_text(encoding='utf-8')
+        self.assertIn("HERE / 'ios/Launcher.m'", build_app_text)
+
+        standalone_needed = direct_calls(standalone_callers)
+        standalone_defined = defined_in(win_ios_sources, framework_mode=False)
+        self.assertEqual(
+            sorted(set(standalone_needed) - standalone_defined),
+            [],
+            f'standalone Windows build is missing Swift @_cdecl stub(s): {standalone_needed}',
+        )
+
+        framework_needed = direct_calls(framework_callers)
+        framework_defined = defined_in(
+            win_ios_sources + [engine_root / 'dm' / 'ios' / 'framework' / 'ShellGlue.m'],
+            framework_mode=True,
+        )
+        self.assertEqual(
+            sorted(set(framework_needed) - framework_defined),
+            [],
+            f'framework Windows build is missing Swift @_cdecl stub(s): {framework_needed}',
+        )
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

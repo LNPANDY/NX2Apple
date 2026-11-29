@@ -1327,7 +1327,7 @@ def main(argv: list[str] | None = None) -> int:
         files += [p.resolve() for p in ios_sources]
         files.append((HERE / 'ios/Launcher.m').resolve())
         files.append(es.resolve())
-    # our Launcher.m replaces Launcher.swift / GameMenu.swift and adds no Swift file
+    # our Launcher.m replaces Launcher.swift / GameMenu.swift and stubs the remaining Swift @_cdecl entry points
     frameworks = framework_list(sdk, files)
     if framework_only:
         for req_fw in ('UIKit', 'UserNotifications'):

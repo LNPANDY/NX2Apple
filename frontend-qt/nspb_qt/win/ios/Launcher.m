@@ -717,6 +717,16 @@ void *dm_game_menu(void) {
     return (void *)CFBridgingRetain(menu);
 }
 
+#pragma mark - Swift stubs
+
+// PrewarmUpload.swift and GameMenuCheats.swift are not compiled on Windows, so direct calls
+// from front_ios.m need empty stubs in both standalone app and DmShellGame framework builds.
+__attribute__((used))
+void dm_prewarm_upload_schedule(void) {}
+
+__attribute__((used))
+void dm_cheat_scanner_teardown(void) {}
+
 #ifndef DM_SHELL_FRAMEWORK
 #pragma mark - entry point
 
