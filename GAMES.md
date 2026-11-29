@@ -1,6 +1,6 @@
 # Games
 
-Every game this fork has a profile for, with the update NSP each one needs. The player's page is [README.md](README.md), and [dm/games/README.md](https://github.com/seedds/nxnative/blob/2c3702e913c5a1a66238ce590e8ec8ae9a7c8ee6/dm/games/README.md) lists the same games with the engine's own notes on each. This page is the full list, so the README stays short. 中文：[GAMES.zh-CN.md](GAMES.zh-CN.md).
+Every game this fork has a profile for, with the update NSP each one needs. The player's page is [README.md](README.md), and [dm/games/README.md](https://github.com/seedds/nxnative/blob/2c3702e913c5a1a66238ce590e8ec8ae9a7c8ee6/dm/games/README.md) lists the same games with the engine's own notes on each. This page is the full list, so the README stays short. 中文：[GAMES.zh-CN.md](GAMES.zh-CN.md). Searchable index: [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
 ## Gallery
 
