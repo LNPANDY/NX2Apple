@@ -1111,7 +1111,8 @@ def main(argv: list[str] | None = None) -> int:
             first = c1.read_text(encoding='utf-8').splitlines()[0]
         except (OSError, IndexError):
             first = ''
-        if inputs and not first.startswith(f'# chain b-{v} inputs {inputs} '):
+        c1_prefix = f'# chain b-{v} inputs {inputs}'
+        if inputs and first != c1_prefix and not first.startswith(c1_prefix + ' '):
             die(f'{c1} is missing or not made from these libraries (chain {v}, inputs {inputs}): '
                 'a full shader build makes it')
 
