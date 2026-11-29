@@ -2431,7 +2431,7 @@ index 145e025..eb2184f 100644
 +            (root / 'profile').mkdir()
 +            (root / 'profile/shader_map.tsv').write_text('')
 +
-+            def fake_extract_dump(ex, ver, src, app):
++            def fake_extract_dump(ex, ver, src, app, total=None):
 +                vdir = ex / ver
 +                (vdir / 'ExeFS').mkdir(parents=True, exist_ok=True)
 +                (vdir / 'ExeFS/main').write_bytes(b'main')

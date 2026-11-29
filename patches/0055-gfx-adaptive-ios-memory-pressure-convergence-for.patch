@@ -1,4 +1,4 @@
-From 4491661e689f668fc176598d47d6d29c5761dbb4 Mon Sep 17 00:00:00 2001
+From e3e0411d7ecb5c3e6e27b3fc20dcd78ff756ea65 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:59 +0800
 Subject: [PATCH] gfx: iOS memory convergence, mip skip, MetalFX 30-to-60, and
@@ -26,9 +26,10 @@ Issue: none
  dm/gfx/tests/t_rt_recycle.m               | 156 ++++
  dm/gfx/tests/t_rt_recycle_policy.c        | 169 +++++
  dm/gfx/tests/t_serial_owner.m             |  30 +
+ dm/gfx/tests/t_sparse_copy.m              |   2 +-
  dm/ios/tests/launcher_storage_check.swift |   2 +-
  dm/tools/tests/test_launcher_settings.py  |  14 +-
- 18 files changed, 2884 insertions(+), 91 deletions(-)
+ 19 files changed, 2885 insertions(+), 92 deletions(-)
  create mode 100644 dm/gfx/msl/fgmv.metal
  create mode 100644 dm/gfx/nvn/nvn_framegen.inc
  create mode 100644 dm/gfx/nvn/nvn_mip_skip.h
@@ -3707,6 +3708,19 @@ index b50547f..954453a 100644
      {   // more finalized serials than NGHOST resolved every frame (Ocarina of Time streaming an area in): none goes while in use and none is put again; once idle they go,
          // GHOST_TRIM a commit at most, until the table is back at NGHOST
          enum { BASE = 941000, N = 4 * NGHOST };
+diff --git a/dm/gfx/tests/t_sparse_copy.m b/dm/gfx/tests/t_sparse_copy.m
+index a95ae7d..848f2a0 100644
+--- a/dm/gfx/tests/t_sparse_copy.m
++++ b/dm/gfx/tests/t_sparse_copy.m
+@@ -139,7 +139,7 @@ static void sparse_pattern(pool_t *virt, pool_t *phys, uint8_t *pmem) {
+         CHECK(!nvn_deswizzle(&t.d, 0, 0, storage, want, Pitch), "CPU reference deswizzles the sparse bytes");
+         free(storage);
+         uint64_t stamp;
+-        id<MTLTexture> mt = pkg_upload(&t, &stamp, nil, 0, nil, NULL, 0, NULL);
++        id<MTLTexture> mt = pkg_upload(&t, &stamp, nil, 0, nil, NULL, 0, NULL, NULL);
+         next_sub();
+         id<MTLBuffer> out = [g_dev newBufferWithLength:sizeof want options:MTLResourceStorageModeShared];
+         id<MTLCommandBuffer> cb = q_cb();
 diff --git a/dm/ios/tests/launcher_storage_check.swift b/dm/ios/tests/launcher_storage_check.swift
 index 88a294e..7016957 100644
 --- a/dm/ios/tests/launcher_storage_check.swift
