@@ -8490,6 +8490,80 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                     build_app.main([])
                 self.assertEqual(ctx.exception.code, 1)
 
+    def test_c1_full_header_accepts_exact_and_legacy_suffix_and_rejects_prefix_collision(self) -> None:
+        from nspb_qt.win import build_app, toolchain as tc
+
+        cases = [
+            ('exact_lf', b'# chain b-v0 inputs abcdef012345\n', True),
+            ('exact_crlf', b'# chain b-v0 inputs abcdef012345\r\n', True),
+            ('legacy_suffix', b'# chain b-v0 inputs abcdef012345 1\n', True),
+            ('prefix_collision', b'# chain b-v0 inputs abcdef0123459\n', False),
+            ('wrong_inputs', b'# chain b-v0 inputs deadbeef0000\n', False),
+            ('empty', b'', False),
+        ]
+        for label, header_bytes, should_pass in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as td:
+                fx = self._setup_minimal_fixture(Path(td), gfx='nvn', with_manifest=False)
+                (fx['gd'] / 'c1_full.tsv').write_bytes(header_bytes)
+                fake_gm = self._make_fake_game_module(fx['gd'])
+                fw_out = Path(td) / 'fw_c1'
+
+                def fake_py(script, *args, **_kw):
+                    sname = Path(script).name
+                    if sname == 'dmsh_chain.py':
+                        return 'abcdef012345'
+                    if sname == 'game.py' and args and args[0] in ('header', 'profile'):
+                        Path(args[2]).write_text('// stub\n', encoding='utf-8')
+                        return ''
+                    if sname == 'gen_embed.py':
+                        Path(args[-2]).write_text('.text\n', encoding='utf-8')
+                        return ''
+                    if sname == 'settings.py':
+                        Path(args[3]).write_text('{"schema":1,"settings":[]}', encoding='utf-8')
+                        return 'launcher.json'
+                    if sname == 'gen_manifest.py':
+                        Path(args[0]).write_text('{}\n', encoding='utf-8')
+                        return ''
+                    return ''
+
+                env_cur = {
+                    'NSPB_REPO': str(fx['repo']),
+                    'GAME': '0400A3A01EE4C000',
+                    'W': str(fx['w']),
+                    'PATCHED': str(fx['patched']),
+                    'ROMFS': str(fx['romfs']),
+                    'MSL_IOS': str(fx['msl_ios']),
+                    'GFXAPI': 'nvn',
+                    'DM_DISPLAY_NAME': 'Pokemon Pokopia',
+                    'DM_FRAMEWORK_ONLY': str(fw_out),
+                }
+                with (
+                    mock.patch.dict(os.environ, env_cur, clear=False),
+                    mock.patch.dict(sys.modules, {'game': fake_gm}),
+                    mock.patch.object(tc, 'ios_sdk', return_value=fx['sdk']),
+                    mock.patch.object(tc, 'sdk_version', return_value=('26.0', '23A344')),
+                    mock.patch.object(tc, 'llvm_tool', return_value=fx['clang']),
+                    mock.patch.object(tc, 'ensure_ld64_lld', return_value=(fx['lld'], '')),
+                    mock.patch.multiple(
+                        build_app,
+                        py=fake_py,
+                        romfs_has=lambda *_a, **_kw: True,
+                        shader_lib_has=lambda *_a, **_kw: True,
+                        shader_lib_stamp_lines=lambda *_a, **_kw: ['game\t0400A3A01EE4C000', 'inputs\tabcdef012345'],
+                        host_sources=lambda *_a, **_kw: ([], []),
+                        compat_rt_needed=lambda *_a, **_kw: False,
+                        compile_all=lambda *_a, **_kw: [],
+                        build_pso_archive=lambda *_a, **_kw: None,
+                        link_framework=lambda *_a, **_kw: (fw_out / 'DmGame0400A3A01EE4C000.framework' / 'DmGame0400A3A01EE4C000').write_bytes(b'dylib'),
+                    ),
+                ):
+                    if should_pass:
+                        self.assertEqual(build_app.main([]), 0)
+                    else:
+                        with self.assertRaises(SystemExit) as ctx:
+                            build_app.main([])
+                        self.assertEqual(ctx.exception.code, 1)
+
     def test_framework_only_generates_objc_namespace_and_passes_ascii_exported_symbol_flags(self) -> None:
         from nspb_qt.win import build_app, toolchain as tc
 
