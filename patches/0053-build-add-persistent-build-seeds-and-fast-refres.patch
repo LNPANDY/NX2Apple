@@ -14,17 +14,17 @@ Issue: LNPANDY/NX2Apple#1652
 ---
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
- dm/tools/build_seed.py                        | 3638 +++++++++++++++++
+ dm/tools/build_seed.py                        | 3756 +++++++++++++++++
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
- .../tests/test_build_seed_profile_version.py  |  521 +++
+ .../tests/test_build_seed_profile_version.py  |  873 ++++
  dm/tools/tests/test_build_seed_romfs_guard.py |  243 ++
  .../tests/test_build_seed_windows_dir_loop.py |  284 ++
  dm/tools/tests/test_build_seed_zstd.py        |  873 ++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
- scripts/build_ipa_from_nsp.py                 | 1224 ++++--
- 12 files changed, 6889 insertions(+), 273 deletions(-)
+ scripts/build_ipa_from_nsp.py                 | 1283 ++++--
+ 12 files changed, 7418 insertions(+), 273 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
  create mode 100644 dm/tools/tests/test_build_seed_profile_version.py
@@ -159,10 +159,10 @@ index d10de3e..c364f6f 100755
  if [ "$DM_COPY_ROMFS" != NO ] && [ -n "$AOC" ] && [ -d "$AOC" ]; then
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 new file mode 100755
-index 0000000..3208be4
+index 0000000..1d8d566
 --- /dev/null
 +++ b/dm/tools/build_seed.py
-@@ -0,0 +1,3638 @@
+@@ -0,0 +1,3756 @@
 +#!/usr/bin/env python3
 +"""Persistent build seed cache (Schema v1) for fast launcher/engine refreshes without NSPs or prod.keys."""
 +
@@ -632,6 +632,106 @@ index 0000000..3208be4
 +        except OSError:
 +            return False
 +    return False
++
++
++_SHADER_PKG_MAGIC = b'BTCDBTCD'
++_SHADER_PKG_ZERO_KEY = b'\x00' * 8
++_SHADER_PKG_SCAN_CHUNK = 1024 * 1024
++_SHADER_PKG_UNKEYED_SAMPLE = 64
++
++
++def _inspect_shader_pkg_bin_file(bin_path):
++    """Returns 'keyed', 'unkeyed', or 'empty' for one split shader .bin package."""
++    try:
++        st = os.lstat(bin_path)
++    except OSError:
++        return 'empty'
++    if not stat.S_ISREG(st.st_mode) or st.st_size < 16:
++        return 'empty'
++    zero_records = 0
++    tail = b''
++    try:
++        f, fst = _open_regular_nofollow(bin_path)
++    except (OSError, ValueError):
++        return 'empty'
++    if fst.st_size < 16:
++        f.close()
++        return 'empty'
++    try:
++        with f:
++            while True:
++                chunk = f.read(_SHADER_PKG_SCAN_CHUNK)
++                if not chunk:
++                    break
++                buf = tail + chunk
++                start = 0
++                tail = b''
++                while True:
++                    pos = buf.find(_SHADER_PKG_MAGIC, start)
++                    if pos == -1:
++                        tail = buf[-15:] if len(buf) > 15 else buf
++                        break
++                    if pos + 16 > len(buf):
++                        tail = buf[pos:]
++                        break
++                    if buf[pos + 8:pos + 16] != _SHADER_PKG_ZERO_KEY:
++                        return 'keyed'
++                    zero_records += 1
++                    if zero_records >= _SHADER_PKG_UNKEYED_SAMPLE:
++                        return 'unkeyed'
++                    start = pos + 8
++    except OSError:
++        return 'empty'
++    return 'unkeyed' if zero_records > 0 else 'empty'
++
++
++def inspect_shader_pkg_keys(pkg_dir):
++    """Classifies shader/pkg/*.bin records as 'keyed', 'unkeyed', or 'empty'."""
++    if not pkg_dir or not os.path.isdir(pkg_dir) or os.path.islink(pkg_dir):
++        return 'empty'
++    saw_keyed = False
++    stack = [pkg_dir]
++    visited = set()
++    while stack:
++        cur = stack.pop()
++        try:
++            cur_st = os.lstat(cur)
++        except OSError:
++            continue
++        if _is_symlink_or_reparse(cur, cur_st):
++            continue
++        loop_key = _dir_loop_key(cur, cur_st)
++        if loop_key in visited:
++            continue
++        visited.add(loop_key)
++        try:
++            with os.scandir(cur) as it:
++                entries = sorted(it, key=lambda e: e.name)
++        except OSError:
++            continue
++        sub_dirs = []
++        for entry in entries:
++            name = entry.name
++            if name.startswith('.') or '.tmp' in name:
++                continue
++            if entry.is_symlink():
++                continue
++            if entry.is_dir(follow_symlinks=False):
++                sub_dirs.append(entry.path)
++            elif entry.is_file(follow_symlinks=False) and name.endswith('.bin'):
++                state = _inspect_shader_pkg_bin_file(entry.path)
++                if state == 'unkeyed':
++                    return 'unkeyed'
++                if state == 'keyed':
++                    saw_keyed = True
++        for sd in reversed(sub_dirs):
++            stack.append(sd)
++    return 'keyed' if saw_keyed else 'empty'
++
++
++def shader_pkg_has_unkeyed_records(pkg_dir):
++    """Returns True if any split shader .bin under pkg_dir holds legacy zero-keyed records."""
++    return inspect_shader_pkg_keys(pkg_dir) == 'unkeyed'
 +
 +
 +def _normalize_romfs_identity(val):
@@ -1863,6 +1963,7 @@ index 0000000..3208be4
 +
 +    has_exefs = _dir_has_visible_files(exefs_dir)
 +    has_shader_pkg = _dir_has_visible_files(pkg_dir)
++    shader_pkg_unkeyed = shader_pkg_has_unkeyed_records(pkg_dir) if has_shader_pkg else False
 +    has_shader_ios = _dir_has_visible_files(ios_dir)
 +    has_metal_sources = _dir_has_visible_files(metal_dir)
 +    has_tables = (
@@ -1904,6 +2005,7 @@ index 0000000..3208be4
 +        'size_bytes': total_bytes,
 +        'has_exefs': has_exefs,
 +        'has_shader_pkg': has_shader_pkg,
++        'shader_pkg_unkeyed': shader_pkg_unkeyed,
 +        'has_shader_ios': has_shader_ios,
 +        'has_metal_sources': has_metal_sources,
 +        'has_tables': has_tables,
@@ -2651,12 +2753,22 @@ index 0000000..3208be4
 +    work_shader = os.path.join(work_p, 'shader')
 +    os.makedirs(work_shader, exist_ok=True)
 +
++    seed_pkg_dir = os.path.join(src_seed, 'shader', 'pkg')
++    work_pkg_dir = os.path.join(work_shader, 'pkg')
++    seed_pkg_state = inspect_shader_pkg_keys(seed_pkg_dir)
++    work_pkg_state = inspect_shader_pkg_keys(work_pkg_dir)
++    keep_work_pkg = (seed_pkg_state == 'unkeyed' and work_pkg_state == 'keyed')
++
 +    for sub in ('pkg', 'tables', 'ios', 'vk', 'gl'):
++        if sub == 'pkg' and keep_work_pkg:
++            continue
 +        s_sub = os.path.join(src_seed, 'shader', sub)
 +        if os.path.isdir(s_sub):
 +            _stage_tree(s_sub, os.path.join(work_shader, sub), quota, allow_subdirs=True)
 +
 +    for stamp_name in ('pkg.key', 'pkg.outputs.key', 'pso_pairs.tsv', 'geo_pairs.tsv', 'vk.key', 'gl.key'):
++        if keep_work_pkg and stamp_name in ('pkg.key', 'pkg.outputs.key'):
++            continue
 +        sp = os.path.join(src_seed, 'shader', stamp_name)
 +        if os.path.isfile(sp):
 +            _link_or_copy_file(sp, os.path.join(work_shader, stamp_name), quota)
@@ -2721,10 +2833,14 @@ index 0000000..3208be4
 +                            allow_subdirs=False,
 +                        )
 +                    for sub in ('pkg', 'ios'):
-+                        if os.path.isdir(os.path.join(pe.path, 'shader', sub)):
++                        s_prog_sub = os.path.join(pe.path, 'shader', sub)
++                        d_prog_sub = os.path.join(p_work, 'shader', sub)
++                        if sub == 'pkg' and inspect_shader_pkg_keys(s_prog_sub) == 'unkeyed' and inspect_shader_pkg_keys(d_prog_sub) == 'keyed':
++                            continue
++                        if os.path.isdir(s_prog_sub):
 +                            _stage_tree(
-+                                os.path.join(pe.path, 'shader', sub),
-+                                os.path.join(p_work, 'shader', sub),
++                                s_prog_sub,
++                                d_prog_sub,
 +                                quota,
 +                            )
 +
@@ -2737,6 +2853,8 @@ index 0000000..3208be4
 +        'seed': seed,
 +        'staged_files': quota.used_entries,
 +        'staged_bytes': quota.used_bytes,
++        'kept_work_shader_pkg': keep_work_pkg,
++        'shader_pkg_unkeyed': (seed_pkg_state == 'unkeyed' and not keep_work_pkg),
 +    }
 +
 +
@@ -4144,10 +4262,10 @@ index 0000000..dcfe887
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
 new file mode 100644
-index 0000000..0d5035a
+index 0000000..f3dbc66
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_profile_version.py
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,873 @@
 +#!/usr/bin/env python3
 +"""Regression tests for stale build-seed profile versions across save_seed, adopt_legacy_work, and --from-seed."""
 +
@@ -4158,6 +4276,7 @@ index 0000000..0d5035a
 +import os
 +import sys
 +import tempfile
++import types
 +import unittest
 +from pathlib import Path
 +
@@ -4665,6 +4784,357 @@ index 0000000..0d5035a
 +        nsp = _load_nsp_script()
 +        deduped = nsp._dedupe_paths(sources)
 +        self.assertEqual(len(deduped), 1)
++
++    def test_prepare_from_seed_prioritizes_derived_regional_profile_when_repo_by_title_misses(self):
++        nsp = _load_nsp_script()
++        old_env = {k: os.environ.get(k) for k in ('DM_GAMES_DIR', 'DM_GAMES_FIRST')}
++        try:
++            app_tid = '01004B10157F2000'
++            reg_id = '01005CA01580E000'
++            repo_games = self.root / 'repo_games'
++            reg_dir = repo_games / reg_id
++            reg_dir.mkdir(parents=True)
++            (reg_dir / 'game.tsv').write_text(
++                f'title_id\t{reg_id}\n'
++                'name\tPersona 5 Royal\n'
++                'romfs_marker\tCPK/ALL_USEU.CPK\n'
++                'build\tv65536\t00000000\n',
++                encoding='utf-8',
++            )
++            (reg_dir / 'shader_map.tsv').write_text(
++                '# key\tstage\tfile\tsize\n'
++                '0000000000000001\tfrag\tps_main.bin\t64\n',
++                encoding='utf-8',
++            )
++
++            seed_root = self.root / 'seeds'
++            seed_dir = seed_root / app_tid
++            (seed_dir / 'ExeFS').mkdir(parents=True)
++            (seed_dir / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 16)
++            (seed_dir / 'shader' / 'pkg').mkdir(parents=True)
++            (seed_dir / 'shader' / 'pkg' / 'ps_main.bin').write_bytes(
++                b'BTCDBTCD' + bytes.fromhex('0000000000000001') + b'PAYLOAD'
++            )
++            (seed_dir / 'shader' / 'ios' / 'b-df1800562702').mkdir(parents=True)
++            (seed_dir / 'shader' / 'ios' / 'b-df1800562702' / 'inputs.tsv').write_text('inputs\tabc\n', encoding='utf-8')
++            (seed_dir / 'shader' / 'tables').mkdir(parents=True)
++            (seed_dir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# chain b-df1800562702 inputs abc\n', encoding='utf-8')
++            (seed_dir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-df1800562702 inputs abc\n', encoding='utf-8')
++            (seed_dir / 'profile' / reg_id).mkdir(parents=True)
++            (seed_dir / 'profile' / reg_id / 'game.tsv').write_text(
++                f'title_id\t{app_tid}\n'
++                'name\tPersona 5 Royal (Asia)\n'
++                'romfs_marker\tCPK/ALL_ASIA.CPK\n'
++                'build\tv65536\t00000000\n',
++                encoding='utf-8',
++            )
++            (seed_dir / 'profile' / reg_id / 'shader_map.tsv').write_text(
++                '# key\tstage\tfile\tsize\n'
++                '0000000000000001\tfrag\tps_main.bin\t64\n',
++                encoding='utf-8',
++            )
++            (seed_dir / 'seed.json').write_text(
++                json.dumps({
++                    'schema': 1,
++                    'title_id': app_tid,
++                    'profile_id': reg_id,
++                    'profile_kind': 'derived',
++                    'pkg_ver': 'v65536',
++                    'gfx_api': 'nvn',
++                    'chain': 'df1800562702',
++                }),
++                encoding='utf-8',
++            )
++
++            class _FakeGame:
++                def __init__(self, d):
++                    self.dir = Path(d)
++                    self.id = self.dir.name
++                    self._kv = {}
++                    for line in (self.dir / 'game.tsv').read_text(encoding='utf-8').splitlines():
++                        parts = line.split('\t')
++                        if len(parts) >= 2 and not line.startswith('#'):
++                            self._kv[parts[0]] = parts[1]
++
++                def get(self, key, default=''):
++                    return self._kv.get(key, default)
++
++                def builds(self):
++                    return {'v65536'}
++
++            class _FakeGameMod:
++                Game = _FakeGame
++
++                @staticmethod
++                def by_title(tid_int, _own=()):
++                    # Regional Asian title ID is not registered directly in repo_games
++                    if f'{tid_int:016X}' == reg_id:
++                        return _FakeGame(reg_dir)
++                    return None
++
++                @staticmethod
++                def load(gid):
++                    search_dirs = [Path(p) for p in os.environ.get('DM_GAMES_DIR', '').split(os.pathsep) if p]
++                    if os.environ.get('DM_GAMES_FIRST') == '1':
++                        candidates = search_dirs + [repo_games]
++                    else:
++                        candidates = [repo_games] + search_dirs
++                    for base in candidates:
++                        cand = base / gid
++                        if (cand / 'game.tsv').is_file():
++                            return _FakeGame(cand)
++                    raise FileNotFoundError(gid)
++
++            work_dir = self.root / 'work_regional'
++            args = nsp.parse_args([
++                '--from-seed', 'auto',
++                '--title-id', app_tid,
++                '--seed-cache-dir', str(seed_root),
++                '--work-dir', str(work_dir),
++                '--platform', 'mac-app',
++            ])
++            os.environ.pop('DM_GAMES_DIR', None)
++            os.environ.pop('DM_GAMES_FIRST', None)
++            env = {}
++            prep = nsp._prepare_from_seed(args, 'auto', seed_root, [], _FakeGameMod, env, True)
++            self.assertEqual(env.get('DM_GAMES_FIRST'), '1')
++            self.assertEqual(prep['g'].get('romfs_marker'), 'CPK/ALL_ASIA.CPK')
++            self.assertEqual(prep['derived'], 'seeded derived profile')
++        finally:
++            for k, v in old_env.items():
++                if v is None:
++                    os.environ.pop(k, None)
++                else:
++                    os.environ[k] = v
++
++    def test_shader_pkg_key_inspection_detects_keyed_unkeyed_mixed_and_chunk_boundary(self):
++        pkg_empty = self.root / 'pkg_empty'
++        pkg_empty.mkdir()
++        (pkg_empty / 'dummy.bin').write_bytes(b'no-magic-here-0123456789')
++        (pkg_empty / 'short.bin').write_bytes(b'BTCDBTCD1234')
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_empty)), 'empty')
++        self.assertFalse(build_seed.shader_pkg_has_unkeyed_records(str(pkg_empty)))
++
++        pkg_keyed = self.root / 'pkg_keyed'
++        pkg_keyed.mkdir()
++        (pkg_keyed / 'ps_game.bin').write_bytes(
++            b'HDR' + b'BTCDBTCD' + bytes.fromhex('0002d0a12a86e947') + b'BODY'
++        )
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_keyed)), 'keyed')
++        self.assertFalse(build_seed.shader_pkg_has_unkeyed_records(str(pkg_keyed)))
++
++        pkg_unkeyed = self.root / 'pkg_unkeyed'
++        pkg_unkeyed.mkdir()
++        (pkg_unkeyed / 'ps_game.bin').write_bytes(
++            (b'BTCDBTCD' + (b'\x00' * 8) + b'ABCD') * 5
++        )
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_unkeyed)), 'unkeyed')
++        self.assertTrue(build_seed.shader_pkg_has_unkeyed_records(str(pkg_unkeyed)))
++
++        # Mixed keyed + unkeyed must be treated as unkeyed so stale files never slip through
++        pkg_mixed = self.root / 'pkg_mixed'
++        pkg_mixed.mkdir()
++        (pkg_mixed / 'a_keyed.bin').write_bytes(b'BTCDBTCD' + bytes.fromhex('1122334455667788') + b'OK')
++        (pkg_mixed / 'z_old.bin').write_bytes(b'BTCDBTCD' + (b'\x00' * 8) + b'OLD')
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_mixed)), 'unkeyed')
++
++        # Magic + key straddling the chunk scan boundary
++        pkg_boundary = self.root / 'pkg_boundary'
++        pkg_boundary.mkdir()
++        pad = b'X' * (build_seed._SHADER_PKG_SCAN_CHUNK - 10)
++        (pkg_boundary / 'boundary_keyed.bin').write_bytes(
++            pad + b'BTCDBTCD' + bytes.fromhex('fedcba9876543210') + b'TAIL'
++        )
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_boundary)), 'keyed')
++
++        pkg_boundary_zero = self.root / 'pkg_boundary_zero'
++        pkg_boundary_zero.mkdir()
++        (pkg_boundary_zero / 'boundary_unkeyed.bin').write_bytes(
++            pad + b'BTCDBTCD' + (b'\x00' * 8) + b'TAIL'
++        )
++        self.assertEqual(build_seed.inspect_shader_pkg_keys(str(pkg_boundary_zero)), 'unkeyed')
++
++    def test_stage_seed_to_work_preserves_existing_keyed_work_pkg_over_unkeyed_seed(self):
++        tid = '01006D0017F7A000'
++        seed_dir = self.root / 'seeds' / tid
++        (seed_dir / 'ExeFS').mkdir(parents=True)
++        (seed_dir / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 16)
++        (seed_dir / 'shader' / 'pkg').mkdir(parents=True)
++        old_pkg_bytes = (b'BTCDBTCD' + (b'\x00' * 8) + b'OLDREC') * 3
++        (seed_dir / 'shader' / 'pkg' / 'ps_game.bin').write_bytes(old_pkg_bytes)
++        (seed_dir / 'shader' / 'pkg.key').write_text('old-unkeyed-stamp\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0').mkdir(parents=True)
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0' / 'inputs.tsv').write_text('inputs\told\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables').mkdir(parents=True)
++        (seed_dir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'seed.json').write_text(
++            json.dumps({
++                'schema': 1,
++                'title_id': tid,
++                'profile_id': tid,
++                'profile_kind': 'registered',
++                'pkg_ver': 'v0',
++                'gfx_api': 'nvn',
++                'chain': '89f44f9b6bb0',
++            }),
++            encoding='utf-8',
++        )
++
++        info = build_seed.inspect_seed(str(seed_dir), title_id=tid)
++        self.assertTrue(info['valid'])
++        self.assertTrue(info['shader_pkg_unkeyed'])
++
++        # Case 1: work folder already holds a newer keyed shader/pkg -> must NOT be overwritten
++        work_with_keyed = self.root / 'work_keyed'
++        (work_with_keyed / 'shader' / 'pkg').mkdir(parents=True)
++        new_pkg_bytes = b'BTCDBTCD' + bytes.fromhex('0002d0a12a86e947') + b'NEWREC'
++        (work_with_keyed / 'shader' / 'pkg' / 'ps_game.bin').write_bytes(new_pkg_bytes)
++        (work_with_keyed / 'shader' / 'pkg.key').write_text('new-keyed-stamp\n', encoding='utf-8')
++
++        staged_kept = build_seed.stage_seed_to_work(str(seed_dir), str(work_with_keyed), pkg_ver='v0')
++        self.assertTrue(staged_kept['kept_work_shader_pkg'])
++        self.assertFalse(staged_kept['shader_pkg_unkeyed'])
++        self.assertEqual((work_with_keyed / 'shader' / 'pkg' / 'ps_game.bin').read_bytes(), new_pkg_bytes)
++        self.assertEqual((work_with_keyed / 'shader' / 'pkg.key').read_text(encoding='utf-8'), 'new-keyed-stamp\n')
++
++        # Case 2: fresh work folder with no keyed pkg -> flags shader_pkg_unkeyed=True
++        work_fresh = self.root / 'work_fresh'
++        staged_fresh = build_seed.stage_seed_to_work(str(seed_dir), str(work_fresh), pkg_ver='v0')
++        self.assertFalse(staged_fresh['kept_work_shader_pkg'])
++        self.assertTrue(staged_fresh['shader_pkg_unkeyed'])
++
++    def test_from_seed_unkeyed_pkg_fails_fast_before_rewrite_when_no_romfs_available(self):
++        nsp = _load_nsp_script()
++        tid = '01006D0017F7A000'
++        seed_root = self.root / 'seeds_fail_fast'
++        seed_dir = seed_root / tid
++        (seed_dir / 'ExeFS').mkdir(parents=True)
++        (seed_dir / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 16)
++        (seed_dir / 'shader' / 'pkg').mkdir(parents=True)
++        (seed_dir / 'shader' / 'pkg' / 'ps_game.bin').write_bytes(
++            (b'BTCDBTCD' + (b'\x00' * 8) + b'OLDREC') * 4
++        )
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0').mkdir(parents=True)
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0' / 'inputs.tsv').write_text('inputs\told\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables').mkdir(parents=True)
++        (seed_dir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'seed.json').write_text(
++            json.dumps({
++                'schema': 1,
++                'title_id': tid,
++                'profile_id': tid,
++                'profile_kind': 'registered',
++                'pkg_ver': 'v0',
++                'gfx_api': 'nvn',
++                'chain': '89f44f9b6bb0',
++            }),
++            encoding='utf-8',
++        )
++
++        work_dir = self.root / 'work_no_romfs'
++        rewrite_called = []
++        args = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(work_dir),
++            '--romfs', 'separate',
++        ])
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++            mock.patch.object(nsp, 'rewrite', side_effect=lambda *a, **kw: rewrite_called.append(True)),
++        ):
++            with self.assertRaises(nsp.BuildError) as ctx:
++                nsp.main(args)
++        msg = str(ctx.exception)
++        self.assertIn('before records carried keys', msg)
++        self.assertIn('Rebuild the game from game packages', msg)
++        self.assertEqual(rewrite_called, [], 'must fail fast before rewrite when no RomFS is available')
++
++    def test_from_seed_unkeyed_pkg_with_romfs_triggers_resplit_and_ue_decode(self):
++        nsp = _load_nsp_script()
++        tid = '01006D0017F7A000'
++        seed_root = self.root / 'seeds_resplit'
++        seed_dir = seed_root / tid
++        (seed_dir / 'ExeFS').mkdir(parents=True)
++        (seed_dir / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 16)
++        (seed_dir / 'shader' / 'pkg').mkdir(parents=True)
++        (seed_dir / 'shader' / 'pkg' / 'ps_game.bin').write_bytes(
++            (b'BTCDBTCD' + (b'\x00' * 8) + b'OLDREC') * 4
++        )
++        (seed_dir / 'shader' / 'pkg.key').write_text('stale-key\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0').mkdir(parents=True)
++        (seed_dir / 'shader' / 'ios' / 'b-89f44f9b6bb0' / 'inputs.tsv').write_text('inputs\told\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables').mkdir(parents=True)
++        (seed_dir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
++        (seed_dir / 'seed.json').write_text(
++            json.dumps({
++                'schema': 1,
++                'title_id': tid,
++                'profile_id': tid,
++                'profile_kind': 'registered',
++                'pkg_ver': 'v0',
++                'gfx_api': 'nvn',
++                'chain': '89f44f9b6bb0',
++            }),
++            encoding='utf-8',
++        )
++
++        work_dir = self.root / 'work_with_romfs'
++        rom_src = self.root / 'rom_src_resplit'
++        rom_src.mkdir()
++        (rom_src / 'dummy.pak').write_bytes(b'PAK')
++        (work_dir / 'extract' / 'v0').mkdir(parents=True)
++        romfs_image.pack(str(rom_src), str(work_dir / 'extract' / 'v0' / 'RomFS.img'))
++
++        calls = []
++
++        class _StopAfterSplit(Exception):
++            pass
++
++        def _fake_split(py, repo, roms, mains, pkg, *a, **kw):
++            calls.append(('split', pkg.exists(), (pkg.parent / 'pkg.key').exists(), bool(kw.get('write_tables', False))))
++            raise _StopAfterSplit()
++
++        args = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(work_dir),
++            '--romfs', 'separate',
++        ])
++        old_env = {k: os.environ.get(k) for k in ('DM_GAMES_DIR', 'DM_GAMES_FIRST')}
++        try:
++            with (
++                mock.patch.object(nsp, 'check_prereqs', return_value=None),
++                mock.patch.object(nsp, 'check_metal', return_value=None),
++                mock.patch.object(
++                    nsp,
++                    'build_sources',
++                    return_value={
++                        'ue_decode': (True, 'UE4 IoStore'),
++                        'oodle_packs': (False, ''),
++                        'ue_legacy': (False, ''),
++                        'glslc_capture': (False, ''),
++                    },
++                ),
++                mock.patch.object(nsp, 'rewrite', side_effect=lambda py, repo, exe_dir, out, env, logs, g, *a, **kw: (calls.append('rewrite'), g)[1]),
++                mock.patch.object(nsp, 'decode_ue_shaders', side_effect=lambda *a, **kw: calls.append('ue_decode')),
++                mock.patch.object(nsp, 'split_shaders', side_effect=_fake_split),
++            ):
++                with self.assertRaises(_StopAfterSplit):
++                    nsp.main(args)
++        finally:
++            for k, v in old_env.items():
++                if v is None:
++                    os.environ.pop(k, None)
++                else:
++                    os.environ[k] = v
++        self.assertEqual(calls, ['rewrite', 'ue_decode', ('split', False, False, True)])
 +
 +
 +if __name__ == '__main__':
@@ -6110,7 +6580,7 @@ index 3604a99..a62a18d 100644
              for attr, kw in patches:
                  stack.enter_context(mock.patch.object(nsp, attr, **kw))
 diff --git a/dm/tools/tests/test_nsp_progress.py b/dm/tools/tests/test_nsp_progress.py
-index eb2184f..0d20038 100644
+index f134b4b..de2e8ae 100644
 --- a/dm/tools/tests/test_nsp_progress.py
 +++ b/dm/tools/tests/test_nsp_progress.py
 @@ -589,6 +589,7 @@ class ShellFrameworkProgress(unittest.TestCase):
@@ -6122,7 +6592,7 @@ index eb2184f..0d20038 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 6666611..e52302f 100755
+index 6666611..7e07960 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -48,6 +48,8 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -6404,7 +6874,7 @@ index 6666611..e52302f 100755
              say(f'this {artifact} uses the registered {pkg_ver} ({disp}) builds and every fix for them, with derived shader tables ({derived})')
          elif g.title_id != reg.title_id and not other and pkg_ver in reg.builds():   # a registered build under another title ID (same_build): every fix applies
              say(f'this {artifact} is game profile {reg.id}\'s {pkg_ver} ({disp}) under title ID {g.title_id:016X}: its settings and every fix for its builds, with shaders split from this title\'s own files')
-@@ -4331,6 +4417,393 @@ def reconcile_provisional_marker(g, rom):
+@@ -4331,6 +4417,395 @@ def reconcile_provisional_marker(g, rom):
      return type(g)(g.dir)
  
  
@@ -6739,7 +7209,7 @@ index 6666611..e52302f 100755
 +                    'Rebuild the game from game packages to update the profile cache'
 +                )
 +        else:
-+            _add_games_dir(env, staged_prof_path.parent, prioritize=bool(repo_g))
++            _add_games_dir(env, staged_prof_path.parent, prioritize=True)
 +            g = gamemod.load(staged_prof_path.name)
 +            reg = repo_g or g
 +            if is_provisional_copy:
@@ -6792,13 +7262,15 @@ index 6666611..e52302f 100755
 +        'seed': seed,
 +        'seed_romfs_id': seed.get('romfs_identity'),
 +        'gfx': seed_gfx,
++        'kept_work_shader_pkg': bool(staged.get('kept_work_shader_pkg')),
++        'shader_pkg_unkeyed': bool(staged.get('shader_pkg_unkeyed')),
 +    }
 +
 +
  def main(args=None):
      with contextlib.ExitStack() as cleanup:
          return _main(args, cleanup)
-@@ -4339,11 +4812,12 @@ def main(args=None):
+@@ -4339,11 +4814,12 @@ def main(args=None):
  def _main(args, cleanup):
      args = args or parse_args([])
      PROG.mode = progress_mode(args.progress or PROGRESS)
@@ -6816,7 +7288,7 @@ index 6666611..e52302f 100755
      here = Path(globals().get('__file__') or sys.argv[0]).resolve()
      if sys.version_info < (3, 12): raise BuildError('Direct RomFS image builds require Python 3.12 or newer')
      repo = find_repo(here)
-@@ -4374,19 +4848,16 @@ def _main(args, cleanup):
+@@ -4374,19 +4850,16 @@ def _main(args, cleanup):
      if romfs_mode == 'separate' and not keep: raise BuildError('--romfs separate requires --keep-extracted: the image must remain available for the one-time transfer to the phone')
      shader_files = SHADER_FILES if args.shader_files is None else args.shader_files
      if shader_files and (mac or prepare_xcode): raise BuildError('SHADER_FILES / --shader-files shapes the IPA for install tools that cannot copy a large file: it cannot be combined with ' + (f'--platform {platform}' if mac else '--prepare-xcode, which Xcode installs'))
@@ -6845,7 +7317,7 @@ index 6666611..e52302f 100755
      user_icon = icon_file(args.icon or ICON, '--icon / ICON'); spare_icon = icon_file(args.fallback_icon or FALLBACK_ICON, '--fallback-icon / FALLBACK_ICON')
      sys.path.insert(0, str(repo / 'dm/games')); import game as gamemod   # game profiles
      global pg; import profile_guess as pg   # dm/games: a provisional profile's keys from the game files and from the heap check
-@@ -4401,161 +4872,320 @@ def _main(args, cleanup):
+@@ -4401,161 +4874,373 @@ def _main(args, cleanup):
      env['DM_PYTHON'] = py
      want = args.title_id or TITLE_ID
      if want and not re.fullmatch(r'[0-9A-Fa-f]{16}', want): raise BuildError(f'--title-id / TITLE_ID takes a title ID, 16 hex digits: {want}')
@@ -6871,6 +7343,7 @@ index 6666611..e52302f 100755
 +    seed_dir = None
 +    seed_meta = {}
 +    seed_romfs_id = None
++    resplit_unkeyed_seed_pkg = False
 +    nup_label = ''
 +    if from_seed_arg is not None:
 +        NSP_FOLDER = None
@@ -6896,6 +7369,8 @@ index 6666611..e52302f 100755
 +        seed_dir = prep['seed_dir']
 +        seed_meta = prep['seed']
 +        seed_romfs_id = prep['seed_romfs_id']
++        if prep.get('kept_work_shader_pkg'):
++            say('build seed shader package uses legacy unkeyed records: kept existing keyed shader/pkg in work folder')
 +        say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
 +        if seen_shaders and not g.table('shader_seen.tsv').is_file():
 +            raise BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
@@ -7010,6 +7485,56 @@ index 6666611..e52302f 100755
 +            raise BuildError(f'--seen-shaders is for NVN games: this one is {gfx}, whose shaders build whole in minutes')
 +        if gfx == 'nvn':
 +            check_metal(py, repo, env)
++        resplit_unkeyed_seed_pkg = False
++        if gfx == 'nvn' and build_seed.shader_pkg_has_unkeyed_records(work / 'shader/pkg'):
++            if not Path(str(rfs.source(game))).exists():
++                resplit_cands = [] if in_sub_prog else list(ROMFS_FROM)
++                rel_rom = Path('Contents/Resources') / f'p{PROGRAM_INDEX}' / 'romfs.img' if in_sub_prog else Path('Contents/Resources/romfs.img')
++                rel_gd_rom = Path('Contents/PlugIns/GameData.bundle') / rel_rom
++                for cand_p in prefill_msl:
++                    if cand_p.suffix == '.app' and cand_p.is_dir():
++                        for rel_cand in (rel_rom, rel_gd_rom):
++                            app_rom = cand_p / rel_cand
++                            if app_rom.is_file():
++                                resplit_cands.append(app_rom)
++                    elif not in_sub_prog and cand_p.is_file() and cand_p.suffix == '.img' and not cand_p.name.startswith('b-'):
++                        resplit_cands.append(cand_p)
++                seen_resplit = set()
++                for src_img in resplit_cands:
++                    if not src_img.is_file():
++                        continue
++                    real_src = src_img.resolve()
++                    if real_src in seen_resplit:
++                        continue
++                    seen_resplit.add(real_src)
++                    if not _seed_romfs_candidate_matches(src_img, seed_romfs_id):
++                        continue
++                    if _clone_or_link_file(src_img, game / 'RomFS.img'):
++                        id_side = Path(f'{src_img}.id')
++                        if id_side.is_file() and not (game / 'RomFS.img.id').is_file():
++                            _clone_or_link_file(id_side, game / 'RomFS.img.id')
++                        say(f'reusing the RomFS image from {src_img}')
++                        break
++            if not Path(str(rfs.source(game))).exists():
++                raise BuildError(
++                    f'build seed shader package ({work / "shader/pkg"}) was split before records carried keys and cannot be read by this engine, '
++                    'and no matching RomFS image is available to re-split it. '
++                    'Rebuild the game from game packages to regenerate the build seed'
++                )
++            resplit_src = build_sources(repo, game, g.modules_in(game / 'ExeFS'))
++            if resplit_src.get('glslc_capture', (False,))[0]:
++                raise BuildError(
++                    f'build seed shader package ({work / "shader/pkg"}) was split before records carried keys and needs a full GLSLC capture. '
++                    'Rebuild the game from game packages to regenerate the build seed'
++                )
++            for k in ('ue_decode', 'oodle_packs', 'ue_legacy'):
++                if k in resplit_src:
++                    src[k] = resplit_src[k]
++            uedec = bool(src['ue_decode'][0])
++            if uedec:
++                PROG.add(1)
++            resplit_unkeyed_seed_pkg = True
++            say('build seed shader package uses legacy unkeyed records: will re-split from available RomFS and refresh the seed')
 +        nvn_gl = gfx == 'nvn' and bool(capture_wanted(g, 'gl')) and Path(str(rfs.source(game))).exists()
 +        aoc = (work / 'aoc') if (work / 'aoc').is_dir() else None
 +        dlc_roms = sorted(p for p in aoc.iterdir() if p.is_dir() or p.suffix == '.img') if aoc else []
@@ -7319,7 +7844,7 @@ index 6666611..e52302f 100755
      if not app_name and not (mac and not mac_pack): raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
      team_id = resolve_team_id(args, env, saved_signing, prepare_xcode)
      bundle_id = resolve_bundle_id(app, args, env, saved_signing, team_id, mac=mac, shell_fw=shell_fw)
-@@ -4565,6 +5195,8 @@ def _main(args, cleanup):
+@@ -4565,6 +5250,8 @@ def _main(args, cleanup):
      # the app version is the packed version's display version (app_display_version): never the base game's when an update is packed (#953)
      if mac_pack and picks[pkg_ver][1] is not None:
          app_version = app_display_version(g, game, base, True) or nacp.bundle_version(g.builds().get(pkg_ver, {}).get('display', '')) or nup_label
@@ -7328,7 +7853,7 @@ index 6666611..e52302f 100755
      else:
          app_version = app_version_of(game, None if nup else base, g, pkg_ver, nup_label, nup_base=fam['base'] if nup else None)
      if mac_pack and not (args.out or OUT_IPA): out_ipa = work.parent / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
-@@ -4578,10 +5210,10 @@ def _main(args, cleanup):
+@@ -4578,10 +5265,10 @@ def _main(args, cleanup):
          say_game(app, app_name, app_version or '1.0', bundle_id, None if prepare_xcode else out_ipa, icon)
      # the game language: Horizon gives the game one of the languages its control data lists (the packed version's, which an update may extend), so the one packed must be among them
      control = languages_control(game, base)
@@ -7342,7 +7867,7 @@ index 6666611..e52302f 100755
  
      patched = work / f'patched_{pkg_ver}'
      g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional)
-@@ -4589,102 +5221,144 @@ def _main(args, cleanup):
+@@ -4589,102 +5276,148 @@ def _main(args, cleanup):
      chain_header(py, repo, env, logs)   # before any host is built
      if provisional or derived:   # (provisional) the heap check, then the region check (both only change keys the host is built with, not the rewrite or the shader steps)
          provisional_prep(py, repo, env, logs, g)
@@ -7432,7 +7957,7 @@ index 6666611..e52302f 100755
 -        derive_compute = (lambda: derive_shader_tables('the reader decoded additional compute kernels from this registered build')) if not write_tables else None
 -        pkey = split_shaders(py, repo, [rfs.source(dirs[v]) for v in sv], [dirs[v] / 'ExeFS/main' for v in sv], sh / 'pkg', env, logs, g, own, oodle, dlc_roms, derive_dlc, derive_compute, glslc_play=play, write_tables=write_tables)
 -        if observed_glslc is not None: check_glslc_coverage(observed_glslc, g)
-+        if from_seed_arg is not None:
++        if from_seed_arg is not None and not resplit_unkeyed_seed_pkg:
 +            PROG.stage('shader split', step='using build seed')
 +            if provisional or derived or not g.table('shader_map.tsv').is_file():
 +                _restore_seeded_split_tables((sh / 'tables', seed_dir / 'shader/tables' if seed_dir else None), g)
@@ -7451,6 +7976,10 @@ index 6666611..e52302f 100755
 +            pkey = package_key(sh / 'pkg')
 +            PROG.end('seeded, reused (from build seed)')
 +        else:
++            if resplit_unkeyed_seed_pkg:
++                rmtree(sh / 'pkg')
++                rmtree(sh / 'pkg.key')
++                rmtree(sh / 'pkg.outputs.key')
 +            # Decoder-backed archives (Trinity, PKZ, GFPAK, UE3, Frostbite, TT Games DAT, Anvil / Scimitar .forge, legacy Unreal paks):
 +            # the split decodes them with the packed version's own decoder (Oodle, LZ5), in the Mac host built for the profile.
 +            # Check DLC roots too when the program's own RomFS had none (The Ezio Collection's Brotherhood and Revelations keep their .forge files in DLC).
@@ -7545,7 +8074,7 @@ index 6666611..e52302f 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -4694,9 +5368,10 @@ def _main(args, cleanup):
+@@ -4694,9 +5427,10 @@ def _main(args, cleanup):
          nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
@@ -7557,7 +8086,7 @@ index 6666611..e52302f 100755
          g = finalize_provisional_programs(g, child_runs, provisional)
          merge_games_dir(env, [r.get('profile_dir') for r in child_runs.values()])
          host, font = mac_host(py, repo, work, env, logs, g)
-@@ -4710,6 +5385,7 @@ def _main(args, cleanup):
+@@ -4710,6 +5444,7 @@ def _main(args, cleanup):
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -7565,7 +8094,7 @@ index 6666611..e52302f 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -4718,8 +5394,10 @@ def _main(args, cleanup):
+@@ -4718,8 +5453,10 @@ def _main(args, cleanup):
          return
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
@@ -7578,7 +8107,7 @@ index 6666611..e52302f 100755
      g = finalize_provisional_programs(g, programs, provisional)
      merge_games_dir(env, [r.get('profile_dir') for r in programs.values()])
      if programs and romfs_mode == 'separate': raise BuildError('a game of several programs keeps its files in the app (ROMFS / --romfs bundle): Documents holds one RomFS image, one program\'s')
-@@ -4730,11 +5408,25 @@ def _main(args, cleanup):
+@@ -4730,11 +5467,25 @@ def _main(args, cleanup):
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
@@ -7606,7 +8135,7 @@ index 6666611..e52302f 100755
      if env_file: ipa_env['DM_ENV_FILE'] = str(Path(os.path.expanduser(env_file)).resolve())
      show_fps = SHOW_FPS if args.show_fps is None else args.show_fps
      ipa_env['DM_SHOW_FPS'] = '1' if show_fps else '0'
-@@ -4758,8 +5450,12 @@ def _main(args, cleanup):
+@@ -4758,8 +5509,12 @@ def _main(args, cleanup):
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -7620,7 +8149,7 @@ index 6666611..e52302f 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -4770,6 +5466,7 @@ def _main(args, cleanup):
+@@ -4770,6 +5525,7 @@ def _main(args, cleanup):
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -7628,7 +8157,7 @@ index 6666611..e52302f 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -4789,6 +5486,7 @@ def _main(args, cleanup):
+@@ -4789,6 +5545,7 @@ def _main(args, cleanup):
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
@@ -7636,3 +8165,6 @@ index 6666611..e52302f 100755
      if not keep:
          for d in [ex] + [r['ex'] for r in programs.values()]: say(f'deleting the extracted game files: {d}'); rmtree(d)
      say(f'done: {out_ipa} ({out_ipa.stat().st_size / 2**30:.1f} GB)')
+-- 
+2.54.0 (Apple Git-157)
+

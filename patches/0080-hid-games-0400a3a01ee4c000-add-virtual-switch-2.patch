@@ -1492,7 +1492,7 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index b53e6cf..38d1f6b 100755
+index 0389105..0e27b77 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -3204,6 +3204,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
@@ -1609,7 +1609,7 @@ index b53e6cf..38d1f6b 100755
                      'minutes instead of hours, but areas the list does not cover draw without the rest until this runs again (default: the SEEN_SHADERS setting, off)')
      ap.add_argument('--glslc-play', action='append', metavar='DIR', help='NVN games: add outputs saved with DM_GLSLC_CAPTURE while playing this version of the game. May be repeated.')
      ap.add_argument('--nvn-runtime', action='store_true', help='With --platform mac, translate NVN1 vertex and pixel shaders missing from the shader map on first use.')
-@@ -4909,7 +4923,6 @@ def _main(args, cleanup):
+@@ -4911,7 +4925,6 @@ def _main(args, cleanup):
      mac = platform in ('mac', 'mac-app')   # the Mac's shaders and host only: no iOS shaders, Xcode project or IPA (mac_run prints the command; mac-app packs a Mac app, mac_app)
      mac_pack = platform == 'mac-app'
      seen_shaders = SEEN_SHADERS if args.seen_shaders is None else args.seen_shaders
@@ -1617,9 +1617,9 @@ index b53e6cf..38d1f6b 100755
      if args.mac_sign and not mac_pack: raise BuildError('--mac-sign signs the Mac app: it needs --platform mac-app')
      if args.prebake and not mac_pack: raise BuildError('--prebake makes the Mac app\'s prewarm pipelines: it needs --platform mac-app')
      if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')
-@@ -4984,8 +4997,8 @@ def _main(args, cleanup):
-         seed_meta = prep['seed']
-         seed_romfs_id = prep['seed_romfs_id']
+@@ -4989,8 +5002,8 @@ def _main(args, cleanup):
+         if prep.get('kept_work_shader_pkg'):
+             say('build seed shader package uses legacy unkeyed records: kept existing keyed shader/pkg in work folder')
          say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
 -        if seen_shaders and not g.table('shader_seen.tsv').is_file():
 -            raise BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
@@ -1628,7 +1628,7 @@ index b53e6cf..38d1f6b 100755
          out_ipa = Path(os.path.expanduser(args.out or OUT_IPA)).resolve() if (args.out or OUT_IPA) else work.parent / g.get('ipa')
          if shadowed and not (args.out or OUT_IPA):
              out_ipa = out_ipa.with_name(out_ipa.stem + '-provisional.ipa')
-@@ -5164,7 +5177,7 @@ def _main(args, cleanup):
+@@ -5219,7 +5232,7 @@ def _main(args, cleanup):
              g, provisional = gamemod.load(f'{app:016X}'), True
              say('[RED] provisional game profile: values guessed from the survey, the game may not boot; bring it up per docs/agents after packing')
          say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
@@ -1637,7 +1637,7 @@ index b53e6cf..38d1f6b 100755
          builds, need = g.builds(), g.words('shader_versions')
          have, derived = nsp_versions(fam), False
          if provisional:   # Do not silently pin a cached survey to an older input version.
-@@ -5479,7 +5492,8 @@ def _main(args, cleanup):
+@@ -5538,7 +5551,8 @@ def _main(args, cleanup):
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
@@ -1647,7 +1647,7 @@ index b53e6cf..38d1f6b 100755
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
      programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0))
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5489,6 +5503,9 @@ def _main(args, cleanup):
+@@ -5548,6 +5562,9 @@ def _main(args, cleanup):
      say('preparing the Xcode project' if prepare_xcode else f'building the IPA → {out_ipa}')
      ipa_env = dict(env, GAME=g.id, W=str(work / 'ipa'), PATCHED=str(patched), ROMFS=str(romfs), MSL_IOS=str(ios), GFXAPI=gfx, DM_PYTHON=py, DM_DISPLAY_NAME=app_name, DM_BUNDLE_ID=bundle_id, AOC=str(aoc or ''), DM_XCODE_DERIVED_DATA=str(work / 'xcode-derived-data'), DM_TEAM_ID=team_id, DM_LANG=lang, CONTROL=str(control))
      ipa_env.pop('FONT_PY', None)
@@ -1657,7 +1657,7 @@ index b53e6cf..38d1f6b 100755
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
-@@ -5534,12 +5551,14 @@ def _main(args, cleanup):
+@@ -5593,12 +5610,14 @@ def _main(args, cleanup):
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -1673,7 +1673,7 @@ index b53e6cf..38d1f6b 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -5550,12 +5569,14 @@ def _main(args, cleanup):
+@@ -5609,12 +5628,14 @@ def _main(args, cleanup):
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -1689,7 +1689,7 @@ index b53e6cf..38d1f6b 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
          return
      watch = IpaWatch(repo, work / 'ipa', out_ipa)
-@@ -5570,11 +5591,13 @@ def _main(args, cleanup):
+@@ -5629,11 +5650,13 @@ def _main(args, cleanup):
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
@@ -1704,3 +1704,6 @@ index b53e6cf..38d1f6b 100755
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  
  
+-- 
+2.54.0 (Apple Git-157)
+
