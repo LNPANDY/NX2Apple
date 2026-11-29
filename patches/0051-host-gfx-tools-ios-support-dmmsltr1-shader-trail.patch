@@ -1,4 +1,4 @@
-From f1d85d2c8a32599fafac0752e33e6a12e76a1856 Mon Sep 17 00:00:00 2001
+From ec3fbe6604a0e5fcc753674076b4a2b21df81007 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:58 +0800
 Subject: [PATCH] host, gfx, tools, ios: record built-at timestamp and support
@@ -10,11 +10,11 @@ Upstream-Status: pending
 Reason: Stamp embedded framework build timestamps and store shaders in DMMSLTR1 RomFS trailers for fast shell refresh
 Issue: none
 ---
- dm/gfx/gl/hle_gl.m                   |  98 +++--
+ dm/gfx/gl/hle_gl.m                   | 100 +++--
  dm/gfx/msl_mount.h                   |  28 ++
  dm/gfx/nvn/msl_mount.c               | 260 ++++++++++++
  dm/gfx/nvn/nvn_mtl.m                 |  44 +-
- dm/gfx/tests/t_shmap_warm.m          |  78 ++++
+ dm/gfx/tests/t_shmap_warm.m          |  79 ++++
  dm/gfx/vk/hle_vk.m                   |  92 +++--
  dm/host/hle_lifecycle.c              |   2 +
  dm/host/romfs_identity.h             |  10 +-
@@ -27,13 +27,13 @@ Issue: none
  dm/tools/romfs.py                    |  69 +++-
  dm/tools/romfs_image.py              | 577 ++++++++++++++++++++++++++-
  dm/tools/tests/test_msl_trailer.py   | 491 +++++++++++++++++++++++
- 17 files changed, 1918 insertions(+), 102 deletions(-)
+ 17 files changed, 1920 insertions(+), 103 deletions(-)
  create mode 100644 dm/gfx/msl_mount.h
  create mode 100644 dm/gfx/nvn/msl_mount.c
  create mode 100644 dm/tools/tests/test_msl_trailer.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index ddf558b..72681e0 100644
+index b742908..0a0d9b0 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -27,8 +27,11 @@
@@ -56,8 +56,8 @@ index ddf558b..72681e0 100644
  
  int mtl_fps_target(void);
  int mtl_link_active(void); int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // nvn_mtl.m
-@@ -236,13 +240,18 @@
- typedef struct { char key[17]; int frag, ub_slot, ub_size, arg_slot, nargs, na, nu, nt, nb; shattr *a; shuni *u; shsamp *t; shblk *b; } shinfo;
+@@ -246,13 +250,18 @@
+ typedef struct { char key[17]; int frag, ub_slot, ub_size, arg_slot, nargs, na, nu, nt, nb, nm; shattr *a; shuni *u; shsamp *t; shblk *b; shbm *m; } shinfo;
  static shinfo *g_sh; static int g_nsh;
  static int sh_cmp(const void *a, const void *b) { int c = memcmp(((const shinfo *)a)->key, ((const shinfo *)b)->key, 16); return c ? c : ((const shinfo *)a)->frag - ((const shinfo *)b)->frag; }
 -static int sh_read_abi(FILE *f) {
@@ -72,27 +72,29 @@ index ddf558b..72681e0 100644
 +    return 0;
  }
 +static int sh_read_abi(FILE *f) { char line[64]; return fgets(line, sizeof line, f) && sh_abi_line(line); }
- static void sh_free(shinfo *s) { free(s->a); free(s->u); free(s->t); free(s->b); }
+ static void sh_free(shinfo *s) { free(s->a); free(s->u); free(s->t); free(s->b); free(s->m); }
  static int sh_read_row(char *line, shinfo *s) {
 -    char *rest = line, *key = strsep(&rest, "\t"), *stage = strsep(&rest, "\t"), *res = strsep(&rest, "\t\n");
 +    char *rest = line, *key = strsep(&rest, "\t"), *stage = strsep(&rest, "\t"), *res = strsep(&rest, "\t\r\n");
      if (!key || !stage || strlen(key) != 16 || (strcmp(stage, "vert") && strcmp(stage, "frag"))) return 0;
      *s = (shinfo){.frag = !strcmp(stage, "frag"), .ub_slot = -1, .arg_slot = -1, .nargs = -1};
      memcpy(s->key, key, 16);
-@@ -252,10 +261,10 @@ static int sh_read_row(char *line, shinfo *s) {
+@@ -262,11 +271,11 @@ static int sh_read_row(char *line, shinfo *s) {
      }
-     int na = 0, nu = 0, nt = 0, nb = 0;
-     for (const char *c = res; *c; c++) if (c == res || c[-1] == ' ') { na += *c == 'a'; nu += *c == 'u'; nt += *c == 't'; nb += *c == 'n'; }
+     int na = 0, nu = 0, nt = 0, nb = 0, nmem = 0;
+     for (const char *c = res; *c; c++) if (c == res || c[-1] == ' ') { na += *c == 'a'; nu += *c == 'u'; nt += *c == 't'; nb += *c == 'n'; nmem += *c == 'm'; }
 -    s->a = zalloc((na + 1) * sizeof *s->a); s->u = zalloc((nu + 1) * sizeof *s->u); s->t = zalloc((nt + 1) * sizeof *s->t); s->b = zalloc((nb + 1) * sizeof *s->b);
+-    s->m = zalloc((nmem + 1) * sizeof *s->m);
 +    s->a = zalloc((size_t)(na + 1) * sizeof *s->a); s->u = zalloc((size_t)(nu + 1) * sizeof *s->u); s->t = zalloc((size_t)(nt + 1) * sizeof *s->t); s->b = zalloc((size_t)(nb + 1) * sizeof *s->b);
++    s->m = zalloc((size_t)(nmem + 1) * sizeof *s->m);
      int bad = 0;
      char *save;
 -    for (char *t = strtok_r(res, " ", &save); t; t = strtok_r(NULL, " ", &save)) {
 +    for (char *t = strtok_r(res, " \r", &save); t; t = strtok_r(NULL, " \r", &save)) {
-         char nm[64], ty[32]; unsigned a1, a2, a3; int sa;
+         char nm[96], ty[32]; unsigned a1, a2, a3; int sa;
          if (t[0] == 'a' && (unsigned)s->na < (unsigned)na && sscanf(t, "a:%63[^=]=%u:%31s", nm, &a1, ty) == 3 && a1 < 16) {
              shattr *x = &s->a[s->na++]; strlcpy(x->name, nm, sizeof x->name); x->slot = a1; x->type = tcode(ty);
-@@ -291,29 +300,67 @@ static int sh_read_row(char *line, shinfo *s) {
+@@ -308,29 +317,67 @@ static int sh_read_row(char *line, shinfo *s) {
  static id<MTLFunction> sh_function(id<MTLLibrary> lib, const shinfo *s) {
      return [lib newFunctionWithName:[NSString stringWithFormat:@"gl_%s_%c", s->key, s->frag ? 'f' : 'v']];
  }
@@ -178,7 +180,7 @@ index ddf558b..72681e0 100644
  }
  static const shinfo *sh_find(const char *key, int frag) { shinfo k; memcpy(k.key, key, 16); k.frag = frag; return g_nsh ? bsearch(&k, g_sh, g_nsh, sizeof *g_sh, sh_cmp) : NULL; }
  
-@@ -4440,7 +4487,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
+@@ -4672,7 +4719,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
      if (g_cur_key_ok) pthread_setspecific(g_cur_key, NULL);
      t_egl_error = 0x3000;
      t_egl_api = 0;
@@ -187,7 +189,7 @@ index ddf558b..72681e0 100644
      dm_gl_drain();
      pthread_mutex_lock(&g_gl_mu);
      t_gl_depth = 1;
-@@ -4552,6 +4599,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
+@@ -4784,6 +4831,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
      g_gl_error = 0; g_compiles = 0;
  
      g_lib = nil; g_util = nil; g_read_bc_pso = nil;
@@ -496,18 +498,18 @@ index 0000000..4167f1c
 +    pthread_mutex_unlock(&g_msl_tr_mu);
 +}
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 341f35e..0a82376 100644
+index e3ffcbc..7c3f339 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -45,6 +45,7 @@
- #include "nvn_present_history.h"
+@@ -47,6 +47,7 @@
  #include "nvn_timestamp.h"
+ #include "nvn_pso_ds.h"
  #include "msl_image.h"
 +#include "../msl_mount.h"
  #include "dmsh_chain.h"   // DMSH_CHAIN: the translation chain version of the B shader library expected by this source tree, one for every game (beside this file, tools/dmsh_chain.py --header)
  #include "game_profile.h"   // game profile constants (profile id, the profile's switches)
  // Texture slot table per stage: 0-127 the combined handles (nvnCommandBufferBindTexture), 128-255 the separate texture binds (NVN_SEPTEX_SLOT0, nvn_obj.h)
-@@ -8107,16 +8108,29 @@ static int clear_rect_zero(int i) {
+@@ -8653,16 +8654,29 @@ static int clear_rect_zero(int i) {
      *img = m;
      return m ? msl_image_find(m, path.lastPathComponent.UTF8String) : NULL;
  }
@@ -539,7 +541,7 @@ index 341f35e..0a82376 100644
  }
  static NSString *exe_rel(const char *rel) {
      char buf[4096]; uint32_t n = sizeof buf;
-@@ -8158,10 +8172,13 @@ static void shmap_read(void) {
+@@ -8710,10 +8724,13 @@ static void shmap_read(void) {
      g_shmap_path = path;
      const char *m = getenv("DM_MSL_DIR");
      // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
@@ -554,7 +556,7 @@ index 341f35e..0a82376 100644
          else MLOG("[RED] shader library %s (a folder or a .img file) does not exist: translation chain version %s of this source tree has not been built yet (dm/gfx/tools/dmsh_build.py)", g_msl_dir.UTF8String, DMSH_CHAIN);
      }
      // The library's stamp (inputs.tsv, written by a full dmsh_build.py run): the game and the digest of the profile inputs it was built from. The chain version is the same for every
-@@ -8400,10 +8417,13 @@ static int lib_borrow(void) {
+@@ -9003,10 +9020,13 @@ static int lib_borrow(void) {
  }
  static id<MTLLibrary> lib_from_file(NSString *path, NSError **err) {
      int fd = open(path.fileSystemRepresentation, O_RDONLY); struct stat st;
@@ -570,7 +572,7 @@ index 341f35e..0a82376 100644
          if (live) {
              fd = open(live.fileSystemRepresentation, O_RDONLY);
              if (fd < 0) {
-@@ -8421,7 +8441,7 @@ static int lib_borrow(void) {
+@@ -9024,7 +9044,7 @@ static int lib_borrow(void) {
                  }
              }
          }
@@ -579,7 +581,7 @@ index 341f35e..0a82376 100644
      }
      if (fd < 0 || fstat(fd, &st) || st.st_size <= 0) { if (fd >= 0) close(fd); if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"cannot open %@", path]}]; return nil; }
      size_t len = (size_t)st.st_size; void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
-@@ -13617,8 +13637,13 @@ static int pre_later_take(PreLater *l, int wait) {
+@@ -14528,8 +14548,13 @@ static int pre_later_take(PreLater *l, int wait) {
  // their bases cannot be made yet, so the stamp names one such file (pre_device_stamp) and a later start builds them once it is there. g_pre_nolib_file: the first one seen in this
  // run, a name in the library, under g_pre_fail_lock
  static _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
@@ -595,7 +597,7 @@ index 341f35e..0a82376 100644
  // 1 (and the file noted) when the library lacks <key><suffix>
  static int pre_lib_absent(NSString *key, NSString *suffix) {
      NSString *name = [key stringByAppendingString:suffix];
-@@ -24766,10 +24791,11 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -27829,10 +27854,11 @@ void dm_gfx_teardown(void) { @autoreleasepool {
  
      romfs_img *mimg = atomic_exchange(&g_msl_img, NULL);
      if (mimg) romfs_image_close(mimg);
@@ -609,13 +611,15 @@ index 341f35e..0a82376 100644
      g_pso_user_seen = nil; g_progpf_seen = nil; g_hy_kick_set = nil;
      g_pre_known = nil; g_pre_fails = nil; g_pre_nolib_file = nil; g_pre_nolib = 0;
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index 7f2c552..de1c7f6 100644
+index 54c4d4f..c88df06 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
-@@ -76,6 +76,84 @@ int main(void) { @autoreleasepool {
-     EXPECT_EQ("the prewarm starts once", 1, g_warm_started);
-     EXPECT_EQ("later calls do not freeze again", 1, g_freeze_on[3] == 1 && g_freeze_on[4] == 1);
- 
+@@ -154,6 +154,85 @@ int main(void) { @autoreleasepool {
+     [NSFileManager.defaultManager removeItemAtPath:gz_path error:nil];
+     wp = warm_paths(NULL);
+     EXPECT_EQ("warm_paths falls back to pso_manifest.tsv when .gz is absent", 1, wp.count == 2 && [wp[0] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]] && [wp[1] isEqualToString:user_tsv]);
++    unsetenv("DM_PSO_USER");
++
 +    // Embedded DMMSLTR1 shader trailer in DM_ROMFS serves shmap_read / msl_data / msl_has when DM_MSL_DIR lacks the files, while DM_MSL_DIR still wins when present
 +    dm_gfx_teardown();
 +    {
@@ -693,12 +697,11 @@ index 7f2c552..de1c7f6 100644
 +        dm_gfx_teardown();
 +        unsetenv("DM_ROMFS");
 +    }
-+
+ 
      [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
      printf("%d checks, %d failed\n", g_checks, g_failed);
-     return g_failed != 0;
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index 3895085..b1b500b 100644
+index 5d572c5..101254e 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -26,9 +26,13 @@
@@ -715,7 +718,7 @@ index 3895085..b1b500b 100644
  
  int mtl_fps_target(void);   // nvn_mtl.m: 60, or 30 when the frame rate is halved
  int mtl_link_active(void); int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // nvn_mtl.m: whether the display link presents, and the wait for its ticks
-@@ -232,44 +236,67 @@ static int sh_read_resources(shinfo *s, char *res) {
+@@ -242,44 +246,67 @@ static int sh_read_resources(shinfo *s, char *res) {
      }
      s->res = entries; return 1;
  }
@@ -814,7 +817,7 @@ index 3895085..b1b500b 100644
  }
  static const shinfo *sh_find(const char *key) { shinfo k; memcpy(k.key, key, 16); return g_nsh ? bsearch(&k, g_sh, g_nsh, sizeof *g_sh, sh_cmp) : NULL; }
  
-@@ -3265,7 +3292,7 @@ static void vk_set_free_cb(const void *value, void *context) {
+@@ -3729,7 +3756,7 @@ static void vk_set_free_cb(const void *value, void *context) {
  }
  
  void dm_vk_teardown(void) { @autoreleasepool {
@@ -823,7 +826,7 @@ index 3895085..b1b500b 100644
      dm_vk_drain();
  
      pthread_mutex_lock(&g_sets_mu);
-@@ -3308,6 +3335,7 @@ void dm_vk_teardown(void) { @autoreleasepool {
+@@ -3772,6 +3799,7 @@ void dm_vk_teardown(void) { @autoreleasepool {
      g_vk_ticket_wait = vk_ticket_wait_default; g_vk_sleep_ns = vk_sleep_default;
      g_vk_link_active = mtl_link_active; g_vk_link_wait_tick = mtl_link_wait_tick;
      g_lib = nil;
@@ -1052,7 +1055,7 @@ index 687b41c..8c9853e 100644
      }
  }
 diff --git a/dm/host/tests/t_fs.c b/dm/host/tests/t_fs.c
-index 65e0f55..c108204 100644
+index e8e0806..0c78427 100644
 --- a/dm/host/tests/t_fs.c
 +++ b/dm/host/tests/t_fs.c
 @@ -469,6 +469,82 @@ int main(void) {
@@ -1235,10 +1238,10 @@ index 4792b5e..54671a3 100644
          """Slim builds carry no add-on content: games/<id>/aoc (the layout hle_fs.c aoc_dir reads) must reach DM_AOC_DIR, before aoc_locate takes Documents/aoc or <App>/aoc, and never over an explicit value."""
          main = (REPO / 'dm/ios/Sources/main.m').read_text()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index c658f5e..50b352b 100755
+index 7832392..d10de3e 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -255,9 +255,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
+@@ -259,9 +259,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
    fi
    NRO_TABLE=$PATCHED/nro.tsv; [ -f "$NRO_TABLE" ] || NRO_TABLE=   # the NRO modules gen_embed.py packs: nro_count in the manifest
    FW_LOADER=FR; [ -z "$FRAMEWORK_ONLY" ] || FW_LOADER=FH

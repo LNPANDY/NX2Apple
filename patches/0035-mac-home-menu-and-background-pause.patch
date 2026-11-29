@@ -1,4 +1,4 @@
-From 55fe13938a12fba224ee25dc0b3b7fdcea61ca7f Mon Sep 17 00:00:00 2001
+From 485f6ce4aabadfacab028bf7add9979a48b3b7cf Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:54 +0800
 Subject: [PATCH] front_mac: keep focus while unfocused, Home menu, and
@@ -185,7 +185,7 @@ index ee5d71a..c60c0da 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index bc25ab7..8dd2cee 100644
+index b50b9b0..36748d7 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -197,7 +197,7 @@ index bc25ab7..8dd2cee 100644
  // Cheats (hle_cheats.c): the Cheats menu's rows toggle, reload (⌘R) and open the cheats folder; its first item "Show Cheats
  // Window" (⌘⇧C, or DM_CHEATS_WINDOW=1 at launch) opens a Cheats panel beside the game: sections, search, the master switch,
  // safe mode, values, details and the import of cheat files (see the code below).
-@@ -266,8 +266,10 @@ static int fn_shortcut(NSEvent *e) {
+@@ -379,8 +379,10 @@ static int fn_shortcut(NSEvent *e) {
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
  int front_cp_poll(void);
@@ -208,7 +208,7 @@ index bc25ab7..8dd2cee 100644
      if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
          unsigned short c = e.keyCode;
          if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; front_cp_poll(); }
-@@ -307,19 +309,36 @@ static void input_resume(void) {
+@@ -420,19 +422,36 @@ static void input_resume(void) {
  }
  // Quit with the Home button (home_quit.h, LNPANDY/NX2Apple#336): held for 2 s it opens the prompt (home_quit_mac.h) over the game's view, A quits through the same path as ⌘Q
  // (NSApp terminate, so the save writer and the other exit handlers run as there), B or Home closes it. While the prompt is open the game is told it lost the focus, as the
@@ -251,7 +251,7 @@ index bc25ab7..8dd2cee 100644
  }
  // The Home button setting for apps (macOS 27), once, when the first controller is there (GameController reads it only while one is connected): "system" in the log
  // explains a hold that does nothing, since the system keeps Home whatever the host asks. A front end reads the setting itself (GCControllerHomeButtonSettingsManager)
-@@ -343,58 +362,335 @@ static void hq_fade(NSView *v, int in) {
+@@ -456,58 +475,335 @@ static void hq_fade(NSView *v, int in) {
      [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) { ctx.duration = 0.18; v.animator.alphaValue = in ? 1 : 0; }
                          completionHandler:^{ if (!in) [v removeFromSuperview]; }];
  }
@@ -598,7 +598,7 @@ index bc25ab7..8dd2cee 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are the physical buttons A and B on any controller (controllers_mac.m front_controllers_applet_buttons, as the Home
-@@ -1495,7 +1791,9 @@ void front_run(void (*guest)(void)) {
+@@ -1619,7 +1915,9 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
@@ -608,7 +608,7 @@ index bc25ab7..8dd2cee 100644
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -1520,13 +1818,13 @@ void front_run(void (*guest)(void)) {
+@@ -1644,13 +1942,13 @@ void front_run(void (*guest)(void)) {
          [nc addObserverForName:NSWindowWillExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; dm_fstep_settle(); }];
          [nc addObserverForName:NSWindowDidEnterFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); g_layer.contentsScale = win.backingScaleFactor; layer_opaque_sync(win.screen, 1); screen_match_apply(); g_fullscreen = 1; g_fs_starting = 0; dm_fstep_settle(); }];   // the switch first: front_screen_settling holds the link until it settles
          [nc addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; g_fullscreen = 0; screen_refresh(win.screen); g_layer.contentsScale = win.backingScaleFactor; layer_opaque_sync(win.screen, 0); screen_match_apply(); dm_fstep_settle(); }];
@@ -1202,7 +1202,7 @@ index 0b716c4..0aa2164 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index ee4e026..f01777c 100644
+index 5672a48..bda5527 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -59,7 +59,9 @@ A built app carries the settings its game supports, as the iPhone app's settings
@@ -1217,7 +1217,7 @@ index ee4e026..f01777c 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index 559107b..97fefbc 100644
+index 67e5ecb..d3ab1dc 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -67,7 +67,7 @@ On the Mac, if a single Switch Pro-compatible controller has a thumbstick that s

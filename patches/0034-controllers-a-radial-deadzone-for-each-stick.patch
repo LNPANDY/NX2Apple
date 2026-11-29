@@ -1,4 +1,4 @@
-From 8d4dae740550d004de528a08fafafd4ddef129b5 Mon Sep 17 00:00:00 2001
+From e36241f9a5c2c44e55f88581d4ea2aa39b8369b6 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@gmail.com>
 Date: Mon, 9 Nov 2026 21:21:43 +0100
 Subject: [PATCH] Controllers: a radial deadzone for each stick
@@ -28,7 +28,7 @@ Issue: LNPANDY/NX2Apple#1025
  create mode 100644 dm/host/tests/t_stick_deadzone.c
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index fb47143..0d8bcc3 100644
+index b057233..5a1dc9f 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -8,6 +8,7 @@
@@ -90,10 +90,10 @@ index 0000000..36fa9e7
 +    *y = (int32_t)lrintf(fmaxf(-1, fminf(1, fy * scale)) * DM_STICK_MAX);
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 01d0fbf..045ee9f 100644
+index a041ec3..08c8ef1 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -604,7 +604,9 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
+@@ -609,7 +609,9 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
  profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
  

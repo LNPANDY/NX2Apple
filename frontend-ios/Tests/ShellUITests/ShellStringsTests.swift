@@ -32,6 +32,8 @@ import Testing
         "OK": ["de", "sv", "fr", "it", "ja"],
         "Switch 2": ["de", "sv", "fr", "it", "ja"],                      // the console's name
         "NX2Apple": ["de", "sv", "fr", "it", "ja"],                      // the app's name
+        "HDR": ["de", "sv", "fr", "it", "ja"],                           // HDR technical term
+        "BT.2446": ["de", "sv", "fr", "it", "ja"],                       // ITU-R BT.2446 tone-mapping standard
         "1 file · %@": ["it"],                                            // "file" is identical in Italian
     ]
 

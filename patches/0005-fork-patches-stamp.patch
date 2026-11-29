@@ -1,4 +1,4 @@
-From 7ce4337315694086da7367067dd2d6990eac079d Mon Sep 17 00:00:00 2001
+From 079261bd0d172c848ddcaf2d5c6d0d0cbaffdcb3 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@googlemail.com>
 Date: Wed, 28 Oct 2026 13:34:47 +0100
 Subject: [PATCH] Builds record the fork's patches: DMForkPatches in Info.plist
@@ -49,7 +49,7 @@ index 7548122..0276cd5 100644
          GCSupportsControllerUserInteraction: true   # Physical controllers (GameController)
          NSBluetoothAlwaysUsageDescription: "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one."   # pad_switch2_apple.m (DM_SW2); without it the transport stays off
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 0c12713..57df869 100755
+index d3dad45..4be92c6 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -51,6 +51,7 @@ VNACP=${CONTROL:-$VNACP}   # from here on, the file that lists the game's langua
@@ -94,10 +94,10 @@ index f30bd15..6dc86b8 100644
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index cfd4b90..6e79de2 100755
+index d8359ea..f3ced78 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -116,13 +116,20 @@ def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .ic
+@@ -117,13 +117,20 @@ def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .ic
          run(['iconutil', '-c', 'icns', s, '-o', out])
  
  

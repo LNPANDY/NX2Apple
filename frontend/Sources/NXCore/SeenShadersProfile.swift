@@ -24,11 +24,11 @@ package enum SeenShadersProfile {
     private static let lock = NSLock()
     private static var cache: [String: CacheEntry] = [:]
 
-    /// Fast existence check for `dm/games/<TID>/shader_seen.tsv` and `shader_map.tsv`.
+    /// Fast existence check for `dm/games/<TID>/shader_seen.tsv`.
     package static func hasSeenList(titleID: String, engineRoot: String, fileManager fm: FileManager = .default) -> Bool {
         guard let tid = normalizedHex16(titleID), !engineRoot.isEmpty else { return false }
         let base = profileDir(titleID: tid, engineRoot: engineRoot)
-        return fm.fileExists(atPath: base + "/shader_seen.tsv") && fm.fileExists(atPath: base + "/shader_map.tsv")
+        return fm.fileExists(atPath: base + "/shader_seen.tsv")
     }
 
     /// Returns a previously computed result when file metadata matches, without scanning files.
@@ -44,8 +44,8 @@ package enum SeenShadersProfile {
         return nil
     }
 
-    /// Reads profile metadata and counts entries in `shader_seen.tsv` and `shader_map.tsv`.
-    /// Returns nil when the profile is non-NVN, missing either table, empty, or already covers all shaders.
+    /// Reads profile metadata and counts entries in `shader_seen.tsv` (and optional `shader_map.tsv`).
+    /// Returns nil when the profile is non-NVN, missing `shader_seen.tsv`, empty, or `shader_map.tsv` is present and already fully covered.
     package static func inspect(titleID: String, engineRoot: String, fileManager fm: FileManager = .default) -> SeenShadersInfo? {
         guard let tid = normalizedHex16(titleID), !engineRoot.isEmpty else { return nil }
         let base = profileDir(titleID: tid, engineRoot: engineRoot)
@@ -63,7 +63,13 @@ package enum SeenShadersProfile {
         let profileFlags = readProfileFlags(gameTSVPath: base + "/game.tsv", fileManager: fm)
         guard profileFlags.isNVN else { return nil }
         guard let seenCount = countSeenKeys(atPath: seenPath), seenCount > 0 else { return nil }
-        guard let totalCount = countNonCommentLines(atPath: mapPath), seenCount < totalCount else { return nil }
+        let totalCount: Int
+        if fm.fileExists(atPath: mapPath) {
+            guard let counted = countNonCommentLines(atPath: mapPath), seenCount < counted else { return nil }
+            totalCount = counted
+        } else {
+            totalCount = 0
+        }
 
         let info = SeenShadersInfo(seenCount: seenCount, totalCount: totalCount, supportsIOS: profileFlags.supportsIOS)
         lock.lock()
@@ -97,14 +103,14 @@ package enum SeenShadersProfile {
         let seenPath = profileDir + "/shader_seen.tsv"
         let mapPath = profileDir + "/shader_map.tsv"
         let gamePath = profileDir + "/game.tsv"
-        guard let seenAttr = try? fm.attributesOfItem(atPath: seenPath),
-              let mapAttr = try? fm.attributesOfItem(atPath: mapPath) else {
+        guard let seenAttr = try? fm.attributesOfItem(atPath: seenPath) else {
             return nil
         }
         let seenSize = (seenAttr[.size] as? NSNumber)?.int64Value ?? -1
         let seenMtime = (seenAttr[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        let mapSize = (mapAttr[.size] as? NSNumber)?.int64Value ?? -1
-        let mapMtime = (mapAttr[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let mapAttr = try? fm.attributesOfItem(atPath: mapPath)
+        let mapSize = (mapAttr?[.size] as? NSNumber)?.int64Value ?? -1
+        let mapMtime = (mapAttr?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let gameAttr = try? fm.attributesOfItem(atPath: gamePath)
         let gameSize = (gameAttr?[.size] as? NSNumber)?.int64Value ?? -1
         let gameMtime = (gameAttr?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0

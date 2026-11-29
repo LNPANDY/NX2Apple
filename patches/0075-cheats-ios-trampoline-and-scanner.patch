@@ -1,4 +1,4 @@
-From 391cfe36914b7628ce2f766ce236eeb9ffe5194e Mon Sep 17 00:00:00 2001
+From 28239b1eac5f645ebc8241939d2366d53c5b8206 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:17:24 +0800
 Subject: [PATCH] cheats/ios: add offline trampolines, VM-driven conditional
@@ -32,10 +32,10 @@ Issue: none
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index b8a48b8..1044349 100644
+index a44d954..c501621 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -109,6 +109,7 @@ typedef struct {
+@@ -110,6 +110,7 @@ typedef struct {
      uint64_t unity_qs_ptr;     // Unity's QualitySettings (main's offset of the global pointer); the current level's vSyncCount, an int32, is at
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
@@ -43,7 +43,7 @@ index b8a48b8..1044349 100644
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-@@ -293,6 +294,33 @@ const char *dm_cheats_skipped_name(int i);
+@@ -296,6 +297,33 @@ const char *dm_cheats_skipped_name(int i);
  const char *dm_cheats_skipped_why(int i);
  int dm_cheats_nsources(void);         // anchored sources (*.cheats.toml) in the cheats folder
  const char *dm_cheats_source(int i);
@@ -78,10 +78,10 @@ index b8a48b8..1044349 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 3aadb3e..f7a9ec4 100644
+index 116526e..e824a12 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
-@@ -106,3 +106,29 @@ void dm_web_failed(const char *why);
+@@ -114,3 +114,29 @@ void dm_web_failed(const char *why);
  // again, when the player allowed notifications (else it asks on screen to open the app again); it returns when the notification is scheduled. With no DM_EXEC_OUT (an app of one program, which asks to start itself again) it asks the player on
  // screen to open the app again. The default (hle_oe.c, weak) returns at once
  void front_program_handoff(int index, const char *name);
@@ -120,7 +120,7 @@ index 2d0d56d..b5dd660 100644
  #include <stdatomic.h>
  #include <ctype.h>
 +#include <math.h>
-
+ 
  // Limits of Atmosphère's own order (0x2000 dwords of program, 256 cheats per file): no shared cheat-site file and no
  // hand-made one can exhaust the arrays
 @@ -123,6 +124,8 @@ typedef struct {
@@ -130,7 +130,7 @@ index 2d0d56d..b5dd660 100644
 +    uint8_t baked_kind;                            // DM_CHEAT_BAKED_*: status from dm/cheat_trampolines.tsv
 +    uint64_t key_mask;                             // union of Opcode 8 / C4 key masks in this entry
  } cheat_t;
-
+ 
  static cheat_t g_cheat[CHEAT_MAX]; static int g_ncheat;
 @@ -532,6 +535,528 @@ static void changed_load(void) { dm_changed_load(&g_changed_tbl, g_main_mod, dm_
  // Data is written through the alias too when there is one, else directly (those pages are read + write). The checks
@@ -680,7 +680,7 @@ index 2d0d56d..b5dd660 100644
 +    memcpy(dst, src, len);
 +    if (code) { sys_icache_invalidate((void *)(uintptr_t)addr, len); g_icache_flushes++; }   // the game's own fetches must see the new instructions
  }
-
+ 
  // Read len bytes at a guest address without any consequence for a cheat: 0 and the value, or -1 when unmapped (the dry run
 @@ -614,7 +1145,11 @@ static void cheat_write(cheat_t *c, uint64_t addr, uint64_t len, uint64_t val) {
              return;
@@ -726,7 +726,7 @@ index 2d0d56d..b5dd660 100644
 @@ -1380,6 +1920,24 @@ static int section_marker(const char *name, char *sec, size_t n) {
      return kind;
  }
-
+ 
 +// Zing group markers: single-word 20000000 starts a section named after the entry, 20000001 ends it.
 +static void zing_finalize_entry(cheat_t *ent, char section[NAME_MAX]) {
 +    if (!ent || ent->broken || ent->master || ent->nins != 1) return;
@@ -814,7 +814,7 @@ index 2d0d56d..b5dd660 100644
 +    pthread_mutex_unlock(&g_lock);
 +    pthread_mutex_unlock(&g_scan_lock);
  }
-
+ 
  // ---------- the Mac cheats menu and panel (callers: front_mac.m; nothing else uses these) ----------
 @@ -1932,7 +2516,10 @@ void dm_cheat_toggle(int i) {
              cheat_t *p = &g_cheat[c->pair];
@@ -846,7 +846,7 @@ index 2d0d56d..b5dd660 100644
      }
 @@ -2070,3 +2660,291 @@ const char *dm_cheats_skipped_why(int i) { return i >= 0 && i < g_nskip ? g_skip
  int dm_cheats_nsources(void) { return g_nsrc; }
-
+ 
  const char *dm_cheats_source(int i) { return i >= 0 && i < g_nsrc ? g_src[i] : ""; }
 +
 +int dm_cheat_baked_kind_at(int i) { return i >= 0 && i < g_ncheat ? g_cheat[i].baked_kind : DM_CHEAT_BAKED_NONE; }
@@ -1137,10 +1137,10 @@ index 2d0d56d..b5dd660 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index f340124..5d6201e 100644
+index 685e702..34a0939 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -739,29 +739,20 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -771,29 +771,20 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
      if (id == NPAD_HANDHELD) s->attributes |= ATTR_WIRED | ATTR_LEFT_WIRED | ATTR_RIGHT_WIRED;
  }
  // The cheat VM's key mask (hle_cheats.c "all keys of the mask held"): the OR of every player's controller buttons
@@ -1176,7 +1176,7 @@ index f340124..5d6201e 100644
  // GetNpadStates(out, n, id): newest first, n entries: the current state repeated with consecutive sampling numbers. The host keeps no history, but on hardware the
  // 16-entry history is always full, and games read all of it whatever count comes back: Super Mario Odyssey (main+0x93fc20) polls every controller slot each frame, which advances
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index f7c2c0a..fe99c01 100644
+index e8cc8d3..5bcb5ca 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -422,6 +422,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1187,7 +1187,7 @@ index f7c2c0a..fe99c01 100644
          else if (!strcmp(key, "RENDER_SCALE")) m->render_scale_max = (uint32_t)v;
          else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
-@@ -564,6 +565,13 @@ static void install_key_page(module_t *m) {
+@@ -566,6 +567,13 @@ static void install_key_page(module_t *m) {
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
      if (m->fps_state_off) install_fps_state(m);
@@ -1199,22 +1199,22 @@ index f7c2c0a..fe99c01 100644
 +        memset(m->base + m->cheat_state_off, 0, 0x1000);   // all trampoline slots start disabled (original instructions)
 +    }
  }
-
+ 
  static void register_gates(module_t *m, const char *dir) {
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index 4be180d..155ed33 100644
+index f3eff1f..619fc2c 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
-@@ -56,7 +56,7 @@ const char *dm_module_dir(void) { return moddir; }
+@@ -57,7 +57,7 @@ const char *dm_module_dir(void) { return moddir; }
  static int checks, fails;
  #define CHECK(c, s) do { checks++; int ok_ = !!(c); fails += !ok_; printf("%s %s\n", ok_ ? "✓" : "✗", s); } while (0)
-
+ 
 -#define IMG 0x10000      // main: text 0x0000-0x3FFF, data 0x4000-0xBFFF, the host's key page 0xC000-0xFFFF
 +#define IMG 0x14000      // main: text 0x0000-0x3FFF, data 0x4000-0xBFFF, key page 0xC000-0xFFFF, cheat state page 0x10000-0x13FFF
  static uint8_t *img;     // main's image (page-aligned, so the engine can remap it)
  #define SDK 0x8000       // the second module: text 0x0000-0x0FFF, read-only data 0x1000-0x1FFF, data 0x2000-0x3FFF, key page 0x4000-0x7FFF
  static uint8_t *sdk;
-@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
+@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
      sdk = mmap(NULL, SDK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
      module_t *m = &g_mod[0]; g_nmod = 3;
      snprintf(m->name, sizeof m->name, "main"); m->base = img; m->size = IMG; m->text_end = 0x4000;
@@ -1223,10 +1223,10 @@ index 4be180d..155ed33 100644
      snprintf(m->build_id, sizeof m->build_id, "1111111111111111aaaaaaaaaaaaaaaa");
      module_t *s = &g_mod[1];   // the second module's layout is the fixups header's: the engine writes only from data_off on, never the key page
      snprintf(s->name, sizeof s->name, "sdk"); s->base = sdk; s->size = SDK; s->text_end = 0x1000; s->ro_off = 0x1000; s->data_off = 0x2000;
-@@ -707,11 +707,223 @@ int main(int argc, char **argv) {
+@@ -708,11 +708,223 @@ int main(int argc, char **argv) {
      dm_cheat_toggle(at("TickFree", 0));
      atomic_store(&g_clock_auto, 1);
-
+ 
 +    // ---- Zing group markers (single-word 20000000 / 20000001) ----
 +    fresh("zing",
 +          "[Combat Group]\n20000000\n"
@@ -1444,17 +1444,17 @@ index 4be180d..155ed33 100644
 +          g_scan_hits == NULL && g_cheat_state == NULL && g_main_mod == NULL,
 +          "dm_cheats_teardown frees all dynamic buffers and clears g_main_mod/g_cheat_state");
 +    CHECK(dm_cheat_scan_write(0, 0x4920, DM_SCAN_U32, 1) == -1, "scanner write safely refuses main access after teardown");
-
+ 
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index cbbe71b..4022364 100644
+index 77437e4..d98d712 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2147,6 +2147,42 @@ static void t_joy_hold_type(void) {
+@@ -2205,6 +2205,42 @@ static void t_joy_hold_type(void) {
      h_hid_JoyDual(&(uint32_t){0}); h_hid_HoldType(0); dm_joy_attach(0, 0); dm_pad_players(1); h_hid_SetStyles(0xffffffffu);
  }
-
+ 
 +static void t_cheats_keys(void) {
 +    dm_input_hold(0);
 +    dm_input_set(0, 0, 0, 0, 0);
@@ -1494,7 +1494,7 @@ index cbbe71b..4022364 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2281,6 +2317,7 @@ int main(void) {
+@@ -2346,6 +2382,7 @@ int main(void) {
      t_bind_gap();
      t_applet_input();
      t_joy_hold_type();
@@ -1503,7 +1503,7 @@ index cbbe71b..4022364 100644
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index b0c95bd..3f8d6f4 100755
+index c364f6f..be63a6b 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -176,6 +176,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
@@ -1513,8 +1513,8 @@ index b0c95bd..3f8d6f4 100755
 +if [ -d "$PATCHED/cheats" ]; then rm -rf "$TD/cheats" && mkdir -p "$TD/cheats" && cp -R "$PATCHED/cheats/." "$TD/cheats/" || die "copy bundled cheats"; fi   # optional bundled <BID>.txt and .cheats-fetch.json for automatic iOS seeding
 +if [ -f "$PATCHED/cheat_trampolines.tsv" ]; then cp "$PATCHED/cheat_trampolines.tsv" $TD/ || die "copy cheat_trampolines.tsv"; fi   # optional offline-baked iOS cheat trampolines and metadata
  if [ -f "$PATCHED/nro.tsv" ]; then cp "$PATCHED/nro.tsv" $TD/ || die "copy the NRO table"; fi   # the NRO modules the game loads with nn::ro (hle_ro.c), embedded by gen_embed.py
- if [ "$GFXAPI" = vulkan ] || [ "$GFXAPI" = gl ]; then cp "$GD/shader_map.tsv" $TD/ || die "copy shader tables"   # empty NVN table: the NVN layer draws nothing
- else cp "$GD/shader_map.tsv" "$GD/c1_full.tsv" $TD/ || die "copy shader tables"
+ if [ "$GFXAPI" = vulkan ] || [ "$GFXAPI" = gl ]; then
+   if [ -f "$GD/shader_map.tsv" ]; then cp "$GD/shader_map.tsv" $TD/ || die "copy shader tables"; fi   # optional empty NVN table: the NVN layer draws nothing
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
 index 0000000..4193cb5
@@ -4131,21 +4131,21 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 37b0588..ad5a725 100644
+index ed52b02..6d25532 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -23,7 +23,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
      sys.exit(f'[RED] Capstone {capstone.__version__} is unsupported; the rewriter requires Capstone 5.x. Run: {shlex.join([sys.executable, "-m", "pip", "install", "capstone>=5,<6"])}')
  from capstone import *
  from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
--import mod_layout, nso, nso_asm, nso_syms
-+import mod_layout, nso, nso_asm, nso_syms, cheat_bake
+-import mod_layout, nso, nso_asm, nso_code, nso_syms
++import mod_layout, nso, nso_asm, nso_code, nso_syms, cheat_bake
  from nso_asm import *   # the instruction encoders (B, ADRP, LDRX, ...), shared with the per-build patch files
-
+ 
  # The NSP script terminates a failed or cancelled rewrite with SIGTERM. Exit through the pool's context manager so it reaps the workers too.
 @@ -33,6 +33,15 @@ except ValueError: sys.exit('[RED] DM_REWRITE_J must be a positive integer')
  if WORKERS < 1: sys.exit('[RED] DM_REWRITE_J must be a positive integer')
-
+ 
  src, outdir, NAME = sys.argv[1], sys.argv[2], sys.argv[3]
 +CHEAT_FILE_ARG = CHEAT_DIR_ARG = None
 +_arg_i = 4
@@ -4209,10 +4209,10 @@ index 37b0588..ad5a725 100644
 +        if _coff + 4 <= TEXT_END and cheat_bake._is_cave_padding_word(struct.unpack_from('<I', IMG, _coff)[0]):
 +            struct.pack_into('<I', IMG, _coff, _cword)
 +            CHEAT_CAVE_ADDRS.add(_coff)
-
+ 
  # ---- Unreal console variables in main (dm/tools/ue_cvar.py finds them by their registered names, without a build ID) ----
  # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
-@@ -1533,7 +1562,7 @@ if (BUILD_ID in FRAME_STEP or FS_MATCH) and NAME == 'main':
+@@ -1477,7 +1506,7 @@ if (BUILD_ID in FRAME_STEP or FS_MATCH) and NAME == 'main':
      if FAR:
          # The loader supplies zero-filled BSS/key pages for a front patch area.
          # Reserve the frame state after the key page there too; stubs reach it by ADRP.
@@ -4221,10 +4221,10 @@ index 37b0588..ad5a725 100644
      assert FS_STATE_OFF % 0x1000 == 0 and (FAR or FS_STATE_OFF + 0x40 <= PATCH_OFF) and not any(IMG[FS_STATE_OFF:]), 'frame step state page'
  # What frame step and stub code (STUBS below) may write: a site whose original bytes match and that holds no rewrite site, the cuts list (<name>.cuts.tsv) that names it, and
  # data addresses read from the original text
-@@ -1913,6 +1942,52 @@ for g in spin_regions: spin_emit(g)
+@@ -1857,6 +1886,52 @@ for g in spin_regions: spin_emit(g)
  if os.environ.get('DM_SPIN_LIST'):
      for T, bes, n in spin_sites: print(f'{NAME} spin wait {T:#x} ({n} instructions), back-edges ' + ' '.join(f'{b:#x}' for b in bes))
-
+ 
 +# ---- Offline cheat trampoline baking (dm/tools/cheat_bake.py) ----
 +CHEAT_PLAN = None
 +if CHEAT_PATH is not None and NAME == 'main':
@@ -4274,7 +4274,7 @@ index 37b0588..ad5a725 100644
  os.makedirs(outdir, exist_ok=True)
  P = lambda ext: os.path.join(outdir, f'{NAME}.{ext}')
  patch = patch_front
-@@ -1924,7 +1999,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
+@@ -1868,7 +1943,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
          os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
      assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
      if TWO:
@@ -4283,9 +4283,9 @@ index 37b0588..ad5a725 100644
          IMAGE_SIZE = BACK_OFF + BACK_LEN
          patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
      open(P('patched.bin'), 'wb').write(IMG + bytearray(FILE_IMAGE_LEN - len(IMG)) + patch)
-@@ -1956,13 +2031,15 @@ def movie_native_color_keys():
+@@ -1900,13 +1975,15 @@ def movie_native_color_keys():
      return RO_OFF <= target < DATA_OFF and IMG[target:target + len(key)] == key
-
+ 
  with open(os.path.join(outdir, 'build_src.sha256'), 'w') as f:   # the same for every module: the rewriter and every patch file, by path from dm/tools
 -    for src_ in (os.path.abspath(__file__), nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
 +    for src_ in (os.path.abspath(__file__), mod_layout.__file__, nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, cheat_bake.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
@@ -5352,13 +5352,13 @@ index 0000000..90d1f41
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index fb1793b..0601577 100644
+index c26c039..1fe3708 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
-@@ -79,5 +79,33 @@ class IpaTables(unittest.TestCase):
+@@ -96,5 +96,33 @@ class IpaTables(unittest.TestCase):
          self.assertNotEqual(check('# chain b-0123456789ab inputs aaaaaaaaaaaa0\n'), 0)
          self.assertNotEqual(check('# chain b-0123456789ab inputs bbbbbbbbbbbb\n'), 0)
-
+ 
 +    def test_bundled_cheats_folder_is_optional_and_copied_when_present(self):
 +        result = self.stage('nvn')
 +        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -5387,16 +5387,16 @@ index fb1793b..0601577 100644
 +        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 +        self.assertEqual((self.tables / 'cheat_trampolines.tsv').read_bytes(), tsv)
 +
-
+ 
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index c6ef3af..345bd15 100755
+index e52302f..b53e6cf 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2103,12 +2103,78 @@ def provisional_modules(g, exe_dir, nros):
+@@ -2100,12 +2100,78 @@ def provisional_modules(g, exe_dir, nros):
      return set_keys(g, {'modules': (' '.join(mods), f'the NROs the game loads at run time import from {why}, which main does not')} if add else {}, 'After the NRO collection', edit=row)
-
-
+ 
+ 
 -def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
 +def _default_cheat_dir(app, work):
 +    if sys.platform == 'darwin':
@@ -5473,7 +5473,7 @@ index c6ef3af..345bd15 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2121,14 +2187,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2118,14 +2184,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      src = {m: exe_dir / m for m in mods} | nros
      names = list(src)
      kf = out.with_name(out.name + '.key')
@@ -5498,7 +5498,7 @@ index c6ef3af..345bd15 100755
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
      if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
      PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
-@@ -2145,7 +2217,10 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2142,7 +2214,10 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
              while todo and len(groups) < cores:
                  m = todo.pop(0); f = open(logs / f'rewrite_{m}.log', 'w')
                  try:
@@ -5510,7 +5510,7 @@ index c6ef3af..345bd15 100755
                  except BaseException:
                      f.close(); raise
                  groups[m] = (grp, f)
-@@ -2183,14 +2258,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2180,14 +2255,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      finally:   # an error or an interrupt stops the other rewrite groups
          stop_remaining()
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
@@ -5519,27 +5519,27 @@ index c6ef3af..345bd15 100755
      PROG.end(', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''))
 -    return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional)
 +    return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, **_cheat_kw)
-
-
+ 
+ 
  NRO_CAPTURE_SECS = 120   # Mario Tennis Fever's boot stub decodes its 24.7 MB NRO in under a second, with a cold file cache far less than this
-
-
+ 
+ 
 -def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
 +def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, cheat_file=None, cheat_dir=None, title_id=None):
      """An NRO its NRR registers and no file holds (nro_collect.py's missing.tsv): the game decodes it at run time, so boot the rewritten modules with DM_NRO_CAPTURE (dm/host/hle_ro.c), which writes the image
      of the first LoadModule the host has no rewritten copy of, by its SHA-256, and ends the run. That image joins the collected NROs, kept for the next build as they are, and the rewrite runs again with it.
      Mario Tennis Fever: main is a boot stub, and the game's code is one NRO in main's data segment. Returns the profile"""
-@@ -2222,7 +2299,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
+@@ -2219,7 +2296,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
      missing.write_text(''.join(f'{h}\t{n}\n' for h, n in want.items()))
      rmtree(cap); rmtree(rd)
      PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
 -    return rewrite(py, repo, exe_dir, out, env, logs, g, provisional)
 +    _cheat_kw = {'cheat_file': cheat_file, 'cheat_dir': cheat_dir, 'title_id': title_id} if (cheat_file or cheat_dir) else {}
 +    return rewrite(py, repo, exe_dir, out, env, logs, g, provisional, **_cheat_kw)
-
-
+ 
+ 
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -4053,6 +4131,10 @@ def parse_args(argv):
+@@ -4115,6 +4193,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5550,9 +5550,9 @@ index c6ef3af..345bd15 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -5147,7 +5229,9 @@ def _main(args, cleanup):
+@@ -5216,7 +5298,9 @@ def _main(args, cleanup):
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
-
+ 
      patched = work / f'patched_{pkg_ver}'
 -    g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional)
 +    _eff_cheat_dir = _maybe_fetch_cheats(args, app, game / 'ExeFS', work)

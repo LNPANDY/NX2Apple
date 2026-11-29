@@ -159,10 +159,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'   # dm/gfx/tools/dmsh_xlate_bin targets net10.0
-      - name: Install spirv-val   # spirv-cross is the in-repo build (dm/gfx/tools/spirv_cross_bin)
+      - name: Install spirv-val and glslangValidator   # spirv-cross is the in-repo build (dm/gfx/tools/spirv_cross_bin)
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
-        run: brew install spirv-tools
+        run: brew install spirv-tools glslang
       - name: Metal compiler for the synthetic shader tests (no GPU needed)
         run: |
           if ! xcrun -sdk macosx metal --version; then
@@ -183,7 +183,7 @@ jobs:
           failed=0
           for f in dm/tools/tests/test_*.py dm/ios/tests/test_*.py dm/gfx/tests/test_*.py; do
             echo "::group::$f"
-            python -m unittest -v "$f" 2>&1 | tee "logs/$(basename "$f").log" || { echo "::error::$f failed"; failed=1; }
+            PYTHONPATH="$(dirname "$f")${PYTHONPATH:+:$PYTHONPATH}" python -m unittest -v "$f" 2>&1 | tee "logs/$(basename "$f").log" || { echo "::error::$f failed"; failed=1; }
             echo "::endgroup::"
           done
           exit $failed
@@ -309,7 +309,7 @@ jobs:
     runs-on: xcode-27
     needs: [stack, changes]
     if: ${{ !cancelled() && (needs.stack.result != 'success' || needs.stack.outputs.is_tip == 'true') && (needs.changes.result != 'success' || needs.changes.outputs.engine == 'true') }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: engine

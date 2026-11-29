@@ -1,4 +1,4 @@
-From 3d818d1619373f782a91d7249316dc13a2b39193 Mon Sep 17 00:00:00 2001
+From 41cd51d28f1cf9097197c8ad09472da0723be9b0 Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Wed, 4 Nov 2026 21:09:10 -0800
 Subject: [PATCH] Keep the selected Python when generating the Mac host
@@ -121,10 +121,10 @@ index cdcb86c..5b7c70c 100644
          nsp = script('build_ipa_from_nsp')
          self.host_dirs(nsp.HOST_DIRS)
 diff --git a/docs/reference/packing.md b/docs/reference/packing.md
-index b070b88..c6cff43 100644
+index a1aa872..a9438f5 100644
 --- a/docs/reference/packing.md
 +++ b/docs/reference/packing.md
-@@ -143,6 +143,13 @@
+@@ -150,6 +150,13 @@
  - **Fix:** the translator is rebuilt with Microsoft's .NET SDK. `native_tools.sh` refuses a slice with a weak import before it joins the slices, and `test_native_tools.py` (`test_no_weak_imports`) reads the symbol tables of both committed tools, so a function newer than the minimum macOS cannot be committed again from any Mac. `nx_extract` had none. Measured: over the translator jobs of a full Cuphead shader build, the new arm64 slice wrote the same files as the old one, byte for byte. Not run on macOS 26 here.
  - **Found on:** every game's build on macOS 26 ([GitHub issue #2190](https://github.com/seedds/nxnative/issues/2190), [#2239](https://github.com/seedds/nxnative/issues/2239), [#2227](https://github.com/seedds/nxnative/issues/2227)).
  
@@ -139,10 +139,10 @@ index b070b88..c6cff43 100644
  
  - **Symptom:** the first extraction stops with `nx_extract exit code 131` and `.NET location: Not found`, even though `dotnet` is on `PATH`. The shader translator can fail the same way.
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index a9c3a38..c6dfba5 100755
+index 4d24500..d50b94a 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2176,9 +2176,9 @@ def build_mac_host(repo, out, env, logs, g):
+@@ -2173,9 +2173,9 @@ def build_mac_host(repo, out, env, logs, g):
      and the macOS SDK) are as at the last build into out. The host runs the game's own arm64 code natively, so an Intel Mac stops here (GitHub issue #54)"""
      if not apple_silicon(): raise BuildError('this step boots the game in the Mac host, which runs the game\'s own arm64 code natively: it needs a Mac with Apple silicon, and this Mac has an Intel processor')
      host = repo / 'dm/host'
@@ -154,7 +154,7 @@ index a9c3a38..c6dfba5 100755
      cmd = [l for l in dry.stdout.splitlines() if l.startswith('clang') and f' -o gen/{g.id}/' in l]   # the host's compiles and its link, not the libraries'
      if not any(f' -o gen/{g.id}/dmhost ' in l for l in cmd): raise BuildError(f'make -n gave no link line for the Mac host: {dry.stderr.strip()[-500:]}')
      kf, tp = out.with_name(out.name + '.key'), repo / 'dm/third_party'
-@@ -2193,7 +2193,7 @@ def build_mac_host(repo, out, env, logs, g):
+@@ -2190,7 +2190,7 @@ def build_mac_host(repo, out, env, logs, g):
      decoder = fingerprint('oodle-host-v1', common, ('files', [p for p in srcs if p != chain]), chain_text)
      if out.is_file() and reused(kf, key) is not None and decoder_host_key(out) == decoder: return out
      rmtree(kf); out.parent.mkdir(parents=True, exist_ok=True)

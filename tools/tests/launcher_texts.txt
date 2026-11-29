@@ -9,7 +9,9 @@
 8x
 American English
 Automatic
+BT.2446
 Brazilian Portuguese
+Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
 British English
 Canadian French
 Console mode
@@ -34,9 +36,11 @@ Game
 Game default
 Game language
 Game rumble
+Game's HDR
 Game's own
 Game's upscaler
 German
+HDR
 Handheld
 Higher
 Hold frames when late
@@ -60,6 +64,7 @@ MetalFX
 Microphone
 Microphone gain
 Mix with other audio
+Off
 Original
 Performance
 Performance HUD
