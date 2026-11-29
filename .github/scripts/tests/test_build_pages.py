@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 import tokenize
 import unittest
+from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -130,6 +132,8 @@ class BuildPagesRealRepoTests(unittest.TestCase):
 
                 self.assertNotIn('docs/images/', raw)
                 self.assertNotIn('raw.githubusercontent.com', raw)
+                self.assertNotIn('cloudflareinsights.com', raw)
+                self.assertNotIn('data-cf-beacon', raw)
                 self.assertNotIn('featured-section', raw)
                 self.assertNotIn('gallery-grid', raw)
                 self.assertIsNone(FORBIDDEN_IMAGE_URL_RE.search(raw))
@@ -296,6 +300,60 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
         self.assertIn('group: github-pages', deploy_block)
         self.assertIn("steps.pages_check.outputs.ready == 'true'", deploy_block)
         self.assertIn('build_type', deploy_block)
+        self.assertIn('PAGES_CF_BEACON_TOKEN', build_block)
+        self.assertIn('vars.PAGES_CF_BEACON_TOKEN', build_block)
+
+    def test_cf_beacon_token_injection_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='nx-pages-beacon-') as tmp:
+            root = Path(tmp) / 'repo'
+            root.mkdir()
+            self._write_fixture_repo(root, xss_payload=False)
+
+            out_default = Path(tmp) / 'out-default'
+            bp.build_site(root, out_default, 'https://example.github.io/NX2Apple')
+            for rel in ('index.html', 'zh/index.html'):
+                raw = (out_default / rel).read_text(encoding='utf-8')
+                self.assertNotIn('cloudflareinsights.com', raw)
+                self.assertNotIn('data-cf-beacon', raw)
+
+            hex_token = '0123456789abcdef0123456789ABCDEF'
+            out_hex = Path(tmp) / 'out-hex'
+            bp.build_site(root, out_hex, 'https://example.github.io/NX2Apple', cf_beacon_token=f'  {hex_token}  ')
+            expected_tag = (
+                f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+                f'data-cf-beacon=\'{{"token": "{hex_token}"}}\'></script>\n</body>'
+            )
+            for rel in ('index.html', 'zh/index.html'):
+                raw = (out_hex / rel).read_text(encoding='utf-8')
+                self.assertIn(expected_tag, raw)
+                self.assertNotIn('&quot;', raw)
+                for bad in FORBIDDEN_SEMICOLONS:
+                    self.assertNotIn(bad, expected_tag)
+
+            uuid_token = '01234567-89ab-cdef-0123-456789abcdef'
+            out_env = Path(tmp) / 'out-env'
+            with mock.patch.dict(os.environ, {'PAGES_CF_BEACON_TOKEN': uuid_token}, clear=False):
+                rc = bp.main(['--repo-root', str(root), '--out', str(out_env)])
+                self.assertEqual(rc, 0)
+            expected_uuid_tag = (
+                f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+                f'data-cf-beacon=\'{{"token": "{uuid_token}"}}\'></script>\n</body>'
+            )
+            for rel in ('index.html', 'zh/index.html'):
+                raw = (out_env / rel).read_text(encoding='utf-8')
+                self.assertIn(expected_uuid_tag, raw)
+
+            for bad_token in (
+                'bad-token',
+                '0' * 31,
+                '0' * 36,
+                '-' * 36,
+                '" onclick="alert(1)',
+                '<script>alert(1)</script>',
+            ):
+                with self.subTest(bad_token=bad_token):
+                    with self.assertRaises(ValueError):
+                        bp.build_site(root, Path(tmp) / 'out-bad', cf_beacon_token=bad_token)
 
     def test_markdown_link_stripping_and_no_orphan_switch2(self) -> None:
         self.assertEqual(

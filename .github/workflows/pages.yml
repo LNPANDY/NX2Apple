@@ -53,6 +53,8 @@ jobs:
       - name: Run generator tests
         run: python -m unittest discover -s .github/scripts/tests -p test_build_pages.py -v
       - name: Build static portal
+        env:
+          PAGES_CF_BEACON_TOKEN: ${{ vars.PAGES_CF_BEACON_TOKEN }}
         run: python .github/scripts/build_pages.py --out "${{ runner.temp }}/pages-site"
       - name: Verify generated site outputs
         run: |

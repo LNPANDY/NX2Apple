@@ -44,6 +44,9 @@ IOS_NEG_RE = re.compile(
 IOS_POS_TARGET_RE = re.compile(r'(?:iphone|ipad|ios)', re.I)
 IOS_POS_VERB_RE = re.compile(r'(?:playable|verified|builds,\s*installs|runs|played|可玩|已验证|运行|玩过)', re.I)
 HTML_TAG_RE = re.compile(r'<[^>]+>')
+CF_BEACON_TOKEN_RE = re.compile(
+    r'^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
+)
 
 SEMICOLON_ASCII = chr(59)
 SEMICOLON_FULL = chr(0xFF1B)
@@ -87,6 +90,28 @@ def safe_http_url(url: str) -> str:
     if parsed.scheme.lower() in ('http', 'https') and parsed.netloc:
         return candidate
     return ''
+
+
+def normalize_cf_beacon_token(token: str) -> str:
+    """Validate optional Cloudflare Web Analytics token against a strict hex/UUID allowlist."""
+    candidate = (token or '').strip()
+    if not candidate:
+        return ''
+    if not CF_BEACON_TOKEN_RE.fullmatch(candidate):
+        raise ValueError(f'Invalid Cloudflare Web Analytics beacon token: {candidate!r}')
+    return candidate
+
+
+def render_cf_beacon_script(token: str) -> str:
+    """Render cookie-free Cloudflare Web Analytics snippet with single-quoted JSON (zero HTML entities)."""
+    clean = normalize_cf_beacon_token(token)
+    if not clean:
+        return ''
+    payload = json.dumps({'token': clean})
+    return (
+        f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+        f"data-cf-beacon='{payload}'></script>\n"
+    )
 
 
 def read_app_version(repo_root: Path) -> str:
@@ -1130,7 +1155,13 @@ def render_game_cards(games: list[dict[str, object]], lang: str, strings: dict[s
     return '\n'.join(parts)
 
 
-def render_page(catalog: dict[str, object], lang: str, base_url: str, icon_uri: str) -> str:
+def render_page(
+    catalog: dict[str, object],
+    lang: str,
+    base_url: str,
+    icon_uri: str,
+    cf_beacon_token: str = '',
+) -> str:
     strings = UI_STRINGS[lang]
     counts: dict[str, int] = catalog['counts']  # type: ignore[assignment]
     games: list[dict[str, object]] = catalog['games']  # type: ignore[assignment]
@@ -1165,6 +1196,7 @@ def render_page(catalog: dict[str, object], lang: str, base_url: str, icon_uri: 
     data_json = safe_json_for_script(games)
     css = build_css()
     js = build_js(lang, strings['copied_toast'], showing_tpl)
+    beacon_tag = render_cf_beacon_script(cf_beacon_token)
 
     pin_short = pin[:8]
     pin_url = f'https://github.com/seedds/nxnative/tree/{pin}'
@@ -1314,7 +1346,7 @@ def render_page(catalog: dict[str, object], lang: str, base_url: str, icon_uri: 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script id="nx-games-data" type="application/json">{data_json}</script>
 <script>{js}</script>
-</body>
+{beacon_tag}</body>
 </html>
 """
 
@@ -1323,7 +1355,13 @@ def render_robots() -> str:
     return 'User-agent: *\nDisallow: /\n'
 
 
-def build_site(repo_root: Path, out_dir: Path, base_url: str = DEFAULT_BASE_URL) -> dict[str, object]:
+def build_site(
+    repo_root: Path,
+    out_dir: Path,
+    base_url: str = DEFAULT_BASE_URL,
+    cf_beacon_token: str = '',
+) -> dict[str, object]:
+    clean_beacon_token = normalize_cf_beacon_token(cf_beacon_token)
     catalog = load_catalog(repo_root)
     icon_uri = read_icon_data_uri(repo_root)
 
@@ -1331,8 +1369,14 @@ def build_site(repo_root: Path, out_dir: Path, base_url: str = DEFAULT_BASE_URL)
     zh_dir = out_dir / 'zh'
     zh_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / 'index.html').write_text(render_page(catalog, 'en', base_url, icon_uri), encoding='utf-8')
-    (zh_dir / 'index.html').write_text(render_page(catalog, 'zh', base_url, icon_uri), encoding='utf-8')
+    (out_dir / 'index.html').write_text(
+        render_page(catalog, 'en', base_url, icon_uri, cf_beacon_token=clean_beacon_token),
+        encoding='utf-8',
+    )
+    (zh_dir / 'index.html').write_text(
+        render_page(catalog, 'zh', base_url, icon_uri, cf_beacon_token=clean_beacon_token),
+        encoding='utf-8',
+    )
     (out_dir / 'games.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     sitemap_path = out_dir / 'sitemap.xml'
     if sitemap_path.exists():
@@ -1361,8 +1405,18 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_BASE_URL,
         help='Canonical base URL for meta links.',
     )
+    parser.add_argument(
+        '--cf-beacon-token',
+        default=os.environ.get('PAGES_CF_BEACON_TOKEN', ''),
+        help='Optional Cloudflare Web Analytics beacon token (defaults to PAGES_CF_BEACON_TOKEN).',
+    )
     args = parser.parse_args(argv)
-    catalog = build_site(args.repo_root.resolve(), args.out.resolve(), args.base_url)
+    catalog = build_site(
+        args.repo_root.resolve(),
+        args.out.resolve(),
+        args.base_url,
+        cf_beacon_token=args.cf_beacon_token,
+    )
     counts = catalog['counts']
     print(
         f"Built pages site in {args.out}: v{catalog['version']}, "
