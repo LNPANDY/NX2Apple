@@ -11,6 +11,7 @@ import tempfile
 import tokenize
 import unittest
 from unittest import mock
+import xml.etree.ElementTree as ET
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -90,9 +91,26 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertEqual(counts['fps60'], 35)
         self.assertNotIn('featured', counts)
 
-        for rel in ('index.html', 'zh/index.html', 'games.json', 'robots.txt', '.nojekyll'):
+        for rel in ('index.html', 'zh/index.html', 'games.json', 'sitemap.xml', 'robots.txt', '.nojekyll'):
             self.assertTrue((self.out / rel).is_file(), f'Missing {rel}')
-        self.assertFalse((self.out / 'sitemap.xml').exists(), 'sitemap.xml must not be generated')
+
+        sitemap_raw = (self.out / 'sitemap.xml').read_text(encoding='utf-8')
+        for bad in FORBIDDEN_SEMICOLONS:
+            self.assertNotIn(bad, sitemap_raw, f'Found semicolon {bad!r} in sitemap.xml')
+        sitemap_root = ET.fromstring(sitemap_raw)
+        ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+        locs = [el.text for el in sitemap_root.findall('sm:url/sm:loc', ns)]
+        self.assertEqual(
+            locs,
+            [
+                'https://lnpandy.github.io/NX2Apple/',
+                'https://lnpandy.github.io/NX2Apple/zh/',
+            ],
+        )
+        lastmods = [el.text for el in sitemap_root.findall('sm:url/sm:lastmod', ns)]
+        self.assertEqual(len(lastmods), 2)
+        for lm in lastmods:
+            self.assertRegex(lm or '', r'^\d{4}-\d{2}-\d{2}$')
 
         games_raw = (self.out / 'games.json').read_text(encoding='utf-8')
         games_json = json.loads(games_raw)
@@ -127,8 +145,13 @@ class BuildPagesRealRepoTests(unittest.TestCase):
                 info = _extract_html_info(raw)
                 visible = ' '.join(info.text_parts)
 
-                self.assertEqual(info.meta_map.get('robots'), 'noindex, nofollow, noarchive, nosnippet')
-                self.assertEqual(info.meta_map.get('googlebot'), 'noindex, nofollow, noarchive, nosnippet')
+                self.assertEqual(info.meta_map.get('robots'), 'index, follow')
+                self.assertNotIn('googlebot', info.meta_map)
+                self.assertNotIn('noindex', raw.lower())
+                self.assertEqual(
+                    info.meta_map.get('google-site-verification'),
+                    'Ylr7-WM7Q1f_P8D5kJn5pV2_B3c36rb0xah3wvXUXOI',
+                )
 
                 self.assertNotIn('docs/images/', raw)
                 self.assertNotIn('raw.githubusercontent.com', raw)
@@ -173,7 +196,12 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertIn('0400 Series', en_visible)
 
         robots = (self.out / 'robots.txt').read_text(encoding='utf-8')
-        self.assertEqual(robots, 'User-agent: *\nDisallow: /\n')
+        self.assertIn('Allow: /', robots)
+        self.assertIn('Sitemap: https://lnpandy.github.io/NX2Apple/sitemap.xml', robots)
+        self.assertEqual(
+            robots,
+            'User-agent: *\nAllow: /\nSitemap: https://lnpandy.github.io/NX2Apple/sitemap.xml\n',
+        )
 
     def test_python_comments_and_ui_strings_have_no_semicolons(self) -> None:
         for py_path in (SCRIPTS_DIR / 'build_pages.py', Path(__file__).resolve()):
@@ -293,7 +321,9 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
         self.assertNotIn('actions/configure-pages', build_block)
         self.assertIn('include-hidden-files: true', build_block)
         self.assertIn("github.event_name != 'pull_request'", build_block)
-        self.assertIn("assert not (site / 'sitemap.xml').exists()", build_block)
+        self.assertIn('test -f "$OUT/sitemap.xml"', build_block)
+        self.assertIn("'sitemap.xml'", build_block)
+        self.assertNotIn("assert not (site / 'sitemap.xml').exists()", build_block)
         self.assertIn('pages: write', deploy_block)
         self.assertIn('id-token: write', deploy_block)
         self.assertIn("github.event_name != 'pull_request'", deploy_block)
@@ -302,6 +332,8 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
         self.assertIn('build_type', deploy_block)
         self.assertIn('PAGES_CF_BEACON_TOKEN', build_block)
         self.assertIn('vars.PAGES_CF_BEACON_TOKEN', build_block)
+        self.assertIn('PAGES_GOOGLE_SITE_VERIFICATION', build_block)
+        self.assertIn('vars.PAGES_GOOGLE_SITE_VERIFICATION', build_block)
 
     def test_cf_beacon_token_injection_and_validation(self) -> None:
         with tempfile.TemporaryDirectory(prefix='nx-pages-beacon-') as tmp:
@@ -321,11 +353,12 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
             bp.build_site(root, out_hex, 'https://example.github.io/NX2Apple', cf_beacon_token=f'  {hex_token}  ')
             expected_tag = (
                 f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
-                f'data-cf-beacon=\'{{"token": "{hex_token}"}}\'></script>\n</body>'
+                f'data-cf-beacon=\'{{"token":"{hex_token}","spa":false}}\'></script>\n</body>'
             )
             for rel in ('index.html', 'zh/index.html'):
                 raw = (out_hex / rel).read_text(encoding='utf-8')
                 self.assertIn(expected_tag, raw)
+                self.assertIn('"spa":false', raw)
                 self.assertNotIn('&quot;', raw)
                 for bad in FORBIDDEN_SEMICOLONS:
                     self.assertNotIn(bad, expected_tag)
@@ -337,7 +370,7 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
                 self.assertEqual(rc, 0)
             expected_uuid_tag = (
                 f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
-                f'data-cf-beacon=\'{{"token": "{uuid_token}"}}\'></script>\n</body>'
+                f'data-cf-beacon=\'{{"token":"{uuid_token}","spa":false}}\'></script>\n</body>'
             )
             for rel in ('index.html', 'zh/index.html'):
                 raw = (out_env / rel).read_text(encoding='utf-8')
@@ -354,6 +387,49 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
                 with self.subTest(bad_token=bad_token):
                     with self.assertRaises(ValueError):
                         bp.build_site(root, Path(tmp) / 'out-bad', cf_beacon_token=bad_token)
+
+    def test_google_site_verification_override_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='nx-pages-gsc-') as tmp:
+            root = Path(tmp) / 'repo'
+            root.mkdir()
+            self._write_fixture_repo(root, xss_payload=False)
+
+            out_default = Path(tmp) / 'out-default'
+            with mock.patch.dict(os.environ, {'PAGES_GOOGLE_SITE_VERIFICATION': ''}, clear=False):
+                rc = bp.main(['--repo-root', str(root), '--out', str(out_default)])
+                self.assertEqual(rc, 0)
+            for rel in ('index.html', 'zh/index.html'):
+                info = _extract_html_info((out_default / rel).read_text(encoding='utf-8'))
+                self.assertEqual(
+                    info.meta_map.get('google-site-verification'),
+                    bp.DEFAULT_GOOGLE_SITE_VERIFICATION,
+                )
+
+            custom_token = 'CustomVerification_Token-0123456789'
+            out_env = Path(tmp) / 'out-env'
+            with mock.patch.dict(os.environ, {'PAGES_GOOGLE_SITE_VERIFICATION': custom_token}, clear=False):
+                rc = bp.main(['--repo-root', str(root), '--out', str(out_env)])
+                self.assertEqual(rc, 0)
+            for rel in ('index.html', 'zh/index.html'):
+                info = _extract_html_info((out_env / rel).read_text(encoding='utf-8'))
+                self.assertEqual(info.meta_map.get('google-site-verification'), custom_token)
+
+            out_disabled = Path(tmp) / 'out-disabled'
+            bp.build_site(root, out_disabled, 'https://example.github.io/NX2Apple', google_site_verification='')
+            for rel in ('index.html', 'zh/index.html'):
+                raw = (out_disabled / rel).read_text(encoding='utf-8')
+                self.assertNotIn('google-site-verification', raw)
+
+            for bad_token in (
+                'short_token',
+                'a' * 101,
+                'validLengthBut HasSpace_0123',
+                'validLengthButHasSemicolon' + chr(59),
+                '" onclick="alert(1)00000000',
+            ):
+                with self.subTest(bad_token=bad_token):
+                    with self.assertRaises(ValueError):
+                        bp.build_site(root, Path(tmp) / 'out-bad', google_site_verification=bad_token)
 
     def test_markdown_link_stripping_and_no_orphan_switch2(self) -> None:
         self.assertEqual(

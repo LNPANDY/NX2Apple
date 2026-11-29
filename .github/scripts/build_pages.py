@@ -6,7 +6,8 @@ the Python 3.9+ standard library and emits a self-contained Dark Glass static si
   - /index.html       (English index)
   - /zh/index.html    (Simplified Chinese index)
   - /games.json       (Structured compatibility feed)
-  - /robots.txt       (Crawler disallow directives)
+  - /sitemap.xml      (Canonical URLs for English and Chinese portals)
+  - /robots.txt       (Crawler directives)
   - /.nojekyll        (Disable Jekyll processing on GitHub Pages)
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ import sys
 from urllib.parse import urlparse
 
 DEFAULT_BASE_URL = 'https://lnpandy.github.io/NX2Apple'
+DEFAULT_GOOGLE_SITE_VERIFICATION = 'Ylr7-WM7Q1f_P8D5kJn5pV2_B3c36rb0xah3wvXUXOI'
 REPO_URL = 'https://github.com/LNPANDY/NX2Apple'
 MAC_DOWNLOAD_URL = f'{REPO_URL}/releases/latest/download/NX2Apple-macOS-arm64.zip'
 WIN_DOWNLOAD_URL = f'{REPO_URL}/releases/latest/download/NX2Apple-windows-x64.zip'
@@ -47,6 +49,7 @@ HTML_TAG_RE = re.compile(r'<[^>]+>')
 CF_BEACON_TOKEN_RE = re.compile(
     r'^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
 )
+GSC_VERIFICATION_RE = re.compile(r'^[A-Za-z0-9_-]{20,100}$')
 
 SEMICOLON_ASCII = chr(59)
 SEMICOLON_FULL = chr(0xFF1B)
@@ -102,12 +105,22 @@ def normalize_cf_beacon_token(token: str) -> str:
     return candidate
 
 
+def normalize_google_site_verification(token: str) -> str:
+    """Validate optional Google Search Console verification token against a strict allowlist."""
+    candidate = (token or '').strip()
+    if not candidate:
+        return ''
+    if not GSC_VERIFICATION_RE.fullmatch(candidate):
+        raise ValueError(f'Invalid Google site verification token: {candidate!r}')
+    return candidate
+
+
 def render_cf_beacon_script(token: str) -> str:
     """Render cookie-free Cloudflare Web Analytics snippet with single-quoted JSON (zero HTML entities)."""
     clean = normalize_cf_beacon_token(token)
     if not clean:
         return ''
-    payload = json.dumps({'token': clean})
+    payload = json.dumps({'token': clean, 'spa': False}, separators=(',', ':'))
     return (
         f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
         f"data-cf-beacon='{payload}'></script>\n"
@@ -1161,6 +1174,7 @@ def render_page(
     base_url: str,
     icon_uri: str,
     cf_beacon_token: str = '',
+    google_site_verification: str = DEFAULT_GOOGLE_SITE_VERIFICATION,
 ) -> str:
     strings = UI_STRINGS[lang]
     counts: dict[str, int] = catalog['counts']  # type: ignore[assignment]
@@ -1181,6 +1195,12 @@ def render_page(
     showing_init = showing_tpl.format(shown=counts['all'], total=counts['all'])
 
     favicon_tag = f'<link rel="icon" type="image/png" href="{html.escape(icon_uri, quote=True)}">' if icon_uri else ''
+    clean_gsc = normalize_google_site_verification(google_site_verification)
+    gsc_meta_tag = (
+        f'<meta name="google-site-verification" content="{html.escape(clean_gsc, quote=True)}">\n'
+        if clean_gsc
+        else ''
+    )
     brand_img = (
         f'<img class="brand-icon" src="{html.escape(icon_uri, quote=True)}" alt="NX2Apple icon">'
         if icon_uri
@@ -1206,9 +1226,8 @@ def render_page(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
-<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
-<title>{html.escape(strings['page_title'])}</title>
+<meta name="robots" content="index, follow">
+{gsc_meta_tag}<title>{html.escape(strings['page_title'])}</title>
 <meta name="description" content="{html.escape(meta_desc, quote=True)}">
 <meta property="og:title" content="{html.escape(strings['page_title'], quote=True)}">
 <meta property="og:description" content="{html.escape(meta_desc, quote=True)}">
@@ -1351,8 +1370,25 @@ def render_page(
 """
 
 
-def render_robots() -> str:
-    return 'User-agent: *\nDisallow: /\n'
+def render_sitemap(base_url: str, generated_at: str) -> str:
+    base = base_url.rstrip('/')
+    lastmod = generated_at[:10]
+    urls = [f'{base}/', f'{base}/zh/']
+    items = '\n'.join(
+        f'  <url>\n    <loc>{html.escape(u)}</loc>\n    <lastmod>{lastmod}</lastmod>\n  </url>'
+        for u in urls
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f'{items}\n'
+        '</urlset>\n'
+    )
+
+
+def render_robots(base_url: str = DEFAULT_BASE_URL) -> str:
+    base = base_url.rstrip('/')
+    return f'User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n'
 
 
 def build_site(
@@ -1360,8 +1396,10 @@ def build_site(
     out_dir: Path,
     base_url: str = DEFAULT_BASE_URL,
     cf_beacon_token: str = '',
+    google_site_verification: str = DEFAULT_GOOGLE_SITE_VERIFICATION,
 ) -> dict[str, object]:
     clean_beacon_token = normalize_cf_beacon_token(cf_beacon_token)
+    clean_gsc_token = normalize_google_site_verification(google_site_verification)
     catalog = load_catalog(repo_root)
     icon_uri = read_icon_data_uri(repo_root)
 
@@ -1370,18 +1408,33 @@ def build_site(
     zh_dir.mkdir(parents=True, exist_ok=True)
 
     (out_dir / 'index.html').write_text(
-        render_page(catalog, 'en', base_url, icon_uri, cf_beacon_token=clean_beacon_token),
+        render_page(
+            catalog,
+            'en',
+            base_url,
+            icon_uri,
+            cf_beacon_token=clean_beacon_token,
+            google_site_verification=clean_gsc_token,
+        ),
         encoding='utf-8',
     )
     (zh_dir / 'index.html').write_text(
-        render_page(catalog, 'zh', base_url, icon_uri, cf_beacon_token=clean_beacon_token),
+        render_page(
+            catalog,
+            'zh',
+            base_url,
+            icon_uri,
+            cf_beacon_token=clean_beacon_token,
+            google_site_verification=clean_gsc_token,
+        ),
         encoding='utf-8',
     )
     (out_dir / 'games.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    sitemap_path = out_dir / 'sitemap.xml'
-    if sitemap_path.exists():
-        sitemap_path.unlink()
-    (out_dir / 'robots.txt').write_text(render_robots(), encoding='utf-8')
+    (out_dir / 'sitemap.xml').write_text(
+        render_sitemap(base_url, str(catalog['generated_at'])),
+        encoding='utf-8',
+    )
+    (out_dir / 'robots.txt').write_text(render_robots(base_url), encoding='utf-8')
     (out_dir / '.nojekyll').write_text('', encoding='utf-8')
     return catalog
 
@@ -1403,12 +1456,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         '--base-url',
         default=DEFAULT_BASE_URL,
-        help='Canonical base URL for meta links.',
+        help='Canonical base URL for sitemap and meta links.',
     )
     parser.add_argument(
         '--cf-beacon-token',
         default=os.environ.get('PAGES_CF_BEACON_TOKEN', ''),
         help='Optional Cloudflare Web Analytics beacon token (defaults to PAGES_CF_BEACON_TOKEN).',
+    )
+    parser.add_argument(
+        '--google-site-verification',
+        default=os.environ.get('PAGES_GOOGLE_SITE_VERIFICATION') or DEFAULT_GOOGLE_SITE_VERIFICATION,
+        help='Google Search Console verification token (defaults to PAGES_GOOGLE_SITE_VERIFICATION or built-in value).',
     )
     args = parser.parse_args(argv)
     catalog = build_site(
@@ -1416,6 +1474,7 @@ def main(argv: list[str] | None = None) -> int:
         args.out.resolve(),
         args.base_url,
         cf_beacon_token=args.cf_beacon_token,
+        google_site_verification=args.google_site_verification,
     )
     counts = catalog['counts']
     print(
