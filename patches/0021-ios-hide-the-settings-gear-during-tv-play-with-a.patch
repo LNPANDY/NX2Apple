@@ -1,4 +1,4 @@
-From 581cf4adf149705ca35ea9b51bd99490d77a82d4 Mon Sep 17 00:00:00 2001
+From 5c1df93ba6e4ad274141499ba0eda93a6d71cc25 Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Fri, 6 Nov 2026 04:21:59 -0800
 Subject: [PATCH] iOS: hide the settings gear during TV play with a controller
@@ -77,7 +77,7 @@ index 218ca48..3cb2870 100644
  @end
  
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index 08ef2d6..8e50463 100644
+index e86c1d3..ba33993 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -68,7 +68,7 @@ static inline CGRect dm_portrait_picture_slot(CGRect upper) {
@@ -99,10 +99,10 @@ index 08ef2d6..8e50463 100644
  // Fill covers the full view in landscape overlay and fills the fixed 4:3 portrait slot above the controls while clipping overflow.
  // A tabletop half-open split keeps the picture fitted in its half where cropping a wide half leaves too little height.
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 1a177f0..dc06315 100644
+index bfd273d..2893bad 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -134,4 +134,9 @@ void dm_audio_route_changed(void) {}
+@@ -135,4 +135,9 @@ void dm_audio_route_changed(void) {}
  void dm_cloud_saves_env(void) {}
  int save_sync_flush(int timeout_ms) { (void)timeout_ms; return 1; }
  int front_web_touch(void) { return 0; }
@@ -113,7 +113,7 @@ index 1a177f0..dc06315 100644
 +}
  void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index d1435d6..06630c8 100644
+index 2a657f9..52f1917 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -1342,6 +1342,36 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
@@ -154,10 +154,10 @@ index d1435d6..06630c8 100644
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index 6ef28da..3f20ac6 100644
+index 11e0db1..d2df2ec 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -2923,7 +2923,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3088,7 +3088,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.
@@ -167,10 +167,10 @@ index 6ef28da..3f20ac6 100644
  - **Found on:** [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md).
  
 diff --git a/docs/settings.md b/docs/settings.md
-index aa550bf..a14b367 100644
+index 9f7dbb8..62c761f 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -268,7 +268,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -279,7 +279,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  
@@ -179,7 +179,7 @@ index aa550bf..a14b367 100644
  
  Console mode changes as on a Switch put in or taken out of its dock. While a TV shows the game it stays **Docked**, and the mode you pick applies when the TV is disconnected. **Docked** removes the Tap layout, as a docked Switch reads no touch screen.
  
-@@ -278,7 +278,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
+@@ -289,7 +289,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
  
  ## TV
  

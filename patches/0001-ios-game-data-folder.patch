@@ -1,4 +1,4 @@
-From b501c9c6e41a18f135f62b3756007747209799cd Mon Sep 17 00:00:00 2001
+From d2b86d28caa189cfc23bfd1c3604f502fd0387ce Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:45 +0800
 Subject: [PATCH] ios: support external game data folder and slim IPA packaging
@@ -308,10 +308,10 @@ index 0e8b8ed..85218b2 100644
              )
              if PrewarmUpload.available {
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index a441290..2cec6f4 100644
+index fb0177c..ce25c53 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -29,6 +29,7 @@
+@@ -30,6 +30,7 @@
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -319,7 +319,7 @@ index a441290..2cec6f4 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -99,6 +100,7 @@ @interface DmRootVC : UIViewController
+@@ -101,6 +102,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -327,7 +327,7 @@ index a441290..2cec6f4 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -154,6 +156,14 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -156,6 +158,14 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
@@ -342,7 +342,7 @@ index a441290..2cec6f4 100644
      dm_cloud_saves_env();   // DM_SAVE_SYNC from the launcher's Cloud saves pick, before the game's first save mount reads it (CloudSaves.m, save_sync.h)
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
-@@ -234,7 +244,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -236,7 +246,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -815,10 +815,10 @@ index efc36f4..4792b5e 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 1e30280..0c12713 100755
+index f9b7bf8..d3dad45 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -285,6 +285,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
+@@ -289,6 +289,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
    done < <(prog_rows); prog_back
  else
  MAPS=()
@@ -828,7 +828,7 @@ index 1e30280..0c12713 100755
  if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
    t "no game files in the IPA (DM_COPY_ROMFS=NO): the app takes Documents/romfs.img (scripts/push_romfs.sh)"
    # The image's identity (dm/host/romfs_identity.h) goes into the app as romfs.id: main.m then uses only a Documents/romfs.img with the same size and index hash, and says so when it is another version or missing.
-@@ -294,7 +297,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
+@@ -298,7 +301,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
      MAPS=("$P/romfs.id=$O/romfs.id"); t "game files identity: $(cat "$O/romfs.id")"
    fi
  elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi

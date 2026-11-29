@@ -50,7 +50,9 @@ package struct TargetCard: View {
                         HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(loc.t("opt.iosSeenShaders")).font(.manrope(14))
-                                Text(String(format: loc.t("opt.iosSeenShaders.note"), info.seenCount, info.totalCount))
+                                Text(info.totalCount > 0
+                                    ? String(format: loc.t("opt.iosSeenShaders.note"), info.seenCount, info.totalCount)
+                                    : String(format: loc.t("opt.iosSeenShaders.noteNoTotal"), info.seenCount))
                                     .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -77,7 +79,9 @@ package struct TargetCard: View {
                         HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(loc.t("opt.seenShaders")).font(.manrope(14))
-                                Text(String(format: loc.t("opt.seenShaders.note"), seenInfo.seenCount.formatted(), seenInfo.totalCount.formatted()))
+                                Text(seenInfo.totalCount > 0
+                                    ? String(format: loc.t("opt.seenShaders.note"), seenInfo.seenCount.formatted(), seenInfo.totalCount.formatted())
+                                    : String(format: loc.t("opt.seenShaders.noteNoTotal"), seenInfo.seenCount.formatted()))
                                     .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

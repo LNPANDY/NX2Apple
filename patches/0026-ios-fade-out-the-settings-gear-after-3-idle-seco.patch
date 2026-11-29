@@ -1,4 +1,4 @@
-From cf07e0cdc34eb06aa0f27962456d2c1c2992e964 Mon Sep 17 00:00:00 2001
+From 89b192b99cfdddd9c6e3f84579f50a7f4d90f552 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Mon, 9 Nov 2026 18:48:29 +0800
 Subject: [PATCH] iOS: fade out the settings gear after 3 idle seconds with a
@@ -144,7 +144,7 @@ index 3cb2870..1cf370f 100644
  - (void)padsChanged:(NSNotification *)note {
      GCController *c = note.object, *gone = [note.name isEqual:GCControllerDidDisconnectNotification] ? c : nil;
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 06630c8..dc8b3c2 100644
+index 52f1917..9a71cde 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -115,6 +115,13 @@ - (GCExtendedGamepad *)extendedGamepad { return nil; }
@@ -290,10 +290,10 @@ index 06630c8..dc8b3c2 100644
          [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
          [self waitForView:menu hidden:NO];
 diff --git a/docs/settings.md b/docs/settings.md
-index a14b367..7ea0dcd 100644
+index 62c761f..7813c0e 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -268,7 +268,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -279,7 +279,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  

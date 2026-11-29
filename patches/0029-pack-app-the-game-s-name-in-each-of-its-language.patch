@@ -1,4 +1,4 @@
-From 4672580296908ee26d398dcca4f8e77b75eb33d6 Mon Sep 17 00:00:00 2001
+From d25b1f857f3a2925046279001f1be332268d58ba Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Sat, 7 Nov 2026 18:33:10 +0900
 Subject: [PATCH] pack_app: the game's name in each of its languages
@@ -30,7 +30,7 @@ Issue: LNPANDY/NX2Apple#895
  create mode 100644 dm/tools/tests/test_nacp.py
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 3d6c479..3c35189 100755
+index fa71f12..54f4def 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -5,7 +5,8 @@
@@ -51,7 +51,7 @@ index 3d6c479..3c35189 100755
  import romfs as rfs
  import shader_lib
  import vol_space   # the space a build may write, with what APFS frees on demand
-@@ -137,6 +139,10 @@ def info_plist(a, minos, icon):
+@@ -138,6 +140,10 @@ def info_plist(a, minos, icon):
          listed = json.loads(Path(a.settings).read_text(encoding='utf-8'))['settings']
          lang = next((s['default'] for s in listed if s['env'] == 'DM_LANG'), None)
          if lang: p['DMLanguage'] = lang   # the Game language row's default: --lang, or the game's first language when it lacks that one (settings.py), with or without the window
@@ -62,7 +62,7 @@ index 3d6c479..3c35189 100755
      return p
  
  
-@@ -441,8 +447,8 @@ def pack(a):
+@@ -444,8 +450,8 @@ def pack(a):
              if key_file.is_file(): os.replace(key_file, set_aside)
      try:
          a = argparse.Namespace(**vars(a))
@@ -73,7 +73,7 @@ index 3d6c479..3c35189 100755
          mods, msls, pso, tables, pairs, fonts, files = selected_inputs(a)
          gls = supplemental_gl(a.msl, a.tables)
          files += gls
-@@ -468,6 +474,7 @@ def pack(a):
+@@ -471,6 +477,7 @@ def pack(a):
              pmods, pmsls, _, ptables, _, _, pfiles = selected_inputs(pa)
              pgls = supplemental_gl(pmsl, ptab)
              programs.append((n, Path(prom), Path(pmsl), Path(phtml), pmods, pmsls, ptables, pgls)); files += pfiles + pgls
@@ -81,7 +81,7 @@ index 3d6c479..3c35189 100755
          clang = Path(run(['xcrun', '--find', 'clang']).strip()).resolve()
          swiftc = Path(run(['xcrun', '--find', 'swiftc']).strip())   # not resolved: the driver is a link to swift-frontend, which acts by its name
          sdk = Path(run(['xcrun', '--sdk', 'macosx', '--show-sdk-path']).strip()).resolve()
-@@ -476,7 +483,7 @@ def pack(a):
+@@ -479,7 +486,7 @@ def pack(a):
          if not codesign: raise SystemExit('codesign is not available')
          codesign = Path(codesign).resolve()
          minos = min_os(a.host)
@@ -90,7 +90,7 @@ index 3d6c479..3c35189 100755
          large = {*msls, *pso, *(p for x in programs for p in x[5])}   # the shader libraries and pipeline archives (13.5 GB for Ocarina of Time): by stat, as the RomFS trees below
          def tree(p):   # a folder's entries; a RomFS image's one row as a large file's (as_packed)
              rows = inventory(Path(p))
-@@ -636,6 +643,7 @@ def parse(argv):
+@@ -639,6 +646,7 @@ def parse(argv):
                      endpoint.read_text(encoding='utf-8').strip() if endpoint.is_file() else None))
      ap.add_argument('--version'); ap.add_argument('--bundle-id'); ap.add_argument('--category'); ap.add_argument('--lang'); ap.add_argument('--marker', help='the profile\'s romfs_marker')
      ap.add_argument('--icon', help='the game icon (icon.jpg from the control data)')
@@ -125,7 +125,7 @@ index d11803f..2093219 100644
  
  if __name__ == '__main__':
 diff --git a/dm/tools/nacp.py b/dm/tools/nacp.py
-index b900c8a..c80d71d 100644
+index 3184709..d276c2e 100644
 --- a/dm/tools/nacp.py
 +++ b/dm/tools/nacp.py
 @@ -2,7 +2,7 @@
@@ -331,10 +331,10 @@ index 0c5b68f..425c752 100644
          self.assertEqual((self.settings_env['SETTINGS_PLATFORM'], self.settings_env['GFXAPI'], self.settings_env['DM_LANG']), ('mac', 'nvn', 'en-US'))
          o, tmp = self.pack_cmd('vulkan', aoc=Path('/x/aoc'), sign='Developer ID Application: X (T)')
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index c95bd90..1cbb13a 100755
+index 75d97d2..665824a 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3768,7 +3768,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+@@ -3830,7 +3830,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
      for opt, v in (('--version', version), ('--category', g.get('app_category')), ('--marker', g.get('romfs_marker')), ('--aoc', aoc), ('--icon', icon),
                     ('--pso', pso), ('--pso-pairs', split_pairs if gfx == 'nvn' and not g.table('pso_pairs.tsv').is_file() and split_pairs.is_file() else None),
                     ('--env-file', Path(os.path.expanduser(env_file)).resolve() if env_file else None), ('--settings', settings), ('--runtime-python', runtime_python),

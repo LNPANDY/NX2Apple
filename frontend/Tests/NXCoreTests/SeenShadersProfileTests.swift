@@ -41,12 +41,38 @@ final class SeenShadersProfileTests: XCTestCase {
         let pokopia = try XCTUnwrap(SeenShadersProfile.inspect(titleID: "0400a3a01ee4c000", engineRoot: engineRoot))
         XCTAssertTrue(pokopia.supportsIOS)
         XCTAssertGreaterThan(pokopia.seenCount, 8000)
-        XCTAssertGreaterThan(pokopia.totalCount, 130000)
-        XCTAssertGreaterThan(pokopia.totalCount, pokopia.seenCount)
+        if FileManager.default.fileExists(atPath: pokopiaDir + "/shader_map.tsv") {
+            XCTAssertGreaterThan(pokopia.totalCount, 130000)
+            XCTAssertGreaterThan(pokopia.totalCount, pokopia.seenCount)
+        } else {
+            // Upstream generates shader_map.tsv at build time rather than committing it.
+            XCTAssertEqual(pokopia.totalCount, 0)
+        }
         XCTAssertEqual(SeenShadersProfile.cached(titleID: "0400A3A01EE4C000", engineRoot: engineRoot), pokopia)
 
-        // Civilization VII has 100% coverage in shader_seen.tsv (482/482), so the toggle offers no speed-up.
-        XCTAssertNil(SeenShadersProfile.inspect(titleID: "0100C3601518C000", engineRoot: engineRoot))
+        // When shader_map.tsv is checked in and already 100% covered (482/482), inspect returns nil.
+        let civDir = engineRoot + "/dm/games/0100C3601518C000"
+        if FileManager.default.fileExists(atPath: civDir + "/shader_map.tsv") {
+            XCTAssertNil(SeenShadersProfile.inspect(titleID: "0100C3601518C000", engineRoot: engineRoot))
+        }
+        // Synthetic 100% coverage fixture verifies the rejection regardless of upstream table layout.
+        try writeProfile(
+            titleID: "0100C3601518C000",
+            gameTSV: "title_id\t0100C3601518C000\n",
+            seen: "key\tstage\n0123456789abcdef\tpixel\nfedcba9876543210\tvertex\n",
+            map: "package\tidx\tstage\tkey\np0\t0\tpixel\t0123456789abcdef\np0\t1\tvertex\tfedcba9876543210\n"
+        )
+        XCTAssertNil(SeenShadersProfile.inspect(titleID: "0100C3601518C000", engineRoot: tmp.path))
+
+        // Synthetic build-time-table profile (shader_seen.tsv without shader_map.tsv) stays eligible with totalCount == 0.
+        let noMapDir = tmp.appendingPathComponent("dm/games/0400BEEF00001000")
+        try FileManager.default.createDirectory(at: noMapDir, withIntermediateDirectories: true)
+        try "title_id\t0400BEEF00001000\nios_seen_shaders\t1\n".write(to: noMapDir.appendingPathComponent("game.tsv"), atomically: true, encoding: .utf8)
+        try "key\tstage\n0123456789abcdef\tpixel\nfedcba9876543210\tvertex\n".write(to: noMapDir.appendingPathComponent("shader_seen.tsv"), atomically: true, encoding: .utf8)
+        XCTAssertTrue(SeenShadersProfile.hasSeenList(titleID: "0400BEEF00001000", engineRoot: tmp.path))
+        let noMapInfo = try XCTUnwrap(SeenShadersProfile.inspect(titleID: "0400BEEF00001000", engineRoot: tmp.path))
+        XCTAssertEqual(noMapInfo, SeenShadersInfo(seenCount: 2, totalCount: 0, supportsIOS: true))
+        XCTAssertEqual(SeenShadersProfile.cached(titleID: "0400BEEF00001000", engineRoot: tmp.path), noMapInfo)
     }
 
     func testRejectsMissingNonNVNEmptyAndInvalidatesCacheOnChange() throws {
