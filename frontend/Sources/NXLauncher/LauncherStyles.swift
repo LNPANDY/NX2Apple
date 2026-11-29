@@ -357,17 +357,21 @@ package enum LauncherHeroAction {
 }
 
 package struct LauncherHeroActionLabel: View {
-    package init(title: String, symbol: String, loading: Bool = false) {
-        self.title = title; self.symbol = symbol; self.loading = loading
+    /// `player`: Play starts the game with this player's saves, so their avatar takes the symbol's place.
+    package init(title: String, symbol: String, loading: Bool = false, player: (name: String, color: Int)? = nil) {
+        self.title = title; self.symbol = symbol; self.loading = loading; self.player = player
     }
     package let title: String
     package let symbol: String
     package let loading: Bool
+    package let player: (name: String, color: Int)?
 
     package var body: some View {
         HStack(spacing: LauncherHeroAction.iconSpacing) {
             if loading {
                 DSSpinner(size: 15).frame(width: LauncherHeroAction.iconSlot)   // the button's foreground: black on the cream
+            } else if let player {
+                PlayerAvatar(name: player.name, color: player.color, size: 22)
             } else { Image(systemName: symbol).frame(width: LauncherHeroAction.iconSlot) }
             Text(title).lineLimit(1).minimumScaleFactor(LauncherControl.minimumLabelScale)
         }

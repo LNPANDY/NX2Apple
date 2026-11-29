@@ -91,8 +91,12 @@ extension LauncherView {
         let macStarting = isLaunchingMacGame(game)
         let descriptor = heroPrimaryDescriptor(for: game)
         let actionEnabled = descriptor.enabled && artworkEditor == nil
+        // Play on this Mac starts with the chosen player's saves: the label names them (HeroPrimaryLabel). Not for an engine that
+        // keeps its saves itself, which the player does not change (PlayerProfile.environment).
+        let forPlayer = game.primary == .play && !macStarting
         let button = Button { primaryAction(game) } label: {
-            LauncherHeroActionLabel(title: descriptor.title, symbol: descriptor.symbol, loading: macStarting)
+            HeroPrimaryLabel(players: stores.players, descriptor: descriptor, loading: macStarting,
+                             appliesToPlayer: { forPlayer && SaveEngines.forApp(game.appPath, titleID: game.titleID).managesSavesInLauncher })
         }
         .buttonStyle(LauncherActionButtonStyle()).fixedSize(horizontal: false, vertical: true).launcherHover(enabled: actionEnabled)
         .disabled(!actionEnabled)
@@ -351,5 +355,25 @@ extension LauncherView {
             seedRoot: stores.build.seedCacheRoot,
             shellRoot: stores.build.shellCachePath
         )
+    }
+}
+
+/// The hero's primary label, which watches the players: with more than one, Play reads "Play as <name>" with the player's avatar,
+/// and switching players in the top bar changes it at once.
+private struct HeroPrimaryLabel: View {
+    @ObservedObject var players: PlayerProfileStore
+    @EnvironmentObject private var loc: Localizer
+    let descriptor: LauncherView.HeroPrimaryDescriptor
+    let loading: Bool
+    let appliesToPlayer: () -> Bool   // asked only with more than one player: it reads the app's bundle
+
+    var body: some View {
+        if PlayerPicker.isVisible(profileCount: players.profiles.count) && appliesToPlayer() {
+            let name = players.displayName(players.active)
+            LauncherHeroActionLabel(title: String(format: loc.t("library.playAs"), name), symbol: descriptor.symbol,
+                                    loading: loading, player: (name, players.color(players.active)))
+        } else {
+            LauncherHeroActionLabel(title: descriptor.title, symbol: descriptor.symbol, loading: loading)
+        }
     }
 }

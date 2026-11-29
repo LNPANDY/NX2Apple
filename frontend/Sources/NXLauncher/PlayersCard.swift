@@ -23,7 +23,7 @@ package struct PlayersCard: View {
             ForEach(Array(players.profiles.enumerated()), id: \.element.id) { index, profile in
                 if index > 0 { CardDivider() }
                 let name = players.displayName(profile)
-                CardRow(name, detail: profile.id == players.activeID ? loc.t("players.playing") : "") {
+                CardRow(name, detail: profile.id == players.activeID ? loc.t("players.playing") : "", dot: PlayerColors.color(players.color(profile))) {
                     if profile.id != players.activeID {
                         Button(loc.t("players.use")) { players.select(profile.id) }
                             .accessibilityLabel(String(format: loc.t("players.useFor"), name))

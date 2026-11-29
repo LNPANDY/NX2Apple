@@ -47,4 +47,29 @@ import NXCore
         XCTAssertTrue(store.active.isDefault)
         XCTAssertEqual(store.profiles.count, 1)
     }
+
+    func testEachNewPlayerGetsAColourNoOneHas() {
+        let store = PlayerProfileStore(defaults: defaults)
+        store.create(name: "Ana"); store.create(name: "Ben")
+        XCTAssertEqual(store.profiles.map(\.color), [0, 1, 2])
+        store.remove("ana")
+        store.create(name: "Cy")
+        XCTAssertEqual(store.profiles.map(\.color), [0, 2, 1], "a removed player's colour is free again, and no one else changes")
+    }
+
+    func testSetColourPersistsAndRefusesAnUnknownColour() {
+        let store = PlayerProfileStore(defaults: defaults)
+        store.create(name: "Ana")
+        store.setColor("ana", to: 4)
+        store.setColor("ana", to: PlayerProfile.colorCount)
+        XCTAssertEqual(PlayerProfileStore(defaults: defaults).active.color, 4)
+    }
+
+    func testListSavedWithoutColoursGetsThemOnce() throws {
+        let old = #"[{"id":"default","name":""},{"id":"ana","name":"Ana"},{"id":"ben","name":"Ben"}]"#
+        defaults.set(Data(old.utf8), forKey: PlayerProfileStore.listKey)
+        XCTAssertEqual(PlayerProfileStore(defaults: defaults).profiles.map(\.color), [0, 1, 2])
+        let saved = try JSONDecoder().decode([PlayerProfile].self, from: XCTUnwrap(defaults.data(forKey: PlayerProfileStore.listKey)))
+        XCTAssertEqual(saved.map(\.color), [0, 1, 2], "written back, so removing a player later recolours no one")
+    }
 }
