@@ -602,6 +602,88 @@ extern bool dm_pad_layout_offered(int layout);
 extern void dm_pad_layout_set(int layout);
 extern bool dm_setting_live(const char *env, const char *value);
 extern void *dm_quit_menu(void);
+extern int dm_cheats_found(void);
+extern int dm_cheats_ncheats(void);
+extern const char *dm_cheat_name_at(int i);
+extern int dm_cheat_kind_at(int i);
+extern int dm_cheat_on_at(int i);
+extern const char *dm_cheat_why_at(int i);
+extern void dm_cheat_toggle(int i);
+extern int dm_cheats_master(void);
+extern void dm_cheats_master_set(int on);
+extern int dm_cheat_baked_kind_at(int i);
+
+static NSString *nspb_cheats_menu_text(NSString *key, NSString *fallback) {
+    const char *raw = getenv("DM_CHEATS_MENU_TEXT");
+    if (!raw || !*raw) return fallback;
+    NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
+    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![obj isKindOfClass:NSDictionary.class]) return fallback;
+    id val = obj[key];
+    return ([val isKindOfClass:NSString.class] && [val length]) ? val : fallback;
+}
+
+static UIMenu *nspb_cheats_submenu(void) {
+    if (!dm_cheats_found()) return nil;
+    int count = dm_cheats_ncheats();
+    if (count <= 0) return nil;
+
+    NSString *title = nspb_cheats_menu_text(@"cheatsTitle", @"Cheats");
+    NSString *masterTitle = nspb_cheats_menu_text(@"masterSwitch", @"Enable All Cheats");
+    NSString *masterSub = nspb_cheats_menu_text(@"masterSubtitle", @"Always on");
+    NSString *needsBakeSub = nspb_cheats_menu_text(@"needsBuilderBake", @"Needs builder bake");
+    NSString *unavailSub = nspb_cheats_menu_text(@"unavailable", @"Unavailable");
+
+    BOOL masterOn = dm_cheats_master() != 0;
+    UIAction *masterAct = [UIAction actionWithTitle:masterTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+        dm_cheats_master_set(masterOn ? 0 : 1);
+    }];
+    masterAct.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+
+    NSMutableArray<UIMenuElement *> *entries = [NSMutableArray array];
+    for (int i = 0; i < count; i++) {
+        int kind = dm_cheat_kind_at(i);
+        if (kind == 3) continue; // section header / label
+        const char *cname = dm_cheat_name_at(i);
+        if (!cname || !*cname) continue;
+        NSString *name = @(cname);
+        int baked = dm_cheat_baked_kind_at(i);
+        if (kind == 1) {
+            UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
+            a.attributes = UIMenuElementAttributesDisabled;
+            a.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+            if ([a respondsToSelector:@selector(setSubtitle:)]) a.subtitle = masterSub;
+            [entries addObject:a];
+            continue;
+        }
+        if (kind == 2 || baked == 3) {
+            UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
+            a.attributes = UIMenuElementAttributesDisabled;
+            if ([a respondsToSelector:@selector(setSubtitle:)]) {
+                const char *why = dm_cheat_why_at(i);
+                if (baked == 3) a.subtitle = needsBakeSub;
+                else if (why && *why) a.subtitle = @(why);
+                else a.subtitle = unavailSub;
+            }
+            [entries addObject:a];
+            continue;
+        }
+        int idx = i;
+        UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            dm_cheat_toggle(idx);
+        }];
+        a.state = dm_cheat_on_at(i) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        if (!masterOn) a.attributes = UIMenuElementAttributesDisabled;
+        [entries addObject:a];
+    }
+
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[masterAct]]];
+    if (entries.count) {
+        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:entries]];
+    }
+    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:children];
+}
 
 static NspbModel *g_game_menu_model;
 
@@ -698,6 +780,10 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     }
     if (!placed) {
         [items insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]] atIndex:0];
+    }
+    UIMenu *cheatsMenu = nspb_cheats_submenu();
+    if (cheatsMenu) {
+        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[cheatsMenu]]];
     }
     void *quit = dm_quit_menu();
     if (quit) {

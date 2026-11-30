@@ -120,6 +120,9 @@ class QueueEntry:
     ipa_kind: str = 'shared'
     upstream: str = 'nxnative'
     bc_on_cpu: bool = False
+    auto_fetch_cheats: bool | None = None
+    cheat_dir: str = ''
+    cheat_file: str = ''
     batch_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     status: str = STATUS_QUEUED
     reason: str = ''
@@ -140,6 +143,9 @@ class QueueEntry:
         self.ipa_kind = normalize_ipa_kind(self.ipa_kind)
         self.upstream = normalize_upstream(self.upstream)
         self.bc_on_cpu = bool(self.bc_on_cpu)
+        self.auto_fetch_cheats = None if self.auto_fetch_cheats is None else bool(self.auto_fetch_cheats)
+        self.cheat_dir = str(self.cheat_dir or '').strip()
+        self.cheat_file = str(self.cheat_file or '').strip()
         self.batch_id = str(self.batch_id or uuid.uuid4().hex).strip() or uuid.uuid4().hex
         raw_status = str(self.status or STATUS_QUEUED).strip().lower()
         if raw_status == 'running':
@@ -220,6 +226,9 @@ class QueueEntry:
             'ipa_kind': self.ipa_kind,
             'upstream': self.upstream,
             'bc_on_cpu': self.bc_on_cpu,
+            'auto_fetch_cheats': self.auto_fetch_cheats,
+            'cheat_dir': self.cheat_dir,
+            'cheat_file': self.cheat_file,
             'batch_id': self.batch_id,
             'status': self.status,
             'reason': self.reason,
@@ -252,6 +261,11 @@ class QueueEntry:
             ipa_kind=str(data.get('ipa_kind') or 'shared'),
             upstream=str(data.get('upstream') or 'nxnative'),
             bc_on_cpu=bool(data.get('bc_on_cpu', False)),
+            auto_fetch_cheats=(
+                None if data.get('auto_fetch_cheats') is None else bool(data.get('auto_fetch_cheats'))
+            ),
+            cheat_dir=str(data.get('cheat_dir') or ''),
+            cheat_file=str(data.get('cheat_file') or ''),
             batch_id=str(data.get('batch_id') or uuid.uuid4().hex),
             status=str(data.get('status') or STATUS_QUEUED),
             reason=str(data.get('reason') or ''),
@@ -297,6 +311,9 @@ class DiscoveredGame:
         ipa_kind: str = 'shared',
         upstream: str = 'nxnative',
         bc_on_cpu: bool = False,
+        auto_fetch_cheats: bool | None = None,
+        cheat_dir: str = '',
+        cheat_file: str = '',
         keys_path: str = '',
         batch_id: str = '',
     ) -> QueueEntry:
@@ -314,6 +331,9 @@ class DiscoveredGame:
             ipa_kind=ipa_kind,
             upstream=upstream,
             bc_on_cpu=bc_on_cpu,
+            auto_fetch_cheats=auto_fetch_cheats,
+            cheat_dir=cheat_dir,
+            cheat_file=cheat_file,
             batch_id=batch_id or uuid.uuid4().hex,
         )
 

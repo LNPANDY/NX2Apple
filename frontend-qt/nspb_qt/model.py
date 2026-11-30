@@ -357,6 +357,14 @@ class Model(QObject):
         self.updated_img_path = ''
         self.target = 'ios'   # 'ios' (an IPA) or 'mac-app' (a double-clickable Mac app; macOS only)
         self.bc_on_cpu = False
+        raw_fetch_cheats = self.settings.value('autoFetchCheats', True)
+        if isinstance(raw_fetch_cheats, str):
+            self.auto_fetch_cheats = raw_fetch_cheats.strip().lower() not in ('0', 'false', 'no', 'off')
+        else:
+            self.auto_fetch_cheats = bool(raw_fetch_cheats)
+        self._queued_auto_fetch_cheats: bool | None = None
+        self._queued_cheat_dir = ''
+        self._queued_cheat_file = ''
         self.ipa_kind = 'shared'   # 'shared' (shell.ipaShared), 'oneGame' (shell.ipaOneGame), or 'framework' (shell.ipaFramework)
         self.library = lib.GameLibrary()
         self.library.sync_ios_shell_state(self.shell_cache_path)
@@ -639,6 +647,7 @@ class Model(QObject):
                 ipa_kind=self.ipa_kind,
                 upstream=self.build_upstream,
                 bc_on_cpu=self.bc_on_cpu,
+                auto_fetch_cheats=self.auto_fetch_cheats,
             )
         if not self.base_path:
             return None
@@ -663,6 +672,7 @@ class Model(QObject):
             ipa_kind=self.ipa_kind,
             upstream=self.build_upstream,
             bc_on_cpu=self.bc_on_cpu,
+            auto_fetch_cheats=self.auto_fetch_cheats,
         )
 
     def enqueue_current_game(self, *, auto_start: bool = False) -> bool:
@@ -683,6 +693,7 @@ class Model(QObject):
                 ipa_kind=self.ipa_kind,
                 upstream=self.build_upstream,
                 bc_on_cpu=self.bc_on_cpu,
+                auto_fetch_cheats=self.auto_fetch_cheats,
                 keys_path=self.keys_path,
                 batch_id=batch_id,
             )
@@ -740,6 +751,9 @@ class Model(QObject):
             self._emit_repo_changed()
 
         self._defer_shell_export = bool(defer_shell_export and entry.target == 'ios' and entry.ipa_kind == 'shared')
+        self._queued_auto_fetch_cheats = entry.auto_fetch_cheats
+        self._queued_cheat_dir = entry.cheat_dir
+        self._queued_cheat_file = entry.cheat_file
         started_async = False
         try:
             self.start_build()
@@ -747,6 +761,9 @@ class Model(QObject):
         finally:
             if not started_async:
                 self._defer_shell_export = False
+                self._queued_auto_fetch_cheats = None
+                self._queued_cheat_dir = ''
+                self._queued_cheat_file = ''
         if not started_async and self.build_queue.running_entry is not None:
             if self.build_queue.running_entry.id == entry.id:
                 return self.t('queue.cannotStart')
@@ -908,6 +925,34 @@ class Model(QObject):
         return (Path(self.engine_path, 'dm', 'ios', 'Shell').is_dir()
                 or Path(self.engine_path, 'dm', 'ios', 'framework').is_dir()
                 or Path(self.engine_path, 'dm', 'ios', 'shell').is_dir())
+
+    def set_auto_fetch_cheats(self, enabled: bool) -> None:
+        val = bool(enabled)
+        self.auto_fetch_cheats = val
+        try:
+            self.settings.setValue('autoFetchCheats', val)
+        except Exception:
+            pass
+
+    def supports_cheat_dir(self) -> bool:
+        f = Path(self.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        if not f.is_file() and engine.has_engine_tool(self.repo_path):
+            return True
+        try:
+            text = f.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return False
+        return "'--cheat-dir'" in text or '"--cheat-dir"' in text
+
+    def supports_fetch_cheats(self) -> bool:
+        f = Path(self.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        if not f.is_file() and engine.has_engine_tool(self.repo_path):
+            return True
+        try:
+            text = f.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return False
+        return "'--fetch-cheats'" in text or '"--fetch-cheats"' in text
 
     # ---- dependencies
 
@@ -3099,11 +3144,15 @@ class Model(QObject):
         target: str | None = None,
         external_img_path: str | None = None,
         export_shell_at_end: bool = True,
+        auto_fetch_cheats: bool | None = None,
+        cheat_dir: str | None = None,
+        cheat_file: str | None = None,
     ) -> None:
         """Run a fast-refresh build from a persistent build seed without requiring NSPs or prod.keys."""
         if self.running:
             return
         from . import build_seed_cache
+        from . import cheats as cheats_mod
         from . import refresh_flow
         if not build_seed_cache.supports_build_seed(self.engine_path):
             self.finished.emit(False, self.t('msg.noWorkDir') or 'engine does not support --from-seed')
@@ -3113,6 +3162,11 @@ class Model(QObject):
         if target is not None and target.strip():
             self.target = refresh_flow.normalize_refresh_target(target)
         eff_target = refresh_flow.normalize_refresh_target(self.target)
+        eff_auto_fetch = self.auto_fetch_cheats if auto_fetch_cheats is None else bool(auto_fetch_cheats)
+        eff_supports_cheat_dir = self.supports_cheat_dir()
+        eff_supports_fetch_cheats = self.supports_fetch_cheats()
+        explicit_cheat_dir = (cheat_dir or '').strip()
+        explicit_cheat_file = (cheat_file or '').strip()
 
         lib_game = next((g for g in self.library.games if (g.title_id or '').upper() == tid), None)
         seed_root = build_seed_cache.default_seed_root()
@@ -3337,6 +3391,28 @@ class Model(QObject):
                     seen_prefill.add(c_key)
                     args += ['--prefill-msl', c_str]
 
+            known_bid = cheats_mod.CheatFiles.read_build_id(
+                work_dir=work_dir,
+                ipa_path=lib_game.ipa_path if (lib_game is not None and lib_game.has_ipa) else None,
+                title_id=tid,
+                seed_root=seed_root,
+            )
+            cheat_args, _ = cheats_mod.CheatFiles.prepare_build_cheat_args(
+                title_id=tid,
+                work_dir=work_dir,
+                archive_dir=lib_game.archive_path if (lib_game is not None and lib_game.has_archive) else None,
+                build_id=known_bid,
+                auto_fetch=eff_auto_fetch,
+                supports_cheat_dir=eff_supports_cheat_dir,
+                supports_fetch_cheats=eff_supports_fetch_cheats,
+                explicit_cheat_dir=explicit_cheat_dir or None,
+                explicit_cheat_file=explicit_cheat_file or None,
+                is_ios=not mac_app,
+            )
+            if '--fetch-cheats' in cheat_args:
+                self.log(self.t('msg.fetchCheatsOn') + '\n')
+            args += cheat_args
+
             if drive_reused_name:
                 self.log(self.t('imgGuide.driveReused', drive_reused_name) + '\n')
             self.log(self.t('msg.running', py + ' ' + ' '.join(args)) + '\n')
@@ -3489,6 +3565,47 @@ class Model(QObject):
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()
 
+    def can_fast_bake_cheats(self, title_id: str, *, work_dir: str | None = None, out_dir: str | None = None) -> tuple[bool, str]:
+        """Check whether a game can run a ~10s `--from-seed` cheat bake right now."""
+        if self.running:
+            return False, self.t('cheats.fastBakeBusy')
+        from . import build_seed_cache
+        if not build_seed_cache.supports_build_seed(self.engine_path) or not self.supports_cheat_dir():
+            return False, self.t('cheats.fastBakeToolsOld')
+        tid = (title_id or '').strip().upper()
+        if not tid:
+            return False, self.t('cheats.fastBakeNoSeed')
+        info = self.inspect_fast_refresh(tid, out_dir=out_dir)
+        if info.get('can_refresh') and info.get('valid'):
+            return True, ''
+        if work_dir and os.path.isdir(work_dir) and info.get('needs_adopt'):
+            return True, ''
+        return False, self.t('cheats.fastBakeNoSeed')
+
+    def start_fast_bake_cheats(
+        self,
+        title_id: str,
+        *,
+        cheat_dir: str | None = None,
+        cheat_file: str | None = None,
+        out_dir: str | None = None,
+        game_name: str = '',
+    ) -> tuple[bool, str]:
+        """Launch a ~10s fast refresh focused on baking the user's selected iOS cheats."""
+        ok, why = self.can_fast_bake_cheats(title_id, out_dir=out_dir)
+        if not ok:
+            return False, why
+        self.start_fast_refresh(
+            title_id,
+            out_dir=out_dir,
+            game_name=game_name,
+            target='ios',
+            auto_fetch_cheats=False,
+            cheat_dir=cheat_dir,
+            cheat_file=cheat_file,
+        )
+        return True, ''
+
     def start_build(self, *, title_id: str | None = None) -> None:
         if self.running or (title_id is not None and title_id not in self.selectable_titles):
             return
@@ -3496,6 +3613,12 @@ class Model(QObject):
         self._fast_refresh_gen = getattr(self, '_fast_refresh_gen', 0) + 1
         queued_ext_img = (getattr(self, '_queued_external_img_path', '') or '').strip()
         self._queued_external_img_path = ''
+        queued_fetch = self._queued_auto_fetch_cheats
+        queued_cdir = self._queued_cheat_dir
+        queued_cfile = self._queued_cheat_file
+        self._queued_auto_fetch_cheats = None
+        self._queued_cheat_dir = ''
+        self._queued_cheat_file = ''
         self._fast_refresh_external_img = ''
         self.needs_replace_old_img_reminder = False
         self.updated_img_path = ''
@@ -3522,6 +3645,10 @@ class Model(QObject):
             def _on_synced(ok: bool) -> None:
                 if ok and queued_ext_img:
                     self._queued_external_img_path = queued_ext_img
+                if ok:
+                    self._queued_auto_fetch_cheats = queued_fetch
+                    self._queued_cheat_dir = queued_cdir
+                    self._queued_cheat_file = queued_cfile
                 QMetaObject.invokeMethod(
                     self, '_build_after_sync', Qt.QueuedConnection, Q_ARG(bool, ok), Q_ARG(str, title_id or '')
                 )
@@ -3936,6 +4063,28 @@ class Model(QObject):
                 self.log(self.t('msg.bcOn') + '\n')
             except OSError as e:
                 self.log(self.t('msg.bcEnvFailed', str(e)) + '\n')
+
+        from . import cheats as cheats_mod
+        eff_auto_fetch = self.auto_fetch_cheats if queued_fetch is None else bool(queued_fetch)
+        known_bid = cheats_mod.CheatFiles.read_build_id(
+            work_dir=self.effective_work_dir,
+            ipa_path=self.ipa_path or None,
+            title_id=tid_hex,
+        )
+        cheat_args, _ = cheats_mod.CheatFiles.prepare_build_cheat_args(
+            title_id=tid_hex,
+            work_dir=self.effective_work_dir,
+            build_id=known_bid,
+            auto_fetch=eff_auto_fetch,
+            supports_cheat_dir=self.supports_cheat_dir(),
+            supports_fetch_cheats=self.supports_fetch_cheats(),
+            explicit_cheat_dir=queued_cdir or None,
+            explicit_cheat_file=queued_cfile or None,
+            is_ios=not mac_app,
+        )
+        if '--fetch-cheats' in cheat_args:
+            self.log(self.t('msg.fetchCheatsOn') + '\n')
+        args += cheat_args
         flag = self.override.take()   # for this build only: the next one asks again
         args = bf.arguments(args, flag)
 

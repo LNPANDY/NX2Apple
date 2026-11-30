@@ -770,6 +770,31 @@ def shader_lib_real_path(repo: Path, lib: Path) -> Path:
     return img if img.is_file() and not (lib / 'inputs.tsv').is_file() else lib
 
 
+def _copy_patched_tables(patched: Path, dmres: Path) -> None:
+    """Copy rewriter tables and optional offline-baked iOS cheat artifacts into `dm/`."""
+    for pat in ('*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv'):
+        for f in patched.glob(pat):
+            if f.is_file() and not f.is_symlink():
+                shutil.copy2(f, dmres)
+    nro = patched / 'nro.tsv'
+    if nro.is_file() and not nro.is_symlink():
+        shutil.copy2(nro, dmres)
+    trampolines = patched / 'cheat_trampolines.tsv'
+    if trampolines.is_file() and not trampolines.is_symlink():
+        shutil.copy2(trampolines, dmres / 'cheat_trampolines.tsv')
+    bundled_cheats = patched / 'cheats'
+    dst_cheats = dmres / 'cheats'
+    if bundled_cheats.is_dir() and not bundled_cheats.is_symlink():
+        if dst_cheats.exists():
+            shutil.rmtree(dst_cheats)
+        dst_cheats.mkdir(parents=True, exist_ok=True)
+        for item in sorted(bundled_cheats.iterdir(), key=lambda p: p.name):
+            if item.is_file() and not item.is_symlink():
+                shutil.copy2(item, dst_cheats / item.name)
+    elif dst_cheats.exists():
+        shutil.rmtree(dst_cheats)
+
+
 def _stage_link_or_copy_file(src: Path, dst: Path) -> None:
     if dst.is_symlink() or dst.exists():
         dst.unlink(missing_ok=True)
@@ -1195,11 +1220,7 @@ def main(argv: list[str] | None = None) -> int:
 
     dmres = app / 'dm'
     dmres.mkdir()
-    for pat in ('*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv'):
-        for f in patched.glob(pat):
-            shutil.copy2(f, dmres)
-    if (patched / 'nro.tsv').exists():
-        shutil.copy2(patched / 'nro.tsv', dmres)
+    _copy_patched_tables(patched, dmres)
     # the tables the host reads at run time (c1_full is only for the NVN chain, pso_manifest is optional)
     tables = ['shader_map.tsv'] + ([] if gfx in ('vulkan', 'gl') else ['c1_full.tsv'])
     for f in tables:
