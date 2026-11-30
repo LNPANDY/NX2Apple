@@ -47,9 +47,9 @@ enum GalleryCoverage {
     static let views: [String: [GalleryScene]] = [
         // the launcher's window, the library and its hero
         "LauncherView": [.libraryGames], "CardPages": [.buildsIdle, .settings], "LauncherGlassGroup": [.libraryGames],
-        "LauncherIconButton": [.libraryGames], "LauncherTopBarRule": [.libraryGames], "PlayerPicker": [.libraryGames],
+        "LauncherIconButton": [.libraryGames], "LauncherTopBarRule": [.libraryGames], "PlayerPicker": [.libraryGames], "PlayerAvatar": [.sheet(.playerName)],
         "LauncherDropdownLayer": [.libraryGames], "LibraryCardKeyboardActions": [.libraryGames], "LauncherActionButton": [.libraryGames],
-        "LauncherHeroActionLabel": [.libraryGames, .desktop(D.heroPlay)], "ArtworkFill": [.libraryGames, .consoleHome],
+        "LauncherHeroActionLabel": [.libraryGames, .desktop(D.heroPlay)], "HeroPrimaryLabel": [.libraryGames], "ArtworkFill": [.libraryGames, .consoleHome],
         "LibraryGameCard": [.libraryGames, .cardStates], "DSCardButton": [.cardStates], "DSCard": [.cardStates],
         "LibraryArtworkChip": [.desktop(D.cardEveryState)], "ArtworkStatusChip": [.desktop(D.cardEveryState)],
         "LibraryProfileChip": [.desktop(D.heroUnverified)], "LibraryCarouselPlaceholder": [.libraryEmpty, .desktop(D.noArtwork)],
@@ -306,7 +306,7 @@ enum GalleryCoverage {
           "ManageButtonLabel"]),
         ("A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it.",
          ["OnboardingKeysContent.swift .popover VStack", "LibraryArtworkState.swift .popover Text", "LauncherInfoHelp.swift .popover VStack",
-          "LauncherDropdown.swift .popover LauncherDropdownList", "EngineSwitcherCard.swift .popover EngineDropdownPanel",
+          "LauncherDropdown.swift .popover LauncherDropdownList", "PlayerPicker.swift .popover LauncherDropdownList", "EngineSwitcherCard.swift .popover EngineDropdownPanel",
           "LauncherView.swift .alert Text", "Popped"]),
         ("A context menu: macOS draws its items as a menu.", ["LibraryCardContextMenuContent"]),
         ("The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw.",

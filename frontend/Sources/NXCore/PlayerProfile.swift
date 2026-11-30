@@ -11,10 +11,23 @@ package struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
 
     package var id: String     // the folder name, fixed when the player is created: renaming keeps the saves
     package var name: String
+    /// The player's colour, an index into the launcher's player palette (PlayerColors.swift). nil in a list saved before players had
+    /// colours: PlayerProfileStore gives them one when it loads the list.
+    package var color: Int?
 
-    package init(id: String, name: String) { self.id = id; self.name = name }
+    package init(id: String, name: String, color: Int? = nil) { self.id = id; self.name = name; self.color = color }
 
     package var isDefault: Bool { id == Self.defaultID }
+
+    /// How many colours the palette has.
+    package static let colorCount = 6
+
+    /// A colour for a new player: the first one no player in `taken` has, so players look different. With every colour taken they
+    /// repeat in order.
+    package static func freeColor(taken: [Int?]) -> Int {
+        let used = Set(taken.compactMap { $0 })
+        return (0..<colorCount).first { !used.contains($0) } ?? taken.count % colorCount
+    }
 
     /// A folder name for a new player: lowercase letters, digits and dashes from the name, made unique among `taken`.
     package static func slug(for name: String, taken: Set<String>) -> String {

@@ -39,6 +39,8 @@ final class GermanLocalizationTests: IsolatedDefaultsTestCase {
         "library.section.mac", "library.section.mobile",
         "engine.platform.macOnly", "engine.platform.macIOS", "engine.scope.kws", "engine.scope.noLagKart",
         "savesloc.kind.jksv", "savesloc.kind.jksvTid",
+        // Player colours that read the same in this language.
+        "players.color.orange",
     ]
 
     func testGermanIsNotLeftInEnglish() {

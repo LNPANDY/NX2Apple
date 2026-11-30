@@ -40,6 +40,12 @@ package enum DS {
         package static let symbolDefault = SwiftUI.Color(nsColor: nsSymbolDefault)
         /// A symbol of something selected or active, nothing else
         package static let symbolAccent = SwiftUI.Color(nsColor: nsSymbolAccent)
+        package static let playerBlue = SwiftUI.Color(nsColor: nsPlayerBlue)
+        package static let playerViolet = SwiftUI.Color(nsColor: nsPlayerViolet)
+        package static let playerPink = SwiftUI.Color(nsColor: nsPlayerPink)
+        package static let playerOrange = SwiftUI.Color(nsColor: nsPlayerOrange)
+        package static let playerTeal = SwiftUI.Color(nsColor: nsPlayerTeal)
+        package static let playerLime = SwiftUI.Color(nsColor: nsPlayerLime)
         package static let nsBackground = rgb(0x0E0E0F, alpha: 1.0)
         package static let nsSurface = rgb(0x1A1A1C, alpha: 1.0)
         package static let nsSurfaceRaised = rgb(0x202023, alpha: 1.0)
@@ -58,6 +64,12 @@ package enum DS {
         package static let nsStatusSuccess = rgb(0x40D678, alpha: 1.0)
         package static let nsSymbolDefault = rgb(0xFFFFFF, alpha: 0.6)
         package static let nsSymbolAccent = rgb(0xFFF0D6, alpha: 1.0)
+        package static let nsPlayerBlue = rgb(0x6CB4FF, alpha: 1.0)
+        package static let nsPlayerViolet = rgb(0xB99BFF, alpha: 1.0)
+        package static let nsPlayerPink = rgb(0xFF8CC6, alpha: 1.0)
+        package static let nsPlayerOrange = rgb(0xFF9F5A, alpha: 1.0)
+        package static let nsPlayerTeal = rgb(0x4FD1C5, alpha: 1.0)
+        package static let nsPlayerLime = rgb(0xB8E05A, alpha: 1.0)
         private static func rgb(_ hex: UInt32, alpha: CGFloat) -> NSColor {
             NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
         }

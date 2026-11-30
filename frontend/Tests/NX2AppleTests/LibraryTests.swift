@@ -1010,10 +1010,11 @@ import NXModel
         model.slots[0].paths = []
         library.selectedID = library.games.first?.id
         func capture(_ name: String, width: CGFloat = 1440, height: CGFloat = 1024, page: LauncherPage = .library, activeID: UUID? = nil, empty: Bool = false,
-                     search: String? = nil, older: Set<UUID> = [], manageOpen: Bool = false, padRing: Bool = false, only: GameLibrary? = nil) throws {
+                     search: String? = nil, older: Set<UUID> = [], manageOpen: Bool = false, padRing: Bool = false, only: GameLibrary? = nil,
+                     category: SettingsCategory = .general) throws {
             let store = only ?? (empty ? GameLibrary(file: temporary.appendingPathComponent("empty.json")) : library)
-            let view = LauncherView(stores: modelStores, library: store, initialPage: page, activeBuildID: activeID, performStartupChecks: false, search: search,
-                                   olderTools: older, manageOpen: manageOpen, padRing: padRing)
+            let view = LauncherView(stores: modelStores, library: store, initialPage: page, settingsCategory: category, activeBuildID: activeID,
+                                   performStartupChecks: false, search: search, olderTools: older, manageOpen: manageOpen, padRing: padRing)
             let host = NSHostingView(rootView: view)
             let window = OffscreenWindow(size: NSSize(width: width, height: height), styleMask: [.titled, .closable, .resizable])
             window.contentView = host
@@ -1031,10 +1032,11 @@ import NXModel
             modelStores.players.create(name: "Ana")
             defer { modelStores.players.remove("ana") }
             try capture("library-player")
+            try capture("settings-player", height: 1400, page: .settings, category: .library)   // Settings > Library > Players: each player's colour
             let sheet = PlayerNameSheet(players: modelStores.players, renaming: nil, close: {})
                 .environmentObject(modelStores.localizer).environmentObject(PadFocus()).background(LauncherPalette.background).preferredColorScheme(.dark)
             let host = NSHostingView(rootView: sheet)
-            let window = OffscreenWindow(size: NSSize(width: 380, height: 200), styleMask: [.borderless])
+            let window = OffscreenWindow(size: NSSize(width: 380, height: 260), styleMask: [.borderless])
             window.contentView = host
             window.orderFront(nil)
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))

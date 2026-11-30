@@ -9,6 +9,13 @@ final class PlayerProfileTests: XCTestCase {
         XCTAssertEqual(PlayerProfile.slug(for: "Default", taken: []), "player")
     }
 
+    func testFreeColourIsTheFirstUnusedThenRepeats() {
+        XCTAssertEqual(PlayerProfile.freeColor(taken: []), 0)
+        XCTAssertEqual(PlayerProfile.freeColor(taken: [0, nil, 2]), 1)
+        XCTAssertEqual(PlayerProfile.freeColor(taken: Array(0..<PlayerProfile.colorCount)), 0)
+        XCTAssertEqual(PlayerProfile.freeColor(taken: Array(0..<PlayerProfile.colorCount) + [0]), 1)
+    }
+
     func testDefaultPlayerAddsNothing() {
         let base = URL(fileURLWithPath: "/Users/x/Library/Application Support/nxnative/0100000000010000/save")
         let player = PlayerProfile(id: PlayerProfile.defaultID, name: "")

@@ -76,6 +76,14 @@ final class DesignRulesTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ratio, minimum, "\(token) on \(surface) is \(String(format: "%.2f", ratio)):1")
             }
         }
+        // A player's colour is a symbol on every surface and on the cream of Play, and their initial is black on it
+        for player in ["blue", "violet", "pink", "orange", "teal", "lime"] {
+            let fill = try value("player." + player)
+            for surface in surfaces {
+                XCTAssertGreaterThanOrEqual(Self.contrast(fill, on: try value(surface)), 3, "player.\(player) on \(surface)")
+            }
+            XCTAssertGreaterThanOrEqual(Self.contrast(try value("accentOn"), on: fill), 4.5, "an initial on player.\(player)")
+        }
         XCTAssertGreaterThanOrEqual(Self.contrast(try value("accentOn"), on: try value("accent")), 4.5, "text on the accent")
         XCTAssertGreaterThanOrEqual(Self.contrast(try value("status.errorOn"), on: try value("status.errorFill")), 4.5, "text on the destructive fill")
     }

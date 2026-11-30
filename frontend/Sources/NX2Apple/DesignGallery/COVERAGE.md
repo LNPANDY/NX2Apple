@@ -6,7 +6,7 @@ popover and alert, every notice and every case of the state enums the views swit
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
 344 scenes.
 
-## Views: 242 of 252 in a scene
+## Views: 244 of 254 in a scene
 
 | View | Scenes |
 |---|---|
@@ -166,6 +166,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `GameControllerMappingView` | `desktop-controllerMapping` |
 | `GameSavesSection` | `gameOptions` |
 | `GlobalSavesCard` | `settingsLibrary` |
+| `HeroPrimaryLabel` | `libraryGames` |
 | `Hosted` | `settings`, `settingsTools` |
 | `InstallCard` | `wizardInstall` |
 | `KeysCard` | `settingsTools` |
@@ -224,6 +225,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `OutcomeCard` | `buildFinishedMac`, `buildFinishedIOS` |
 | `PadModeSection` | `controlsSheet` |
 | `PersonalDefaultsCard` | `settings` |
+| `PlayerAvatar` | `playerName` |
 | `PlayerNameSheet` | `playerName` |
 | `PlayerPicker` | `libraryGames` |
 | `PlayersCard` | `desktop-players` |
@@ -263,7 +265,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 35 of 41 in a scene
+## Presentations: 35 of 42 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -302,6 +304,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `MissingImgGuideSheet.swift .sheet RefreshCompletionSheet` | `refreshCompletion` |
 | `MissingImgGuideSheet.swift .sheet RebuildModeSheet` | `rebuildMode` |
 | `OnboardingKeysContent.swift .popover VStack` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
+| `PlayerPicker.swift .popover LauncherDropdownList` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `PlayersCard.swift .sheet PlayerNameSheet` | `playerName` |
 | `PlayersCard.swift .sheet LauncherConfirmSheet` | `confirmRemovePlayer` |
 | `ShellCopySheet.swift .sheet ShellCopySheet` | `shellCopy` |
@@ -617,6 +620,6 @@ popover and alert, every notice and every case of the state enums the views swit
 ## Reasons
 
 - Not used by the launcher: no view creates it, only tests host it. `EngineFootnote`, `MacNativeGamesNotice`, `build.mngRecommend`, `BuildFooterReveal`, `ConsoleChoiceRow`, `ManageButtonLabel`
-- A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `Popped`
+- A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `PlayerPicker.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `Popped`
 - A context menu: macOS draws its items as a menu. `LibraryCardContextMenuContent`
 - The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. `RootView`, `ConsoleInLanguage`, `ConsoleDemoView`
