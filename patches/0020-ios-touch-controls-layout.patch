@@ -1,4 +1,4 @@
-From 0ab27f54bdac9b8f6798a519f68a478d85435dc6 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:56 +0800
 Subject: [PATCH] ios: customizable touch control size, stick placement,
@@ -207,10 +207,10 @@ index 5e462ac..dd5fed0 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 2b67238..5843705 100644
+index 89354b5..e81b5a8 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -488,6 +488,8 @@ static void install_fps_state(module_t *m) {
+@@ -540,6 +540,8 @@ static void install_fps_state(module_t *m) {
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
  }
@@ -219,7 +219,7 @@ index 2b67238..5843705 100644
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -509,22 +511,25 @@ void dm_fps_state_apply(void) {
+@@ -561,22 +563,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +253,7 @@ index 2b67238..5843705 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -542,7 +547,7 @@ void dm_fps_state_apply(void) {
+@@ -594,7 +599,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
@@ -263,7 +263,7 @@ index 2b67238..5843705 100644
      }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
 diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
-index 98f4877..9f42969 100644
+index c548b25..da6f539 100644
 --- a/dm/host/tests/t_nro.c
 +++ b/dm/host/tests/t_nro.c
 @@ -7,7 +7,8 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
@@ -333,14 +333,14 @@ index 98f4877..9f42969 100644
  // ALIAS_CUT rows in fixups.tsv: restored at load on a 64 GB Mac alias region, kept under a smaller DM_ALIAS_SIZE or DM_KEEP_ALIAS_CUTS=1, and fail-closed on byte mismatch.
  static void alias_cuts(void) {
      char dir[] = "/tmp/dm_alias_cut_XXXXXX";
-@@ -121,6 +172,7 @@ static void unload(int i) { h_ro_UnloadModule(&handles[i - 1]); assert(!g_mod[i]
+@@ -135,6 +186,7 @@ static void rtld_manual_lookup(void) {
  
  int main(void) {
      fps_40();
 +    screen_aspect_bounds();
      alias_cuts();
+     rtld_manual_lookup();
      FILE *manifest = tmpfile(); assert(manifest);
-     fputs("# NRO manifest\n\nrefused 00 128\n", manifest);
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 index f495fc8..218ca48 100644
 --- a/dm/ios/Sources/DmGamepad.m
@@ -1332,10 +1332,10 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 50686a8..bf69fe5 100644
+index cb2a167..1517097 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -95,12 +95,14 @@ - (void)updateConstraints {
+@@ -96,12 +96,14 @@ - (void)updateConstraints {
  @end
  
  @interface DmRootVC : UIViewController
@@ -1350,7 +1350,7 @@ index 50686a8..bf69fe5 100644
  @property (nonatomic) BOOL partiallyOpen;   // an iPhone Duo's hinge half open (UIHingeInteraction, iOS 27.1)
  @property (nonatomic) NSInteger hingeStatus;
  @property (nonatomic, copy) NSString *layoutLog;   // the last layout line logged
-@@ -160,6 +162,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -161,6 +163,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
      [self.view setNeedsLayout];
  }
  #endif
@@ -1384,10 +1384,10 @@ index 50686a8..bf69fe5 100644
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
-@@ -175,24 +204,21 @@ - (void)startGame {
+@@ -177,24 +206,21 @@ - (void)startGame {
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
-     if (dev) { [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
+     if (dev) { dm_session_events_end_boot_failed(); [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
 -    {   // Picture shape "auto" (the launcher's Match screen): the app window's own shape when it is taller than 16:9 (an iPad's 4:3, an unfolded iPhone Duo's 1.43:1; loader.c
 -        // takes 1.3 to 1.77), else 16:9. The window's, not the screen's: on an iPad under Stage Manager or Split View the app does not fill the screen. Resolved here, before the
 -        // host writes the state page (main.c dm_fps_state_apply)
@@ -1420,7 +1420,7 @@ index 50686a8..bf69fe5 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -223,10 +249,18 @@ - (void)viewDidLayoutSubviews {
+@@ -225,10 +251,18 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1442,7 +1442,7 @@ index 50686a8..bf69fe5 100644
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : self.fill ? @"overlay, Fill" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -317,7 +351,11 @@ static void tv_attach(void) {
+@@ -319,7 +353,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1455,7 +1455,7 @@ index 50686a8..bf69fe5 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -489,7 +527,8 @@ void front_edr_poll(void) {
+@@ -491,7 +529,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;

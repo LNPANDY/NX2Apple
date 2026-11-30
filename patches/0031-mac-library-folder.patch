@@ -1,4 +1,4 @@
-From 497350c0fafd9749f5adb9ed1af4f3abd92916d9 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:53 +0800
 Subject: [PATCH] mac: store launcher data in Library folder and migrate latest
@@ -15,7 +15,7 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 125390e..87062e5 100644
+index 40ee3e2..1a7f6ad 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -23,8 +23,12 @@
@@ -31,7 +31,7 @@ index 125390e..87062e5 100644
  #include <unistd.h>
  #include "romfs_image.h"
  #include "save_sync.h"
-@@ -82,6 +86,161 @@ static void mkdirs(const char *path) {   // mkdir -p
+@@ -88,6 +92,161 @@ static void mkdirs(const char *path) {   // mkdir -p
      mkdir(p, 0755);
  }
  
@@ -193,10 +193,10 @@ index 125390e..87062e5 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -185,17 +344,100 @@ int main(int argc, char **argv) {
+@@ -192,17 +351,100 @@ int main(int argc, char **argv) {
          return 1;
      }
-     const char *home = getenv("HOME"); if (!home || !*home) return 1;
+     const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
 +    char library_not_apfs[PATH_MAX] = "", libsave[PATH_MAX] = "";   // a game library folder on a volume that cannot hold saves (volume_holds_saves)
      char sup[PATH_MAX], save[PATH_MAX], temp[PATH_MAX], logs[PATH_MAX], log[PATH_MAX], prev[PATH_MAX];
      snprintf(sup, sizeof sup, "%s/Library/Application Support/nxnative/%s", home, id);
@@ -272,7 +272,7 @@ index 125390e..87062e5 100644
 +            if (!move_save(cur, save, kept, sizeof kept, why, sizeof why)) {
 +                char msg[4 * PATH_MAX];
 +                snprintf(msg, sizeof msg, "This game's save could not be brought from %s to %s: %s.\n\nThe game was not started, so that it does not start on an incomplete or older save. Both folders are unchanged. Make room on the drive or fix what the message names, then open the game again.", cur, save, why);
-+                alert(name, msg); return 1;
++                boot_failed(id); alert(name, msg); return 1;
 +            }
 +            snprintf(moved, sizeof moved, "launcher: the save was copied from %s to %s (the folder it was last played from; it stays there too)%s%s", cur, save, *kept ? ", the save that was in its place is kept in " : "", kept);
 +            fprintf(stderr, "%s\n", moved);
@@ -295,10 +295,10 @@ index 125390e..87062e5 100644
      const char *prev_launch = getenv("DM_ENV_LAUNCH_KEYS");
      char *launch_keys = prev_launch && *prev_launch ? strdup(prev_launch) : NULL;
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index a5e7716..964a096 100644
+index faa5eb1..bf86f23 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1082,6 +1082,150 @@ int main(void) { @autoreleasepool {
+@@ -1115,6 +1115,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  
