@@ -208,7 +208,7 @@ def _install_pwd_stub() -> None:
             return self[5]
 
     def getpwuid(uid):
-        home = os.environ.get('USERPROFILE') or os.path.expanduser('~')
+        home = os.environ.get('USERPROFILE') or os.environ.get('HOME') or ''
         name = os.environ.get('USERNAME') or 'user'
         return struct_passwd((name, 'x', uid if uid is not None else 0, 0, '', home, ''))
 
@@ -554,7 +554,7 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         try:
             r = subprocess.run([str(exe), '--source-sha'], capture_output=True, text=True,
                                env=env if env is not None else os.environ, timeout=60,
-                               errors='replace', **tc.no_window())
+                               encoding='utf-8', errors='replace', **tc.no_window())
         except OSError as e:
             raise BuildError(f'nx_extract failed to start ({exe}): {e}') from e
         got = (r.stdout or '').strip()

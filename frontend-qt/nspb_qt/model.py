@@ -1615,7 +1615,9 @@ class Model(QObject):
                         progress=on_progress,
                         log=lambda msg: self.log(msg.rstrip('\n') + '\n'),
                     )
-                except TypeError:
+                except TypeError as exc:
+                    self.log(f'{exc}\n')
+                    self.app_update_status = self.t('app.unpackFail', rel.tag)
                     raise
                 except Exception as exc:
                     self.log(f'{exc}\n')

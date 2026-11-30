@@ -265,6 +265,7 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
                 return _Resp(b'<html>mirror rate limited</html>')
             return _Resp(expected)
 
+        # Round 1: direct fails, mirror 1 returns HTML -> falls back to mirror 2
         with mock.patch.object(app_update.urllib.request, 'urlopen', side_effect=fake_urlopen):
             data = app_update.fetch_latest_json()
         self.assertEqual(data, expected)
@@ -272,6 +273,23 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
         self.assertEqual(seen_urls[0], app_update.LATEST_RELEASE_URL)
         self.assertTrue(seen_urls[1].startswith('https://'))
         self.assertIn('api.github.com', seen_urls[2])
+
+        # Round 2: mirror 1 returns proxy error JSON/plain text -> skips and uses mirror 2
+        seen_urls.clear()
+
+        def fake_urlopen_proxy_json(req, timeout=15.0):
+            url = getattr(req, 'full_url', str(req))
+            seen_urls.append(url)
+            if len(seen_urls) == 1:
+                raise urllib.error.URLError('direct api blocked')
+            if len(seen_urls) == 2:
+                return _Resp(b'{"error": "proxy rate limit"}')
+            return _Resp(expected)
+
+        with mock.patch.object(app_update.urllib.request, 'urlopen', side_effect=fake_urlopen_proxy_json):
+            data2 = app_update.fetch_latest_json()
+        self.assertEqual(data2, expected)
+        self.assertEqual(len(seen_urls), 3)
 
     def test_perform_app_update_passes_digest_hex_or_none_and_never_swallows_typeerror(self) -> None:
         model_mod, cleanup = _load_model_module()
@@ -338,6 +356,8 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
             with self.assertRaises(TypeError):
                 m3.perform_app_update()
         self.assertNotIn('stageNetFail', m3.app_update_status)
+        self.assertEqual(m3.app_update_status, 'app.unpackFail:v1.6.0')
+        self.assertTrue(any('bad signature' in entry for entry in m3.logs))
         self.assertFalse(m3.app_update_busy)
 
     # ---- 2. UTF-8 subprocess decoding under non-UTF8 Windows locale ----
@@ -362,7 +382,12 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
         self.assertEqual(''.join(out_lines).strip(), expected)
 
     def test_subprocess_run_text_calls_specify_utf8_encoding(self) -> None:
-        for rel in ('frontend-qt/nspb_qt/win/build_app.py', 'frontend-qt/nspb_qt/library.py'):
+        targets = (
+            'frontend-qt/nspb_qt/win/build_app.py',
+            'frontend-qt/nspb_qt/win/driver.py',
+            'frontend-qt/nspb_qt/library.py',
+        )
+        for rel in targets:
             tree = ast.parse((ROOT / rel).read_text(encoding='utf-8'), filename=rel)
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
@@ -381,6 +406,24 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
                     enc = kw.get('encoding')
                     self.assertIsInstance(enc, ast.Constant, f'{rel}:{node.lineno} missing encoding')
                     self.assertEqual(enc.value, 'utf-8', f'{rel}:{node.lineno} must use utf-8')
+
+    def test_driver_pwd_stub_does_not_recurse_without_home_env(self) -> None:
+        saved_pwd = sys.modules.get('pwd')
+
+        def _restore_pwd() -> None:
+            if saved_pwd is None:
+                sys.modules.pop('pwd', None)
+            else:
+                sys.modules['pwd'] = saved_pwd
+
+        self.addCleanup(_restore_pwd)
+        driver._install_pwd_stub()
+        pwd_mod = sys.modules['pwd']
+        env_clean = {k: v for k, v in os.environ.items() if k not in ('HOME', 'USERPROFILE')}
+        with mock.patch.dict(os.environ, env_clean, clear=True):
+            entry = pwd_mod.getpwuid(0)
+            self.assertEqual(entry.pw_dir, '')
+            self.assertIn(os.path.expanduser('~'), ('/', '~'))
 
     # ---- 3. NTFS hard links enabled in staging ----
 
@@ -714,7 +757,15 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
         clang.write_text('')
         lld.write_text('')
 
+        sandbox_home = self.tmp / 'home'
+        sandbox_local = self.tmp / 'localapp'
+        sandbox_home.mkdir(parents=True, exist_ok=True)
+        sandbox_local.mkdir(parents=True, exist_ok=True)
         base_env = {
+            'HOME': str(sandbox_home),
+            'USERPROFILE': str(sandbox_home),
+            'LOCALAPPDATA': str(sandbox_local),
+            'NSPB_TOOLCHAIN_JSON': str(self.tmp / 'toolchain.json'),
             'NSPB_REPO': str(repo),
             'GAME': '0100000000010000',
             'W': str(w),

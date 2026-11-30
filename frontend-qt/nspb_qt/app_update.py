@@ -175,6 +175,16 @@ def _release_metadata_urls(url: str) -> list[str]:
     return list(dict.fromkeys(candidates))
 
 
+def _is_valid_mirror_release_payload(data: bytes) -> bool:
+    if data.lstrip()[:1] == b'<':
+        return False
+    try:
+        obj = json.loads(data.decode('utf-8', errors='replace'))
+    except (ValueError, TypeError):
+        return False
+    return isinstance(obj, dict) and ('tag_name' in obj or 'assets' in obj)
+
+
 def fetch_latest_json(url: str = LATEST_RELEASE_URL, timeout: float = 15.0) -> bytes | None:
     """Fetch the latest release metadata from GitHub, falling back to mirrors."""
     for idx, cand in enumerate(_release_metadata_urls(url)):
@@ -192,7 +202,7 @@ def fetch_latest_json(url: str = LATEST_RELEASE_URL, timeout: float = 15.0) -> b
             continue
         if not data:
             continue
-        if idx > 0 and data.lstrip()[:1] == b'<':
+        if idx > 0 and not _is_valid_mirror_release_payload(data):
             continue
         return data
     return None
