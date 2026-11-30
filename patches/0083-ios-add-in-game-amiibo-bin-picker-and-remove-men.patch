@@ -1,0 +1,559 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 1 Dec 2026 04:24:48 +0800
+Subject: [PATCH] ios: add in-game Amiibo bin picker and remove menu
+
+Upstream-Status: pending
+Reason: Expose virtual amiibo .bin scan and remove controls in the iOS in-game gear menu
+Issue: none
+
+---
+ dm/ios/Sources/DmGameMenu.h                   |  17 ++
+ dm/ios/Sources/GameMenu.swift                 | 106 ++++++++++
+ dm/ios/Sources/front_ios.m                    | 185 ++++++++++++++++++
+ dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   2 +
+ dm/ios/tests/duo/Sources/DuoRuntimeStubs.m    |  54 +++++
+ dm/ios/tests/duo/Tests/DuoGameMenuTests.swift |  43 ++++
+ dm/ios/tests/duo/project.yml                  |   1 +
+ 7 files changed, 408 insertions(+)
+
+diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
+index 7e93bae..e29ab00 100644
+--- a/dm/ios/Sources/DmGameMenu.h
++++ b/dm/ios/Sources/DmGameMenu.h
+@@ -53,6 +53,23 @@ void dm_menu_scan_reset(void);
+ 
+ void dm_menu_present_view_controller(void *view_controller);
+ void dm_cheat_scanner_teardown(void);   // GameMenuCheats.swift (@_cdecl): dismiss scanner panel and reset session on quit
++
++// In-game Amiibo virtual NFC reader bridge (front_ios.m -> hle_sdk16.c / loader.c)
++typedef struct {
++    const char *already_active_title;
++    const char *already_active_message;
++    const char *invalid_file_title;
++    const char *invalid_file_message;
++    const char *unreadable_title;
++    const char *unreadable_message;
++    const char *ok_title;
++} DmAmiiboAlertText;
++
++bool dm_menu_has_nfp(void);
++bool dm_menu_amiibo_name(char *out, int cap);
++void dm_menu_amiibo_remove(void);
++void dm_menu_amiibo_pick(const DmAmiiboAlertText *text);
++void dm_amiibo_picker_teardown(void);
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index 30230f3..963d886 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -105,11 +105,117 @@ private func gameMenuItems() -> [UIMenuElement] {
+         upload.subtitle = PrewarmUpload.detail
+         items.append(UIMenu(options: .displayInline, children: [upload]))
+     }
++    if dm_menu_has_nfp() {
++        items.append(UIMenu(options: .displayInline, children: [amiiboSubmenu()]))
++    }
+     items.append(UIMenu(options: .displayInline, children: [cheatsSubmenu()]))
+     items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
+     return items
+ }
+ 
++struct AmiiboMenuTextPayload: Decodable {
++    let menuTitle: String?
++    let scanAction: String?
++    let removeAction: String?
++    let noneOnReader: String?
++    let alreadyActiveTitle: String?
++    let alreadyActiveMessage: String?
++    let invalidFileTitle: String?
++    let invalidFileMessage: String?
++    let unreadableTitle: String?
++    let unreadableMessage: String?
++    let ok: String?
++
++    static func current() -> AmiiboMenuTextPayload {
++        if let raw = getenv("DM_AMIIBO_MENU_TEXT").flatMap({ String(validatingCString: $0) }),
++           let data = raw.data(using: .utf8),
++           let decoded = try? JSONDecoder().decode(AmiiboMenuTextPayload.self, from: data) {
++            return decoded
++        }
++        return AmiiboMenuTextPayload(
++            menuTitle: nil, scanAction: nil, removeAction: nil, noneOnReader: nil,
++            alreadyActiveTitle: nil, alreadyActiveMessage: nil,
++            invalidFileTitle: nil, invalidFileMessage: nil,
++            unreadableTitle: nil, unreadableMessage: nil, ok: nil
++        )
++    }
++
++    private func pick(_ val: String?, _ fallback: String) -> String {
++        guard let v = val?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return fallback }
++        return v
++    }
++
++    var tMenuTitle: String { pick(menuTitle, "Amiibo") }
++    var tScanAction: String { pick(scanAction, "Scan Amiibo…") }
++    var tRemoveAction: String { pick(removeAction, "Remove %@") }
++    var tNoneOnReader: String { pick(noneOnReader, "No amiibo on the reader") }
++    var tAlreadyActiveTitle: String { pick(alreadyActiveTitle, "Amiibo already on the reader") }
++    var tAlreadyActiveMessage: String { pick(alreadyActiveMessage, "Remove the current amiibo or wait for the game to finish reading it before scanning another.") }
++    var tInvalidFileTitle: String { pick(invalidFileTitle, "Not an amiibo dump") }
++    var tInvalidFileMessage: String { pick(invalidFileMessage, "The file is not a raw amiibo image (a .bin of 520 to 572 bytes).") }
++    var tUnreadableTitle: String { pick(unreadableTitle, "Could not open file") }
++    var tUnreadableMessage: String { pick(unreadableMessage, "The selected file could not be read from Files.") }
++    var tOK: String { pick(ok, "OK") }
++
++    static func format(_ template: String, _ argument: String) -> String {
++        template.contains("%@") ? template.replacingOccurrences(of: "%@", with: argument) : "\(template) \(argument)"
++    }
++}
++
++private func presentAmiiboPicker(text: AmiiboMenuTextPayload) {
++    text.tAlreadyActiveTitle.withCString { activeTitle in
++        text.tAlreadyActiveMessage.withCString { activeMsg in
++            text.tInvalidFileTitle.withCString { invalidTitle in
++                text.tInvalidFileMessage.withCString { invalidMsg in
++                    text.tUnreadableTitle.withCString { unreadTitle in
++                        text.tUnreadableMessage.withCString { unreadMsg in
++                            text.tOK.withCString { okTitle in
++                                var payload = DmAmiiboAlertText(
++                                    already_active_title: activeTitle,
++                                    already_active_message: activeMsg,
++                                    invalid_file_title: invalidTitle,
++                                    invalid_file_message: invalidMsg,
++                                    unreadable_title: unreadTitle,
++                                    unreadable_message: unreadMsg,
++                                    ok_title: okTitle
++                                )
++                                dm_menu_amiibo_pick(&payload)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++func buildAmiiboMenuElements() -> [UIMenuElement] {
++    let text = AmiiboMenuTextPayload.current()
++    let scan = UIAction(title: text.tScanAction) { _ in
++        presentAmiiboPicker(text: text)
++    }
++    var buf = [CChar](repeating: 0, count: 128)
++    let haveTag = dm_menu_amiibo_name(&buf, Int32(buf.count))
++    let tagName = haveTag ? String(cString: buf) : ""
++    let removeItem: UIAction
++    if haveTag && !tagName.isEmpty {
++        removeItem = UIAction(title: AmiiboMenuTextPayload.format(text.tRemoveAction, tagName)) { _ in
++            dm_menu_amiibo_remove()
++        }
++    } else {
++        removeItem = UIAction(title: text.tNoneOnReader, attributes: .disabled) { _ in }
++    }
++    return [scan, removeItem]
++}
++
++func amiiboSubmenu() -> UIMenuElement {
++    let text = AmiiboMenuTextPayload.current()
++    let deferred = UIDeferredMenuElement.uncached { completion in
++        completion(buildAmiiboMenuElements())
++    }
++    return UIMenu(title: text.tMenuTitle, children: [deferred])
++}
++
+ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
+     let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
+     let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 2588e62..646f4e4 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -4,6 +4,7 @@
+ // The host runs on the big-stack thread started by main.m; front_run runs the guest directly on the calling thread.
+ #import <UIKit/UIKit.h>
+ #import <UserNotifications/UserNotifications.h>
++#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+ #import <QuartzCore/CAMetalLayer.h>
+ #import <Metal/Metal.h>
+ #import <AVFAudio/AVFAudio.h>
+@@ -313,6 +314,7 @@ - (void)viewDidDisappear:(BOOL)animated {
+ }
+ - (void)dealloc {
+     dm_cheat_scanner_teardown();
++    dm_amiibo_picker_teardown();
+ }
+ @end
+ UIViewController *front_ios_root(void) { return [DmRootVC new]; }
+@@ -965,6 +967,7 @@ static void front_ios_teardown(void) {
+     [g_prog removeFromSuperview]; g_prog = nil; g_prog_count = nil; g_prog_bar = nil; g_prog_title = nil;
+     [g_hq_view removeFromSuperview]; g_hq_view = nil;
+     [g_hq_hold removeFromSuperlayer]; g_hq_hold = nil; g_hq_ring = nil;
++    dm_amiibo_picker_teardown();
+     if (g_tv) tv_detach();
+     if (g_root) {
+         [g_root.fps removeFromSuperview]; g_root.fps = nil;
+@@ -996,6 +999,8 @@ void dm_shell_quit_from_guest(const char *why) {
+ 
+ static void quit_now(void) {
+     if (atomic_exchange(&g_quitting, 1)) return;
++    dm_cheat_scanner_teardown();
++    dm_amiibo_picker_teardown();
+     dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
+     LOG("front end: quit from the quit prompt, %s", shell_return ? "returning to the shell library" : "the app closes (one game per process)");
+     g_hq_view.userInteractionEnabled = NO;
+@@ -1198,3 +1203,183 @@ void dm_menu_present_view_controller(void *view_controller) {
+     if (!host || panel.presentingViewController) return;
+     [host presentViewController:panel animated:YES completion:nil];
+ }
++
++// ---- In-game Amiibo picker bridge (GameMenu.swift -> hle_sdk16.c) ----
++static NSString *amiibo_copy_str(const char *s, NSString *fallback) {
++    if (!s || !*s) return fallback;
++    NSString *ns = @(s);
++    NSString *trimmed = [ns stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++    return trimmed.length ? ns : fallback;
++}
++
++@interface DmAmiiboPickerDelegate : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
++@property (nonatomic) BOOL finished;
++@property (nonatomic) uint64_t quitEpoch;
++@property (nonatomic, copy) NSString *alreadyActiveTitle;
++@property (nonatomic, copy) NSString *alreadyActiveMessage;
++@property (nonatomic, copy) NSString *invalidFileTitle;
++@property (nonatomic, copy) NSString *invalidFileMessage;
++@property (nonatomic, copy) NSString *unreadableTitle;
++@property (nonatomic, copy) NSString *unreadableMessage;
++@property (nonatomic, copy) NSString *okTitle;
++@end
++
++static __weak UIDocumentPickerViewController *g_amiibo_picker;
++static DmAmiiboPickerDelegate *g_amiibo_delegate;
++static __weak UIAlertController *g_amiibo_alert;
++
++static void amiibo_present_alert(uint64_t epoch, NSString *title, NSString *message, NSString *okTitle) {
++    if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting) || !g_root) return;
++    UIAlertController *prev = g_amiibo_alert;
++    if (prev && prev.presentingViewController && !prev.isBeingDismissed) return;
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
++                                                                   message:message
++                                                            preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:okTitle ?: @"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
++        if (g_amiibo_alert == alert) g_amiibo_alert = nil;
++    }]];
++    g_amiibo_alert = alert;
++    dm_menu_present_view_controller((__bridge void *)alert);
++    if (!alert.presentingViewController && g_amiibo_alert == alert) g_amiibo_alert = nil;
++}
++
++@implementation DmAmiiboPickerDelegate
++- (void)finishPicker {
++    if (self.finished) return;
++    self.finished = YES;
++    if (g_amiibo_delegate == self) g_amiibo_delegate = nil;
++    g_amiibo_picker = nil;
++    dm_gamepad_pads_read();
++}
++
++- (void)handlePickedURLs:(NSArray<NSURL *> *)urls controller:(UIDocumentPickerViewController *)controller {
++    [self finishPicker];
++    NSURL *url = urls.firstObject;
++    if (!url) return;
++    uint64_t epoch = self.quitEpoch;
++    if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting)) {
++        if (url.isFileURL && url.path.length > 0) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        return;
++    }
++    BOOL readable = url.isFileURL && url.path.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:url.path];
++    NSString *errTitle = nil;
++    NSString *errMsg = nil;
++    if (!readable) {
++        if (url.isFileURL && url.path.length > 0) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        errTitle = self.unreadableTitle;
++        errMsg = self.unreadableMessage;
++    } else {
++        int rc = dm_amiibo_scan(url.fileSystemRepresentation);
++        // dm_amiibo_scan reads the NTAG215 header bytes synchronously into g_tag.dump before returning.
++        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        if (rc < 0) {
++            errTitle = self.alreadyActiveTitle;
++            errMsg = self.alreadyActiveMessage;
++        } else if (rc == 0) {
++            errTitle = self.invalidFileTitle;
++            errMsg = self.invalidFileMessage;
++        }
++    }
++    if (!errTitle) return;
++    NSString *ok = self.okTitle;
++    if (controller.transitionCoordinator) {
++        [controller.transitionCoordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> ctx) {
++            amiibo_present_alert(epoch, errTitle, errMsg, ok);
++        }];
++    } else if (controller.presentingViewController) {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            amiibo_present_alert(epoch, errTitle, errMsg, ok);
++        });
++    } else {
++        amiibo_present_alert(epoch, errTitle, errMsg, ok);
++    }
++}
++
++- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
++    [self handlePickedURLs:urls controller:controller];
++}
++
++- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
++    (void)controller;
++    [self finishPicker];
++}
++
++- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
++    (void)presentationController;
++    [self finishPicker];
++}
++@end
++
++bool dm_menu_has_nfp(void) { return dm_game_imports("_ZN2nn3nfp") != 0; }
++
++bool dm_menu_amiibo_name(char *out, int cap) {
++    if (!out || cap <= 0) return dm_amiibo_name(NULL, 0) != 0;
++    return dm_amiibo_name(out, (size_t)cap) != 0;
++}
++
++void dm_menu_amiibo_remove(void) { dm_amiibo_remove(); }
++
++void dm_menu_amiibo_pick(const DmAmiiboAlertText *text) {
++    uint64_t epoch = atomic_load(&g_quit_epoch);
++    NSString *activeTitle = amiibo_copy_str(text ? text->already_active_title : NULL, @"Amiibo already on the reader");
++    NSString *activeMsg = amiibo_copy_str(text ? text->already_active_message : NULL, @"Remove the current amiibo or wait for the game to finish reading it before scanning another.");
++    NSString *invalidTitle = amiibo_copy_str(text ? text->invalid_file_title : NULL, @"Not an amiibo dump");
++    NSString *invalidMsg = amiibo_copy_str(text ? text->invalid_file_message : NULL, @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
++    NSString *unreadTitle = amiibo_copy_str(text ? text->unreadable_title : NULL, @"Could not open file");
++    NSString *unreadMsg = amiibo_copy_str(text ? text->unreadable_message : NULL, @"The selected file could not be read from Files.");
++    NSString *okTitle = amiibo_copy_str(text ? text->ok_title : NULL, @"OK");
++
++    void (^present)(void) = ^{
++        if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting) || !g_root) return;
++        UIDocumentPickerViewController *existing = g_amiibo_picker;
++        if (existing && existing.presentingViewController && !existing.isBeingDismissed) return;
++        dm_gamepad_reset();
++        NSMutableArray<UTType *> *types = [NSMutableArray arrayWithObject:UTTypeData];
++        UTType *binType = [UTType typeWithFilenameExtension:@"bin"];
++        if (binType && ![types containsObject:binType]) [types addObject:binType];
++        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
++        picker.allowsMultipleSelection = NO;
++        DmAmiiboPickerDelegate *del = [DmAmiiboPickerDelegate new];
++        del.quitEpoch = epoch;
++        del.alreadyActiveTitle = activeTitle;
++        del.alreadyActiveMessage = activeMsg;
++        del.invalidFileTitle = invalidTitle;
++        del.invalidFileMessage = invalidMsg;
++        del.unreadableTitle = unreadTitle;
++        del.unreadableMessage = unreadMsg;
++        del.okTitle = okTitle;
++        picker.delegate = del;
++        picker.presentationController.delegate = del;
++        g_amiibo_delegate = del;
++        g_amiibo_picker = picker;
++        dm_menu_present_view_controller((__bridge void *)picker);
++        if (!picker.presentingViewController) {
++            del.finished = YES;
++            if (g_amiibo_delegate == del) g_amiibo_delegate = nil;
++            if (g_amiibo_picker == picker) g_amiibo_picker = nil;
++        }
++    };
++    if (NSThread.isMainThread) present();
++    else dispatch_async(dispatch_get_main_queue(), present);
++}
++
++void dm_amiibo_picker_teardown(void) {
++    void (^cleanup)(void) = ^{
++        if (g_amiibo_delegate) {
++            g_amiibo_delegate.finished = YES;
++            g_amiibo_delegate = nil;
++        }
++        UIDocumentPickerViewController *picker = g_amiibo_picker;
++        g_amiibo_picker = nil;
++        if (picker && picker.presentingViewController) {
++            [picker dismissViewControllerAnimated:NO completion:nil];
++        }
++        UIAlertController *alert = g_amiibo_alert;
++        g_amiibo_alert = nil;
++        if (alert && alert.presentingViewController) {
++            [alert dismissViewControllerAnimated:NO completion:nil];
++        }
++    };
++    if (NSThread.isMainThread) cleanup();
++    else dispatch_async(dispatch_get_main_queue(), cleanup);
++}
+diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
+index d50cd72..043233e 100644
+--- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
++++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
+@@ -56,5 +56,7 @@ void duo_harness_scan_set_hits(const dm_scan_hit_t *hits, int count, size_t tota
+ int duo_harness_scan_write_count(void);
+ int duo_harness_scan_append_count(void);
+ int duo_harness_portrait_narrow(void);
++void duo_harness_amiibo_set(int has_nfp, int scan_rc, const char *name);
++int duo_harness_amiibo_remove_calls(void);
+ 
+ FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
+diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
+index 99a4ede..1cff96e 100644
+--- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
++++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
+@@ -27,6 +27,7 @@ DuoHarnessState duo_harness_state(void) {
+ }
+ 
+ static void duo_harness_cheats_clear(void);
++static void duo_harness_amiibo_clear(void);
+ static int g_stub_portrait_narrow;
+ 
+ void dm_screen_set_portrait_narrow(int narrow) { g_stub_portrait_narrow = narrow != 0; }
+@@ -38,6 +39,7 @@ void duo_harness_clear(void) {
+     pthread_mutex_unlock(&g_input_lock);
+     g_stub_portrait_narrow = 0;
+     duo_harness_cheats_clear();
++    duo_harness_amiibo_clear();
+ }
+ 
+ void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+@@ -274,3 +276,55 @@ void dm_host_mouse(float nx, float ny, float dx, float dy, int wheel_x, int whee
+ }
+ void dm_switch2_teardown(void) {}
+ void dm_host_shutdown(const char *why) { (void)why; }
++
++// ---- Virtual Amiibo & NFP import stubs for DuoHarnessTests ----
++static int g_stub_has_nfp = 0;
++static int g_stub_amiibo_scan_rc = 1;
++static int g_stub_amiibo_remove_calls = 0;
++static char g_stub_amiibo_name[128] = "";
++
++static void duo_harness_amiibo_clear(void) {
++    g_stub_has_nfp = 0;
++    g_stub_amiibo_scan_rc = 1;
++    g_stub_amiibo_remove_calls = 0;
++    g_stub_amiibo_name[0] = '\0';
++}
++
++void duo_harness_amiibo_set(int has_nfp, int scan_rc, const char *name) {
++    g_stub_has_nfp = has_nfp ? 1 : 0;
++    g_stub_amiibo_scan_rc = scan_rc;
++    strlcpy(g_stub_amiibo_name, name ? name : "", sizeof g_stub_amiibo_name);
++}
++
++int duo_harness_amiibo_remove_calls(void) {
++    return g_stub_amiibo_remove_calls;
++}
++
++int dm_game_imports(const char *prefix) {
++    if (prefix && strcmp(prefix, "_ZN2nn3nfp") == 0) return g_stub_has_nfp;
++    return 0;
++}
++
++int dm_amiibo_scan(const char *path) {
++    if (!path || !*path) return 0;
++    if (g_stub_amiibo_scan_rc <= 0) return g_stub_amiibo_scan_rc;
++    const char *base = strrchr(path, '/');
++    strlcpy(g_stub_amiibo_name, base ? base + 1 : path, sizeof g_stub_amiibo_name);
++    char *dot = strrchr(g_stub_amiibo_name, '.');
++    if (dot) *dot = '\0';
++    return 1;
++}
++
++void dm_amiibo_remove(void) {
++    g_stub_amiibo_remove_calls++;
++    g_stub_amiibo_name[0] = '\0';
++}
++
++int dm_amiibo_name(char *out, size_t cap) {
++    int have = g_stub_amiibo_name[0] != '\0';
++    if (out && cap > 0) {
++        if (have) strlcpy(out, g_stub_amiibo_name, cap);
++        else out[0] = '\0';
++    }
++    return have;
++}
+diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
+index 7dab1c6..241dc26 100644
+--- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
++++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
+@@ -45,14 +45,18 @@ final class DuoGameMenuTests: XCTestCase {
+     override func setUp() {
+         super.setUp()
+         unsetenv("DM_CHEATS_MENU_TEXT")
++        unsetenv("DM_AMIIBO_MENU_TEXT")
+         duo_harness_clear()
+         dm_cheat_scanner_teardown()
++        dm_amiibo_picker_teardown()
+     }
+ 
+     override func tearDown() {
+         unsetenv("DM_CHEATS_MENU_TEXT")
++        unsetenv("DM_AMIIBO_MENU_TEXT")
+         duo_harness_clear()
+         dm_cheat_scanner_teardown()
++        dm_amiibo_picker_teardown()
+         super.tearDown()
+     }
+ 
+@@ -251,6 +255,45 @@ final class DuoGameMenuTests: XCTestCase {
+         XCTAssertEqual(duo_harness_scan_reset_count(), resetsBefore + 1)
+     }
+ 
++    func testAmiiboMenuGateStatesLocalizationAndRemove() {
++        XCTAssertFalse(dm_menu_has_nfp())
++        duo_harness_amiibo_set(1, 1, nil)
++        XCTAssertTrue(dm_menu_has_nfp())
++
++        let defaultMenu = amiiboSubmenu() as? UIMenu
++        XCTAssertEqual(defaultMenu?.title, "Amiibo")
++
++        let emptyItems = buildAmiiboMenuElements().compactMap { $0 as? UIAction }
++        XCTAssertEqual(emptyItems.count, 2)
++        XCTAssertEqual(emptyItems[0].title, "Scan Amiibo…")
++        XCTAssertFalse(emptyItems[0].attributes.contains(.disabled))
++        XCTAssertEqual(emptyItems[1].title, "No amiibo on the reader")
++        XCTAssertTrue(emptyItems[1].attributes.contains(.disabled))
++
++        let payload = """
++        {"menuTitle":"Amiibo","scanAction":"扫描 Amiibo…","removeAction":"移开 %@","noneOnReader":"读卡器上无 Amiibo"}
++        """
++        setenv("DM_AMIIBO_MENU_TEXT", payload, 1)
++        duo_harness_amiibo_set(1, 1, "Link")
++
++        let localizedMenu = amiiboSubmenu() as? UIMenu
++        XCTAssertEqual(localizedMenu?.title, "Amiibo")
++
++        let activeItems = buildAmiiboMenuElements().compactMap { $0 as? UIAction }
++        XCTAssertEqual(activeItems.count, 2)
++        XCTAssertEqual(activeItems[0].title, "扫描 Amiibo…")
++        XCTAssertEqual(activeItems[1].title, "移开 Link")
++        XCTAssertFalse(activeItems[1].attributes.contains(.disabled))
++
++        dm_menu_amiibo_remove()
++        XCTAssertEqual(duo_harness_amiibo_remove_calls(), 1)
++        let afterRemove = buildAmiiboMenuElements().compactMap { $0 as? UIAction }
++        XCTAssertEqual(afterRemove[1].title, "读卡器上无 Amiibo")
++        XCTAssertTrue(afterRemove[1].attributes.contains(.disabled))
++
++        dm_amiibo_picker_teardown()
++    }
++
+     private func makeStub(name: String, section: String, why: String, kind: Int32, flags: Int32, on: Int32, baked: Int32) -> DuoHarnessCheatStub {
+         var stub = DuoHarnessCheatStub()
+         copyCString(name, into: &stub.name)
+diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
+index ff3fb6e..8b51ef9 100644
+--- a/dm/ios/tests/duo/project.yml
++++ b/dm/ios/tests/duo/project.yml
+@@ -24,6 +24,7 @@ targets:
+       - sdk: QuartzCore.framework
+       - sdk: Metal.framework
+       - sdk: AVFAudio.framework
++      - sdk: UniformTypeIdentifiers.framework
+     info:
+       path: Info.plist
+       properties:

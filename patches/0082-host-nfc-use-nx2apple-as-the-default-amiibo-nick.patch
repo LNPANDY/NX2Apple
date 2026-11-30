@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 1 Dec 2026 02:52:01 +0800
+Subject: [PATCH] host/nfc: use NX2Apple as the default amiibo nickname
+
+Upstream-Status: pending
+Reason: Use NX2Apple as the default virtual amiibo nickname in RegisterInfo and update t_nfc
+Issue: none
+
+---
+ dm/host/hle_sdk16.c   | 2 +-
+ dm/host/tests/t_nfc.c | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
+index b9e2e06..6d457d1 100644
+--- a/dm/host/hle_sdk16.c
++++ b/dm/host/hle_sdk16.c
+@@ -398,7 +398,7 @@ static void nfp_today(uint8_t *out) {
+     uint16_t y = (uint16_t)(tm.tm_year + 1900); memcpy(out, &y, 2); out[2] = (uint8_t)(tm.tm_mon + 1); out[3] = (uint8_t)tm.tm_mday;
+ }
+ static void nfp_register_info(uint8_t *out) {
+-    memset(out, 0, 0x100); dm_mii_default_charinfo(out); nfp_today(out + 0x58); strcpy((char *)out + 0x5C, "nxnative");
++    memset(out, 0, 0x100); dm_mii_default_charinfo(out); nfp_today(out + 0x58); strcpy((char *)out + 0x5C, "NX2Apple");
+ }
+ 
+ HLE_FORCE("_ZN2nn3nfp10InitializeEv", "amiibo library init; the host has one NFC device, which finds the amiibo file the player scans", void, h_nfp_Init, void) {
+diff --git a/dm/host/tests/t_nfc.c b/dm/host/tests/t_nfc.c
+index f3e749d..0e8f4f7 100644
+--- a/dm/host/tests/t_nfc.c
++++ b/dm/host/tests/t_nfc.c
+@@ -147,7 +147,7 @@ int main(void) {
+         CHECK(dm_amiibo_scan(path) == -1, "scanning while mounted is refused without corrupting the active tag");
+         CHECK(model_info(out, &h) == RES_OK && !memcmp(out, "\x01\x00\x00\x00\x4B\x03\x09", 7), "model info: the model number in host byte order");
+         CHECK(common(out, &h) == RES_OK && out[4] == 0x02 && out[5] == 0x01 && out[8] == 0xD8, "common info: the write counter and the application area size");
+-        CHECK(reg(out, &h) == RES_OK && !strcmp((char *)out + 0x5C, "nxnative"), "register info: the host's owner");
++        CHECK(reg(out, &h) == RES_OK && !strcmp((char *)out + 0x5C, "NX2Apple"), "register info: the host's owner");
+         CHECK(open_area(&h, 0x1019C800) == NFP_RES_AREA_NOT_CREATED, "a fresh amiibo has no application area");
+         uint8_t info[0x48] = {0}, data[4] = {1, 2, 3, 4}; uint32_t id = 0x1019C800; uint64_t size = 4, huge = (1ull << 32) | 4ull; const void *dp = data;
+         memcpy(info, &id, 4); memcpy(info + 8, &dp, 8); memcpy(info + 0x10, &huge, 8);

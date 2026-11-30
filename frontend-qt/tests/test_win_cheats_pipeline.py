@@ -98,6 +98,25 @@ class WinCheatsPackagingTests(unittest.TestCase):
             for sym in required_externs:
                 self.assertIn(sym, hdr, f'dm.h missing symbol {sym} referenced by Launcher.m')
 
+    def test_launcher_m_exposes_in_game_amiibo_submenu_and_keeps_bridge(self) -> None:
+        src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
+        self.assertIn('nspb_amiibo_submenu', src)
+        self.assertIn('DM_AMIIBO_MENU_TEXT', src)
+        self.assertIn('DmAmiiboAlertText', src)
+        required_externs = (
+            'dm_menu_has_nfp',
+            'dm_menu_amiibo_name',
+            'dm_menu_amiibo_remove',
+            'dm_menu_amiibo_pick',
+        )
+        for sym in required_externs:
+            self.assertIn(sym, src, f'Launcher.m missing amiibo symbol {sym}')
+        menu_h = ROOT / 'engine/dm/ios/Sources/DmGameMenu.h'
+        if menu_h.is_file():
+            hdr = menu_h.read_text(encoding='utf-8', errors='replace')
+            for sym in required_externs:
+                self.assertIn(sym, hdr, f'DmGameMenu.h missing symbol {sym} referenced by Launcher.m')
+
 
 class CheatsCoreAndFetchTests(unittest.TestCase):
     def setUp(self) -> None:
