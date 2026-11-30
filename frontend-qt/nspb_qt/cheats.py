@@ -1214,7 +1214,13 @@ def _parse_db_entries(payload: Any, build_id: str) -> list[CheatItem]:
         return []
     items: list[CheatItem] = []
     for raw_name, raw_body in raw_map.items():
-        if not isinstance(raw_name, str) or not isinstance(raw_body, str):
+        if not isinstance(raw_name, str):
+            continue
+        if isinstance(raw_body, list) and all(isinstance(x, str) for x in raw_body):
+            body_text = '\n'.join(raw_body)
+        elif isinstance(raw_body, str):
+            body_text = raw_body
+        else:
             continue
         hdr = raw_name.strip()
         is_master = hdr.startswith('{') and hdr.endswith('}') and len(hdr) > 2
@@ -1224,7 +1230,12 @@ def _parse_db_entries(payload: Any, build_id: str) -> list[CheatItem]:
             clean_name = hdr
         if not clean_name:
             continue
-        lines = [ln.strip() for ln in raw_body.splitlines() if ln.strip() and not ln.strip().startswith(('#', '//'))]
+        canonical_hdr = f'{{{clean_name}}}' if is_master else f'[{clean_name}]'
+        lines = [ln.strip() for ln in body_text.splitlines() if ln.strip() and not ln.strip().startswith(('#', '//'))]
+        if lines and lines[0].lower() == canonical_hdr.lower():
+            lines = lines[1:]
+        if not lines:
+            continue
         item = CheatItem(name=clean_name, lines=lines, is_master=is_master)
         if item.is_valid:
             items.append(item)

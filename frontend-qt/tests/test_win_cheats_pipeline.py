@@ -399,6 +399,27 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
         assert legacy is not None
         self.assertIsNone(legacy.auto_fetch_cheats)
 
+    def test_parse_db_entries_strips_repeated_header_and_supports_list_bodies(self) -> None:
+        # Mirrors real HamletDuFromage/switch-cheats-db JSON where each value repeats the [Name] header on line 1.
+        payload = {
+            '44BA37318C492264': {
+                '[10,000,000 Gold]': '[10,000,000 Gold]\n580F0000 049d4b78\n780F0000 00000324\n640F0000 00000000 00989680\n\n',
+                '{Master Code}': ['{master code}', '04000000 00001000 D503201F'],
+                '[No Header Body]': '04000000 00002000 52800020\n',
+                '[Header Only Empty]': '[Header Only Empty]\n',
+            },
+        }
+        items = ch._parse_db_entries(payload, '44BA37318C492264')
+        by_name = {it.name: it for it in items}
+        self.assertEqual(set(by_name), {'10,000,000 Gold', 'Master Code', 'No Header Body'})
+        self.assertEqual(
+            by_name['10,000,000 Gold'].lines,
+            ['580F0000 049d4b78', '780F0000 00000324', '640F0000 00000000 00989680'],
+        )
+        self.assertTrue(by_name['Master Code'].is_master)
+        self.assertEqual(by_name['Master Code'].lines, ['04000000 00001000 D503201F'])
+        self.assertEqual(by_name['No Header Body'].lines, ['04000000 00002000 52800020'])
+
     def test_l10n_keys_present_in_all_10_locales_without_semicolons(self) -> None:
         l10n_dir = ROOT / 'frontend/l10n'
         want_keys = (
