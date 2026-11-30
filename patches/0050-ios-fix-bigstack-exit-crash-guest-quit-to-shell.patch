@@ -1,4 +1,4 @@
-From 9cfe2ec1fe38d9a375a37666d28ac9713f045be7 Mon Sep 17 00:00:00 2001
+From 43d2188f456cd2409ca021a93f38fe29f322d3cd Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 14 Nov 2026 03:46:00 +0800
 Subject: [PATCH] ios: fix bigstack exit crash, guest quit to shell, and - + +
@@ -35,7 +35,7 @@ Issue: LNPANDY/NX2Apple#1314
  22 files changed, 1180 insertions(+), 138 deletions(-)
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 70bd574..b742908 100644
+index 70bd5741..b742908e 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -371,7 +371,12 @@ static void dev_init_once(void) {
@@ -132,7 +132,7 @@ index 70bd574..b742908 100644
  
  #if TARGET_OS_OSX
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index fbca01a..a44d954 100644
+index fbca01a0..a44d9541 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -309,5 +309,10 @@ void dm_gfx_shot_at(long k, const char *path);   // graphics side: screenshot of
@@ -148,7 +148,7 @@ index fbca01a..a44d954 100644
 +int  dm_teardown_is_guest_thread(void);
 +void dm_teardown_park_self(void);
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index f09bc9c..21cbb9b 100644
+index f09bc9c4..21cbb9b9 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -67,6 +67,9 @@ typedef struct {
@@ -809,7 +809,7 @@ index f09bc9c..21cbb9b 100644
 +    for (int i = 0; i < AOMAX; i++) if (stopped_os[i]) ostream_release(stopped_os[i]);
  }
 diff --git a/dm/host/hle_audren.c b/dm/host/hle_audren.c
-index 23b352a..c8cc75f 100644
+index 23b352aa..c8cc75fe 100644
 --- a/dm/host/hle_audren.c
 +++ b/dm/host/hle_audren.c
 @@ -30,6 +30,7 @@ void dm_pcmout_start(void *k);
@@ -995,7 +995,7 @@ index 23b352a..c8cc75f 100644
      g_ar_in_process_v = -1;
  }
 diff --git a/dm/host/hle_bigstack.c b/dm/host/hle_bigstack.c
-index 0aaaf01..7c7ec77 100644
+index 0aaaf016..7c7ec77c 100644
 --- a/dm/host/hle_bigstack.c
 +++ b/dm/host/hle_bigstack.c
 @@ -24,7 +24,57 @@ int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
@@ -1058,7 +1058,7 @@ index 0aaaf01..7c7ec77 100644
  
  // sp inside the guest address block -> the top of this thread's host stack (16-byte aligned); otherwise 0 (no switch)
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 560b194..5a2fc85 100644
+index 560b194e..5a2fc85c 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -7,6 +7,7 @@
@@ -1145,7 +1145,7 @@ index 560b194..5a2fc85 100644
      dm_switch2_teardown();
      dm_audren_teardown_post();
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index d532b59..f5a4f8d 100644
+index d532b594..f5a4f8d9 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
 @@ -1144,12 +1144,22 @@ static void *regions_thread(void *arg) {
@@ -1184,7 +1184,7 @@ index d532b59..f5a4f8d 100644
      }
      // GetSystemTick: Horizon returns the 64-bit tick directly in x0 (libnx and the SDK's svc::GetSystemTick read x0). Returning 0 in x0 seeded exlaunch's
 diff --git a/dm/host/hle_thread.c b/dm/host/hle_thread.c
-index 824fb65..f4f0c73 100644
+index 824fb65a..f4f0c737 100644
 --- a/dm/host/hle_thread.c
 +++ b/dm/host/hle_thread.c
 @@ -342,6 +342,16 @@ void dm_teardown_check_current_thread(void) {
@@ -1205,7 +1205,7 @@ index 824fb65..f4f0c73 100644
      thr_t *b = NULL;
      for (thr_t *t = g_wait; t; t = t->next) {
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index e7b8eba..f2933a9 100644
+index e7b8eba1..f2933a9c 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -219,6 +219,11 @@ static inline void hq_text_line(const char *text, int i, const char *def, char *
@@ -1221,7 +1221,7 @@ index e7b8eba..f2933a9 100644
  // "system" (the system keeps Home whatever the app asks), "app" (the app decides), "off" (the system does nothing with Home in apps),
  // "unavailable" (could not be read)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index ca15caa..f4711ba 100644
+index ca15caaa..f4711ba4 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -225,7 +225,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
@@ -1234,7 +1234,7 @@ index ca15caa..f4711ba 100644
  $(B)/t_mii: t_mii.c ../hle_mii.c ../hle.h ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. $(GINC) -o $@ t_mii.c
 diff --git a/dm/host/tests/t_audio.c b/dm/host/tests/t_audio.c
-index 6d56d57..1ec15fc 100644
+index 6d56d572..1ec15fc2 100644
 --- a/dm/host/tests/t_audio.c
 +++ b/dm/host/tests/t_audio.c
 @@ -1,21 +1,109 @@
@@ -1576,7 +1576,7 @@ index 6d56d57..1ec15fc 100644
 -
 -void dm_audio_device_changed(void) {}   // renderer notification delivery is checked by t_audren_work
 diff --git a/dm/host/tests/t_audio_device.c b/dm/host/tests/t_audio_device.c
-index 5142683..5f8e82d 100644
+index 51426831..5f8e82d3 100644
 --- a/dm/host/tests/t_audio_device.c
 +++ b/dm/host/tests/t_audio_device.c
 @@ -47,15 +47,15 @@ static OSStatus mock_route_remove(AudioObjectID id, const AudioObjectPropertyAdd
@@ -1602,7 +1602,7 @@ index 5142683..5f8e82d 100644
  
  static struct {
 diff --git a/dm/host/tests/t_audio_spsc.c b/dm/host/tests/t_audio_spsc.c
-index 9607611..1e9eda1 100644
+index 96076110..1e9eda13 100644
 --- a/dm/host/tests/t_audio_spsc.c
 +++ b/dm/host/tests/t_audio_spsc.c
 @@ -7,10 +7,27 @@ __thread _Atomic int dm_host_work;   // defined by the graphics host in a full b
@@ -1731,7 +1731,7 @@ index 9607611..1e9eda1 100644
      test_ctx t = {0};
      t.bufs = calloc(NBUF, sizeof *t.bufs); t.data = calloc(NBUF, sizeof *t.data); t.sizes = calloc(NBUF, sizeof *t.sizes); t.scratch = malloc(512);
 diff --git a/dm/host/tests/t_audren_layout.c b/dm/host/tests/t_audren_layout.c
-index eb62163..451c7b6 100644
+index eb621635..451c7b6f 100644
 --- a/dm/host/tests/t_audren_layout.c
 +++ b/dm/host/tests/t_audren_layout.c
 @@ -130,6 +130,7 @@ void dm_pcmout_wait(void *k, int ms) {
@@ -1743,7 +1743,7 @@ index eb62163..451c7b6 100644
  void hle_clear_system_event(void *ev) {
      pace.ev_clears++;
 diff --git a/dm/host/tests/t_audren_work.c b/dm/host/tests/t_audren_work.c
-index 1265885..5767356 100644
+index 12658853..57673565 100644
 --- a/dm/host/tests/t_audren_work.c
 +++ b/dm/host/tests/t_audren_work.c
 @@ -125,6 +125,7 @@ void dm_pcmout_start(void *k) { (void)k; }
@@ -1755,7 +1755,7 @@ index 1265885..5767356 100644
      if (ev == notify_event) { assert(ac == 0); notify_binds++; notify_binding = 0x7000 + (unsigned)notify_binds; return; }
      if (ev == switch_event) { assert(ac == 0); switch_binding++; return; }
 diff --git a/dm/host/tests/t_bigstack.c b/dm/host/tests/t_bigstack.c
-index cc6afc3..b06c734 100644
+index cc6afc31..b06c734b 100644
 --- a/dm/host/tests/t_bigstack.c
 +++ b/dm/host/tests/t_bigstack.c
 @@ -1,6 +1,7 @@
@@ -1816,7 +1816,7 @@ index cc6afc3..b06c734 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_home_quit.c b/dm/host/tests/t_home_quit.c
-index b904d9b..6431357 100644
+index b904d9bb..64313578 100644
 --- a/dm/host/tests/t_home_quit.c
 +++ b/dm/host/tests/t_home_quit.c
 @@ -227,6 +227,15 @@ int main(void) {
@@ -1836,7 +1836,7 @@ index b904d9b..6431357 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
-index 6a8d531..027369e 100644
+index 6a8d5314..027369ea 100644
 --- a/dm/host/tests/t_output_stream.c
 +++ b/dm/host/tests/t_output_stream.c
 @@ -45,10 +45,14 @@ int main(void) {
@@ -1857,7 +1857,7 @@ index 6a8d531..027369e 100644
      if (h_os_Free(stream) != 0 || h_os_Write(stream, pcm, FRAMES) != 0) FAIL("a full stream took more frames");
  
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 6d967a6..91658b7 100644
+index 6d967a6d..91658b70 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -180,6 +180,8 @@ @implementation DmGamepad {
@@ -2040,7 +2040,7 @@ index 6d967a6..91658b7 100644
          [self wakeMenu];
      }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 655d0d2..0c96110 100644
+index 1c5aaa32..95822b2f 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -389,6 +389,12 @@ void front_picture_shape(int w, int h) {   // front.h: the views take the presen
@@ -2119,9 +2119,9 @@ index 655d0d2..0c96110 100644
          *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed;
      }
  }
-@@ -946,9 +975,21 @@ static void front_ios_teardown(void) {
-     }
-     g_layer = nil;
+@@ -948,9 +977,21 @@ static void front_ios_teardown(void) {
+     atomic_store(&g_hdr_want, 0);
+     g_hdr_mode = 0;
      g_rotation_was[0] = 0;
 +    atomic_fetch_add(&g_quit_epoch, 1);
      atomic_store(&g_quitting, 0);
@@ -2142,7 +2142,7 @@ index 655d0d2..0c96110 100644
      if (atomic_exchange(&g_quitting, 1)) return;
      dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
 diff --git a/dm/ios/framework/ShellGlue.h b/dm/ios/framework/ShellGlue.h
-index e5b52e2..d6bfd47 100644
+index e5b52e21..d6bfd476 100644
 --- a/dm/ios/framework/ShellGlue.h
 +++ b/dm/ios/framework/ShellGlue.h
 @@ -5,6 +5,7 @@
@@ -2154,7 +2154,7 @@ index e5b52e2..d6bfd47 100644
  typedef const char *(*dm_glue_start_fn)(const char *const *argv, int argc, const void *game_image);
  typedef void (*dm_glue_present_fn)(void *window);
 diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
-index 19874f7..fe871b4 100644
+index 19874f77..fe871b4a 100644
 --- a/dm/ios/framework/ShellGlue.m
 +++ b/dm/ios/framework/ShellGlue.m
 @@ -56,8 +56,12 @@ void dm_glue_focus_event(int ev) {

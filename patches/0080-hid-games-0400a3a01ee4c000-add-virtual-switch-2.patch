@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c1183c0e1a62a08d1e0d29e80abb64a0b0cc26c8 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 19:42:23 +0800
 Subject: [PATCH] hid, games/0400A3A01EE4C000: add virtual Switch 2 Nmouse and
@@ -43,7 +43,7 @@ Issue: none
  create mode 100644 dm/host/tests/t_hid_nmouse.c
 
 diff --git a/dm/games/0400A3A01EE4C000/README.md b/dm/games/0400A3A01EE4C000/README.md
-index 4bac7d3..2ba98ef 100644
+index 4bac7d30..2ba98ef9 100644
 --- a/dm/games/0400A3A01EE4C000/README.md
 +++ b/dm/games/0400A3A01EE4C000/README.md
 @@ -10,6 +10,9 @@ A Switch 2 game: update v655360 (the title screen says Ver. 2.0.1), SDK 20.5.25
@@ -58,7 +58,7 @@ index 4bac7d3..2ba98ef 100644
  
 diff --git a/dm/games/0400A3A01EE4C000/app.entitlements b/dm/games/0400A3A01EE4C000/app.entitlements
 new file mode 100644
-index 0000000..b2909dd
+index 00000000..b2909dda
 --- /dev/null
 +++ b/dm/games/0400A3A01EE4C000/app.entitlements
 @@ -0,0 +1,6 @@
@@ -69,7 +69,7 @@ index 0000000..b2909dd
 +<key>com.apple.developer.kernel.extended-virtual-addressing</key><true/>
 +</dict></plist>
 diff --git a/dm/games/0400A3A01EE4C000/game.tsv b/dm/games/0400A3A01EE4C000/game.tsv
-index 46fe391..9b30f51 100644
+index 46fe3912..9b30f517 100644
 --- a/dm/games/0400A3A01EE4C000/game.tsv
 +++ b/dm/games/0400A3A01EE4C000/game.tsv
 @@ -38,6 +38,24 @@ mem_used	0x5600000
@@ -99,7 +99,7 @@ index 46fe391..9b30f51 100644
 +ios_seen_shaders	1
 diff --git a/dm/games/0400A3A01EE4C000/patches.py b/dm/games/0400A3A01EE4C000/patches.py
 new file mode 100644
-index 0000000..656ecf8
+index 00000000..656ecf8b
 --- /dev/null
 +++ b/dm/games/0400A3A01EE4C000/patches.py
 @@ -0,0 +1,59 @@
@@ -163,7 +163,7 @@ index 0000000..656ecf8
 +     'checked': 'v655360 main on the Mac: the controller runs every frame and holds index 20 (1600x900) handheld; DM_RENDER_SCALE runs (2026-11-15)'},
 +]
 diff --git a/dm/games/README.md b/dm/games/README.md
-index fd58a40..9a0309f 100644
+index fd58a408..9a0309f8 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
 @@ -375,6 +375,7 @@ One row per profile; the notes are each profile's `README.md`. Entries marked pr
@@ -175,7 +175,7 @@ index fd58a40..9a0309f 100644
  | `perf_mode` | `follow` (the default): the performance mode follows the operation mode (Boost docked, Normal handheld); `boost`: Boost whatever the operation mode (`hle_oe.c`), a combination a Switch 1 never reports, so a profile choice. Rhythm Heaven Groove plays handheld with Boost: docked means a TV to the game, which then asks for a latency calibration, and only Boost gives its 1920x1080 draw size (handheld Normal draws 1280x720) |
  | `pad_layout` | The iPhone virtual gamepad's layout on first launch: `simple` (the default) = 2D (left stick, A/B/X/Y, shoulders, − / +), `full` = 3D (adds a D-pad, a right stick and L3 / R3; the right stick is not drawn: a touch landing in the right third of the screen on no control holds it, centred where it lands), `touch` = Tap (no control but the layout button: every touch goes to the game's touch screen; needs `op_mode handheld`, Balatro). The layout button at the top centre goes to the next layout in game (Tap only in handheld mode) and the app remembers the player's choice (`DmGamepad.m`) |
 diff --git a/dm/games/settings.py b/dm/games/settings.py
-index 6586e73..38a4485 100644
+index 6586e73d..38a44857 100644
 --- a/dm/games/settings.py
 +++ b/dm/games/settings.py
 @@ -34,12 +34,18 @@ def meta(text, n):
@@ -200,7 +200,7 @@ index 6586e73..38a4485 100644
  
  def rows():
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index c501621..7272252 100644
+index c5016218..7272252c 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -112,6 +112,7 @@ typedef struct {
@@ -212,7 +212,7 @@ index c501621..7272252 100644
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
      int movie_native_color_keys; // the movie SDK's MediaData uses the native buffer's colour index directly (MOVIE_NATIVE_COLOR_KEYS)
 diff --git a/dm/host/front.h b/dm/host/front.h
-index e824a12..520232a 100644
+index e824a12f..520232a0 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
 @@ -82,6 +82,12 @@ void dm_set_game_image_header(const void *mh);
@@ -229,7 +229,7 @@ index e824a12..520232a 100644
  // Save not written (called by the host's hle_fs.c; the iOS front end provides a strong implementation of the same name that shows the native prompt "Not enough storage. Progress was not saved"; the default weak implementation only logs).
  // Timing: when a save write fails (disk full etc.) within one of the game's save transactions (between two Commits), so that this Commit is refused and the previously committed save is unchanged, it is called once per refused transaction;
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 36748d7..33b5064 100644
+index 36748d79..33b50646 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -406,12 +406,17 @@ static void display_awake(int on) {
@@ -322,7 +322,7 @@ index 36748d7..33b5064 100644
              // not flash up until the first idle poll. The not-over rule below waits (armed) until the game window has been under the pointer once, as a new window is not key
              // yet when the timer first runs
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 34a0939..637d3ff 100644
+index ddd36260..096010a7 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -468,6 +468,7 @@ static int joy_assign(uint32_t id, int single, int keep);
@@ -333,15 +333,15 @@ index 34a0939..637d3ff 100644
  void dm_joy_attach(int p, uint32_t sides) {
      if (p < 0 || p >= DM_PLAYERS) return;
      atomic_store(&g_joy_two[p], (sides & DM_JOY_2) && (sides & 3) ? 1u : 0u);
-@@ -476,6 +477,7 @@ void dm_joy_attach(int p, uint32_t sides) {
-     if (sides != 3) atomic_store(&g_joy_rejoin[p], 0);
-     atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
-     if (atomic_exchange(&g_joy_sides[p], sides) != sides && !sides) for (int s = 0; s < 2; s++) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_latch[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
+@@ -478,6 +479,7 @@ void dm_joy_attach(int p, uint32_t sides) {
+     uint32_t prev_sides = atomic_exchange(&g_joy_sides[p], sides);
+     uint32_t gone_sides = prev_sides & ~sides;
+     for (int s = 0; s < 2; s++) if (gone_sides >> s & 1) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_latch[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
 +    jcms_clear_sides(p, (~sides) & 3u);
      styles_sync();
  }
  void dm_joy_set(int p, int side, uint64_t buttons, int32_t sx, int32_t sy) {
-@@ -1410,14 +1412,28 @@ HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS
+@@ -1412,14 +1414,28 @@ HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS
      return k;
  }
  HLE_FORCE("_ZN2nn3hid18StartSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axis sensor; always sampling on the host", void, h_hid_SixStart, const uint32_t *h) { (void)h; }
@@ -376,7 +376,7 @@ index 34a0939..637d3ff 100644
  
  // Joy-Con 2 mouse sensor (JCMS, Switch 2 SDKs; Donkey Kong Bananza). The SDK opens the hid service itself in InitializeJcms, which the host does not serve. A handle is the npad id in
  // byte 0 and the JcmsType in byte 1 (sdk hid::utility::MakeJcmsHandle); a JcmsState is 32 bytes, and GetJcmsStates returns 0 while its ring holds no samples, as here: no controller
-@@ -1443,9 +1459,25 @@ static float g_nm_pos[DM_PLAYERS][2][2]; static int32_t g_nm_d[DM_PLAYERS][2][2]
+@@ -1445,9 +1461,25 @@ static float g_nm_pos[DM_PLAYERS][2][2]; static int32_t g_nm_d[DM_PLAYERS][2][2]
  static int g_nm_last[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = -1};   // the Joy-Con last used on a surface: the player's pointer, also while it is lifted
  static int g_nmouse_range[2];
  #define NMOUSE_SCALE 0.25f   // pointer pixels per sensor count (a slow 10 cm slide is about 6,000 counts: about 1,500 pixels)
@@ -402,7 +402,7 @@ index 34a0939..637d3ff 100644
      int64_t n = ++g_jcms_n[p][side];
      g_jcms[p][side][(n - 1) % JCMS_RING] = (JcmsState){.sampling = n, .dx = dx, .dy = dy, .attributes = state & 3};
      int w = g_nmouse_range[0] > 0 ? g_nmouse_range[0] : 1920, hgt = g_nmouse_range[1] > 0 ? g_nmouse_range[1] : 1080;
-@@ -1454,6 +1486,7 @@ void dm_joy_mouse(int p, int side, int32_t dx, int32_t dy, uint32_t state) {
+@@ -1456,6 +1488,7 @@ void dm_joy_mouse(int p, int side, int32_t dx, int32_t dy, uint32_t state) {
      xy[0] = fminf((float)(w - 1), fmaxf(0.f, xy[0] + dx * NMOUSE_SCALE)); xy[1] = fminf((float)(hgt - 1), fmaxf(0.f, xy[1] + dy * NMOUSE_SCALE));
      g_nm_d[p][side][0] = (int32_t)lrintf(dx * NMOUSE_SCALE); g_nm_d[p][side][1] = (int32_t)lrintf(dy * NMOUSE_SCALE); g_nm_state[p][side] = state;
      if (state & DM_JOYMOUSE_ON_SURFACE) g_nm_last[p] = side;
@@ -410,7 +410,7 @@ index 34a0939..637d3ff 100644
      pthread_mutex_unlock(&g_jcms_mu);
  }
  // A handle's player and Joy-Con: the player the npad shows (a split pair's other half included), its Joy-Con of the handle's side
-@@ -1721,17 +1754,196 @@ HLE_FORCE("_ZN2nn3hid38StoreSixAxisSensorCalibrationParameterERKNS0_19SixAxisSen
+@@ -1723,17 +1756,196 @@ HLE_FORCE("_ZN2nn3hid38StoreSixAxisSensorCalibrationParameterERKNS0_19SixAxisSen
      pthread_mutex_unlock(&g_six_cal_mu);
      return RES_OK;
  }
@@ -614,7 +614,7 @@ index 34a0939..637d3ff 100644
      // The Joy-Con last used on a surface first, and it stays first while lifted (to press a button): Nintendo Switch 2 Welcome Tour moves its pointer by the first handle only
      uint64_t *o = out; int k = 0;
      for (int pass = 0; pass < 2; pass++)
-@@ -1740,48 +1952,110 @@ HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse
+@@ -1742,48 +1954,110 @@ HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse
              pthread_mutex_lock(&g_jcms_mu); int first = g_nm_last[p] < 0 ? sd == 1 : g_nm_last[p] == sd; pthread_mutex_unlock(&g_jcms_mu);
              if (first == !pass) o[k++] = h;
          }
@@ -756,9 +756,9 @@ index 34a0939..637d3ff 100644
  HLE_FORCE("_ZN2nn3hid13GetNpadIdTypeEPjNS0_12NmouseHandleE", "mouse's controller: none (no device)", bool, h_hid_NmouseNpad, uint32_t *out, uint64_t h) { (void)out; (void)h; return false; }
  HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxisSensorHandleE", "six-axis sensor states: every requested entry, newest first",
            int, h_hid_SixStates, SixAxisState *out, int n, const uint32_t *h) { return six_states(out, n, *h); }
-@@ -2027,6 +2301,23 @@ void dm_hid_touch_teardown(void) {
-     g_touch_at = 0;
-     pthread_mutex_unlock(&g_touch_mu);
+@@ -2034,6 +2308,23 @@ void dm_hid_touch_teardown(void) {
+     for (int p = 0; p < DM_PLAYERS; p++) atomic_store(&g_joy_rejoin[p], 0);
+     for (int p = 0; p < SIX_NPADS; p++) for (int d = 0; d < SIX_DEVICES; d++) atomic_store_explicit(&g_six_pass[p][d], 0, memory_order_relaxed);
      dm_stick_motion_set(0);
 +    atomic_store(&g_jcms_wanted, 0);
 +    pthread_mutex_lock(&g_jcms_mu);
@@ -781,7 +781,7 @@ index 34a0939..637d3ff 100644
  HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
  // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 5bcb5ca..0912b0c 100644
+index 5bcb5ca6..0912b0c6 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -427,6 +427,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -894,7 +894,7 @@ index 5bcb5ca..0912b0c 100644
      dm_fps_step_max = 0; g_render_scale_max = 1.0f; g_fstep_t120 = 0;
  }
 diff --git a/dm/host/pad_switch2_apple.m b/dm/host/pad_switch2_apple.m
-index afc1445..a4db5f9 100644
+index afc14450..a4db5f9f 100644
 --- a/dm/host/pad_switch2_apple.m
 +++ b/dm/host/pad_switch2_apple.m
 @@ -75,7 +75,7 @@ static void s2_sync_sides(s2_pad *p) {
@@ -907,7 +907,7 @@ index afc1445..a4db5f9 100644
  static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has the other one alone; anything else starts a pad
      if (pid != S2_PID_PRO)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 68e8644..a393086 100644
+index 68e86446..a393086c 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -85,6 +85,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
@@ -933,7 +933,7 @@ index 68e8644..a393086 100644
  # The default application task role lifts the QoS ceiling for a Mac host without a window.
 diff --git a/dm/host/tests/t_hid_nmouse.c b/dm/host/tests/t_hid_nmouse.c
 new file mode 100644
-index 0000000..5d1121f
+index 00000000..5d1121f3
 --- /dev/null
 +++ b/dm/host/tests/t_hid_nmouse.c
 @@ -0,0 +1,170 @@
@@ -1108,7 +1108,7 @@ index 0000000..5d1121f
 +    return fails != 0;
 +}
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 91658b7..edb359a 100644
+index 91658b70..edb359ae 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -198,6 +198,8 @@ @implementation DmGamepad {
@@ -1193,7 +1193,7 @@ index 91658b7..edb359a 100644
  // ---- Shapes ----
  static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllipseInRect(CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r), NULL); }
 diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSettings.swift
-index 7f6bc2a..514f463 100644
+index 7f6bc2a9..514f4639 100644
 --- a/dm/ios/Sources/LauncherSettings.swift
 +++ b/dm/ios/Sources/LauncherSettings.swift
 @@ -8,7 +8,8 @@ struct Setting: Decodable, Identifiable {
@@ -1223,7 +1223,7 @@ index 7f6bc2a..514f463 100644
      }
  
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 16538ca..07acfd7 100644
+index 16538ca9..07acfd77 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -262,4 +262,9 @@ void dm_cloud_saves_env(void) {}
@@ -1237,7 +1237,7 @@ index 16538ca..07acfd7 100644
 +void dm_switch2_teardown(void) {}
  void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index be63a6b..c04dda5 100755
+index be63a6b8..c04dda57 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -7,7 +7,7 @@
@@ -1291,7 +1291,7 @@ index be63a6b..c04dda5 100755
    if [ -f "$GD/cb_extent.tsv" ]; then cp "$GD/cb_extent.tsv" $TD/ || die "copy cb_extent.tsv"; else t "no $GD/cb_extent.tsv: the host copies whole uniform bindings"; fi
    # the shader pairs, beside the shader map where the pipeline prebuild reads them (nvn_mtl.m pso_prebuild): without them the app makes no pulling bases, and a hybrid draw has no stand-in
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index e415b34..1c4e8b0 100644
+index e415b347..1c4e8b07 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
 @@ -187,7 +187,7 @@ def frame_step_sites(fn, base=0, others=(), found=None):   # (offset, reason) of
@@ -1304,7 +1304,7 @@ index e415b34..1c4e8b0 100644
      fn(ctx)
      in_others = {label: sorted((off - a, why) for off, why in puts if a <= off < a + OTHER_STEP) for label, a in at.items()}
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 6d25532..ed3eea4 100644
+index 6d255327..ed3eea47 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -1492,6 +1492,8 @@ obs += region_obs
@@ -1345,7 +1345,7 @@ index 6d25532..ed3eea4 100644
      if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
      if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index 1fe3708..5735385 100644
+index 1fe3708b..5735385e 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
 @@ -20,13 +20,14 @@ class IpaTables(unittest.TestCase):
@@ -1386,7 +1386,7 @@ index 1fe3708..5735385 100644
          (self.profile / 'pso_manifest.tsv').write_text('C\t1234567890abcdef\n')
          # A present seed must not silently disappear when the destination refuses writes.
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 39262f3..900df01 100644
+index 39262f39..900df01d 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -283,13 +283,17 @@ class LauncherSettingsTests(unittest.TestCase):
@@ -1409,7 +1409,7 @@ index 39262f3..900df01 100644
              with self.subTest(bad=bad):
                  profile = type('Profile', (), {'id': BOTW, 'get': lambda self, key, default='', bad=bad: bad})()
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 964a096..a0b2f81 100644
+index 964a0964..a0b2f814 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -1634,18 +1634,26 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial
@@ -1477,7 +1477,7 @@ index 964a096..a0b2f81 100644
          self.build(self.keys('a'))
          self.assertFalse(any('--seen-shaders builds only' in m for m in self.said))
 diff --git a/docs/launcher.schema.json b/docs/launcher.schema.json
-index 4bb97df..4582c5d 100644
+index 4bb97df3..4582c5d1 100644
 --- a/docs/launcher.schema.json
 +++ b/docs/launcher.schema.json
 @@ -29,7 +29,9 @@
@@ -1492,7 +1492,7 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 0a49399..6f396c9 100755
+index 0a49399d..6f396c95 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -3204,6 +3204,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
@@ -1704,6 +1704,3 @@ index 0a49399..6f396c9 100755
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  
  
--- 
-2.54.0 (Apple Git-157)
-

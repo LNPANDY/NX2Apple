@@ -520,6 +520,7 @@ class InfoPlistTest(unittest.TestCase):
         self.assertIn('CFBundleIcons', p)
         self.assertIn('UIApplicationSceneManifest', p)
         self.assertEqual(p['UIRequiredDeviceCapabilities'], ['arm64'])
+        self.assertTrue(p['NSBluetoothAlwaysUsageDescription'])
 
     def test_without_icons_no_icon_keys(self) -> None:
         p = build_app.info_plist(bundle_id='b', name='n', version='1', category='c',

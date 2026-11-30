@@ -1,4 +1,4 @@
-From 999f11de5a3cfc5abeefa31dc5496f8c97629fc5 Mon Sep 17 00:00:00 2001
+From a5162e59106be620de10f6b33f85fe5abf4d0b50 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:46:11 +0800
 Subject: [PATCH] gfx: GPU BC1-3 to ASTC 4x4 transcode and BC4-5 compute decode
@@ -54,7 +54,7 @@ Issue: LNPANDY/NX2Apple#180
  create mode 100644 dm/gfx/tex/tests/t_bc2astc.c
 
 diff --git a/dm/gfx/nvn/nvn_mtl.h b/dm/gfx/nvn/nvn_mtl.h
-index 77241db..8eec06a 100644
+index 77241db3..8eec06aa 100644
 --- a/dm/gfx/nvn/nvn_mtl.h
 +++ b/dm/gfx/nvn/nvn_mtl.h
 @@ -13,6 +13,10 @@ void mtl_set_origin_lower_left(int on);   // NVN window origin: 1 = lower left (
@@ -69,7 +69,7 @@ index 77241db..8eec06a 100644
  void mtl_pool_add(const void *mem, uint64_t size);
  void mtl_pool_addressed(const void *mem, uint64_t size);   // the game holds a GPU address in this range, so raw global memory may reach it
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 31a0011..d92d7eb 100644
+index 96d19d71..4796817f 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -31,7 +31,10 @@
@@ -952,7 +952,7 @@ index 31a0011..d92d7eb 100644
          if (tex_need_pfv(t.pixelFormat, (MTLPixelFormat)vpf) && !(t.usage & MTLTextureUsagePixelFormatView)) t = tex_upgrade_pfv(c->tex, t, (MTLPixelFormat)vpf);
          if (tex_need_pfv(t.pixelFormat, (MTLPixelFormat)vpf)) {
              id<MTLTexture> v = [t newTextureViewWithPixelFormat:(MTLPixelFormat)vpf];
-@@ -28110,8 +28479,20 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -28111,8 +28480,20 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (int i = 0; i < POST_RING; i++) { free(g_postr[i].ops); g_postr[i].ops = NULL; g_postr[i].n = 0; }
      for (int i = 0; i < g_nup_blits; i++) { g_up_blits[i].src = nil; g_up_blits[i].dst = nil; }
      free(g_up_blits); g_up_blits = NULL; g_nup_blits = g_up_blitcap = 0;
@@ -973,7 +973,7 @@ index 31a0011..d92d7eb 100644
      free(g_sp_free); g_sp_free = NULL; g_sp_nfree = g_sp_freecap = 0;
      free(g_sp_late); g_sp_late = NULL; g_sp_nlate = g_sp_latecap = 0;
      free(g_sp_tl); g_sp_tl = NULL; g_sp_ntl = 0;
-@@ -28338,7 +28719,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -28339,7 +28720,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_arch_seq = 0; g_prewarm_open = nil; g_prewarm_files = 0;
      atomic_store(&g_pre_running, 0); atomic_store(&g_pre_flushing, 0); atomic_store(&g_pre_next, 0); atomic_store(&g_pre_done, 0);
      atomic_store(&g_pre_built, 0); atomic_store(&g_pre_archived, 0); atomic_store(&g_pre_skipped, 0); atomic_store(&g_pre_failed, 0);
@@ -983,7 +983,7 @@ index 31a0011..d92d7eb 100644
      g_line_fence = 0; g_line_end = 0; g_sub_serial = 0;
      g_sub_ready = 0; g_sub_drain = -1; g_fb_mode = -1;
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index b6fbec9..0a05f19 100644
+index b6fbec93..0a05f19e 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -956,6 +956,12 @@ check_t_vk_conv_upload: RUN_ENV = MTL_DEBUG_LAYER=1
@@ -1023,7 +1023,7 @@ index b6fbec9..0a05f19 100644
  	clang $(CFLAGS) -fobjc-arc -o $@ t_mip_skip.m $(MTL_T_SRC) $(FW)
 diff --git a/dm/gfx/tests/t_astc_hw.m b/dm/gfx/tests/t_astc_hw.m
 new file mode 100644
-index 0000000..e2b6dea
+index 00000000..e2b6deab
 --- /dev/null
 +++ b/dm/gfx/tests/t_astc_hw.m
 @@ -0,0 +1,117 @@
@@ -1146,7 +1146,7 @@ index 0000000..e2b6dea
 +}
 diff --git a/dm/gfx/tests/t_bc2astc_gpu.m b/dm/gfx/tests/t_bc2astc_gpu.m
 new file mode 100644
-index 0000000..fcf52e0
+index 00000000..fcf52e0d
 --- /dev/null
 +++ b/dm/gfx/tests/t_bc2astc_gpu.m
 @@ -0,0 +1,85 @@
@@ -1236,7 +1236,7 @@ index 0000000..fcf52e0
 +    }
 +}
 diff --git a/dm/gfx/tests/t_bc_cpu.m b/dm/gfx/tests/t_bc_cpu.m
-index 8485343..02bc671 100644
+index 8485343a..02bc6712 100644
 --- a/dm/gfx/tests/t_bc_cpu.m
 +++ b/dm/gfx/tests/t_bc_cpu.m
 @@ -12,24 +12,29 @@ static void finish(void) {
@@ -1606,7 +1606,7 @@ index 8485343..02bc671 100644
 +    printf("t_bc_cpu (astc=%d): %d checks, %d failed\n", astc_mode(), checks, failed); return failed!=0;
  }}
 diff --git a/dm/gfx/tests/t_clear_ds.m b/dm/gfx/tests/t_clear_ds.m
-index 3fb83c1..4f5a751 100644
+index 3fb83c19..4f5a7519 100644
 --- a/dm/gfx/tests/t_clear_ds.m
 +++ b/dm/gfx/tests/t_clear_ds.m
 @@ -53,7 +53,7 @@ int main(void) { @autoreleasepool {
@@ -1619,7 +1619,7 @@ index 3fb83c1..4f5a751 100644
          CHECK(!mtl_last_commit_error(), "production clear completes without GPU error");
          id<MTLTexture> stencil = [base newTextureViewWithPixelFormat:MTLPixelFormatX32_Stencil8];
 diff --git a/dm/gfx/tests/t_clear_msaa.m b/dm/gfx/tests/t_clear_msaa.m
-index e9bba24..323b716 100644
+index e9bba248..323b7167 100644
 --- a/dm/gfx/tests/t_clear_msaa.m
 +++ b/dm/gfx/tests/t_clear_msaa.m
 @@ -28,7 +28,7 @@ int main(void) { @autoreleasepool {
@@ -1633,7 +1633,7 @@ index e9bba24..323b716 100644
          cb = [q commandBuffer]; id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
 diff --git a/dm/gfx/tests/t_up_order.m b/dm/gfx/tests/t_up_order.m
 new file mode 100644
-index 0000000..98a1d14
+index 00000000..98a1d147
 --- /dev/null
 +++ b/dm/gfx/tests/t_up_order.m
 @@ -0,0 +1,96 @@
@@ -1735,7 +1735,7 @@ index 0000000..98a1d14
 +}
 diff --git a/dm/gfx/tests/t_vk_bc.m b/dm/gfx/tests/t_vk_bc.m
 new file mode 100644
-index 0000000..a04e14e
+index 00000000..a04e14ef
 --- /dev/null
 +++ b/dm/gfx/tests/t_vk_bc.m
 @@ -0,0 +1,164 @@
@@ -1904,7 +1904,7 @@ index 0000000..a04e14e
 +    return fails != 0;
 +}
 diff --git a/dm/gfx/tests/t_zero_colour.m b/dm/gfx/tests/t_zero_colour.m
-index f4191b4..1978b70 100644
+index f4191b44..1978b701 100644
 --- a/dm/gfx/tests/t_zero_colour.m
 +++ b/dm/gfx/tests/t_zero_colour.m
 @@ -40,7 +40,7 @@ int main(void) { @autoreleasepool {
@@ -1917,7 +1917,7 @@ index f4191b4..1978b70 100644
          CHECK(pieces0 == (int)cases[i].pieces, "level 0 of layer 0 is zeroed by the expected number of copies");
          mtl_sub_commit(); mtl_drain();
 diff --git a/dm/gfx/tests/t_zero_depth.m b/dm/gfx/tests/t_zero_depth.m
-index 854ffc4..c1857bb 100644
+index 854ffc48..c1857bbd 100644
 --- a/dm/gfx/tests/t_zero_depth.m
 +++ b/dm/gfx/tests/t_zero_depth.m
 @@ -48,7 +48,7 @@ int main(void) { @autoreleasepool {
@@ -1931,7 +1931,7 @@ index 854ffc4..c1857bb 100644
          mtl_sub_commit(); mtl_drain();
 diff --git a/dm/gfx/tex/bc2astc_body.inc b/dm/gfx/tex/bc2astc_body.inc
 new file mode 100644
-index 0000000..e1203d5
+index 00000000..e1203d57
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_body.inc
 @@ -0,0 +1,399 @@
@@ -2336,7 +2336,7 @@ index 0000000..e1203d5
 +)
 diff --git a/dm/gfx/tex/bc2astc_core.h b/dm/gfx/tex/bc2astc_core.h
 new file mode 100644
-index 0000000..6b2d0b6
+index 00000000..6b2d0b6a
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_core.h
 @@ -0,0 +1,14 @@
@@ -2356,7 +2356,7 @@ index 0000000..6b2d0b6
 +#undef BCA_BODY
 diff --git a/dm/gfx/tex/bc2astc_msl.h b/dm/gfx/tex/bc2astc_msl.h
 new file mode 100644
-index 0000000..e4e352e
+index 00000000..e4e352ec
 --- /dev/null
 +++ b/dm/gfx/tex/bc2astc_msl.h
 @@ -0,0 +1,19 @@
@@ -2381,7 +2381,7 @@ index 0000000..e4e352e
 +#undef BCA_BODY
 diff --git a/dm/gfx/tex/nvn_bc2astc.c b/dm/gfx/tex/nvn_bc2astc.c
 new file mode 100644
-index 0000000..9acd06d
+index 00000000..9acd06de
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bc2astc.c
 @@ -0,0 +1,35 @@
@@ -2422,7 +2422,7 @@ index 0000000..9acd06d
 +}
 diff --git a/dm/gfx/tex/nvn_bc2astc.h b/dm/gfx/tex/nvn_bc2astc.h
 new file mode 100644
-index 0000000..779420c
+index 00000000..779420c8
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bc2astc.h
 @@ -0,0 +1,16 @@
@@ -2444,7 +2444,7 @@ index 0000000..779420c
 +void nvn_astc_zero_block(uint8_t out[16]);
 diff --git a/dm/gfx/tex/nvn_texkey.h b/dm/gfx/tex/nvn_texkey.h
 new file mode 100644
-index 0000000..394a5a3
+index 00000000..394a5a36
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_texkey.h
 @@ -0,0 +1,13 @@
@@ -2462,7 +2462,7 @@ index 0000000..394a5a3
 +    return x;
 +}
 diff --git a/dm/gfx/tex/tests/.gitignore b/dm/gfx/tex/tests/.gitignore
-index 15d594e..a3985fe 100644
+index 15d594ea..a3985fee 100644
 --- a/dm/gfx/tex/tests/.gitignore
 +++ b/dm/gfx/tex/tests/.gitignore
 @@ -1,5 +1,6 @@
@@ -2473,7 +2473,7 @@ index 15d594e..a3985fe 100644
  *.dSYM
  asan/
 diff --git a/dm/gfx/tex/tests/Makefile b/dm/gfx/tex/tests/Makefile
-index af5f698..1ed98f4 100644
+index af5f698f..1ed98f4d 100644
 --- a/dm/gfx/tex/tests/Makefile
 +++ b/dm/gfx/tex/tests/Makefile
 @@ -8,19 +8,24 @@ $(O)t_tex: t_tex.c ../nvn_deswizzle.c ../nvn_deswizzle.h ../../nvn/nvn_tex.c ../
@@ -2508,7 +2508,7 @@ index af5f698..1ed98f4 100644
  .PHONY: coverage
 diff --git a/dm/gfx/tex/tests/t_bc2astc.c b/dm/gfx/tex/tests/t_bc2astc.c
 new file mode 100644
-index 0000000..a99db20
+index 00000000..a99db20e
 --- /dev/null
 +++ b/dm/gfx/tex/tests/t_bc2astc.c
 @@ -0,0 +1,484 @@
@@ -2997,7 +2997,7 @@ index 0000000..a99db20
 +    return fails != 0;
 +}
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index 101254e..f61fa75 100644
+index 35a59373..bb867365 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -19,6 +19,8 @@
@@ -3141,7 +3141,7 @@ index 101254e..f61fa75 100644
                  for (uint32_t i = 0; i < x->n; i++) {
                      const VkBufferImageCopy *r = &x->r[i]; int is3d = im->type == VK_IMAGE_TYPE_3D;
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 4755c54..c1a448b 100644
+index 4755c54d..c1a448b6 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -214,19 +214,9 @@ static void aoc_locate(void) {
@@ -3168,7 +3168,7 @@ index 4755c54..c1a448b 100644
      romfs_id want, got;
      int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
 diff --git a/dm/ios/tests/test_bc_device_check.py b/dm/ios/tests/test_bc_device_check.py
-index 6c443e5..36e875e 100644
+index 6c443e5b..36e875ea 100644
 --- a/dm/ios/tests/test_bc_device_check.py
 +++ b/dm/ios/tests/test_bc_device_check.py
 @@ -46,7 +46,7 @@ int main(int argc, char **argv) { @autoreleasepool {
@@ -3181,7 +3181,7 @@ index 6c443e5..36e875e 100644
                  result = subprocess.run([str(self.executable), str(supports_bc), str(cpu_decode)], capture_output=True, text=True)
                  self.assertEqual(result.returncode, expected, result.stderr)
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index c04dda5..656ea5e 100755
+index c04dda57..656ea5e7 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -190,11 +190,11 @@ if [ "$GFXAPI" = vulkan ] || [ "$GFXAPI" = gl ]; then
@@ -3199,7 +3199,7 @@ index c04dda5..656ea5e 100755
  if [ -f "$GD/pso_manifest.tsv.gz" ]; then cp "$GD/pso_manifest.tsv.gz" $TD/ || die "copy pso_manifest.tsv.gz"
  elif [ -f "$GD/pso_manifest.tsv" ]; then cp "$GD/pso_manifest.tsv" $TD/ || die "copy pso_manifest.tsv"
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index 5735385..14b61b7 100644
+index 5735385e..14b61b7e 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
 @@ -139,5 +139,27 @@ class IpaTables(unittest.TestCase):
