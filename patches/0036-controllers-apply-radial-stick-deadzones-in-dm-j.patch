@@ -1,4 +1,4 @@
-From 285c1997ad8de4ea17c057e893c96a800678ce5f Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:59 +0800
 Subject: [PATCH] controllers: radial deadzones, Mac followups, prefs domain,
@@ -15,14 +15,14 @@ Issue: none
  dm/host/tests/Makefile            |   5 +-
  dm/host/tests/t_controllers_mac.m |  42 ++++++++-
  dm/host/tests/t_hid.c             | 101 ++++++++++++++++++++++
- dm/host/tests/t_stick_deadzone.c  | 136 +++++++++++++++++++++++++++++-
- 6 files changed, 342 insertions(+), 21 deletions(-)
+ dm/host/tests/t_stick_deadzone.c  | 138 +++++++++++++++++++++++++++++-
+ 6 files changed, 344 insertions(+), 21 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 53c34f2f..2e6308d7 100644
+index 9616897..ed4ee4b 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -65,12 +65,16 @@ void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t
+@@ -73,12 +73,16 @@ void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t
      uint64_t old = atomic_exchange(&g_btn, buttons); atomic_fetch_or(&g_latch, buttons & ~old); atomic_fetch_or(&g_peek_latch, buttons & ~old); atomic_store(&g_axes, pack(lx, ly, rx, ry));
      shake_note(0);
  }
@@ -44,7 +44,7 @@ index 53c34f2f..2e6308d7 100644
  }
  void dm_pad_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
      if (p < 0 || p >= DM_PLAYERS) return;
-@@ -471,11 +475,14 @@ void dm_joy_attach(int p, uint32_t sides) {
+@@ -481,11 +485,14 @@ void dm_joy_attach(int p, uint32_t sides) {
      if (sides == 3 || !sides) atomic_store(&g_joy_paired[p], sides == 3);
      if (sides != 3) atomic_store(&g_joy_rejoin[p], 0);
      atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
@@ -60,7 +60,7 @@ index 53c34f2f..2e6308d7 100644
      uint64_t old = atomic_exchange(&g_joy_btn[p][side], buttons); atomic_fetch_or(&g_joy_latch[p][side], buttons & ~old);
      atomic_store(&g_joy_axes[p][side], pack(sx, sy, 0, 0));
      uint64_t l = atomic_load(&g_joy_btn[p][0]), r = atomic_load(&g_joy_btn[p][1]);
-@@ -683,6 +690,52 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
+@@ -693,6 +700,52 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
      a[2 * !side] = 0; a[2 * !side + 1] = 0;
      return folded;
  }
@@ -113,7 +113,7 @@ index 53c34f2f..2e6308d7 100644
  static void fill(NpadState *s, uint32_t id, uint32_t style) {
      memset(s, 0, sizeof *s);
      s->sampling = atomic_fetch_add(&g_sampling, 1) + 1;
-@@ -699,10 +752,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -709,10 +762,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
          b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0);
          uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = ax(k, i);
      }
@@ -125,7 +125,7 @@ index 53c34f2f..2e6308d7 100644
      if (!pl) {   // the physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
          if (atomic_load_explicit(&g_rec_on, memory_order_relaxed)) rec_read((b & 0xffffull) | ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE), a);
          b |= atomic_load(&g_sc_btn) | atomic_exchange(&g_sc_latch, 0);
-@@ -782,8 +832,7 @@ HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "dual Joy-Co
+@@ -792,8 +842,7 @@ HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "dual Joy-Co
  HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyLeftStateEiRKj", "left Joy-Con states (not connected on the host)", int, h_hid_StatesJoyLeft, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYLEFT); }
  HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj", "right Joy-Con states (not connected on the host)", int, h_hid_StatesJoyRight, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYRIGHT); }
  HLE_FORCE("_ZN2nn3hid14DisconnectNpadERKj", "disconnect a controller; ignored by the host", void, h_hid_Disconnect, const uint32_t *id) { (void)id; }
@@ -135,7 +135,7 @@ index 53c34f2f..2e6308d7 100644
  // The game's choice of how the Joy-Cons of a pad are used (npad_resolve): single, left or right staying on the npad, or dual. NpadJoyDeviceType: Left 0, Right 1; NpadJoyAssignmentMode: Dual 0, Single 1
  static int joy_assign(uint32_t id, int single, int keep) {
      if (id >= DM_PLAYERS) return 0;
-@@ -1885,7 +1934,7 @@ HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "left Joy-Con
+@@ -1895,7 +1944,7 @@ HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "left Joy-Con
  HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", "right Joy-Con current state (not connected on the host)", void, h_hid_StateJoyRight, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYRIGHT); }
  
  static uint32_t g_comm_mode, g_hh_mode;
@@ -144,7 +144,7 @@ index 53c34f2f..2e6308d7 100644
  HLE_FORCE("_ZN2nn3hid24GetSupportedNpadStyleSetEv", "supported controller styles: all", uint32_t, h_hid_GetStyles, void) { return atomic_load(&g_styles_supported); }
  HLE_FORCE("_ZN2nn3hid24GetNpadCommunicationModeEv", "wireless communication mode: returns the value that was set", int, h_hid_GetComm, void) { return (int)g_comm_mode; }
  HLE_FORCE("_ZN2nn3hid24SetNpadCommunicationModeENS0_21NpadCommunicationModeE", "wireless communication mode; the host only records it", void, h_hid_SetComm, int m) { g_comm_mode = (uint32_t)m; }
-@@ -1982,6 +2031,8 @@ static int touch_read(void *s, int N, int want) {
+@@ -1992,6 +2041,8 @@ static int touch_read(void *s, int N, int want) {
  }
  static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
  void dm_hid_touch_teardown(void) {
@@ -154,7 +154,7 @@ index 53c34f2f..2e6308d7 100644
      memset(g_touch_hist, 0, sizeof g_touch_hist);
      g_touch_kept = g_touch_newest = g_touch_points = 0;
 diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
-index b3a2deef..bedb78ad 100644
+index b3a2dee..bedb78a 100644
 --- a/dm/host/input_preferences_mac.h
 +++ b/dm/host/input_preferences_mac.h
 @@ -5,7 +5,7 @@
@@ -167,10 +167,10 @@ index b3a2deef..bedb78ad 100644
  static BOOL input_preferences_enabled(void) {
      const char *off=getenv("DM_SAVED_CHOICES"); return !off || strcmp(off,"0");
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index f4711ba4..68e86446 100644
+index a67694f..c511001 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -107,6 +107,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -108,6 +108,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_pad_map
  	$(B)/t_pad_motion
  	$(B)/t_controllers_mac
@@ -178,7 +178,7 @@ index f4711ba4..68e86446 100644
  run: $(B)/t_nro
  run: $(B)/t_album
  $(B)/t_album: t_album.c ../hle_album.c ../hle.h ../dm.h $(GAME_H) ../hle_profile.c ../hle_profile.h | $(B)
-@@ -613,8 +614,8 @@ profile-runtime: $(B)/t_profile_runtime
+@@ -625,8 +626,8 @@ profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
  
  run: $(B)/t_pad_map $(B)/t_pad_motion $(B)/t_controllers_mac $(B)/t_stick_deadzone
@@ -190,7 +190,7 @@ index f4711ba4..68e86446 100644
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index d1faea1c..408e2a40 100644
+index d1faea1..408e2a4 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -25,6 +25,8 @@ static CFArrayRef test_hid_elements(IOHIDDeviceRef device,CFDictionaryRef match,
@@ -282,10 +282,10 @@ index d1faea1c..408e2a40 100644
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 17327812..f77e3eae 100644
+index c27585f..6e46b73 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2139,6 +2139,105 @@ static void t_hid_teardown_joy_state(void) {
+@@ -2141,6 +2141,105 @@ static void t_hid_teardown_joy_state(void) {
      CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
  }
  
@@ -391,7 +391,7 @@ index 17327812..f77e3eae 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2280,6 +2379,8 @@ int main(void) {
+@@ -2288,6 +2387,8 @@ int main(void) {
      t_bind_gap();
      t_applet_input();
      t_hid_teardown_joy_state();
@@ -401,10 +401,10 @@ index 17327812..f77e3eae 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_stick_deadzone.c b/dm/host/tests/t_stick_deadzone.c
-index d9ac75c2..afb9ff5a 100644
+index d9ac75c..76596a6 100644
 --- a/dm/host/tests/t_stick_deadzone.c
 +++ b/dm/host/tests/t_stick_deadzone.c
-@@ -1,7 +1,60 @@
+@@ -1,7 +1,62 @@
  #include <assert.h>
  #include <stdio.h>
  #include <stdlib.h>
@@ -441,6 +441,8 @@ index d9ac75c2..afb9ff5a 100644
 +int hle_signal_bound_system_event(void *g) { (void)g; return 1; }
 +void dm_gfx_texlist(int target) { (void)target; }
 +void dm_gfx_restop(void) {}
++int dm_amiibo_scan(const char *path) { (void)path; return 0; }
++void dm_amiibo_remove(void) {}
 +void dm_gfx_memtrim(void) {}
 +void dm_gfx_texraw(uint64_t serial, const char *path) { (void)serial; (void)path; }
 +void dm_ctl_peek(uint64_t a, int n) { (void)a; (void)n; }
@@ -466,7 +468,7 @@ index d9ac75c2..afb9ff5a 100644
  
  static void t_percent(void) {
      assert(stick_deadzone_percent(NULL) == 0 && stick_deadzone_percent("") == 0);   // unset: the stick is left alone
-@@ -45,8 +98,89 @@ static void t_monotonic(void) {
+@@ -45,8 +100,89 @@ static void t_monotonic(void) {
          assert(x >= last); last = x;
      }
  }

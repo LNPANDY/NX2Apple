@@ -1,4 +1,4 @@
-From d2b86d28caa189cfc23bfd1c3604f502fd0387ce Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:45 +0800
 Subject: [PATCH] ios: support external game data folder and slim IPA packaging
@@ -13,7 +13,7 @@ Issue: none
  dm/ios/Sources/DataBookmark.m          |  79 +++++++++++++
  dm/ios/Sources/DmIOS-Bridging-Header.h |   7 +-
  dm/ios/Sources/Launcher.swift          |  84 +++++++++++++-
- dm/ios/Sources/front_ios.m             |  13 ++-
+ dm/ios/Sources/front_ios.m             |  14 ++-
  dm/ios/Sources/main.m                  | 148 +++++++++++++++++++++----
  dm/ios/project.yml                     |   2 +-
  dm/ios/tests/test_aoc_layouts.py       |  92 +++++++++++++++
@@ -22,7 +22,7 @@ Issue: none
  dm/ios/tests/test_romfs_startup.py     |  49 +++++++-
  dm/ios/tools/build_ipa.sh              |   9 +-
  dm/ios/tools/xcode_projects.py         |  34 +++++-
- 13 files changed, 527 insertions(+), 38 deletions(-)
+ 13 files changed, 528 insertions(+), 38 deletions(-)
  create mode 100644 dm/ios/Sources/DataBookmark.h
  create mode 100644 dm/ios/Sources/DataBookmark.m
  create mode 100644 dm/ios/tests/test_aoc_layouts.py
@@ -168,7 +168,7 @@ index c63e36f..7de6a83 100644
 +// action (re-send the game data as romfs.img from the launcher), or NULL. The launcher's Game data section shows it.
 +const char *dm_old_archive_message(void);
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 0e8b8ed..85218b2 100644
+index b97766c..cd67514 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
 @@ -10,6 +10,43 @@ import os
@@ -306,12 +306,12 @@ index 0e8b8ed..85218b2 100644
 +                choose: { pickerTarget = .cloudSaves; pickingFile = true },
                  clear: { dm_clear_cloud_saves(); refreshCloudSaves(); cloudNote = "" }
              )
-             if PrewarmUpload.available {
+             if PrewarmManifestUpdate.available || PrewarmUpload.available {
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index fb0177c..ce25c53 100644
+index d3711eb..9ce7e09 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,7 @@
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -319,7 +319,7 @@ index fb0177c..ce25c53 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -101,6 +102,7 @@ @interface DmRootVC : UIViewController
+@@ -102,6 +103,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -327,12 +327,13 @@ index fb0177c..ce25c53 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -156,6 +158,14 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -157,6 +159,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
 +    if (!dm_locate_game_data()) {   // no game data (nothing picked, nothing in Documents): the game cannot start
 +        if (self.hasLauncher) { dm_show_launcher((__bridge void *)self, launcher_done); return; }   // back to the settings screen, whose Game data section picks a location
++        dm_session_events_end_boot_failed();
 +        UILabel *lb = [[UILabel alloc] initWithFrame:CGRectInset(self.view.bounds, 40, 40)];
 +        lb.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 +        lb.numberOfLines = 0; lb.textAlignment = NSTextAlignmentCenter; lb.textColor = UIColor.whiteColor;
@@ -342,7 +343,7 @@ index fb0177c..ce25c53 100644
      dm_cloud_saves_env();   // DM_SAVE_SYNC from the launcher's Cloud saves pick, before the game's first save mount reads it (CloudSaves.m, save_sync.h)
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
-@@ -236,7 +246,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -237,7 +248,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -353,7 +354,7 @@ index fb0177c..ce25c53 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index f20117d..2cc23cc 100644
+index 1fa7643..5b03b75 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -9,9 +9,10 @@
@@ -367,8 +368,8 @@ index f20117d..2cc23cc 100644
 +#include "DataBookmark.h"
  #include "romfs_identity.h"
  #include "player_env.h"
- #ifndef DM_PLAYER_BUILD
-@@ -43,6 +44,38 @@ static int romfs_identity_accepts(NSString *img) {
+ #include "session_events.h"
+@@ -44,6 +45,38 @@ static int romfs_identity_accepts(NSString *img) {
      if (rc != ROMFS_ID_OK && rc != ROMFS_ID_NONE) fprintf(stderr, "[RED] boot: Documents/%s is not the image this build needs (verdict %d); not used\n", img.lastPathComponent.UTF8String, rc);
      return rc == ROMFS_ID_OK || rc == ROMFS_ID_NONE;
  }
@@ -407,7 +408,7 @@ index f20117d..2cc23cc 100644
  // The images in Documents: romfs.img in any letter case, romfs.img itself first. The NSP script writes the image as RomFS.img (extract/<version>/RomFS.img) and the Mac's
  // file system ignores letter case, but iOS's does not: a copy made through Finder or the Files app keeps the source's name, which an exact lookup of romfs.img never finds
  static NSArray<NSString *> *romfs_document_images(NSString *doc) {
-@@ -55,14 +88,40 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -56,14 +89,40 @@ static int romfs_identity_accepts(NSString *img) {
      }];
      return imgs;
  }
@@ -449,7 +450,7 @@ index f20117d..2cc23cc 100644
      for (NSString *img in romfs_document_images(doc)) {
          if (!romfs_image_complete(img) || !romfs_identity_accepts(img)) continue;
          // A folder copy from before images is now dead weight of up to many GB (often cut off partway). Deleting its 300,000 files here took longer than iOS allows an app to start
-@@ -78,13 +137,52 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -79,13 +138,52 @@ static int romfs_identity_accepts(NSString *img) {
      }
      NSString *bundledImage = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.img"];
      NSString *documentFolder = [doc stringByAppendingPathComponent:@"romfs"];
@@ -504,7 +505,7 @@ index f20117d..2cc23cc 100644
  // Add-on content (DLC): each DLC's RomFS image at <dir>/<index>.img (or a legacy <index>/ folder). Like the game files, Documents/aoc comes before <App>/aoc.
  // A DM_AOC_DIR that is already set (env.txt, the launch environment) wins. The host mounts and counts the DLC from DM_AOC_DIR (hle_fs.c, hle_misc.c)
  static void aoc_locate(void) {
-@@ -130,7 +228,7 @@ static void romfs_identity_report(NSString *doc) {
+@@ -131,7 +229,7 @@ static void romfs_identity_report(NSString *doc) {
      fprintf(stderr, "[RED] boot: %s\n", g_boot_message);
  }
  
@@ -513,12 +514,12 @@ index f20117d..2cc23cc 100644
  static int boot_env(void) {
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-@@ -191,14 +289,33 @@ static int boot_env(void) {
+@@ -193,14 +291,33 @@ static int boot_env(void) {
      NSString *lang = [NSBundle.mainBundle objectForInfoDictionaryKey:@"DMLanguage"];
      if (!getenv("DM_LANG") && [lang isKindOfClass:NSString.class] && lang.length) setenv("DM_LANG", lang.UTF8String, 0);
      fprintf(stderr, "boot: game language %s\n", getenv("DM_LANG") ?: "en-US");
 -    NSString *dm = program_env();
--    if (!dm) { romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); return 0; }
+-    if (!dm) { romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); dm_session_events_end_boot_failed(); return 0; }
 -    setenv("DM_SAVE", [doc stringByAppendingPathComponent:@"save"].fileSystemRepresentation, 0);
 -    setenv("DM_TEMP", [doc stringByAppendingPathComponent:@"temp"].fileSystemRepresentation, 0);
 +    // No game data yet is not fatal: the launcher comes up all the same, and its Game data section
@@ -551,7 +552,7 @@ index f20117d..2cc23cc 100644
      aoc_locate();   // add-on content: Documents/aoc, else <App>/aoc; an empty Documents/aoc explicitly selects no DLC
      NSString *pso = [res stringByAppendingPathComponent:@"pso"];   // the pipeline archive made offline (build_ipa.sh, dm/gfx/tools/pso_offline.py): the shader pairs' bases, which the device then does not build
      if ([fm fileExistsAtPath:pso]) setenv("DM_PSO_BUNDLE", pso.fileSystemRepresentation, 0);
-@@ -213,7 +330,7 @@ static int boot_env(void) {
+@@ -215,7 +332,7 @@ static int boot_env(void) {
  // The host's profile is the program's (DM_PROGRAM, main.c dm_game_cur). oe::ExecuteProgram records the program and its parameters in Documents/program.bin (DM_EXEC_OUT, hle_oe.c), names it on screen, schedules a
  // notification that opens the app (front_ios.m front_program_handoff) and ends; this start reads the record and takes it away, so a later start, after the player quit the game, is at the launcher as on the Switch.
  // Started from the record, the settings screen stays away (DM_LAUNCHER=0): the player is on the way into a game. Returns the program's dm folder (the host's modules folder), nil when its game files are missing
@@ -560,7 +561,7 @@ index f20117d..2cc23cc 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
-@@ -234,18 +351,9 @@ static int boot_env(void) {
+@@ -236,18 +353,9 @@ static int boot_env(void) {
          setenv("DM_APP_DM", dmdir.fileSystemRepresentation, 1);   // the launcher's settings (Launcher.swift)
          fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
      }

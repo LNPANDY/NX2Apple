@@ -1,4 +1,4 @@
-From eb4421f7c2e96c8e68aa430cd84f89af2c3b2162 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:59 +0800
 Subject: [PATCH] ios: support standalone touch settings and localized menu
@@ -1408,10 +1408,10 @@ index 0000000..2589022
 +    }
 +}
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index a38cb2f..e117235 100644
+index 8e4ea9b..75198d1 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -296,6 +296,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -298,6 +298,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1425,7 +1425,7 @@ index a38cb2f..e117235 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -916,6 +923,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -918,6 +925,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1433,7 +1433,7 @@ index a38cb2f..e117235 100644
          quit_now();
          break;
      }
-@@ -985,3 +993,90 @@ void front_ios_quit_controllers(void) {
+@@ -987,3 +995,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }

@@ -1,4 +1,4 @@
-From 89b192b99cfdddd9c6e3f84579f50a7f4d90f552 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Mon, 9 Nov 2026 18:48:29 +0800
 Subject: [PATCH] iOS: fade out the settings gear after 3 idle seconds with a

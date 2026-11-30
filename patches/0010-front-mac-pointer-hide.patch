@@ -1,4 +1,4 @@
-From 8acb2b94c90d698f11c40c7142315070b15e3e96 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:55 +0800
 Subject: [PATCH] mac: hide the mouse pointer when idle or starting from
@@ -13,10 +13,10 @@ Issue: LNPANDY/NX2Apple#280
  2 files changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 4d109a1..8a45246 100644
+index 215aa22..30e0ad3 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -1917,6 +1917,12 @@ void front_run(void (*guest)(void)) {
+@@ -1947,6 +1947,12 @@ void front_run(void (*guest)(void)) {
      }
      @autoreleasepool {
          [NSApplication sharedApplication];
@@ -29,7 +29,7 @@ index 4d109a1..8a45246 100644
          [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
          NSRect r = NSMakeRect(0, 0, 1280, 720);
          NSWindow *win = [[NSWindow alloc] initWithContentRect:r
-@@ -1956,7 +1962,9 @@ void front_run(void (*guest)(void)) {
+@@ -1986,7 +1992,9 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -40,7 +40,7 @@ index 4d109a1..8a45246 100644
          // A host another process starts (scripts/regress.py) is not activated (its focus state stays 2), so its window opened wherever it landed in the window order, and behind
          // another app's window macOS fires its display link about once a second: Breath of the Wild stepped up to 3 vsyncs at boot and never came back (20 fps runs).
          // DM_WINDOW_TOP=1 orders it in front without activation and keeps it above other apps' windows; the log names every change of the window's visibility either way
-@@ -2029,6 +2037,25 @@ void front_run(void (*guest)(void)) {
+@@ -2066,6 +2074,25 @@ void front_run(void (*guest)(void)) {
                  (void)n; want = 0; entering = 0; g_fs_failed = nil; }];   // startup succeeded: later manual refusals have no startup request to retry
              dispatch_async(dispatch_get_main_queue(), enter);
          }
@@ -67,7 +67,7 @@ index 4d109a1..8a45246 100644
              [NSNotificationCenter.defaultCenter addObserverForName:nm object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
                  GCController *c = n.object; int conn = n.name == GCControllerDidConnectNotification;
 diff --git a/docs/reference/frame-rate.md b/docs/reference/frame-rate.md
-index ae54728..0e94815 100644
+index b706977..198d39a 100644
 --- a/docs/reference/frame-rate.md
 +++ b/docs/reference/frame-rate.md
 @@ -601,6 +601,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
