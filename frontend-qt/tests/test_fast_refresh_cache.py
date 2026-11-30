@@ -1057,6 +1057,35 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         self.assertEqual(after_ios.archive_path, str(ios_arch))
         self.assertIsNone(next((g for g in m.library.games if g.title_id == '0100535012974000'), None))
 
+    @staticmethod
+    def _make_build_popen_recorder(
+        captured_cmds: list[list[str]],
+        captured_envs: list[dict[str, str]],
+        *,
+        on_build_cmd=None,
+    ):
+        """Record only build-script Popen calls, stubbing ancillary `dotnet --list-runtimes` probes."""
+        def fake_popen(cmd, **kwargs):
+            cmd_s = [str(c) for c in cmd]
+            if '--list-runtimes' in cmd_s:
+                proc = mock.MagicMock()
+                proc.communicate.return_value = (
+                    'Microsoft.NETCore.App 8.0.0 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n',
+                    '',
+                )
+                proc.returncode = 0
+                return proc
+            captured_cmds.append(cmd_s)
+            captured_envs.append(dict(kwargs.get('env') or {}))
+            if on_build_cmd is not None:
+                on_build_cmd(cmd_s)
+            proc = mock.MagicMock()
+            proc.stdout = iter(['[1/1] done\n'])
+            proc.returncode = 0
+            return proc
+
+        return fake_popen
+
     def test_one_game_fast_refresh_and_bake_pass_romfs_from_extracts_ipa_and_supports_separate(self):
         import zipfile
         from nspb_qt import build_failure as bf
@@ -1086,18 +1115,19 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         captured_cmds: list[list[str]] = []
         captured_envs: list[dict[str, str]] = []
         observed_extracted_exists: list[bool] = []
+        m.dotnet_ok = True
+        m.dotnet_path = '/usr/bin/dotnet'
 
-        def fake_popen(cmd, **kwargs):
-            cmd_s = [str(c) for c in cmd]
-            captured_cmds.append(cmd_s)
-            captured_envs.append(dict(kwargs.get('env') or {}))
+        def check_extracted(cmd_s: list[str]) -> None:
             if '--romfs-from' in cmd_s:
                 rf = Path(cmd_s[cmd_s.index('--romfs-from') + 1])
                 observed_extracted_exists.append(rf.is_file() and rf.read_bytes() == b'DMROMFS1_PAYLOAD')
-            proc = mock.MagicMock()
-            proc.stdout = iter(['[1/1] done\n'])
-            proc.returncode = 0
-            return proc
+
+        fake_popen = self._make_build_popen_recorder(
+            captured_cmds,
+            captured_envs,
+            on_build_cmd=check_extracted,
+        )
 
         with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
                 mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
@@ -1222,13 +1252,9 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
             if slot == '_build_after_sync':
                 obj._build_after_sync(True, '')
 
-        def fake_popen(cmd, **kwargs):
-            captured_cmds.append([str(c) for c in cmd])
-            captured_envs.append(dict(kwargs.get('env') or {}))
-            proc = mock.MagicMock()
-            proc.stdout = iter(['[1/1] done\n'])
-            proc.returncode = 0
-            return proc
+        m.dotnet_ok = True
+        m.dotnet_path = '/usr/bin/dotnet'
+        fake_popen = self._make_build_popen_recorder(captured_cmds, captured_envs)
 
         entry = bq.QueueEntry(
             title_id=tid,
