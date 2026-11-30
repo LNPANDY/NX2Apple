@@ -10,26 +10,32 @@ Also drop leftover or seeded provisional profile copies when a registered profil
 
 Harden --from-seed against empty shader/pkg, missing shader_map.tsv .bin files, provisional-to-registered upgrades, and shader_map mismatches by failing fast before rewrite or re-splitting from available RomFS. Pre-check chain_metal and chain_compiler in prepare_prefill before copying, use self-contained uncompressed shader images in place, and update progress step to preparing shader prefill.
 
+Fix v1.5.3-rc2 seed fast-refresh and Windows prefill regressions: guard shader_keys and --from-seed against missing static shader_map.tsv (re-splitting when RomFS is available or failing fast with BuildError), match exact chain-table headers and heal unstamped same-chain shader images in save_seed, pack_libraries, and build_shaders so valid caches are reused in place, and support Windows backslash virtual paths and non-pread reads in romfs.py, shader_lib.py, and build_seed.prepare_prefill.
+
 Upstream-Status: fork-only
 Reason: Persist reusable build seeds for fast launcher refreshes without source NSPs and self-heal GL/Vulkan/stale seed state
 Issue: LNPANDY/NX2Apple#1652
 ---
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
- dm/tools/build_seed.py                        | 4073 +++++++++++++++++
+ dm/tools/build_seed.py                        | 4291 +++++++++++++++++
+ dm/tools/romfs.py                             |   46 +-
  dm/tools/romfs_image.py                       |  147 +-
+ dm/tools/shader_lib.py                        |   59 +-
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
  .../tests/test_build_seed_profile_version.py  | 1143 +++++
+ .../tests/test_build_seed_rc2_regressions.py  |  760 +++
  dm/tools/tests/test_build_seed_romfs_guard.py |  243 +
  .../tests/test_build_seed_windows_dir_loop.py |  284 ++
  dm/tools/tests/test_build_seed_zstd.py        | 1149 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
- scripts/build_ipa_from_nsp.py                 | 1381 ++++--
- 12 files changed, 8379 insertions(+), 273 deletions(-)
+ scripts/build_ipa_from_nsp.py                 | 1474 ++++--
+ 15 files changed, 9533 insertions(+), 295 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
  create mode 100644 dm/tools/tests/test_build_seed_profile_version.py
+ create mode 100644 dm/tools/tests/test_build_seed_rc2_regressions.py
  create mode 100644 dm/tools/tests/test_build_seed_romfs_guard.py
  create mode 100644 dm/tools/tests/test_build_seed_windows_dir_loop.py
  create mode 100644 dm/tools/tests/test_build_seed_zstd.py
@@ -161,10 +167,10 @@ index d10de3e..c364f6f 100755
  if [ "$DM_COPY_ROMFS" != NO ] && [ -n "$AOC" ] && [ -d "$AOC" ]; then
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 new file mode 100755
-index 0000000..dc9d46a
+index 0000000..0db64c2
 --- /dev/null
 +++ b/dm/tools/build_seed.py
-@@ -0,0 +1,4073 @@
+@@ -0,0 +1,4291 @@
 +#!/usr/bin/env python3
 +"""Persistent build seed cache (Schema v1) for fast launcher/engine refreshes without NSPs or prod.keys."""
 +
@@ -190,10 +196,13 @@ index 0000000..dc9d46a
 +
 +_TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 +_REPO_ROOT = os.path.abspath(os.path.join(_TOOLS_DIR, '..', '..'))
-+if _REPO_ROOT not in sys.path:
-+    sys.path.insert(0, _REPO_ROOT)
++for _sys_p in (_TOOLS_DIR, _REPO_ROOT):
++    if _sys_p not in sys.path:
++        sys.path.insert(0, _sys_p)
 +
 +from dm.tools import nacp, romfs, romfs_image, shader_lib  # noqa: E402
++sys.modules['romfs'] = sys.modules['dm.tools.romfs'] = romfs
++sys.modules['shader_lib'] = sys.modules['dm.tools.shader_lib'] = shader_lib
 +
 +SEED_SCHEMA_VERSION = 1
 +SEED_MAX_ENTRIES = 2_000_000
@@ -515,7 +524,7 @@ index 0000000..dc9d46a
 +        raise
 +
 +
-+def _stage_tree(src_dir, dst_dir, quota, allow_subdirs=True, skip_names=(), _ancestors=None):
++def _stage_tree(src_dir, dst_dir, quota, allow_subdirs=True, skip_names=(), skip_symlinks=(), _ancestors=None):
 +    src_path = os.fspath(src_dir)
 +    dst_path = os.fspath(dst_dir)
 +    st = os.lstat(src_path)
@@ -540,9 +549,11 @@ index 0000000..dc9d46a
 +        entries = sorted(it, key=lambda e: e.name)
 +
 +    for entry in entries:
-+        if entry.is_symlink() or _is_symlink_or_reparse(entry.path):
-+            raise ValueError(f'symlink forbidden inside tree: {entry.path}')
 +        name = entry.name
++        if entry.is_symlink() or _is_symlink_or_reparse(entry.path):
++            if name in skip_symlinks:
++                continue
++            raise ValueError(f'symlink forbidden inside tree: {entry.path}')
 +        if name in ('.DS_Store',) or '.tmp' in name or name in skip_names:
 +            continue
 +        _validate_rel_path(name, src_path)
@@ -841,6 +852,142 @@ index 0000000..dc9d46a
 +    da = _shader_map_digest(map_a)
 +    db = _shader_map_digest(map_b)
 +    return da is not None and db is not None and da == db
++
++
++def shader_map_keys_split(map_path):
++    """Returns (non_rt_keys, rt_keys) of 16-hex shader keys listed in a shader_map.tsv file, matching dmsh_build.py RT_KEYS."""
++    mp = os.fspath(map_path) if map_path else ''
++    if not mp or not os.path.isfile(mp) or os.path.islink(mp):
++        return set(), set()
++    all_keys = set()
++    rt_keys = set()
++    try:
++        with open(mp, 'r', encoding='utf-8', errors='replace') as f:
++            for ln in f:
++                s = ln.strip()
++                if not s or s.startswith('#'):
++                    continue
++                cols = ln.rstrip('\r\n').split('\t')
++                if len(cols) > 4 and cols[0].endswith('.bin') and re.fullmatch(r'[0-9a-f]{16}', cols[3]):
++                    all_keys.add(cols[3])
++                    if cols[2] in ('rt', 'raytracing'):
++                        rt_keys.add(cols[3])
++    except OSError:
++        return set(), set()
++    return all_keys - rt_keys, rt_keys
++
++
++def verify_unstamped_shader_image(lib_path, known_keys, target_plat=None, rt_keys=()):
++    """Verifies an unstamped shader library is a sealed .img (no sibling loose folder),
++    belongs strictly to non-empty shader_map keys with full-build compiled coverage, and matches target_plat."""
++    rt_set = set(rt_keys or ())
++    non_rt_keys = set(known_keys or ()) - rt_set
++    if not non_rt_keys and not rt_set:
++        return False
++    folder = shader_lib.folder_of(lib_path)
++    img = shader_lib.image_of(lib_path)
++    if not os.path.isfile(img) or os.path.islink(img) or os.path.lexists(folder):
++        return False
++    lib_v = shader_lib.view(lib_path)
++    try:
++        names = [n for n in romfs.os.listdir(lib_v) if not n.startswith('.') and '.tmp' not in n]
++    except OSError:
++        return False
++    names_set = set(names)
++    has_rt_lib = 'rt_library_b.metallib' in names_set
++    if bool(rt_set) != has_rt_lib:
++        return False
++
++    base_keys = set()
++    metallib_keys = set()
++    json_keys = set()
++    for fn in names:
++        if len(fn) == 27 and fn.endswith('_b.metallib') and re.fullmatch(r'[0-9a-f]{16}', fn[:-11]):
++            k = fn[:-11]
++            base_keys.add(k)
++            metallib_keys.add(k)
++        elif (
++            len(fn) == 28
++            and fn[16:18] == '_b'
++            and fn[18] in 'xfpv'
++            and fn.endswith('.metallib')
++            and re.fullmatch(r'[0-9a-f]{16}', fn[:16])
++        ):
++            metallib_keys.add(fn[:16])
++        elif len(fn) == 23 and fn.endswith('_b.json') and re.fullmatch(r'[0-9a-f]{16}', fn[:-7]):
++            json_keys.add(fn[:-7])
++
++    all_16_keys = metallib_keys | json_keys
++    if not (all_16_keys <= non_rt_keys):
++        return False
++
++    if non_rt_keys:
++        max_missing = 0 if len(non_rt_keys) <= 4 else (len(non_rt_keys) // 20)
++        min_required = len(non_rt_keys) - max_missing
++        json_only = sorted(json_keys - metallib_keys)
++        if len(metallib_keys) + len(json_only) < min_required:
++            return False
++        compiled_keys = set(metallib_keys)
++        remaining = len(json_only)
++        for k in json_only:
++            remaining -= 1
++            try:
++                meta = json.loads((lib_v / f'{k}_b.json').read_text(encoding='utf-8', errors='replace'))
++            except Exception:
++                return False
++            if isinstance(meta, dict) and (meta.get('gs_slice') or meta.get('chain_metal_cut')):
++                compiled_keys.add(k)
++            if len(compiled_keys) + remaining < min_required:
++                return False
++        if not compiled_keys:
++            return False
++        if len(non_rt_keys) <= 4:
++            if len(compiled_keys) < len(non_rt_keys):
++                return False
++        elif len(compiled_keys) * 20 < len(non_rt_keys) * 19:
++            return False
++
++    expected_rep_len = len(non_rt_keys) + (1 if rt_set else 0)
++    if '_b_build.json' in names_set:
++        try:
++            rep = json.loads((lib_v / '_b_build.json').read_text(encoding='utf-8', errors='replace'))
++            if not isinstance(rep, list) or len(rep) != expected_rep_len:
++                return False
++        except Exception:
++            return False
++
++    plat_jsons = [f'{k}_b.json' for k in sorted(json_keys & metallib_keys)]
++    if 'rt_library_b.json' in names_set:
++        plat_jsons.append('rt_library_b.json')
++    for k in sorted(json_keys - metallib_keys):
++        plat_jsons.append(f'{k}_b.json')
++    if target_plat in ('ios', 'mac') and plat_jsons:
++        checked_plat = False
++        saw_cut_only = False
++        for jn in plat_jsons:
++            try:
++                meta = json.loads((lib_v / jn).read_text(encoding='utf-8', errors='replace'))
++            except Exception:
++                return False
++            if not isinstance(meta, dict):
++                return False
++            if meta.get('chain_metal_cut') or meta.get('gs_slice'):
++                saw_cut_only = True
++                continue
++            cm = str(meta.get('chain_metal') or '').lower()
++            if not cm:
++                continue
++            is_ios = ('iphoneos' in cm) or ('ios' in cm)
++            is_mac = ('macosx' in cm) or ('macos' in cm)
++            if target_plat == 'ios' and (is_mac or not is_ios):
++                return False
++            if target_plat == 'mac' and (is_ios or not is_mac):
++                return False
++            checked_plat = True
++            break
++        if saw_cut_only and not checked_plat:
++            return False
++    return True
 +
 +
 +def _normalize_romfs_identity(val):
@@ -1940,17 +2087,27 @@ index 0000000..dc9d46a
 +                img = bytes(_nso_mod.load(raw_nso, main_path).image)
 +                imports = {s for s, defined, _ in _nso_syms.dynsyms(img) if not defined}
 +                vk = sum(1 for s in imports if re.match(r'vk[A-Z]', s) and s != 'vkGetInstanceProcAddr')
-+                if vk > 0 and 'nvnBootstrapLoader' not in imports:
++                named_vk = (
++                    '_ZN2nn2ro12LookupSymbolEPmPKc' in imports
++                    and not any(re.match(r'vk[A-Z]', s) for s in imports)
++                    and all(m in img for m in (b'\0vkGetInstanceProcAddr\0', b'\0vkCreateInstance\0', b'\0vkCreateDevice\0'))
++                )
++                if (vk > 0 or named_vk) and 'nvnBootstrapLoader' not in imports:
 +                    return 'vulkan'
 +                own_glslc = (
 +                    'nvnBootstrapLoader' in imports
 +                    and 'glslcCompile' in imports
 +                    and bool(re.search(rb'#version [^\0]*\bvoid\s+main\s*\(', img))
 +                )
++                has_gl_src = b'glShaderSource' in img or 'glShaderSource'.encode('utf-16-le') in img
++                has_gl_fixed = any(
++                    fn in imports or fn.encode() + b'\0' in img or (fn + '\0').encode('utf-16-le') in img
++                    for fn in ('glVertexPointer', 'glMatrixMode', 'glEnableClientState')
++                )
 +                if (
 +                    'nvnBootstrapLoader' not in imports
 +                    and 'eglCreateWindowSurface' in imports
-+                    and b'glShaderSource' in img
++                    and (has_gl_src or has_gl_fixed)
 +                    and not own_glslc
 +                ):
 +                    return 'gl'
@@ -2345,8 +2502,22 @@ index 0000000..dc9d46a
 +                    profile_kind = 'derived'
 +                else:
 +                    profile_kind = 'derived'
-+            if not is_repo_profile or profile_kind in ('derived', 'provisional'):
-+                _stage_tree(eff_profile_dir, os.path.join(staging_dir, 'profile', gid), quota, allow_subdirs=True)
++            if profile_kind in ('derived', 'provisional') or (not is_repo_profile and not reg_dir):
++                dst_prof_dir = os.path.join(staging_dir, 'profile', gid)
++                patches_cand = os.path.join(eff_profile_dir, 'patches.py')
++                reg_patches = os.path.join(reg_dir, 'patches.py') if reg_dir else ''
++                skip_prof_symlinks = (
++                    ('patches.py',)
++                    if (
++                        os.path.islink(patches_cand)
++                        and reg_patches
++                        and os.path.isfile(reg_patches)
++                        and not os.path.islink(reg_patches)
++                        and os.path.normcase(os.path.realpath(patches_cand)) == os.path.normcase(os.path.realpath(reg_patches))
++                    )
++                    else ()
++                )
++                _stage_tree(eff_profile_dir, dst_prof_dir, quota, allow_subdirs=True, skip_symlinks=skip_prof_symlinks)
 +                dkey = eff_profile_dir.rstrip('/\\') + '.derived.key'
 +                if os.path.isfile(dkey) and not os.path.islink(dkey):
 +                    _link_or_copy_file(dkey, os.path.join(staging_dir, 'profile', f'{gid}.derived.key'), quota)
@@ -2449,9 +2620,12 @@ index 0000000..dc9d46a
 +            raw_chain = ''
 +            layer_sub = 'vk' if gfx_api == 'vulkan' else 'gl'
 +            src_layer = os.path.join(src_shader, layer_sub)
++            mac_layer = os.path.join(mac_shader_dir, layer_sub) if mac_shader_dir else ''
 +            prev_layer = os.path.join(target_dir, 'shader', layer_sub)
 +            if _dir_has_visible_files(src_layer) and not os.path.islink(src_layer):
 +                _stage_tree(src_layer, os.path.join(dst_shader, layer_sub), quota, allow_subdirs=True)
++            elif mac_layer and _dir_has_visible_files(mac_layer) and not os.path.islink(mac_layer):
++                _stage_tree(mac_layer, os.path.join(dst_shader, layer_sub), quota, allow_subdirs=True)
 +            elif prev_seed and _dir_has_visible_files(prev_layer) and not os.path.islink(prev_layer):
 +                _stage_tree(prev_layer, os.path.join(dst_shader, layer_sub), quota, allow_subdirs=True)
 +            for key_cand in (
@@ -2493,6 +2667,38 @@ index 0000000..dc9d46a
 +                quota.charge(1, len(payload), fallback_path)
 +                with open(fallback_path, 'wb') as tf:
 +                    tf.write(payload)
++
++        if gfx_api == 'nvn' and raw_chain and profile_id:
++            staged_ios_lib = os.path.join(dst_shader, 'ios', f'b-{raw_chain}')
++            if shader_lib.has_library(staged_ios_lib) and not shader_lib.read_stamp(staged_ios_lib):
++                want_prefix = f'# chain b-{raw_chain} inputs '
++                table_digests = []
++                for tname in ('c1_full.tsv', 'cb_extent.tsv'):
++                    tp = os.path.join(dst_tables, tname)
++                    if not os.path.isfile(tp) or os.path.islink(tp):
++                        table_digests = []
++                        break
++                    try:
++                        with open(tp, 'r', encoding='utf-8', errors='replace') as tf:
++                            head_ln = tf.readline().rstrip('\r\n')
++                    except OSError:
++                        table_digests = []
++                        break
++                    if not head_ln.startswith(want_prefix):
++                        table_digests = []
++                        break
++                    dig = head_ln[len(want_prefix):].split(' ', 1)[0].strip()
++                    if not dig or dig == 'none':
++                        table_digests = []
++                        break
++                    table_digests.append(dig)
++                if len(table_digests) == 2 and table_digests[0] == table_digests[1]:
++                    dst_map = os.path.join(dst_tables, 'shader_map.tsv')
++                    non_rt_k, rt_k = shader_map_keys_split(dst_map) if _tsv_is_populated(dst_map, 'shader_map.tsv') else (set(), set())
++                    if (non_rt_k or rt_k) and verify_unstamped_shader_image(staged_ios_lib, non_rt_k, target_plat='ios', rt_keys=rt_k):
++                        stamp_len = len(shader_lib.stamp_bytes(profile_id, table_digests[0]))
++                        quota.charge(1, stamp_len, os.path.join(staged_ios_lib, shader_lib.STAMP))
++                        shader_lib.ensure_stamp(staged_ios_lib, profile_id, table_digests[0])
 +
 +        # 8. Multi-program sub-builds (work/p1, work/p2, ...) if present
 +        programs_meta = list(meta_in.get('programs') or [])
@@ -2724,6 +2930,7 @@ index 0000000..dc9d46a
 +                img_path = app_romfs
 +
 +    # Check shell-framework manifest if present inside legacy work_dir
++    fws = []
 +    fw_root = os.path.join(work_p, 'shell-framework')
 +    if os.path.isdir(fw_root) and not os.path.islink(fw_root):
 +        try:
@@ -2749,6 +2956,19 @@ index 0000000..dc9d46a
 +                                meta['chain'] = _norm_chain(mdata['chain'])
 +                except (OSError, ValueError):
 +                    pass
++
++    if extra_tables_dir is None and not _tsv_is_populated(os.path.join(work_p, 'shader', 'tables', 'c1_full.tsv'), 'c1_full.tsv'):
++        cand_dm_dirs = [
++            *(os.path.join(fw, 'dm') for fw in fws),
++            os.path.join(work_p, 'ipa', 'build', 'ios', 'win', 'Payload', 'DmIOS.app', 'dm'),
++            os.path.join(work_p, 'ipa', 'build', 'ios', 'pkg', 'Payload', 'DmIOS.app', 'dm'),
++            os.path.join(work_p, 'ipa', 'Gen', 'dm'),
++        ]
++        for cand_dm in cand_dm_dirs:
++            if os.path.isdir(cand_dm) and not os.path.islink(cand_dm):
++                if _tsv_is_populated(os.path.join(cand_dm, 'c1_full.tsv'), 'c1_full.tsv'):
++                    extra_tables_dir = cand_dm
++                    break
 +
 +    work_ios_dir = os.path.join(work_p, 'shader', 'ios')
 +    has_work_ios = _dir_has_visible_files(work_ios_dir) or _dir_has_visible_files(
@@ -2973,7 +3193,7 @@ index 0000000..dc9d46a
 +        if not name.endswith('.json') or name == '_b_build.json' or name.startswith('.'):
 +            continue
 +        try:
-+            meta = json.loads((lib_view / name).read_text())
++            meta = json.loads((lib_view / name).read_text(encoding='utf-8', errors='replace'))
 +        except Exception:
 +            continue
 +        if isinstance(meta, dict):
@@ -2995,7 +3215,9 @@ index 0000000..dc9d46a
 +
 +
 +def _infer_prog_from_parent(lib_path):
-+    parent_base = os.path.basename(os.path.dirname(os.path.normpath(os.fspath(lib_path))))
++    norm = os.fspath(lib_path).replace('\\', '/').rstrip('/')
++    parts = [p for p in norm.split('/') if p and p != '.']
++    parent_base = parts[-2] if len(parts) >= 2 else ''
 +    return parent_base if _PROG_RE.fullmatch(parent_base) else ''
 +
 +
@@ -3119,20 +3341,22 @@ index 0000000..dc9d46a
 +def _is_persistent_in_place_lib(lib_path, tmp_abs, overwrite_keys=()):
 +    """Returns True when lib_path is a persistent uncompressed .img or b-* folder directly readable by shader_lib.view."""
 +    p = os.path.abspath(os.fspath(lib_path))
-+    if p == tmp_abs or p.startswith(tmp_abs + os.sep) or p.endswith('.img.zst'):
++    p_nc = os.path.normcase(p).replace('\\', '/')
++    tmp_nc = os.path.normcase(tmp_abs).replace('\\', '/').rstrip('/')
++    if p_nc == tmp_nc or p_nc.startswith(tmp_nc + '/') or p_nc.endswith('.img.zst'):
 +        return False
-+    if overwrite_keys and os.path.realpath(shader_lib.folder_of(p)) in overwrite_keys:
++    if overwrite_keys and os.path.normcase(os.path.realpath(shader_lib.folder_of(p))) in overwrite_keys:
 +        return False
-+    is_img = os.path.isfile(p) and p.endswith('.img')
-+    is_dir = os.path.isdir(p) and os.path.basename(p).startswith('b-')
++    is_img = os.path.isfile(p) and p_nc.endswith('.img')
++    base = os.path.basename(p.replace('\\', '/').rstrip('/'))
++    is_dir = os.path.isdir(p) and base.startswith('b-')
 +    if not (is_img or is_dir):
 +        return False
 +    parent = os.path.dirname(p)
-+    base = os.path.basename(p)
 +    if not parent or not base.startswith('b-'):
 +        return False
 +    resolved_view = os.path.abspath(str(shader_lib.view(os.path.join(parent, base))))
-+    return os.path.realpath(resolved_view) == os.path.realpath(p)
++    return os.path.normcase(os.path.realpath(resolved_view)) == os.path.normcase(os.path.realpath(p))
 +
 +
 +def _stage_ios_prefill_entries(ios_src_path, ios_dst, quota):
@@ -3215,7 +3439,7 @@ index 0000000..dc9d46a
 +        else current_metal_compilers(tuple(sorted(eff_targets)) if eff_targets is not None else ('mac', 'ios'))
 +    )
 +    overwrite_keys = {
-+        os.path.realpath(shader_lib.folder_of(os.fspath(p)))
++        os.path.normcase(os.path.realpath(shader_lib.folder_of(os.fspath(p))))
 +        for p in (overwrite_libs or ())
 +        if p
 +    }
@@ -3263,7 +3487,7 @@ index 0000000..dc9d46a
 +            names = [n for n in romfs.os.listdir(lib_v) if not n.startswith('.') and '.tmp' not in n]
 +            if not names:
 +                return
-+            ch = _norm_chain(chain_hint or _lib_folder_of(lib_path).rsplit(os.sep, 1)[-1])
++            ch = _norm_chain(chain_hint or shader_lib.name_of(_lib_folder_of(lib_path)))
 +            if not ch:
 +                stamp = shader_lib.read_stamp(lib_v)
 +                ch = _norm_chain(stamp.get('chain', ''))
@@ -4238,6 +4462,119 @@ index 0000000..dc9d46a
 +
 +if __name__ == '__main__':
 +    sys.exit(main())
+diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
+index 28bb04c..e8511a6 100644
+--- a/dm/tools/romfs.py
++++ b/dm/tools/romfs.py
+@@ -19,6 +19,7 @@ from pathlib import Path as _Path
+ import stat as _stat
+ import struct
+ import sys
++import threading as _threading
+ from types import SimpleNamespace
+ from typing import TYPE_CHECKING
+
+@@ -98,7 +99,7 @@ class Image:
+             if no + nl > size - self.pool or t > 1 or flags > t or (k == 0 and (t or nl)):   # flags: 1 on a damaged file (romfs_image.py), 0 otherwise
+                 raise ValueError(f'invalid RomFS image entry {k}: {path}')
+             name = self.name(k)
+-            if k and (not nl or nl > 0x300 or b'\0' in name or b'/' in name or name in (b'.', b'..')):
++            if k and (not nl or nl > 0x300 or b'\0' in name or b'/' in name or b'\\' in name or name in (b'.', b'..')):
+                 raise ValueError(f'invalid RomFS image name: {path}')
+             if t:
+                 if a < HEAD.size or a > off or b > off - a: raise ValueError(f'invalid RomFS image file range: {path}')
+@@ -118,7 +119,7 @@ class Image:
+
+     def find(self, relative):
+         k = 0
+-        for part in relative.split('/'):
++        for part in relative.replace('\\', '/').split('/'):
+             if not part or part == '.': continue
+             a, b, _, _, t, _ = self.entry(k)
+             if t: raise NotADirectoryError(relative)
+@@ -170,11 +171,14 @@ def reuse_descriptors(roots):
+
+
+ def _resolve(path):
+-    p = _os.path.abspath(_os.fsdecode(path))
+-    parts = p.split('/')
++    raw = _os.fsdecode(path)
++    p = _os.path.abspath(raw)
++    norm = p.replace('\\', '/') if (_os.name == 'nt' or ('\\' in p and not _os.path.lexists(p))) else p
++    parts = norm.split('/')
+     for i, part in enumerate(parts):
+-        if not part.endswith('.img'): continue
+-        image = '/'.join(parts[:i + 1])
++        if not part.lower().endswith('.img'): continue
++        cand = '/'.join(parts[:i + 1])
++        image = _os.path.abspath(cand) if _os.name == 'nt' else cand
+         try: st = _os.stat(image)
+         except OSError: continue
+         if not _stat.S_ISREG(st.st_mode): continue
+@@ -189,13 +193,36 @@ def source(extraction):
+
+
+ _fd_ranges = {}
++_pread_lock = _threading.Lock()
++
++
++def _pread(fd, size, offset):
++    if hasattr(_os, 'pread'):
++        return _os.pread(fd, size, offset)
++    with _pread_lock:
++        cur = _os.lseek(fd, 0, _os.SEEK_CUR)
++        try:
++            _os.lseek(fd, offset, _os.SEEK_SET)
++            out = bytearray()
++            while len(out) < size:
++                chunk = _os.read(fd, size - len(out))
++                if not chunk:
++                    break
++                out.extend(chunk)
++            return bytes(out)
++        finally:
++            try:
++                _os.lseek(fd, cur, _os.SEEK_SET)
++            except OSError:
++                pass
+
+
+ class _File(io.RawIOBase):
+     def __init__(self, image, k):
+         descriptors = _scan_descriptors.get()
+         backing = descriptors.get(image.path) if descriptors is not None else None
+-        self.fd = _os.dup(backing[1]) if backing is not None and backing[0] == _identity(image.stat) else _os.open(image.path, _os.O_RDONLY)
++        open_flags = _os.O_RDONLY | getattr(_os, 'O_BINARY', 0)
++        self.fd = _os.dup(backing[1]) if backing is not None and backing[0] == _identity(image.stat) else _os.open(image.path, open_flags)
+         a, self.length = image.entry(k)[:2]
+         self.start = image.slice_offset + a
+         self.pos = 0
+@@ -210,7 +237,7 @@ class _File(io.RawIOBase):
+         self.pos = pos; return pos
+     def readinto(self, buffer):
+         size = min(len(buffer), max(0, self.length - self.pos))
+-        data = _os.pread(self.fd, size, self.start + self.pos)
++        data = _pread(self.fd, size, self.start + self.pos)
+         buffer[:len(data)] = data; self.pos += len(data)
+         return len(data)
+     def close(self):
+@@ -319,6 +346,7 @@ class Path(type(_Path())):
+             for e in entries: yield self / e.name
+     def glob(self, pattern, **kwargs):
+         if not _resolve(self): yield from super().glob(pattern, **kwargs); return
++        pattern = str(pattern).replace('\\', '/')
+         if '/' not in pattern:
+             yield from (p for p in self.iterdir() if fnmatch.fnmatchcase(p.name, pattern)); return
+         tail = pattern[3:] if pattern.startswith('**/') and '/' not in pattern[3:] else None
+@@ -399,6 +427,8 @@ class _Mmap:
+         return _Map(fd, start + offset, length or size - offset)
+     def __getattr__(self, name): return getattr(_mmap, name)
+ mmap = _Mmap()
++for _mod_alias in ('romfs', 'dm.tools.romfs'):
++    sys.modules.setdefault(_mod_alias, sys.modules[__name__])
+
+
+ if __name__ == '__main__':
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
 index 4823a73..e5f3ce2 100755
 --- a/dm/tools/romfs_image.py
@@ -4254,8 +4591,8 @@ index 4823a73..e5f3ce2 100755
  _I64_MAX = (1 << 63) - 1
 @@ -742,6 +745,136 @@ def inspect_msl(img):
          return info
- 
- 
+
+
 +def _validate_extract_rel_path(rel_path, label):
 +    if not isinstance(rel_path, str) or not rel_path:
 +        raise ValueError(f'empty relative path in RomFS trailer: {label}')
@@ -4420,6 +4757,95 @@ index 4823a73..e5f3ce2 100755
          if args.append_msl or args.replace_msl:
              if len(args.pos) != 2:
                  raise ValueError('expected IMAGE and MSL_SRC arguments')
+diff --git a/dm/tools/shader_lib.py b/dm/tools/shader_lib.py
+index c895a40..ee12f20 100644
+--- a/dm/tools/shader_lib.py
++++ b/dm/tools/shader_lib.py
+@@ -23,7 +23,9 @@
+ import argparse, builtins, collections, concurrent.futures, contextlib, os, shutil, sys
+
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+-import romfs
++romfs = sys.modules.get('dm.tools.romfs') or sys.modules.get('romfs') or __import__('romfs')
++for _mod_alias in ('romfs', 'dm.tools.romfs'):
++    sys.modules.setdefault(_mod_alias, romfs)
+
+ ALIGN = 16   # of each file's data: the file is mapped by pages, so its first byte's alignment is its offset's in the image
+ STAMP = 'inputs.tsv'   # dmsh_chain.py STAMP
+@@ -39,7 +41,7 @@ def folder_of(lib):
+
+
+ def image_of(lib): return folder_of(lib) + '.img'
+-def name_of(lib): return os.path.basename(os.path.normpath(folder_of(lib)))   # b-<chain>, as the headers of c1_full.tsv and cb_extent.tsv name it
++def name_of(lib): return os.path.basename(os.path.normpath(folder_of(lib).replace('\\', '/')))   # b-<chain>, as the headers of c1_full.tsv and cb_extent.tsv name it
+
+
+ def view(lib):
+@@ -52,9 +54,52 @@ def view(lib):
+ def exists(lib): return os.path.isdir(folder_of(lib)) or os.path.isfile(image_of(lib))
+
+
+-def read_stamp(lib):   # {'game': title ID, 'inputs': digest} of a library, a folder or its image (dmsh_chain.py write_stamp writes it); {} when it has none
+-    try: return dict(l.split('\t', 1) for l in (view(lib) / STAMP).read_text().splitlines() if '\t' in l and not l.startswith('#'))
+-    except OSError: return {}
++def read_stamp(lib):   # {'game': title ID, 'inputs': digest} of a library, a folder or its image (dmsh_chain.py write_stamp writes it), {} when it has none
++    try: return dict(l.split('\t', 1) for l in (view(lib) / STAMP).read_text(encoding='utf-8', errors='replace').splitlines() if '\t' in l and not l.startswith('#'))
++    except (OSError, UnicodeError): return {}
++
++
++def stamp_bytes(game_id, digest):
++    return f'# the game and the profile inputs this library was built from (dm/gfx/tools/dmsh_chain.py inputs)\ngame\t{game_id}\ninputs\t{digest}\n'.encode('utf-8')
++
++
++def ensure_stamp(lib, game_id, digest):
++    """Write inputs.tsv into an unstamped shader library folder or .img when proven to match game_id and digest."""
++    if not game_id or not digest:
++        return False
++    cur = read_stamp(lib)
++    if cur.get('game') == game_id and cur.get('inputs') == digest:
++        return False
++    folder, image = folder_of(lib), image_of(lib)
++    payload = stamp_bytes(game_id, digest)
++    if os.path.isfile(image) and not os.path.isfile(os.path.join(folder, STAMP)):
++        old = romfs.Image(image)
++        files = {name: os.path.join(image, name) for name, _ in old.children(0)}
++        share = {name: old.entry(k)[:2] for name, k in old.children(0) if name != STAMP}
++        before = _names(folder) if os.path.isdir(folder) else None
++        if before:
++            for n in before:
++                files[n] = os.path.join(folder, n)
++                share.pop(n, None)
++        files[STAMP] = payload
++        write(files, image, share=share or None)
++        if before is not None and _names(folder) == before:
++            shutil.rmtree(folder)
++        return True
++    if os.path.isdir(folder):
++        tmp = os.path.join(folder, f'{STAMP}.tmp.{os.getpid()}')
++        try:
++            with builtins.open(tmp, 'wb') as out:
++                out.write(payload)
++            os.replace(tmp, os.path.join(folder, STAMP))
++        except BaseException:
++            try:
++                os.unlink(tmp)
++            except OSError:
++                pass
++            raise
++        return True
++    return False
+
+
+ def table_head(lib):   # the header c1_full.tsv / cb_extent.tsv start with: the library's chain version (the folder's name, for an image too) and its inputs ("none" with no stamp, which nothing takes)
+@@ -232,4 +277,8 @@ def main():
+     return 0
+
+
++for _mod_alias in ('shader_lib', 'dm.tools.shader_lib'):
++    sys.modules.setdefault(_mod_alias, sys.modules[__name__])
++
++
+ if __name__ == '__main__': sys.exit(main())
 diff --git a/dm/tools/tests/test_build_seed_gfx_api.py b/dm/tools/tests/test_build_seed_gfx_api.py
 new file mode 100644
 index 0000000..dcfe887
@@ -5724,6 +6150,772 @@ index 0000000..7f0c60b
 +                nsp.main(args)
 +        self.assertIn('does not match', str(ctx.exception))
 +        self.assertNotIn(chr(59), str(ctx.exception))
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
+new file mode 100644
+index 0000000..e36ab96
+--- /dev/null
++++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
+@@ -0,0 +1,760 @@
++#!/usr/bin/env python3
++"""Regression tests for v1.5.3-rc2 seed fast-refresh and Windows prefill bugs."""
++
++import concurrent.futures
++import hashlib
++import importlib.util
++import json
++import os
++import struct
++import subprocess
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++from unittest import mock
++
++HERE = Path(__file__).resolve().parent
++REPO = HERE.parent.parent.parent
++for _p in (REPO, REPO / 'dm' / 'tools', REPO / 'dm' / 'games'):
++    if str(_p) not in sys.path:
++        sys.path.insert(0, str(_p))
++
++import game as gamemod  # noqa: E402
++from dm.tools import build_seed, romfs, romfs_image, shader_lib  # noqa: E402
++
++
++def _load_nsp_script():
++    spec = importlib.util.spec_from_file_location(
++        'build_ipa_from_nsp_rc2_reg_test',
++        REPO / 'scripts' / 'build_ipa_from_nsp.py',
++    )
++    mod = importlib.util.module_from_spec(spec)
++    assert spec.loader is not None
++    spec.loader.exec_module(mod)
++    return mod
++
++
++class _NoPreadOS:
++    """Proxy around os that hides os.pread to exercise the Windows lseek+read fallback."""
++
++    def __init__(self, real_os):
++        self._real = real_os
++
++    def __getattr__(self, name):
++        if name == 'pread':
++            raise AttributeError('os has no attribute pread on Windows')
++        return getattr(self._real, name)
++
++
++class BuildSeedRc2RegressionTests(unittest.TestCase):
++    def setUp(self):
++        self._tmp = tempfile.TemporaryDirectory(prefix='test_seed_rc2_')
++        self.root = Path(self._tmp.name)
++        self._saved_env = dict(os.environ)
++        os.environ.pop('DM_GAMES_DIR', None)
++        os.environ.pop('DM_GAMES_FIRST', None)
++
++    def tearDown(self):
++        os.environ.clear()
++        os.environ.update(self._saved_env)
++        self._tmp.cleanup()
++
++    def _make_minimal_romfs_img(self, dst_img: Path, marker_rel: str = 'Content/StardewValley.dll'):
++        src_dir = self.root / f'romfs_src_{dst_img.stem}'
++        marker_file = src_dir / marker_rel
++        marker_file.parent.mkdir(parents=True, exist_ok=True)
++        marker_file.write_bytes(b'ROMFS_PAYLOAD')
++        subprocess.run(
++            [sys.executable, str(REPO / 'dm' / 'tools' / 'romfs_image.py'), str(src_dir), str(dst_img)],
++            check=True,
++            capture_output=True,
++            text=True,
++        )
++        return dst_img
++
++    def _make_minimal_valid_nso(self, dst_nso: Path):
++        text = bytearray(0x4000)
++        for off in range(0, 0x4000, 4):
++            struct.pack_into('<I', text, off, 0x91000400)
++        struct.pack_into('<I', text, 0x0, 0x14000020)
++        struct.pack_into('<I', text, 0x4, 0x40)
++        struct.pack_into('<I', text, 0x124, 0xD65F03C0)
++        ro_off, data_off = 0x4000, 0x5000
++        eh_off, dyn_off = ro_off + 0x100, data_off + 0x100
++        struct.pack_into(
++            '<4siiiii', text, 0x40, b'MOD0',
++            dyn_off - 0x40, data_off + 0x200 - 0x40, data_off + 0x200 - 0x40,
++            eh_off - 0x40, eh_off + 0x20 - 0x40,
++        )
++        ro = bytearray(0x1000)
++        ro[0x100:0x104] = bytes([1, 0x1B, 0x03, 0x3B])
++        struct.pack_into('<iI', ro, 0x104, 0, 0)
++        data = bytearray(0x1000)
++        hdr = bytearray(0x100)
++        hdr[0:4] = b'NSO0'
++        hdr[0x40:0x60] = bytes.fromhex('1122334455667788aabbccddeeff001100000000000000000000000000000000')
++        body = b''
++        mo = 0
++        for i, seg in enumerate((bytes(text), bytes(ro), bytes(data))):
++            struct.pack_into('<III', hdr, 0x10 + i * 0x10, 0x100 + len(body), mo, len(seg))
++            struct.pack_into('<I', hdr, 0x60 + 4 * i, len(seg))
++            hdr[0xA0 + 0x20 * i:0xC0 + 0x20 * i] = hashlib.sha256(seg).digest()
++            body += seg
++            mo += len(seg)
++        struct.pack_into('<I', hdr, 0xC, 0x38)
++        struct.pack_into('<I', hdr, 0x3C, 0x1000)
++        dst_nso.parent.mkdir(parents=True, exist_ok=True)
++        dst_nso.write_bytes(bytes(hdr) + body)
++        return dst_nso
++
++    # ---- Bug 1: Legacy seed without shader_map.tsv (NVN + GL/VK + patches.py symlink) ----
++
++    def test_bug1_legacy_stardew_nvn_adopt_and_from_seed_without_shader_map(self):
++        nsp = _load_nsp_script()
++        tid = '0100E65002BB8000'
++        pkg_ver = 'v1310720'
++        chain = nsp.chain_of(REPO)
++        keyed_rec = b'BTCDBTCD' + bytes.fromhex('0011223344556677') + b'MGFX_KEYED'
++
++        # Repo no longer carries static shader_map.tsv: shader_keys(g) must return set(), never FileNotFoundError
++        repo_g = gamemod.load(tid)
++        self.assertFalse(repo_g.table('shader_map.tsv').exists())
++        self.assertEqual(nsp.shader_keys(repo_g), set())
++
++        # Legacy v1.5.0-rc12 work folder: has extract, shader/pkg, and packaged DmIOS.app/dm tables, but no shader_map.tsv
++        legacy_work = self.root / f'{tid}_build'
++        ver_dir = legacy_work / 'extract' / pkg_ver
++        (ver_dir / 'ExeFS').mkdir(parents=True)
++        (ver_dir / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 32)
++        (ver_dir / 'ExeFS' / 'sdk').write_bytes(b'NSO0' + b'\x00' * 32)
++        rom_img = self._make_minimal_romfs_img(self.root / 'StardewRomFS.img')
++        rom_id = romfs_image.identity(str(rom_img), title=tid, version=pkg_ver)
++        (ver_dir / 'RomFS.img.id').write_text(rom_id + '\n', encoding='utf-8')
++
++        (legacy_work / 'shader' / 'pkg').mkdir(parents=True)
++        (legacy_work / 'shader' / 'pkg' / 'mgfx.bin').write_bytes(keyed_rec)
++        (legacy_work / 'shader' / 'ios').mkdir(parents=True)
++        shader_lib.write(
++            {'0011223344556677_b.metallib': b'LEGACY_IOS_LIB'},
++            str(legacy_work / 'shader' / 'ios' / 'b-89f44f9b6bb0.img'),
++        )
++        win_dm = legacy_work / 'ipa' / 'build' / 'ios' / 'win' / 'Payload' / 'DmIOS.app' / 'dm'
++        win_dm.mkdir(parents=True)
++        (win_dm / 'c1_full.tsv').write_text(f'# chain b-{chain} inputs deadbeef1234\n', encoding='utf-8')
++        (win_dm / 'cb_extent.tsv').write_text(f'# chain b-{chain} inputs deadbeef1234\n', encoding='utf-8')
++
++        seed_root = self.root / 'seeds_stardew'
++        adopted = build_seed.adopt_legacy_work(seed_root, tid, legacy_work)
++        self.assertTrue(adopted['valid'], adopted.get('reason'))
++        seed_tables = Path(adopted['path']) / 'shader' / 'tables'
++        self.assertTrue(build_seed._tsv_is_populated(seed_tables / 'c1_full.tsv', 'c1_full.tsv'))
++        self.assertFalse(build_seed._tsv_is_populated(seed_tables / 'shader_map.tsv', 'shader_map.tsv'))
++
++        # 1A. Without RomFS: must fail fast with BuildError (no ';', never FileNotFoundError) before rewrite
++        rewrite_calls = []
++        args_no_rom = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(self.root / 'work_stardew_norom'),
++            '--romfs', 'separate',
++        ])
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++            mock.patch.object(nsp, 'rewrite', side_effect=lambda *a, **kw: rewrite_calls.append(True)),
++        ):
++            with self.assertRaises(nsp.BuildError) as ctx:
++                nsp.main(args_no_rom)
++        self.assertIn('has no shader_map.tsv', str(ctx.exception))
++        self.assertNotIn(chr(59), str(ctx.exception))
++        self.assertEqual(rewrite_calls, [])
++
++        # 1B. With matching --romfs-from: must trigger split_shaders to rebuild shader_map.tsv cleanly
++        class _ReachedSplit(Exception):
++            pass
++
++        args_with_rom = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(self.root / 'work_stardew_resplit'),
++            '--romfs', 'separate',
++            '--romfs-from', str(rom_img),
++            '--app-name', 'Stardew Valley',
++        ])
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++            mock.patch.object(nsp, 'build_sources', return_value={
++                'graphics': ('nvn', 'main'),
++                'glslc_capture': (False, ''),
++                'vk_capture': (False, ''),
++                'gl_capture': (False, ''),
++                'gl_fixed': (False, ''),
++                'ue_decode': (False, ''),
++                'oodle_packs': (False, ''),
++                'ue_legacy': (False, ''),
++            }),
++            mock.patch.object(nsp, 'game_language', return_value='en-US'),
++            mock.patch.object(nsp, 'rewrite', side_effect=lambda py, repo, exe_dir, out, env, logs, g, *a, **kw: g),
++            mock.patch.object(nsp, 'chain_header', return_value=None),
++            mock.patch.object(nsp, 'split_shaders', side_effect=_ReachedSplit),
++        ):
++            with self.assertRaises(_ReachedSplit):
++                nsp.main(args_with_rom)
++
++    def test_bug1_gl_vk_refresh_without_shader_map_and_registered_patches_symlink(self):
++        nsp = _load_nsp_script()
++
++        # Verify _infer_gfx_api detects UTF-16LE GL, fixed-function GL, and RenderDragon named Vulkan
++        exe_dir = self.root / 'exefs_probe'
++        exe_dir.mkdir(parents=True)
++        (exe_dir / 'main').write_bytes(b'NSO0' + b'\x00' * 32)
++        fake_nso = mock.Mock()
++        with (
++            mock.patch('dm.tools.nso.load', return_value=fake_nso),
++            mock.patch('dm.tools.nso_syms.dynsyms') as mock_syms,
++        ):
++            fake_nso.image = 'glShaderSource'.encode('utf-16-le')
++            mock_syms.return_value = [('eglCreateWindowSurface', False, 0)]
++            self.assertEqual(build_seed._infer_gfx_api(exefs_dir=str(exe_dir)), 'gl')
++
++            fake_nso.image = b'\0glMatrixMode\0'
++            mock_syms.return_value = [('eglCreateWindowSurface', False, 0)]
++            self.assertEqual(build_seed._infer_gfx_api(exefs_dir=str(exe_dir)), 'gl')
++
++            fake_nso.image = b'\0vkGetInstanceProcAddr\0\0vkCreateInstance\0\0vkCreateDevice\0'
++            mock_syms.return_value = [('_ZN2nn2ro12LookupSymbolEPmPKc', False, 0)]
++            self.assertEqual(build_seed._infer_gfx_api(exefs_dir=str(exe_dir)), 'vulkan')
++
++        # Verify GL game --from-seed never touches shader_map.tsv
++        gl_tid = '0100CD801CE5E000'
++        gl_work = self.root / f'{gl_tid}_build'
++        (gl_work / 'extract' / 'v851968' / 'ExeFS').mkdir(parents=True)
++        (gl_work / 'extract' / 'v851968' / 'ExeFS' / 'main').write_bytes(b'GL_MAIN')
++        (gl_work / 'extract' / 'v851968' / 'RomFS.img.id').write_text(
++            f'DMROMFSID1 title={gl_tid} version=v851968 build=- size=1024 index=0011223344556677\n',
++            encoding='utf-8',
++        )
++        (gl_work / 'shader' / 'ios' / 'gl').mkdir(parents=True)
++        (gl_work / 'shader' / 'ios' / 'gl' / 'gl_shaders.metallib').write_bytes(b'GL_IOS_LIB')
++        gl_seed_root = self.root / 'seeds_gl'
++        gl_seed = build_seed.save_seed(gl_seed_root, gl_tid, {'gfx_api': 'gl', 'pkg_ver': 'v851968'}, gl_work)
++        self.assertTrue(gl_seed['valid'], gl_seed.get('reason'))
++        self.assertFalse((Path(gl_seed['path']) / 'shader' / 'tables' / 'shader_map.tsv').exists())
++
++        class _ReachedGlShaders(Exception):
++            pass
++
++        gl_args = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', gl_tid,
++            '--seed-cache-dir', str(gl_seed_root),
++            '--work-dir', str(self.root / 'work_gl_refresh'),
++            '--romfs', 'separate',
++            '--app-name', 'Balatro',
++        ])
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'game_language', return_value='en-US'),
++            mock.patch.object(nsp, 'rewrite', side_effect=lambda py, repo, exe_dir, out, env, logs, g, *a, **kw: g),
++            mock.patch.object(nsp, 'chain_header', return_value=None),
++            mock.patch.object(nsp, 'build_gl_shaders', side_effect=_ReachedGlShaders),
++        ):
++            with self.assertRaises(_ReachedGlShaders):
++                nsp.main(gl_args)
++
++        # Verify registered & derived profiles with symlinked patches.py in work/profile/<id> save seed without symlink failure
++        totk_tid = '0100F2C0115B6000'
++        totk_reg = REPO / 'dm' / 'games' / totk_tid
++        if (totk_reg / 'patches.py').is_file():
++            totk_chain = nsp.chain_of(REPO)
++            totk_work = self.root / f'{totk_tid}_build'
++            (totk_work / 'extract' / 'v655360' / 'ExeFS').mkdir(parents=True)
++            (totk_work / 'extract' / 'v655360' / 'ExeFS' / 'main').write_bytes(b'TOTK_MAIN')
++            (totk_work / 'shader' / 'ios').mkdir(parents=True)
++            shader_lib.write(
++                {'0011223344556677_b.metallib': b'TOTK_IOS_LIB'},
++                str(totk_work / 'shader' / 'ios' / f'b-{totk_chain}.img'),
++            )
++            wprof = totk_work / 'profile' / totk_tid
++            wprof.mkdir(parents=True)
++            (wprof / 'game.tsv').write_text((totk_reg / 'game.tsv').read_text(encoding='utf-8'), encoding='utf-8')
++            (wprof / 'patches.py').symlink_to(totk_reg / 'patches.py')
++            (wprof / 'shader_map.tsv').write_text(
++                'package\tindex\tstage\tdm_ctl_sha16\tsource\n'
++                'ps.bin\t0\tpixel\t0011223344556677\tGlobal\n',
++                encoding='utf-8',
++            )
++            saved_totk = build_seed.save_seed(
++                self.root / 'seeds_totk_reg',
++                totk_tid,
++                {'profile_id': totk_tid, 'profile_kind': 'registered', 'pkg_ver': 'v655360', 'gfx_api': 'nvn', 'chain': totk_chain},
++                totk_work,
++                profile_dir=wprof,
++            )
++            self.assertTrue(saved_totk['valid'], saved_totk.get('reason'))
++            self.assertFalse((Path(saved_totk['path']) / 'profile').exists())
++            self.assertTrue(
++                build_seed._tsv_is_populated(
++                    Path(saved_totk['path']) / 'shader' / 'tables' / 'shader_map.tsv',
++                    'shader_map.tsv',
++                )
++            )
++
++            saved_totk_derived = build_seed.save_seed(
++                self.root / 'seeds_totk_derived',
++                totk_tid,
++                {'profile_id': totk_tid, 'profile_kind': 'derived', 'pkg_ver': 'v655360', 'gfx_api': 'nvn', 'chain': totk_chain},
++                totk_work,
++                profile_dir=wprof,
++            )
++            self.assertTrue(saved_totk_derived['valid'], saved_totk_derived.get('reason'))
++            seeded_patches = Path(saved_totk_derived['path']) / 'profile' / totk_tid / 'patches.py'
++            self.assertFalse(seeded_patches.exists())
++
++            # Stage derived seed and run real patch_nso.py with DM_GAMES_DIR to prove zero duplicate build registration
++            staged_totk_work = self.root / 'work_totk_derived_staged'
++            build_seed.stage_seed_to_work(saved_totk_derived['path'], staged_totk_work, pkg_ver='v655360')
++            min_nso = self._make_minimal_valid_nso(self.root / 'min_nso' / 'main')
++            pn_env = dict(os.environ, DM_GAMES_DIR=str(staged_totk_work / 'profile'), DM_GAMES_FIRST='1', DM_GAME=totk_tid)
++            r_pn = subprocess.run(
++                [sys.executable, str(REPO / 'dm' / 'tools' / 'patch_nso.py'), str(min_nso), str(self.root / 'pn_out'), 'main'],
++                env=pn_env,
++                capture_output=True,
++                text=True,
++            )
++            self.assertEqual(r_pn.returncode, 0, r_pn.stdout + r_pn.stderr)
++
++            # Out-of-bounds symlinked patches.py NOT pointing to reg_dir/patches.py must be rejected by save_seed
++            outside_py = self.root / 'outside_evil_patches.py'
++            outside_py.write_text('CUTS = {}\n', encoding='utf-8')
++            (wprof / 'patches.py').unlink()
++            (wprof / 'patches.py').symlink_to(outside_py)
++            with self.assertRaisesRegex(ValueError, 'symlink forbidden inside tree'):
++                build_seed.save_seed(
++                    self.root / 'seeds_totk_evil_symlink',
++                    totk_tid,
++                    {'profile_id': totk_tid, 'profile_kind': 'derived', 'pkg_ver': 'v655360', 'gfx_api': 'nvn', 'chain': totk_chain},
++                    totk_work,
++                    profile_dir=wprof,
++                )
++
++    # ---- Bug 2: Same-chain NVN --from-seed reuses unstamped b-<chain>.img and heals inputs.tsv ----
++
++    def test_bug2_captain_toad_same_chain_seed_reuses_ios_image_and_heals_stamp(self):
++        nsp = _load_nsp_script()
++        tid = '01009BF0072D4000'
++        chain = nsp.chain_of(REPO)
++        shader_key_hex = '0011223344556677'
++        map_text = (
++            'package\tindex\tstage\tdm_ctl_sha16\tsource\n'
++            f'alShader.bin\t0\tpixel\t{shader_key_hex}\tRenderMaterial\n'
++        )
++
++        # Prepare working profile with shader_map.tsv and compute real dmsh_chain.py --inputs digest
++        work_prof_root = self.root / 'profile_work'
++        g_dir = work_prof_root / tid
++        g_dir.mkdir(parents=True)
++        (g_dir / 'game.tsv').write_text(
++            (REPO / 'dm' / 'games' / tid / 'game.tsv').read_text(encoding='utf-8'),
++            encoding='utf-8',
++        )
++        (g_dir / 'shader_map.tsv').write_text(map_text, encoding='utf-8')
++        env = dict(os.environ, DM_GAMES_DIR=str(work_prof_root), DM_GAMES_FIRST='1', DM_GAME=tid)
++        os.environ['DM_GAMES_DIR'] = str(work_prof_root)
++        os.environ['DM_GAMES_FIRST'] = '1'
++        g = gamemod.load(tid)
++
++        r = subprocess.run(
++            [sys.executable, str(REPO / 'dm' / 'gfx' / 'tools' / 'dmsh_chain.py'), '--inputs'],
++            env=env,
++            capture_output=True,
++            text=True,
++            check=True,
++        )
++        cur_in = r.stdout.split()[-1]
++        table_header = f'# chain b-{chain} inputs {cur_in}\n'
++
++        # 2A. Test save_seed write-side healing: unstamped b-<chain>.img + matching tables -> stamped in seed
++        src_work = self.root / 'src_toad_build'
++        (src_work / 'extract' / 'v0' / 'ExeFS').mkdir(parents=True)
++        (src_work / 'extract' / 'v0' / 'ExeFS' / 'main').write_bytes(b'TOAD_MAIN')
++        (src_work / 'shader' / 'pkg').mkdir(parents=True)
++        (src_work / 'shader' / 'pkg' / 'alShader.bin').write_bytes(
++            b'BTCDBTCD' + bytes.fromhex(shader_key_hex) + b'CODE'
++        )
++        (src_work / 'shader' / 'ios').mkdir(parents=True)
++        unstamped_src_img = src_work / 'shader' / 'ios' / f'b-{chain}.img'
++        shader_lib.write(
++            {
++                f'{shader_key_hex}_b.metallib': b'COMPILED_IOS_METALLIB_555MB',
++                f'{shader_key_hex}_b.json': b'{"chain_metal":"iphoneos"}',
++            },
++            str(unstamped_src_img),
++        )
++        self.assertEqual(shader_lib.read_stamp(unstamped_src_img), {})
++        (src_work / 'shader' / 'tables').mkdir(parents=True)
++        (src_work / 'shader' / 'tables' / 'c1_full.tsv').write_text(table_header, encoding='utf-8')
++        (src_work / 'shader' / 'tables' / 'cb_extent.tsv').write_text(table_header, encoding='utf-8')
++        (src_work / 'shader' / 'tables' / 'shader_map.tsv').write_text(map_text, encoding='utf-8')
++
++        seed_root = self.root / 'seeds_toad'
++        saved = build_seed.save_seed(
++            seed_root,
++            tid,
++            {'profile_id': tid, 'profile_kind': 'registered', 'pkg_ver': 'v0', 'gfx_api': 'nvn', 'chain': chain},
++            src_work,
++        )
++        self.assertTrue(saved['valid'], saved.get('reason'))
++        seeded_img = Path(saved['path']) / 'shader' / 'ios' / f'b-{chain}.img'
++        self.assertEqual(shader_lib.read_stamp(seeded_img), {'game': tid, 'inputs': cur_in})
++
++        # save_seed must NOT stamp an unstamped b-<chain>.img whose keys do not belong to shader_map.tsv or match wrong platform
++        foreign_work = self.root / 'foreign_toad_build'
++        (foreign_work / 'extract' / 'v0' / 'ExeFS').mkdir(parents=True)
++        (foreign_work / 'extract' / 'v0' / 'ExeFS' / 'main').write_bytes(b'TOAD_MAIN')
++        (foreign_work / 'shader' / 'ios').mkdir(parents=True)
++        shader_lib.write(
++            {
++                'ffffffffffffffff_b.metallib': b'FOREIGN',
++                'ffffffffffffffff_b.json': b'{"chain_metal":"iphoneos"}',
++            },
++            str(foreign_work / 'shader' / 'ios' / f'b-{chain}.img'),
++        )
++        (foreign_work / 'shader' / 'tables').mkdir(parents=True)
++        (foreign_work / 'shader' / 'tables' / 'c1_full.tsv').write_text(table_header, encoding='utf-8')
++        (foreign_work / 'shader' / 'tables' / 'cb_extent.tsv').write_text(table_header, encoding='utf-8')
++        (foreign_work / 'shader' / 'tables' / 'shader_map.tsv').write_text(map_text, encoding='utf-8')
++        saved_foreign = build_seed.save_seed(
++            self.root / 'seeds_toad_foreign',
++            tid,
++            {'profile_id': tid, 'profile_kind': 'registered', 'pkg_ver': 'v0', 'gfx_api': 'nvn', 'chain': chain},
++            foreign_work,
++        )
++        self.assertEqual(shader_lib.read_stamp(Path(saved_foreign['path']) / 'shader' / 'ios' / f'b-{chain}.img'), {})
++
++        # 2B. Exact v1.5.3-rc2 field reproduction: already-saved unstamped b-<chain>.img + matching .key + exact table header (no trailing space)
++        sh = self.root / 'refresh_work' / 'shader'
++        (sh / 'ios').mkdir(parents=True)
++        (sh / 'pkg').mkdir(parents=True)
++        (sh / 'pkg' / 'alShader.bin').write_bytes(b'BTCDBTCD' + bytes.fromhex(shader_key_hex) + b'CODE')
++        (sh / 'tables').mkdir(parents=True)
++        # Note: exact c1_guard.py / cb_extent.py header has NO trailing space after cur_in
++        (sh / 'tables' / 'c1_full.tsv').write_text(f'# chain b-{chain} inputs {cur_in}\n', encoding='utf-8')
++        (sh / 'tables' / 'cb_extent.tsv').write_text(f'# chain b-{chain} inputs {cur_in}\r\n', encoding='utf-8')
++        # Remove tables from g.dir first so chain_tables must validate and copy them from sh/tables
++        for tname in ('c1_full.tsv', 'cb_extent.tsv'):
++            if g.table(tname).exists():
++                g.table(tname).unlink()
++
++        refresh_img = sh / 'ios' / f'b-{chain}.img'
++        shader_lib.write(
++            {
++                f'{shader_key_hex}_b.metallib': b'COMPILED_IOS_METALLIB_555MB',
++                f'{shader_key_hex}_b.json': b'{"chain_metal":"iphoneos"}',
++            },
++            str(refresh_img),
++        )
++        self.assertEqual(shader_lib.read_stamp(refresh_img), {})
++
++        xlate = self.root / 'fake_xlate'
++        xlate.write_bytes(b'XLATE_BIN')
++        pkg_key = 'pkg-key-toad-1234'
++        pso_pairs, geo_pairs = (nsp.side_table(g, sh / 'pkg', n) for n in nsp.SPLIT_SIDE_TABLES)
++        logs_dir = self.root / 'logs'
++        logs_dir.mkdir(parents=True)
++
++        with mock.patch.object(nsp, 'toolchain', return_value=(('toolchain', 'mock'),)):
++            expected_key = nsp.fingerprint(
++                pkg_key,
++                ('files', nsp.chain_files(REPO)),
++                nsp.translator_key(xlate),
++                nsp.shader_profile_key(sys.executable, REPO, env, g),
++                ('files', [pso_pairs, geo_pairs]),
++                ('toolchain', 'mock'),
++                {'XLATE_DEBUG': None, 'XLATE_REDUCED': None},
++                env=env,
++            )
++            # Case 1: matching b-<chain>.key present (exact rc2 field state)
++            (sh / 'ios' / f'b-{chain}.key').write_text(f'{expected_key}\n7,258 of 7,258 shaders ready\n', encoding='utf-8')
++
++            with mock.patch.object(nsp, 'run', side_effect=AssertionError('must reuse cached b-<chain>.img without rebuilding')):
++                out_dir = nsp.build_shaders(
++                    sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                    pkg_key=pkg_key, mac=False, seen=None, pull=False,
++                    seed_dir=Path(saved['path']), from_seed=True,
++                )
++            self.assertEqual(out_dir, sh / 'ios')
++            self.assertTrue(refresh_img.is_file())
++            self.assertEqual(shader_lib.read_stamp(sh / 'ios' / f'b-{chain}'), {'game': tid, 'inputs': cur_in})
++            self.assertEqual(
++                (shader_lib.view(sh / 'ios' / f'b-{chain}') / f'{shader_key_hex}_b.metallib').read_bytes(),
++                b'COMPILED_IOS_METALLIB_555MB',
++            )
++            self.assertTrue(g.table('c1_full.tsv').is_file())
++            self.assertTrue(g.table('cb_extent.tsv').is_file())
++
++            # Case 2: cross-directory --from-seed without b-<chain>.key AND unstamped image -> still reuses and stamps
++            (sh / 'ios' / f'b-{chain}.key').unlink()
++            shader_lib.write(
++                {
++                    f'{shader_key_hex}_b.metallib': b'COMPILED_IOS_METALLIB_SEED_ONLY',
++                    f'{shader_key_hex}_b.json': b'{"chain_metal":"iphoneos"}',
++                },
++                str(refresh_img),
++            )
++            self.assertEqual(shader_lib.read_stamp(refresh_img), {})
++            with mock.patch.object(nsp, 'run', side_effect=AssertionError('must reuse unstamped same-chain seed without .key')):
++                nsp.build_shaders(
++                    sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                    pkg_key=pkg_key, mac=False, seen=None, pull=False,
++                    seed_dir=Path(saved['path']), from_seed=True,
++                )
++            self.assertEqual(shader_lib.read_stamp(sh / 'ios' / f'b-{chain}'), {'game': tid, 'inputs': cur_in})
++            self.assertTrue((sh / 'ios' / f'b-{chain}.key').is_file())
++
++            # Case 3: foreign shader key not in shader_keys(g) without .key must NOT be stamped as this game's
++            (sh / 'ios' / f'b-{chain}.key').unlink()
++            shader_lib.write(
++                {
++                    'ffffffffffffffff_b.metallib': b'FOREIGN_GAME_SHADER',
++                    'ffffffffffffffff_b.json': b'{"chain_metal":"iphoneos"}',
++                },
++                str(refresh_img),
++            )
++            with mock.patch.object(nsp, 'run', side_effect=RuntimeError('expected_rebuild_for_foreign_keys')):
++                with self.assertRaisesRegex(RuntimeError, 'expected_rebuild_for_foreign_keys'):
++                    nsp.build_shaders(
++                        sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                        pkg_key=pkg_key, mac=False, seen=None, pull=False,
++                        seed_dir=Path(saved['path']), from_seed=True,
++                    )
++
++            # Case 4: Mac target (mac=True) with unstamped cache/b-<chain>.img + matching mac-b-<chain>.key also heals and reuses
++            (sh / 'cache').mkdir(parents=True, exist_ok=True)
++            mac_img = sh / 'cache' / f'b-{chain}.img'
++            shader_lib.write(
++                {
++                    f'{shader_key_hex}_b.metallib': b'COMPILED_MAC_METALLIB',
++                    f'{shader_key_hex}_b.json': b'{"chain_metal":"macosx"}',
++                },
++                str(mac_img),
++            )
++            (sh / f'mac-b-{chain}.key').write_text(f'{expected_key}\n1 of 1 shaders ready\n', encoding='utf-8')
++            with mock.patch.object(nsp, 'run', side_effect=AssertionError('must reuse Mac library without rebuilding')):
++                mac_out = nsp.build_shaders(
++                    sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                    pkg_key=pkg_key, mac=True, seen=None, pull=None,
++                    seed_dir=Path(saved['path']), from_seed=True,
++                )
++            self.assertEqual(mac_out, sh / 'cache')
++            self.assertEqual(shader_lib.read_stamp(sh / 'cache' / f'b-{chain}'), {'game': tid, 'inputs': cur_in})
++
++            # Case 5: Guard rejections without .key -> empty shader_map, loose interrupted folder, partial coverage, and cross-platform macosx-in-ios
++            self.assertFalse(build_seed.verify_unstamped_shader_image(refresh_img, set(), target_plat='ios'))
++
++            # Cross-platform macosx metallib placed in ios directory must be rejected
++            (sh / 'ios' / f'b-{chain}.key').unlink(missing_ok=True)
++            shader_lib.write(
++                {
++                    f'{shader_key_hex}_b.metallib': b'WRONG_PLAT_MAC_LIB',
++                    f'{shader_key_hex}_b.json': b'{"chain_metal":"macosx"}',
++                },
++                str(refresh_img),
++            )
++            self.assertFalse(build_seed.verify_unstamped_shader_image(sh / 'ios' / f'b-{chain}', {shader_key_hex}, target_plat='ios'))
++            with mock.patch.object(nsp, 'run', side_effect=RuntimeError('expected_rebuild_wrong_plat')):
++                with self.assertRaisesRegex(RuntimeError, 'expected_rebuild_wrong_plat'):
++                    nsp.build_shaders(
++                        sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                        pkg_key=pkg_key, mac=False, seen=None, pull=False,
++                        seed_dir=Path(saved['path']), from_seed=True,
++                    )
++            self.assertEqual(shader_lib.read_stamp(sh / 'ios' / f'b-{chain}'), {})
++
++            # Incomplete partial image (1 of 2 shaders in map) must be rejected
++            self.assertFalse(
++                build_seed.verify_unstamped_shader_image(
++                    sh / 'ios' / f'b-{chain}',
++                    {shader_key_hex, '8899aabbccddeeff'},
++                    target_plat='mac',
++                )
++            )
++
++            # Source-only image with 1 _b.metallib + multiple plain _b.json (without metallib or gs_slice/chain_metal_cut) must be rejected
++            json_padded_img = self.root / f'b-{chain}-json-padded.img'
++            shader_lib.write(
++                {
++                    f'{shader_key_hex}_b.metallib': b'ONE_COMPILED_LIB',
++                    f'{shader_key_hex}_b.json': b'{"chain_metal":"iphoneos"}',
++                    '1111111111111111_b.json': b'{"chain_metal":"iphoneos"}',
++                    '2222222222222222_b.json': b'{"chain_metal":"iphoneos"}',
++                },
++                str(json_padded_img),
++            )
++            self.assertFalse(
++                build_seed.verify_unstamped_shader_image(
++                    json_padded_img,
++                    {shader_key_hex, '1111111111111111', '2222222222222222'},
++                    target_plat='ios',
++                )
++            )
++
++            # Raytracing stage rows in shader_map.tsv map to rt_library_b.metallib (+1 in _b_build.json)
++            rt_map_file = self.root / 'rt_shader_map.tsv'
++            rt_map_file.write_text(
++                'package\tindex\tstage\tdm_ctl_sha16\tsource\n'
++                f'ps.bin\t0\tpixel\t{shader_key_hex}\tMat\n'
++                'rt.bin\t0\trt\taaaaaaaaaaaaaaaa\tRayGen\n'
++                'rt.bin\t1\traytracing\tbbbbbbbbbbbbbbbb\tClosestHit\n',
++                encoding='utf-8',
++            )
++            non_rt_set, rt_set = build_seed.shader_map_keys_split(rt_map_file)
++            self.assertEqual(non_rt_set, {shader_key_hex})
++            self.assertEqual(rt_set, {'aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'})
++            rt_img = self.root / f'b-{chain}-rt.img'
++            shader_lib.write(
++                {
++                    f'{shader_key_hex}_b.metallib': b'PS_LIB',
++                    f'{shader_key_hex}_b.json': b'{"chain_metal":"iphoneos"}',
++                    'rt_library_b.metallib': b'RT_UNIVERSAL_LIB',
++                    '_b_build.json': json.dumps([{'key': shader_key_hex, 'st': 'ok'}, {'key': 'rt_library', 'st': 'ok'}]).encode('utf-8'),
++                },
++                str(rt_img),
++            )
++            self.assertTrue(build_seed.verify_unstamped_shader_image(rt_img, non_rt_set, target_plat='ios', rt_keys=rt_set))
++            self.assertFalse(build_seed.verify_unstamped_shader_image(rt_img, non_rt_set, target_plat='ios', rt_keys=set()))
++            self.assertFalse(build_seed.verify_unstamped_shader_image(json_padded_img, {shader_key_hex}, target_plat='ios', rt_keys=rt_set))
++
++            # Loose interrupted folder b-<chain>/ (without .img or alongside .img) must be rejected
++            loose_dir = sh / 'ios' / f'b-{chain}'
++            loose_dir.mkdir(parents=True, exist_ok=True)
++            (loose_dir / f'{shader_key_hex}_b.metallib').write_bytes(b'PARTIAL_LOOSE')
++            (loose_dir / f'{shader_key_hex}_b.json').write_text('{"chain_metal":"iphoneos"}', encoding='utf-8')
++            self.assertFalse(build_seed.verify_unstamped_shader_image(loose_dir, {shader_key_hex}, target_plat='ios'))
++            refresh_img.unlink(missing_ok=True)
++            self.assertFalse(build_seed.verify_unstamped_shader_image(loose_dir, {shader_key_hex}, target_plat='ios'))
++
++    # ---- Bug 3: Windows backslash paths inside DMROMFS1 .img and build_seed.prepare_prefill ----
++
++    def test_bug3_windows_backslash_romfs_and_prepare_prefill_end_to_end(self):
++        stem = '000325b608b12e54_b'
++        old_chain = '111122223333'
++        new_chain = '999988887777'
++
++        # Build a nested DMROMFS1 image to test Image.find('sub\\file') as well as flat shader_lib images
++        nested_src = self.root / 'nested_src'
++        (nested_src / 'sub' / 'dir').mkdir(parents=True)
++        (nested_src / 'sub' / 'dir' / 'data.bin').write_bytes(b'WIN_BACKSLASH_PAYLOAD_' * 64)
++        nested_img = self.root / 'nested.img'
++        subprocess.run(
++            [sys.executable, str(REPO / 'dm' / 'tools' / 'romfs_image.py'), str(nested_src), str(nested_img)],
++            check=True,
++            capture_output=True,
++            text=True,
++        )
++
++        # 3A. Test backslash virtual path resolution, uppercase .IMG suffix, backslash-in-entry-name rejection, and non-pread reads
++        upper_img = self.root / 'NESTED_UPPER.IMG'
++        upper_img.write_bytes(nested_img.read_bytes())
++        self.assertEqual(romfs.open(f'{upper_img}\\sub\\dir\\data.bin', 'rb').read(), b'WIN_BACKSLASH_PAYLOAD_' * 64)
++
++        raw_bad = bytearray(nested_img.read_bytes())
++        pos = raw_bad.rfind(b'data.bin')
++        self.assertGreater(pos, 0)
++        raw_bad[pos:pos + 8] = b'da\\a.bin'
++        bad_img = self.root / 'bad_backslash_name.img'
++        bad_img.write_bytes(bytes(raw_bad))
++        with self.assertRaisesRegex(ValueError, 'invalid RomFS image name'):
++            romfs.Image(str(bad_img))
++
++        win_virtual_file = f'{nested_img}\\sub\\dir\\data.bin'
++        with mock.patch.object(romfs, '_os', _NoPreadOS(os)):
++            self.assertFalse(hasattr(romfs._os, 'pread'))
++            self.assertEqual(romfs.stat(win_virtual_file).st_size, len(b'WIN_BACKSLASH_PAYLOAD_' * 64))
++            self.assertEqual(list(p.name for p in romfs.Path(nested_img).glob('sub\\dir\\*.bin')), ['data.bin'])
++
++            def _read_worker(_idx):
++                with romfs.open(win_virtual_file, 'rb') as f:
++                    f.seek(4)
++                    part = f.read(17)
++                    f.seek(0)
++                    full = f.read()
++                return part, full
++
++            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
++                results = list(pool.map(_read_worker, range(18)))
++            expected_full = b'WIN_BACKSLASH_PAYLOAD_' * 64
++            for part, full in results:
++                self.assertEqual(part, expected_full[4:21])
++                self.assertEqual(full, expected_full)
++
++        # 3B. End-to-end build_seed.prepare_prefill with backslash virtual entry paths and Windows-style source paths
++        seed_dir = self.root / 'seed_win_prefill'
++        (seed_dir / 'metal-sources').mkdir(parents=True)
++        mac_src_folder = self.root / 'mac_src_tmp' / f'b-{old_chain}'
++        mac_src_folder.mkdir(parents=True)
++        (mac_src_folder / f'{stem}.metal').write_bytes(b'// metal source\n')
++        (mac_src_folder / f'{stem}.json').write_text(
++            json.dumps({'chain_metal': 'xcrun -sdk iphoneos metal', 'chain_compiler': 'cid_ios_ok'}),
++            encoding='utf-8',
++        )
++        quota = build_seed._Quota()
++        build_seed._pack_metal_sources_one(
++            str(mac_src_folder),
++            str(seed_dir / 'metal-sources' / f'b-{old_chain}.img'),
++            quota,
++        )
++
++        ios_src_dir = self.root / 'prev_ios'
++        ios_src_dir.mkdir(parents=True)
++        ios_old_img = ios_src_dir / f'b-{old_chain}.img'
++        shader_lib.write(
++            {
++                f'{stem}.metallib': b'IOS_OLD_METALLIB',
++                f'{stem}.json': json.dumps(
++                    {'chain_metal': 'xcrun -sdk iphoneos metal', 'chain_compiler': 'cid_ios_ok'}
++                ).encode('utf-8'),
++            },
++            str(ios_old_img),
++        )
++
++        # Check backslash handling in helper functions
++        self.assertEqual(build_seed._infer_prog_from_parent(r'C:\Games\Seed\programs\p1\b-111122223333.img'), 'p1')
++        self.assertEqual(shader_lib.name_of(r'C:\Temp\_zstd_dec\b-111122223333.img'), 'b-111122223333')
++
++        orig_entry_init = romfs._Entry.__init__
++
++        def _win_backslash_entry_init(entry_self, parent, name, image, k):
++            orig_entry_init(entry_self, parent, name, image, k)
++            entry_self.path = f'{os.fspath(parent)}\\{name}'
++
++        prefill_tmp = self.root / 'prefill_tmp'
++        with (
++            mock.patch.object(romfs._Entry, '__init__', _win_backslash_entry_init),
++            mock.patch.object(romfs, '_os', _NoPreadOS(os)),
++        ):
++            p_env, summary = build_seed.prepare_prefill(
++                seed_dir=seed_dir,
++                prefill_sources=[str(ios_old_img)],
++                tmp_dir=prefill_tmp,
++                gfx_api='nvn',
++                target_chain=new_chain,
++                target_targets={'ios'},
++                expected_compilers={'ios': ('xcrun -sdk iphoneos metal', 'cid_ios_ok')},
++            )
++
++        self.assertTrue(p_env)
++        self.assertIn(f'b-{old_chain}', summary['chains'])
++        staged_mac = Path(summary['prefill_mac']) / f'b-{old_chain}.img'
++        staged_ios = Path(summary['prefill_ios']) / f'b-{old_chain}'
++        self.assertTrue(staged_mac.is_file())
++        self.assertEqual((shader_lib.view(staged_mac) / f'{stem}.metal').read_bytes(), b'// metal source\n')
++        self.assertEqual((staged_ios / f'{stem}.metallib').read_bytes(), b'IOS_OLD_METALLIB')
 +
 +
 +if __name__ == '__main__':
@@ -7429,7 +8621,7 @@ index 3604a99..a62a18d 100644
 @@ -244,7 +244,7 @@ class EndToEndBuildOrder(unittest.TestCase):
              (patched / 'main.patched.bin').write_bytes(b'code')
              return g
- 
+
 -        def fake_vk_shaders(py, repo, roots, sh, env, logs, g, mac=False, provisional=False, dlc_roms=()):
 +        def fake_vk_shaders(py, repo, roots, sh, env, logs, g, mac=False, provisional=False, dlc_roms=(), **kw):
              (sh / 'vk').mkdir(parents=True, exist_ok=True)
@@ -7457,7 +8649,7 @@ index f134b4b..de2e8ae 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 6666611..eb89111 100755
+index 6666611..09f4721 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -48,6 +48,8 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -7469,6 +8661,15 @@ index 6666611..eb89111 100755
  sys.path.insert(0, str(Path(__file__).resolve().parent))
  import pack_dump   # a folder of a game's files instead of NSPs
  import pack_nup   # a game in a NUP container instead of NSPs
+@@ -1487,7 +1489,7 @@ def files_under(d):   # (relative path, stat) of every file under d, sorted; []
+         with it:
+             for e in it:
+                 if e.is_dir(follow_symlinks=False): todo.append(e.path)
+-                else: out.append((os.path.relpath(e.path, d), e.stat(follow_symlinks=False)))
++                else: out.append((os.path.relpath(e.path, d).replace('\\', '/'), e.stat(follow_symlinks=False)))
+     return sorted(out, key=lambda x: x[0])
+
+
 @@ -1893,7 +1895,7 @@ def extract_dump(ex, name, src, app, total=None):   # one version of a dump fold
  def packed_romfs(repo, game, app):
      source = rfs.source(game)
@@ -7490,7 +8691,37 @@ index 6666611..eb89111 100755
      nrrs = _nrr_files(romfs)   # Super Smash Bros. Ultimate keeps them in a folder named .nrr
      kf = dst.with_name(dst.name + '.key')
      if not nrrs:
-@@ -2710,15 +2717,35 @@ def chain_tables(py, repo, sh, env, logs, g, chain):
+@@ -2703,22 +2710,82 @@ def lib_head(lib):
+     return f'# chain {shader_lib.name_of(lib)} inputs {stamp["inputs"]}' if stamp.get('inputs') else None
+
+
+-def chain_tables(py, repo, sh, env, logs, g, chain):
++def _table_head_matches(line, want):
++    h = (line or '').rstrip('\r\n')
++    return bool(want) and (h == want or h.startswith(want + ' '))
++
++
++def _tables_agree_on_head(g, sh, seed_dir, want):
++    if not want: return False
++    cand_roots = [sh / 'tables']
++    if seed_dir is not None: cand_roots.append(Path(seed_dir) / 'shader/tables')
++    for name, _, _ in CHAIN_TABLES:
++        cands = [g.table(name), *(r / name for r in cand_roots)]
++        matched = False
++        for c in cands:
++            try: head = c.read_text(encoding='utf-8', errors='replace').partition('\n')[0]
++            except OSError: continue
++            if _table_head_matches(head, want):
++                matched = True
++                break
++        if not matched: return False
++    return True
++
++
++def chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=None):
+     """c1_full.tsv (c1_guard.py: shaders whose c1 reads are not proven bounded) and cb_extent.tsv (cb_extent.py: how far each shader reads into its uniform blocks) from the Mac outputs of the
+     shader build (sh/cache/b-<chain>/), into the profile folder. They are not in the repository (git ignores them): they follow from the shaders this Mac built, so every pack makes its own.
+     A full dmsh_build.py run makes both; this makes those missing or not naming the library's stamp again, which the host would ignore (every c1 its own 64 KiB, whole uniform bindings
      copied; GitHub issue #78). True when both name it; False when the library has no stamp (no full build's Mac outputs to make them from)"""
      lib = sh / 'cache' / f'b-{chain}'
      want = lib_head(lib)
@@ -7499,27 +8730,46 @@ index 6666611..eb89111 100755
 +    if not want:
 +        want = lib_head(sh / 'ios' / f'b-{chain}')
 +        if not want: return False
++        cand_dirs = [staged]
++        if seed_dir is not None: cand_dirs.append(Path(seed_dir) / 'shader/tables')
 +        for name, _, _ in CHAIN_TABLES:
 +            p = g.table(name)
-+            try: head = p.read_text(errors='replace').partition('\n')[0]
++            try: head = p.read_text(encoding='utf-8', errors='replace').partition('\n')[0]
 +            except OSError: head = ''
-+            if head.startswith(want + ' '): continue
-+            src = staged / name
-+            try: shead = src.read_text(errors='replace').partition('\n')[0]
-+            except OSError: shead = ''
-+            if not shead.startswith(want + ' '): return False
++            if _table_head_matches(head, want):
++                try:
++                    staged.mkdir(parents=True, exist_ok=True)
++                    dst_t = staged / name
++                    if p.is_file() and (not dst_t.is_file() or p.resolve() != dst_t.resolve()): shutil.copyfile(p, dst_t)
++                except OSError: pass
++                continue
++            chosen_src = None
++            for cdir in cand_dirs:
++                src = cdir / name
++                try: shead = src.read_text(encoding='utf-8', errors='replace').partition('\n')[0]
++                except OSError: shead = ''
++                if _table_head_matches(shead, want):
++                    chosen_src = src
++                    break
++            if chosen_src is None: return False
 +            p.parent.mkdir(parents=True, exist_ok=True)
-+            shutil.copyfile(src, p)
++            shutil.copyfile(chosen_src, p)
++            try:
++                staged.mkdir(parents=True, exist_ok=True)
++                dst_t = staged / name
++                if not dst_t.is_file() or chosen_src.resolve() != dst_t.resolve(): shutil.copyfile(chosen_src, dst_t)
++            except OSError: pass
 +        return True
      for name, tool, step in CHAIN_TABLES:
          p = g.table(name)
-         try: head = p.read_text(errors='replace').partition('\n')[0]
+-        try: head = p.read_text(errors='replace').partition('\n')[0]
++        try: head = p.read_text(encoding='utf-8', errors='replace').partition('\n')[0]
          except OSError: head = ''
 -        if head == want or head.startswith(want + ' '): continue
 -        PROG.set(step=step)
 -        run([py, repo / 'dm/gfx/tools' / tool, lib, p], logs / f'{tool[:-3]}.log', env=dict(env, DMSH_TABLE_MEMO=str(sh / 'cache')))   # the shader build's memo (c1_guard.py)
 -        say(f'{name} ' + (f'named {" ".join(head.split()[2:5])}' if head.startswith('# chain ') else 'names no library' if head else 'missing') + f': made for {want[2:]} ({p})')
-+        if not (head == want or head.startswith(want + ' ')):
++        if not _table_head_matches(head, want):
 +            PROG.set(step=step)
 +            run([py, repo / 'dm/gfx/tools' / tool, lib, p], logs / f'{tool[:-3]}.log', env=dict(env, DMSH_TABLE_MEMO=str(sh / 'cache')))   # the shader build's memo (c1_guard.py)
 +            say(f'{name} ' + (f'named {" ".join(head.split()[2:5])}' if head.startswith('# chain ') else 'names no library' if head else 'missing') + f': made for {want[2:]} ({p})')
@@ -7529,38 +8779,86 @@ index 6666611..eb89111 100755
 +            if p.is_file() and (not dst_t.is_file() or p.resolve() != dst_t.resolve()): shutil.copyfile(p, dst_t)
 +        except OSError: pass
      return True
- 
- 
-@@ -3264,7 +3291,7 @@ def ios_wants_pulling(g, gpus, prepare_xcode, env):
+
+
+@@ -3076,9 +3143,11 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, g, provisional=False, o
+
+
+ def shader_keys(g, source_prefix=''):   # the shaders dmsh_build.py builds, shared by progress and the stale-library event
++    p = g.table('shader_map.tsv')
++    if not p.is_file(): return set()
+     keys = set()
+-    for ln in g.table('shader_map.tsv').read_text(errors='replace').splitlines():
+-        c = ln.rstrip('\n').split('\t')
++    for ln in p.read_text(encoding='utf-8', errors='replace').splitlines():
++        c = ln.rstrip('\r\n').split('\t')
+         if len(c) > 4 and c[0].endswith('.bin') and c[4].startswith(source_prefix): keys.add(c[3])
+     return keys
+
+@@ -3247,8 +3316,15 @@ def pack_libraries(sh, chain, pull=None):
+             last = now
+             PROG.set(step=step, done=done, total=total, unit='files', note=amount(size, 'B') if size else '')
+         return on_progress
+-    shader_lib.pack(sh / 'cache' / f'b-{chain}', say, on_progress=report('writing the Mac library image'))
+-    shader_lib.pack(sh / 'ios' / f'b-{chain}', say, leave_out=pull is False, on_progress=report('writing the iOS library image'))
++    mac_lib = sh / 'cache' / f'b-{chain}'
++    ios_lib = sh / 'ios' / f'b-{chain}'
++    mac_stamp = shader_lib.read_stamp(mac_lib)
++    shader_lib.pack(mac_lib, say, on_progress=report('writing the Mac library image'))
++    if not mac_stamp:
++        mac_stamp = shader_lib.read_stamp(mac_lib)
++    if mac_stamp.get('game') and mac_stamp.get('inputs') and shader_lib.has_library(ios_lib) and not shader_lib.read_stamp(ios_lib):
++        shader_lib.ensure_stamp(ios_lib, mac_stamp['game'], mac_stamp['inputs'])
++    shader_lib.pack(ios_lib, say, leave_out=pull is False, on_progress=report('writing the iOS library image'))
+
+
+ def ios_gpus(gpu_option, g):
+@@ -3264,7 +3340,7 @@ def ios_wants_pulling(g, gpus, prepare_xcode, env):
      return (env.get('IOS_PULL') or '1') == '1'
- 
- 
+
+
 -def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, seen=None, pull=None):
 +def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, seen=None, pull=None, seed_dir=None, prefill_sources=None, from_seed=False):
      """The iOS shader libraries (dmsh_build.py, which also builds the Mac's into sh/cache when the build wants them), or with mac only the Mac's (a Mac-only build: no IOSOUT). Returns the folder the host takes
      them from. Reused when the shader package (pkg_key, its content; None never reuses) and the chain's tools, the translator's bytes, profile and compilers are as at the last successful build:
      dmsh_build.py would only restore every shader from its cache (63,000 for Breath of the Wild: about 100 s). The key of the iOS libraries is sh/ios/b-<chain>.key, that of the Mac's
-@@ -3298,10 +3325,19 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3298,10 +3374,34 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          key = fingerprint(pkg_key, ('files', chain_files(repo)), translator_key(xlate), shader_profile_key(py, repo, env, g), ('files', [pso_pairs, geo_pairs]), *toolchain(repo, env),
                            {k: env.get(k) for k in ('XLATE_DEBUG', 'XLATE_REDUCED')}, *((seen,) if seen else ()), env=env)
          note = next((n for k in ((kmac,) if seen else (kmac, kf) if mac else (kf,)) if (n := reused(k, key)) is not None), None)
-+        if note is None and from_seed and not seen and shader_lib.has_library(libs):
++        if not seen and shader_lib.has_library(libs):
 +            stamp = shader_lib.read_stamp(libs)
-+            r = subprocess.run([str(py), str(repo / 'dm/gfx/tools/dmsh_chain.py'), '--inputs'], env=dict(env, DM_GAME=g.id), capture_output=True, text=True)
-+            cur_in = r.stdout.split()[-1] if r.returncode == 0 and r.stdout.split() else None
-+            if stamp.get('game') == g.id and cur_in and stamp.get('inputs') == cur_in:
-+                note = 'seeded'
++            if not stamp or (note is None and from_seed):
++                r = subprocess.run([str(py), str(repo / 'dm/gfx/tools/dmsh_chain.py'), '--inputs'], env=dict(env, DM_GAME=g.id), capture_output=True, text=True)
++                cur_in = r.stdout.split()[-1] if r.returncode == 0 and r.stdout.split() else None
++                if cur_in:
++                    if not stamp and (note is not None or from_seed):
++                        want_head = f'# chain b-{chain} inputs {cur_in}'
++                        tables_ok = _tables_agree_on_head(g, sh, seed_dir, want_head) or (mac and note is not None)
++                        non_rt_keys, rt_keys = build_seed.shader_map_keys_split(g.table('shader_map.tsv'))
++                        keys_ok = build_seed.verify_unstamped_shader_image(
++                            libs,
++                            non_rt_keys,
++                            target_plat='mac' if mac else 'ios',
++                            rt_keys=rt_keys,
++                        )
++                        if tables_ok and keys_ok:
++                            shader_lib.ensure_stamp(libs, g.id, cur_in)
++                            stamp = shader_lib.read_stamp(libs)
++                    if note is None and from_seed and stamp.get('game') == g.id and stamp.get('inputs') == cur_in:
++                        note = 'seeded'
          # the libraries are the last build's, so are tables that name their stamp; a missing or stale one is made from that build's Mac outputs, and without them the step runs again
          lost_pull = pull and not mac and not seen and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
          if lost_pull: say('the app now needs the pulling vertex libraries, which this image left out: building them')
-         if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain)):
+-        if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain)):
++        if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=seed_dir)):
 +            if key and not (kmac if mac else kf).is_file():
-+                try: (kmac if mac else kf).write_text(f'{key}\n{note}\n')
++                try: (kmac if mac else kf).write_text(f'{key}\n{note}\n', encoding='utf-8')
 +                except OSError: pass
              if not seen: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain); pack_libraries(sh, chain, None if mac else pull)   # folders from before this become the one file here
              PROG.end(f'{note}, reused (inputs unchanged)'); return out
      else: key = None
-@@ -3334,11 +3370,53 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3334,12 +3434,54 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
              + f'; {n:,} base libraries scheduled (including cache restores; later builds reuse as before)')
      if mac and not seen and g.table('shader_seen.tsv').is_file():
          say(f'building the whole shader map, {len(shader_keys(g)):,} shaders: hours for a large one the first time. --seen-shaders builds only the {len(seen_listed(g)):,} the profile\'s playtests used, in minutes; areas they do not cover then draw incomplete')
@@ -7569,6 +8867,7 @@ index 6666611..eb89111 100755
 -        if not mac: shader_lib.remove_image(ios / f'b-{chain}')
 -    run([py, repo / 'dm/gfx/tools/own_compilers.py', sh / 'pkg', out if seen else sh / 'cache', *(seen or ())], log, env=benv)
 -    PROG.watch(None)
+-    if not seen and not chain_tables(py, repo, sh, env, logs, g, chain): raise BuildError(f'no stamped Mac shader outputs in {sh / "cache" / f"b-{chain}"} (inputs.tsv): dmsh_build.py did not finish a full build')
 +    prefill_tmp = None
 +    try:
 +        if not seen and (from_seed or seed_dir or prefill_sources or g.table('shader_map.tsv').is_file()) and not shader_keys(g):
@@ -7616,19 +8915,20 @@ index 6666611..eb89111 100755
 +    finally:
 +        PROG.watch(None)
 +        if prefill_tmp is not None: rmtree(prefill_tmp)
-     if not seen and not chain_tables(py, repo, sh, env, logs, g, chain): raise BuildError(f'no stamped Mac shader outputs in {sh / "cache" / f"b-{chain}"} (inputs.tsv): dmsh_build.py did not finish a full build')
++    if not seen and not chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=seed_dir): raise BuildError(f'no stamped Mac shader outputs in {sh / "cache" / f"b-{chain}"} (inputs.tsv): dmsh_build.py did not finish a full build')
      what = 'Mac' if mac else 'iOS'
      n = sum(1 for _ in shader_lib.view(libs).glob('*_b.metallib')) if shader_lib.exists(libs) else 0   # the image dmsh_build.py writes (a folder from an older chain)
-@@ -3465,7 +3543,7 @@ def layer_root_inputs(roots, dlc_roms, provisional, api=None, repo=None):
+     if n == 0: raise BuildError(f'no {what} shader libraries in {libs}')
+@@ -3465,7 +3607,7 @@ def layer_root_inputs(roots, dlc_roms, provisional, api=None, repo=None):
      return out + dlc_inputs(dlc_roms)
- 
- 
+
+
 -def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(), mac_out=None):
 +def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(), mac_out=None, from_seed=False):
      """What build_vk_shaders and build_gl_shaders share: dm/gfx/tools/<api>_shaders.py on the roots → sh/<api>/ for the Mac and, unless mac (a Mac-only build), sh/ios/<api>/ for the iPhone.
      Returns the folder the host (DM_MSL_DIR) or build_ipa.sh (MSL_IOS) takes the libraries from. key: the inputs' fingerprint (None never reuses). Each target checks only its own
      stamp and complete outputs (<api>_shaders.metallib and <api>_shaders.tsv; sh/<api>.key for the Mac, sh/ios/<api>.key for iOS), and a dual-target run verifies both expected
-@@ -3483,8 +3561,16 @@ def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(
+@@ -3483,8 +3625,16 @@ def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(
          if missing: raise BuildError(f'no {target} {name} shader output ({", ".join(missing)}) in {d / api}')
      stamp = kmac if mac else kf
      note = reused(stamp, key) if key and complete(out) else None
@@ -7646,10 +8946,10 @@ index 6666611..eb89111 100755
      PROG.set(step='translating')
      rmtree(kmac); rmtree(mac_out / api)
      if not mac: rmtree(kf); rmtree(ios / api)
-@@ -3507,28 +3593,29 @@ def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(
+@@ -3507,28 +3657,29 @@ def layer_shaders(py, repo, api, name, roots, sh, key, logs, env, mac, options=(
      return out
- 
- 
+
+
 -def build_vk_shaders(py, repo, roots, sh, env, logs, g, reuse=True, mac=False, provisional=False, dlc_roms=()):
 +def build_vk_shaders(py, repo, roots, sh, env, logs, g, reuse=True, mac=False, provisional=False, dlc_roms=(), from_seed=False):
      """A Vulkan game's SPIR-V shaders (roots: the RomFS, NSO, and a run-time capture folder; dlc_roms: optional DLC roots) → one Metal library each for the Mac (sh/vk/) and the iPhone (sh/ios/vk/, what build_ipa.sh takes from MSL_IOS;
@@ -7659,12 +8959,12 @@ index 6666611..eb89111 100755
                        ('files', tool_files(repo)), ('files', profile_files(g)), *toolchain(repo, env), env=env) if reuse else None
 -    return layer_shaders(py, repo, 'vk', 'Vulkan', [*roots, *dlc_roms], sh, key, logs, env, mac)
 +    return layer_shaders(py, repo, 'vk', 'Vulkan', [*roots, *dlc_roms], sh, key, logs, env, mac, from_seed=from_seed)
- 
- 
+
+
  def require_glslang(env):
      if not shutil.which('glslangValidator', path=env['PATH']): raise BuildError('glslangValidator not found (brew install glslang): it compiles an OpenGL game\'s GLSL shaders')
- 
- 
+
+
 -def build_gl_shaders(py, repo, roots, sh, env, logs, g, reuse=True, mac=False, provisional=False, fixed=False, mac_out=None, dlc_roms=()):
 +def build_gl_shaders(py, repo, roots, sh, env, logs, g, reuse=True, mac=False, provisional=False, fixed=False, mac_out=None, dlc_roms=(), from_seed=False):
      """An OpenGL game's GLSL sources (roots: the RomFS, main, a run-time capture folder; dlc_roms: optional DLC roots) → one Metal library each for the Mac (sh/gl/) and the iPhone (sh/ios/gl/, what build_ipa.sh takes from MSL_IOS;
@@ -7678,19 +8978,19 @@ index 6666611..eb89111 100755
 -    return layer_shaders(py, repo, 'gl', 'GL', [*roots, *dlc_roms], sh, key, logs, env, mac, ('--fixed-function',) if fixed else (), mac_out=mac_out)
 +    kw = {'mac_out': mac_out} if mac_out is not None else {}
 +    return layer_shaders(py, repo, 'gl', 'GL', [*roots, *dlc_roms], sh, key, logs, env, mac, ('--fixed-function',) if fixed else (), from_seed=from_seed, **kw)
- 
- 
+
+
  class PsoLines:
-@@ -3960,7 +4047,7 @@ def mac_app_name(name):   # the app's file name: the game name with the characte
+@@ -3960,7 +4111,7 @@ def mac_app_name(name):   # the app's file name: the game name with the characte
      return re.sub(r'\s*[:/]\s*', ' - ', name).strip(' .-') or 'nxnative'
- 
- 
+
+
 -def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None, package=''):
 +def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None, package='', romfs_dir=None):
      """The last stage of PLATFORM 'mac-app': pack the Mac app (dm/mac/pack_app.py) from what a Mac-only build made: the Mac host and font (mac_host), the packed version's RomFS and rewritten
      modules, the Mac shader libraries (msl: <shader>/cache, whose b-<chain> goes in, or a Vulkan or GL game's <shader>, whose vk / gl goes in), the DLC, the profile's tables (with the shader pairs
      the pipeline prebuild reads), the pipeline archive made offline for this Mac (mac_pso; gpus: --gpu / PSO_GPUS; prebake: --prewarm-host), the launcher settings and an environment file.
-@@ -3974,7 +4061,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+@@ -3974,7 +4125,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
      settings = work / 'app/launcher.json'; settings.parent.mkdir(parents=True, exist_ok=True)
      run([py, repo / 'dm/games/settings.py', g.id, patched, control or game / 'control.nacp', settings,
           *(r['patched'] for r in (programs or {}).values())], logs / 'mac_settings.log', env=dict(env, GFXAPI=gfx, SETTINGS_PLATFORM='mac', DM_LANG=lang))
@@ -7700,7 +9000,7 @@ index 6666611..eb89111 100755
             '--font', font, '--title-id', f'{app:016X}', '--name', name, '--bundle-id', bundle_id, '--lang', lang, '--sign', sign or '-']
      split_pairs = work / 'shader/pso_pairs.tsv'   # the split's copy of pso_pairs.tsv, for a profile without the table (as mac_run's DM_PSO_PAIRS)
      for opt, v in (('--version', version), ('--package-version', package), ('--category', g.get('app_category')), ('--marker', g.get('romfs_marker')), ('--aoc', aoc), ('--icon', icon),
-@@ -3984,7 +4072,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+@@ -3984,7 +4136,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
                     ('--control', control or game / 'control.nacp')):   # the game's name in each language (DMTitleNames), from the same control data as its languages
          if v: cmd += [opt, v]
      for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
@@ -7710,7 +9010,7 @@ index 6666611..eb89111 100755
      unchanged = False
      def line(ln):
          nonlocal unchanged
-@@ -4037,6 +4126,11 @@ def parse_args(argv):
+@@ -4037,6 +4190,11 @@ def parse_args(argv):
                      'it must be one the game supports, which the console lists')
      ap.add_argument('--romfs-from', action='append', metavar='IMAGE', help='a RomFS image of this game an earlier build left (a Mac app\'s Contents/Resources/romfs.img, the launcher\'s games/<title ID>/romfs.img), '
                      'taken instead of extracting the image again when the identity file beside it (<image>.id) names this title and version, its SHA-256 matches, and its files are the ones the packages hold; may be given more than once')
@@ -7722,7 +9022,7 @@ index 6666611..eb89111 100755
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
      ap.add_argument('--work-dir', help='the game\'s build folder, used as it is (default: the WORK_DIR setting, else <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA or Mac app defaults to the folder holding it')
      ap.add_argument('--env-file', help='environment switches for a diagnostic build (one KEY=VALUE per line)')
-@@ -4209,6 +4303,10 @@ def say_game(app, name, version, bundle_id, out, icon):
+@@ -4209,6 +4367,10 @@ def say_game(app, name, version, bundle_id, out, icon):
  def say_push_romfs(image, bundle_id):
      """The command that puts a --romfs separate build's game files on the phone. The image is the extraction's RomFS.img, which stays where it is while the game files are unchanged (the extraction is reused),
      so the command is needed once per game and version, and again only when the image changed: the app compares its identity (size and a hash of the index) with the one it was built for and says so when it differs"""
@@ -7733,8 +9033,8 @@ index 6666611..eb89111 100755
      say('the game files are not in this build. Copy them to the phone once, with the app installed (it is needed again only when the image changed, a new game version or another extraction):')
      PROG.say(f'  scripts/push_romfs.sh <device UDID> {bundle_id} "{image}"')
      # the file on disk, as build_ipa.sh's [ -f "$ROMFS" ] decides whether romfs.id is written: rfs.source() is a romfs.Path, whose is_dir() is True for an image's root (GitHub issue #530)
-@@ -4270,13 +4368,15 @@ def profile_derivation_reason(g, pkg_ver, have, alias=None, app=None):
- 
+@@ -4270,13 +4432,15 @@ def profile_derivation_reason(g, pkg_ver, have, alias=None, app=None):
+
  def report_profile_status(g, reg, pkg_ver, derived, provisional, artifact='IPA', patched=None):
      """Keep build-specific warnings visible for the IPA, the Xcode project and a Mac-only build"""
 -    disp = g.builds()[pkg_ver]['display'] if derived else ''
@@ -7753,10 +9053,10 @@ index 6666611..eb89111 100755
              say(f'this {artifact} uses the registered {pkg_ver} ({disp}) builds and every fix for them, with derived shader tables ({derived})')
          elif g.title_id != reg.title_id and not other and pkg_ver in reg.builds():   # a registered build under another title ID (same_build): every fix applies
              say(f'this {artifact} is game profile {reg.id}\'s {pkg_ver} ({disp}) under title ID {g.title_id:016X}: its settings and every fix for its builds, with shaders split from this title\'s own files')
-@@ -4331,6 +4431,471 @@ def reconcile_provisional_marker(g, rom):
+@@ -4331,6 +4495,482 @@ def reconcile_provisional_marker(g, rom):
      return type(g)(g.dir)
- 
- 
+
+
 +def _clone_or_link_file(src, dst):
 +    """Materialize src at dst atomically via APFS clone, hardlink fallback, or copy."""
 +    src_p, dst_p = Path(src), Path(dst)
@@ -8166,7 +9466,7 @@ index 6666611..eb89111 100755
 +    g_map_pop = g_map.is_file() and build_seed._tsv_is_populated(g_map, 'shader_map.tsv')
 +    seed_map = next(
 +        (p for p in (work / 'shader/tables/shader_map.tsv', (seed_dir / 'shader/tables/shader_map.tsv') if seed_dir else None)
-+         if p is not None and p.is_file() and not p.is_symlink()),
++         if p is not None and p.is_file() and not p.is_symlink() and build_seed._tsv_is_populated(p, 'shader_map.tsv')),
 +        None,
 +    )
 +    if g_map_pop and seed_map is not None and not build_seed.shader_maps_match(seed_map, g_map):
@@ -8175,6 +9475,8 @@ index 6666611..eb89111 100755
 +    pkg_check = build_seed.inspect_shader_pkg_files(pkg_dir, active_map)
 +    if not pkg_check['has_bins']:
 +        return 'empty_pkg', '0 .bin files'
++    if active_map is None:
++        return 'missing_shader_map', g.id
 +    if pkg_check['missing_bins']:
 +        missing = ', '.join(pkg_check['missing_bins'][:3])
 +        if len(pkg_check['missing_bins']) > 3:
@@ -8212,6 +9514,15 @@ index 6666611..eb89111 100755
 +            'Rebuild the game from game packages to regenerate the build seed',
 +            f'build seed shader_map.tsv differs from {g.id}: will re-split shader package from available RomFS and refresh the seed',
 +        )
++    if reason == 'missing_shader_map':
++        return (
++            f'build seed for {g.id} has no shader_map.tsv for this engine version, '
++            'and no matching RomFS image is available to re-split its shaders. '
++            'Pass --romfs-from with the game RomFS image or rebuild from game packages to refresh the build seed',
++            f'build seed for {g.id} has no shader_map.tsv for this engine version and needs a full GLSLC capture. '
++            'Rebuild the game from game packages to regenerate the build seed',
++            f'build seed for {g.id} has no shader_map.tsv: will re-split shaders from available RomFS and refresh the seed',
++        )
 +    return (
 +        f'build seed shader package ({pkg_dir}) is empty or missing required shader data ({detail}), '
 +        'and no matching RomFS image is available to re-split it. '
@@ -8225,7 +9536,7 @@ index 6666611..eb89111 100755
  def main(args=None):
      with contextlib.ExitStack() as cleanup:
          return _main(args, cleanup)
-@@ -4339,11 +4904,12 @@ def main(args=None):
+@@ -4339,11 +4979,12 @@ def main(args=None):
  def _main(args, cleanup):
      args = args or parse_args([])
      PROG.mode = progress_mode(args.progress or PROGRESS)
@@ -8243,7 +9554,7 @@ index 6666611..eb89111 100755
      here = Path(globals().get('__file__') or sys.argv[0]).resolve()
      if sys.version_info < (3, 12): raise BuildError('Direct RomFS image builds require Python 3.12 or newer')
      repo = find_repo(here)
-@@ -4374,19 +4940,16 @@ def _main(args, cleanup):
+@@ -4374,19 +5015,16 @@ def _main(args, cleanup):
      if romfs_mode == 'separate' and not keep: raise BuildError('--romfs separate requires --keep-extracted: the image must remain available for the one-time transfer to the phone')
      shader_files = SHADER_FILES if args.shader_files is None else args.shader_files
      if shader_files and (mac or prepare_xcode): raise BuildError('SHADER_FILES / --shader-files shapes the IPA for install tools that cannot copy a large file: it cannot be combined with ' + (f'--platform {platform}' if mac else '--prepare-xcode, which Xcode installs'))
@@ -8272,7 +9583,7 @@ index 6666611..eb89111 100755
      user_icon = icon_file(args.icon or ICON, '--icon / ICON'); spare_icon = icon_file(args.fallback_icon or FALLBACK_ICON, '--fallback-icon / FALLBACK_ICON')
      sys.path.insert(0, str(repo / 'dm/games')); import game as gamemod   # game profiles
      global pg; import profile_guess as pg   # dm/games: a provisional profile's keys from the game files and from the heap check
-@@ -4401,161 +4964,368 @@ def _main(args, cleanup):
+@@ -4401,161 +5039,368 @@ def _main(args, cleanup):
      env['DM_PYTHON'] = py
      want = args.title_id or TITLE_ID
      if want and not re.fullmatch(r'[0-9A-Fa-f]{16}', want): raise BuildError(f'--title-id / TITLE_ID takes a title ID, 16 hex digits: {want}')
@@ -8794,7 +10105,7 @@ index 6666611..eb89111 100755
      if not app_name and not (mac and not mac_pack): raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
      team_id = resolve_team_id(args, env, saved_signing, prepare_xcode)
      bundle_id = resolve_bundle_id(app, args, env, saved_signing, team_id, mac=mac, shell_fw=shell_fw)
-@@ -4565,6 +5335,8 @@ def _main(args, cleanup):
+@@ -4565,6 +5410,8 @@ def _main(args, cleanup):
      # the app version is the packed version's display version (app_display_version): never the base game's when an update is packed (#953)
      if mac_pack and picks[pkg_ver][1] is not None:
          app_version = app_display_version(g, game, base, True) or nacp.bundle_version(g.builds().get(pkg_ver, {}).get('display', '')) or nup_label
@@ -8803,7 +10114,7 @@ index 6666611..eb89111 100755
      else:
          app_version = app_version_of(game, None if nup else base, g, pkg_ver, nup_label, nup_base=fam['base'] if nup else None)
      if mac_pack and not (args.out or OUT_IPA): out_ipa = work.parent / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
-@@ -4578,10 +5350,10 @@ def _main(args, cleanup):
+@@ -4578,10 +5425,10 @@ def _main(args, cleanup):
          say_game(app, app_name, app_version or '1.0', bundle_id, None if prepare_xcode else out_ipa, icon)
      # the game language: Horizon gives the game one of the languages its control data lists (the packed version's, which an update may extend), so the one packed must be among them
      control = languages_control(game, base)
@@ -8814,10 +10125,10 @@ index 6666611..eb89111 100755
      say(f'game language: {lang} ({dict(nacp.LANGUAGES)[lang]})' + (f', the game has no {want_lang}' if lang != want_lang else '')
 -        + (f'; the game\'s languages: {" ".join(have)}' if have else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
 +        + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
- 
+
      patched = work / f'patched_{pkg_ver}'
      g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional)
-@@ -4589,102 +5361,161 @@ def _main(args, cleanup):
+@@ -4589,102 +5436,161 @@ def _main(args, cleanup):
      chain_header(py, repo, env, logs)   # before any host is built
      if provisional or derived:   # (provisional) the heap check, then the region check (both only change keys the host is built with, not the rewrite or the shader steps)
          provisional_prep(py, repo, env, logs, g)
@@ -9037,7 +10348,7 @@ index 6666611..eb89111 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -4694,9 +5525,10 @@ def _main(args, cleanup):
+@@ -4694,9 +5600,10 @@ def _main(args, cleanup):
          nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
@@ -9049,7 +10360,7 @@ index 6666611..eb89111 100755
          g = finalize_provisional_programs(g, child_runs, provisional)
          merge_games_dir(env, [r.get('profile_dir') for r in child_runs.values()])
          host, font = mac_host(py, repo, work, env, logs, g)
-@@ -4710,6 +5542,7 @@ def _main(args, cleanup):
+@@ -4710,6 +5617,7 @@ def _main(args, cleanup):
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -9057,9 +10368,9 @@ index 6666611..eb89111 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -4718,8 +5551,10 @@ def _main(args, cleanup):
+@@ -4718,8 +5626,10 @@ def _main(args, cleanup):
          return
- 
+
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
 -        rmtree(work / 'tmp'); return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
 -    programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=fam.get('base_version', 0))
@@ -9070,7 +10381,7 @@ index 6666611..eb89111 100755
      g = finalize_provisional_programs(g, programs, provisional)
      merge_games_dir(env, [r.get('profile_dir') for r in programs.values()])
      if programs and romfs_mode == 'separate': raise BuildError('a game of several programs keeps its files in the app (ROMFS / --romfs bundle): Documents holds one RomFS image, one program\'s')
-@@ -4730,11 +5565,25 @@ def _main(args, cleanup):
+@@ -4730,11 +5640,25 @@ def _main(args, cleanup):
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
@@ -9098,7 +10409,7 @@ index 6666611..eb89111 100755
      if env_file: ipa_env['DM_ENV_FILE'] = str(Path(os.path.expanduser(env_file)).resolve())
      show_fps = SHOW_FPS if args.show_fps is None else args.show_fps
      ipa_env['DM_SHOW_FPS'] = '1' if show_fps else '0'
-@@ -4758,8 +5607,12 @@ def _main(args, cleanup):
+@@ -4758,8 +5682,12 @@ def _main(args, cleanup):
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -9112,7 +10423,7 @@ index 6666611..eb89111 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -4770,6 +5623,7 @@ def _main(args, cleanup):
+@@ -4770,6 +5698,7 @@ def _main(args, cleanup):
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -9120,7 +10431,7 @@ index 6666611..eb89111 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -4789,6 +5643,7 @@ def _main(args, cleanup):
+@@ -4789,6 +5718,7 @@ def _main(args, cleanup):
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
