@@ -137,7 +137,7 @@ import NXModel
         if let main = NSScreen.main { XCTAssertEqual(launches.first?.environment["DM_SCREEN"], GameStart.displayID(of: main).map(String.init), "the game opens on the launcher's display") }
         XCTAssertEqual(launches.first?.environment["DM_FULLSCREEN"], "1", "console mode plays fullscreen whatever Display says")
         XCTAssertEqual(launches.first?.game.titleID, titleID)
-        let expected = launches.first.map { GameStart.environment(for: $0.game, library: GameLibrary(file: temporary.appendingPathComponent("other.json")), controls: layout, repo: "", labels: { L10n.string($0, .en) }, fullscreen: true, homeMenu: true) }
+        let expected = launches.first.map { GameStart.environment(for: $0.game, library: GameLibrary(file: temporary.appendingPathComponent("other.json")), controls: layout, repo: "", labels: { L10n.string($0, .en) }, lang: .en, fullscreen: true, homeMenu: true) }
         XCTAssertEqual(launches.first?.environment, expected, "the same function the desktop Play uses, with the console's fullscreen and Home menu")
     }
 
@@ -282,7 +282,7 @@ import NXModel
         XCTAssertEqual(environment["DM_LAUNCHER_BUNDLE_ID"], Bundle.main.bundleIdentifier, "the game hands the front back to this app")
         // the desktop's Play stays as it was: no Home menu row, five texts
         let game = try XCTUnwrap(library.games.first)
-        let desktop = GameStart.environment(for: game, library: library, controls: layout, repo: "", labels: { L10n.string($0, .en) })
+        let desktop = GameStart.environment(for: game, library: library, controls: layout, repo: "", labels: { L10n.string($0, .en) }, lang: .en)
         XCTAssertNil(desktop["DM_HOME_MENU_LAUNCHER"])
         XCTAssertNil(desktop["DM_LAUNCHER_BUNDLE_ID"])
         XCTAssertEqual(desktop["DM_HOME_QUIT_TEXT"]?.components(separatedBy: "\n").count, 5)
