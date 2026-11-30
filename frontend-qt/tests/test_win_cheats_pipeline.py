@@ -209,12 +209,113 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
         self.assertIn('[No Fog]', merged_text)
         self.assertIn('52800040', merged_text)
 
-        # 4. Offline degrades cleanly without raising
-        def fake_offline(req, timeout=5.0):
-            raise urllib.error.URLError('offline')
+        # 4. Network timeouts/errors return 'network_error' (distinct from HTTP 404 'not_found')
+        def fake_timeout(req, timeout=5.0):
+            raise TimeoutError('timed out')
 
-        res3 = ch.fetch_online_cheats(tid, bid, str(self.dir / 'offline_dir'), urlopen=fake_offline)
-        self.assertEqual(res3.status, 'offline')
+        res3 = ch.fetch_online_cheats(tid, bid, str(self.dir / 'offline_dir'), urlopen=fake_timeout)
+        self.assertEqual(res3.status, 'network_error')
+        rec3 = ch.CheatFiles.load_fetch_receipt(str(self.dir / 'offline_dir'), bid)
+        self.assertIsNotNone(rec3)
+        assert rec3 is not None
+        self.assertEqual(rec3.status, 'network_error')
+
+        # 5. All sources returning HTTP 404 return 'not_found'
+        def fake_404(req, timeout=5.0):
+            raise urllib.error.HTTPError(req.full_url, 404, 'Not Found', {}, None)
+
+        res4 = ch.fetch_online_cheats(tid, bid, str(self.dir / 'not_found_dir'), urlopen=fake_404)
+        self.assertEqual(res4.status, 'not_found')
+
+        # 6. Direct raw.githubusercontent.com timeout falls back to GitHub mirrors (e.g. ghfast.top)
+        # and subsequent sources reuse the working mirror without re-stalling on direct.
+        seen_urls: list[str] = []
+
+        def fake_mirror_fallback(req, timeout=5.0):
+            url = req.full_url
+            seen_urls.append(url)
+            if url.startswith('https://raw.githubusercontent.com/'):
+                raise TimeoutError('direct raw.githubusercontent.com timed out')
+            if url.startswith('https://ghfast.top/https://raw.githubusercontent.com/'):
+                if '/cheats/' in url:
+                    return _FakeResponse(json.dumps(db_primary).encode('utf-8'))
+                raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+            raise urllib.error.URLError('other mirror down')
+
+        res5 = ch.fetch_online_cheats(tid, bid, str(self.dir / 'mirror_dir'), urlopen=fake_mirror_fallback)
+        self.assertEqual(res5.status, 'found')
+        self.assertEqual(res5.entry_count, 2)
+        self.assertTrue(seen_urls[0].startswith('https://raw.githubusercontent.com/'))
+        self.assertTrue(seen_urls[1].startswith('https://ghfast.top/https://raw.githubusercontent.com/'))
+        # Sources 2 & 3 started straight with the proven ghfast.top mirror
+        self.assertEqual(len(seen_urls), 4)
+        self.assertTrue(all(u.startswith('https://ghfast.top/') for u in seen_urls[2:]))
+
+    def test_import_paths_supports_zip_with_tid_filtering_and_archive_safety(self) -> None:
+        tid = '0100E65002BB8000'
+        other_tid = '01007EF00011E000'
+        bid_ok1 = 'E7F845093E8CBC68'
+        bid_ok2 = '0123456789ABCDEF'
+        bid_other = 'FEDCBA9876543210'
+        dest = self.dir / 'cheats_dest'
+
+        # 1. Valid zip with atmosphere/contents/<TID>/cheats/<BID>.txt and <TID>/cheats/<BID>.txt
+        good_zip = self.dir / '1.6.15.13金手指.zip'
+        with zipfile.ZipFile(good_zip, 'w') as zf:
+            zf.writestr(f'{tid}/cheats/{bid_ok1}.txt', '[Inf Stamina]\n04000000 00001000 00000001\n')
+            zf.writestr(f'atmosphere/contents/{tid}/cheats/{bid_ok2}.txt', '[60 FPS]\n04000000 00002000 00000001\n')
+            zf.writestr(f'atmosphere/contents/{other_tid}/cheats/{bid_other}.txt', '[Other]\n04000000 00003000 00000001\n')
+            zf.writestr('README.txt', 'notes')
+
+        cnt, rejected = ch.CheatFiles.import_paths([str(good_zip)], str(dest), tid)
+        self.assertEqual(cnt, 2)
+        self.assertEqual(rejected, [])
+        self.assertTrue((dest / f'{bid_ok1}.txt').is_file())
+        self.assertTrue((dest / f'{bid_ok2}.txt').is_file())
+        self.assertFalse((dest / f'{bid_other}.txt').exists())
+
+        # 2. Traversal ('..', drive letter ':') and symlink entries are rejected wholesale with zero writes
+        bad_bid = 'AABBCCDDEEFF0011'
+        for name, member_path, is_sym in (
+            ('traversal.zip', f'../{bad_bid}.txt', False),
+            ('drive.zip', f'C:/{bad_bid}.txt', False),
+            ('symlink.zip', f'{tid}/cheats/{bad_bid}.txt', True),
+        ):
+            zp = self.dir / name
+            with zipfile.ZipFile(zp, 'w') as zf:
+                zf.writestr(f'{tid}/cheats/{bid_ok1}.txt', '[Safe]\n04000000 00001000 00000001\n')
+                zi = zipfile.ZipInfo(member_path)
+                if is_sym:
+                    zi.external_attr = (0o120777 << 16)
+                    zf.writestr(zi, '../../secret.txt')
+                else:
+                    zf.writestr(zi, '[Evil]\n04000000 00001000 00000001\n')
+            bad_dest = self.dir / f'dest_{name}'
+            c_bad, r_bad = ch.CheatFiles.import_paths([str(zp)], str(bad_dest), tid)
+            self.assertEqual(c_bad, 0)
+            self.assertEqual(r_bad, [name])
+            self.assertFalse((bad_dest / f'{bad_bid}.txt').exists())
+            self.assertFalse((bad_dest / f'{bid_ok1}.txt').exists())
+
+        # 3. Shared (entries, bytes) decompression quota rejects zip bombs atomically
+        bomb_zip = self.dir / 'bomb.zip'
+        with zipfile.ZipFile(bomb_zip, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            for idx in range(18):
+                bid_i = f'{idx:016X}'
+                zf.writestr(f'{tid}/cheats/{bid_i}.txt', b'0' * ch.FILE_MAX)
+        bomb_dest = self.dir / 'dest_bomb'
+        c_bomb, r_bomb = ch.CheatFiles.import_paths([str(bomb_zip)], str(bomb_dest), tid)
+        self.assertEqual(c_bomb, 0)
+        self.assertEqual(r_bomb, ['bomb.zip'])
+        self.assertEqual(list(bomb_dest.glob('*.txt')), [])
+
+        # 4. Individual oversized cheat file (> 4 MiB) is rejected
+        big_zip = self.dir / 'big_entry.zip'
+        with zipfile.ZipFile(big_zip, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(f'{tid}/cheats/{bid_ok1}.txt', b'0' * (ch.FILE_MAX + 1))
+        c_big, r_big = ch.CheatFiles.import_paths([str(big_zip)], str(self.dir / 'dest_big'), tid)
+        self.assertEqual(c_big, 0)
+        self.assertEqual(r_big, [f'{bid_ok1}.txt'])
 
     def test_selective_bake_filter_and_build_args_and_queue_roundtrip(self) -> None:
         tid = '01007EF00011E000'
@@ -292,6 +393,10 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
             'cheats.fastBakeWinHint.framework',
             'cheats.fastBakeWinHint.shared',
             'cheats.fastBakeWinHint.oneGame',
+            'cheats.fetch.statusNetworkError',
+            'cheats.fetch.detailNetworkError',
+            'fail.noFastRefreshRomfs.what',
+            'fail.noFastRefreshRomfs.next',
         )
         files = sorted(l10n_dir.glob('*.json'))
         self.assertEqual(len(files), 10)

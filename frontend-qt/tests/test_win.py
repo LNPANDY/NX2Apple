@@ -1101,6 +1101,9 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(len(urls), 1 + len(tc.GITHUB_MIRRORS))
         for m, u in zip(tc.GITHUB_MIRRORS, urls[1:]):
             self.assertEqual(u, m + urls[0])
+        raw_url = 'https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats/x.json'
+        raw_urls = tc.mirror_urls(raw_url)
+        self.assertEqual(raw_urls, [raw_url, *(m + raw_url for m in tc.GITHUB_MIRRORS)])
 
     def test_mirror_urls_leave_other_hosts_alone(self) -> None:
         """Microsoft's CDN is fast on mainland networks; proxying it would only add a hop."""
@@ -9247,6 +9250,123 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
             [],
             f'framework Windows build is missing Swift @_cdecl stub(s): {framework_needed}',
         )
+
+    def test_xcrun_shim_and_sitecustomize_compile_pch_without_deleting_header(self) -> None:
+        from nspb_qt.win import xcrun_shim
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ascii_dir = root / 'ascii_pch'
+            ascii_dir.mkdir()
+            prefix_h = ascii_dir / 'prefix.h'
+            prefix_h.write_text('#include <metal_stdlib>\n', encoding='utf-8')
+            prefix_pch = ascii_dir / 'prefix.pch'
+            probe_air = ascii_dir / 'header.air'
+            probe_metal = ascii_dir / 'probe.metal'
+            probe_metal.write_text('kernel void k() {}\n', encoding='utf-8')
+
+            calls: list[tuple[list[str], str | None]] = []
+
+            def fake_run(cmd, *a, **k):
+                args = [str(c) for c in cmd]
+                cwd = k.get('cwd')
+                calls.append((args, cwd))
+                if '-x' in args and 'metal-header' in args:
+                    h_idx = args.index('metal-header') + 1
+                    h_arg = Path(cwd, args[h_idx]) if cwd and not Path(args[h_idx]).is_absolute() else Path(args[h_idx])
+                    self.assertTrue(h_arg.is_file(), f'missing prefix.h at {h_arg}')
+                    out_arg = args[args.index('-o') + 1]
+                    out_p = Path(cwd, out_arg) if cwd and not Path(out_arg).is_absolute() else Path(out_arg)
+                    out_p.write_text(str(h_arg.resolve()), encoding='utf-8')
+                elif '-include-pch' in args:
+                    pch_arg = args[args.index('-include-pch') + 1]
+                    pch_p = Path(cwd, pch_arg) if cwd and not Path(pch_arg).is_absolute() else Path(pch_arg)
+                    ast_header = Path(pch_p.read_text(encoding='utf-8').strip())
+                    self.assertTrue(ast_header.is_file(), f'AST header missing: {ast_header}')
+                    out_arg = args[args.index('-o') + 1]
+                    out_p = Path(cwd, out_arg) if cwd and not Path(out_arg).is_absolute() else Path(out_arg)
+                    out_p.write_bytes(b'AIR_OK')
+                return subprocess.CompletedProcess(cmd, 0, '', '')
+
+            with mock.patch.object(xcrun_shim, 'find', side_effect=lambda sdk, tool: Path(f'C:/metal/{tool}.exe')), \
+                 mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=fake_run):
+                # 1. Pure-ASCII PCH compile must run in-place (cwd=None, no Temp\nspb-metal-* staging)
+                rc_pch = xcrun_shim.main([
+                    '-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0',
+                    '-x', 'metal-header', str(prefix_h), '-o', str(prefix_pch),
+                ])
+                self.assertEqual(rc_pch, 0)
+                self.assertIsNone(calls[-1][1], 'ASCII PCH compile must not enter temporary staging')
+                self.assertEqual(Path(prefix_pch.read_text(encoding='utf-8')), prefix_h.resolve())
+
+                # 2. Subsequent -include-pch compile finds prefix.h intact
+                rc_use = xcrun_shim.main([
+                    '-sdk', 'iphoneos', 'metal', '-c', '-mios-version-min=18.0',
+                    '-include-pch', str(prefix_pch), str(probe_metal), '-o', str(probe_air),
+                ])
+                self.assertEqual(rc_use, 0)
+                self.assertIsNone(calls[-1][1])
+                self.assertEqual(probe_air.read_bytes(), b'AIR_OK')
+
+                # 3. Non-ASCII / spaced path PCH compile persists staged prefix.h for -include-pch,
+                # and cleans stale nspb-pch-* dirs once their origin .pch disappears.
+                ascii_tmp = root / 'ascii_tmp'
+                ascii_tmp.mkdir()
+                zh_dir = root / '中文路径 With Space'
+                zh_dir.mkdir()
+                zh_h = zh_dir / 'prefix.h'
+                zh_h.write_text('#include <metal_stdlib>\n', encoding='utf-8')
+                zh_pch = zh_dir / 'prefix.pch'
+                zh_air = zh_dir / 'header.air'
+                zh_metal = zh_dir / 'probe.metal'
+                zh_metal.write_text('kernel void k() {}\n', encoding='utf-8')
+
+                with mock.patch.object(tempfile, 'gettempdir', return_value=str(ascii_tmp)):
+                    rc_zh_pch = xcrun_shim.main([
+                        '-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0',
+                        '-x', 'metal-header', str(zh_h), '-o', str(zh_pch),
+                    ])
+                    self.assertEqual(rc_zh_pch, 0)
+                    persisted_hdr = Path(zh_pch.read_text(encoding='utf-8').strip())
+                    self.assertTrue(persisted_hdr.is_file(), 'staged prefix.h must persist after PCH compile')
+                    self.assertTrue(str(persisted_hdr).isascii() and ' ' not in str(persisted_hdr))
+
+                    rc_zh_use = xcrun_shim.main([
+                        '-sdk', 'iphoneos', 'metal', '-c', '-mios-version-min=18.0',
+                        '-include-pch', str(zh_pch), str(zh_metal), '-o', str(zh_air),
+                    ])
+                    self.assertEqual(rc_zh_use, 0)
+                    self.assertEqual(zh_air.read_bytes(), b'AIR_OK')
+
+                    # Simulate process exit cleanup deleting zh_pch, then a new PCH compile cleans the stale dir
+                    stale_stage_dir = persisted_hdr.parent
+                    zh_pch.unlink()
+                    zh_pch2 = zh_dir / 'other.pch'
+                    rc_zh_pch2 = xcrun_shim.main([
+                        '-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0',
+                        '-x', 'metal-header', str(zh_h), '-o', str(zh_pch2),
+                    ])
+                    self.assertEqual(rc_zh_pch2, 0)
+                    self.assertFalse(stale_stage_dir.exists())
+
+            # 4. sitecustomize._resolve fast-paths ASCII PCH compile directly to metal.exe
+            # while still handing compile+link .metallib off to xcrun_shim.
+            sd = root / 'shim'
+            shim.install(sd, python_exe=sys.executable)
+            sc = (sd / 'sitecustomize.py').read_text(encoding='utf-8').replace("if os.name == 'nt'", "if True", 1)
+            (sd / 'sitecustomize.py').write_text(sc, encoding='utf-8')
+            probe_py = (
+                f"import sys; sys.path.insert(0, {str(sd)!r}); import sitecustomize\n"
+                "from pathlib import Path\n"
+                "import toolchain as _tc\n"
+                "_tc.metal_tool = lambda tool, sdk='macosx': Path(f'C:/metal/{tool}.exe')\n"
+                "res_pch = sitecustomize._resolve(['-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0', '-x', 'metal-header', 'C:/w/prefix.h', '-o', 'C:/w/prefix.pch'])\n"
+                "assert res_pch is not None and res_pch[0].endswith('metal.exe'), res_pch\n"
+                "res_lib = sitecustomize._resolve(['-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0', 'C:/w/a.metal', '-o', 'C:/w/a.metallib'])\n"
+                "assert res_lib is None, res_lib\n"
+            )
+            r = subprocess.run([sys.executable, '-c', probe_py], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == '__main__':

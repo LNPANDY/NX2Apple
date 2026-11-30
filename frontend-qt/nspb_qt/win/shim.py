@@ -829,12 +829,22 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
     # ---- the command map
     _CACHE = {}
 
+    def _is_metal_pch_call(args):
+        for idx, tok in enumerate(args):
+            if tok == '-x' and idx + 1 < len(args) and args[idx + 1] == 'metal-header':
+                return True
+            if tok == '-xmetal-header':
+                return True
+            if tok == '-o' and idx + 1 < len(args) and str(args[idx + 1]).lower().endswith('.pch'):
+                return True
+        return False
+
     def _resolve(rest):
         """xcrun -sdk <sdk> metal / metallib straight to the Windows tool, without a Python
         process per call: a shader build makes thousands of them."""
         if len(rest) < 3 or rest[0] not in ('-sdk', '--sdk') or rest[2] not in ('metal', 'metallib'):
             return None
-        if rest[2] == 'metal' and '-c' not in rest[3:] and '-o' in rest[3:]:
+        if rest[2] == 'metal' and '-c' not in rest[3:] and '-o' in rest[3:] and not _is_metal_pch_call(rest[3:]):
             return None  # compile+link in one call (host_msl.py): handled by xcrun_shim.py
         if any(' ' in str(a) or not str(a).isascii() for a in rest[3:]):
             return None  # paths with spaces or non-ASCII chars break metal.exe; xcrun_shim.py stages them via cwd

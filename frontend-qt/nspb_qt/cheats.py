@@ -13,6 +13,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import shutil
 import struct
@@ -22,7 +23,12 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from . import archive_guard as _ag
+from .win import toolchain as _tc
+
 FILE_MAX = 4 * 1024 * 1024  # 4 MiB hard cap matching hle_cheats.c and cheat_bake.py
+ZIP_IMPORT_MAX_ENTRIES = 10_000
+ZIP_IMPORT_MAX_BYTES = 64 * 1024 * 1024  # 64 MiB shared decompression quota for cheat .zip archives
 DEFAULT_FETCH_TIMEOUT = 5.0
 FETCH_SCHEMA_VERSION = 1
 RECEIPT_FILENAME = '.cheats-fetch.json'
@@ -82,12 +88,12 @@ def _parse_hex_or_dec(raw: str) -> int | None:
         return None
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=str(path.parent))
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
         os.replace(tmp_name, path)
     except BaseException:
         try:
@@ -95,6 +101,10 @@ def _atomic_write_text(path: Path, text: str) -> None:
         except OSError:
             pass
         raise
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    _atomic_write_bytes(path, text.encode('utf-8'))
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -323,7 +333,7 @@ class CheatFetchReceipt:
     schema_version: int = FETCH_SCHEMA_VERSION
     title_id: str = ''
     build_id: str = ''
-    status: str = 'idle'  # found | not_found | offline | preserved
+    status: str = 'idle'  # found | not_found | network_error | offline | preserved
     sources: list[str] = field(default_factory=list)
     checked_at: str = ''
     entry_count: int = 0
@@ -344,7 +354,7 @@ class CheatOnlineCandidate:
 
 @dataclass
 class CheatFetchOutcome:
-    status: str  # found | not_found | offline | preserved | unchanged
+    status: str  # found | not_found | network_error | offline | preserved | unchanged
     receipt: CheatFetchReceipt | None = None
     candidate: CheatOnlineCandidate | None = None
     entry_count: int = 0
@@ -865,6 +875,81 @@ class CheatFiles:
             pass
 
     @staticmethod
+    def _import_zip_cheats(zip_path: str, dest_folder: str, title_id: str = '') -> tuple[int, list[str]]:
+        """Safely validate and import `<16-hex-BUILDID>.txt` files from a `.zip` archive."""
+        bn = os.path.basename(zip_path)
+        dest_root = Path(dest_folder)
+        quota = _ag.ArchiveQuota(max_entries=ZIP_IMPORT_MAX_ENTRIES, max_bytes=ZIP_IMPORT_MAX_BYTES)
+        tid_upper = title_id.strip().upper() if title_id and len(title_id.strip()) == 16 else ''
+        staged: dict[str, bytes] = {}
+        rejected: list[str] = []
+
+        try:
+            with zipfile.ZipFile(zip_path, 'r') as zf:
+                infos = zf.infolist()
+                quota.charge(len(infos), 0, label=bn, error_cls=_ag.ArchiveSafetyError)
+
+                # Phase 1: validate every member path and reject symlinks before extracting anything.
+                validated: list[tuple[zipfile.ZipInfo, str]] = []
+                for info in infos:
+                    is_sym = ((info.external_attr >> 16) & 0o170000) == 0o120000
+                    if is_sym:
+                        raise _ag.ArchiveSafetyError(f'symlink entry not allowed inside {bn}: {info.filename!r}')
+                    raw_trimmed = info.filename.rstrip('/\\') if info.is_dir() else info.filename
+                    if not raw_trimmed and info.is_dir():
+                        continue
+                    clean = _ag.clean_archive_relpath(raw_trimmed)
+                    if clean is None or not _ag.is_within(dest_root / clean, dest_root):
+                        raise _ag.ArchiveSafetyError(f'unsafe path inside {bn}: {info.filename!r}')
+                    if not info.is_dir():
+                        validated.append((info, clean))
+
+                # Phase 2: stream matching <BID>.txt members within shared quota and 4 MiB per-file cap.
+                for info, clean in validated:
+                    entry_name = posixpath.basename(clean)
+                    m = BUILD_ID_RE.match(entry_name)
+                    if not m:
+                        continue
+                    dir_part = posixpath.dirname(clean)
+                    if tid_upper:
+                        other_tids = re.findall(r'[0-9A-Fa-f]{16}', dir_part)
+                        if other_tids and all(t.upper() != tid_upper for t in other_tids):
+                            continue
+                    if info.file_size > FILE_MAX:
+                        rejected.append(entry_name)
+                        continue
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    oversize = False
+                    with zf.open(info, 'r') as zsrc:
+                        while True:
+                            chunk = zsrc.read(65536)
+                            if not chunk:
+                                break
+                            quota.charge(0, len(chunk), label=bn, error_cls=_ag.ArchiveSafetyError)
+                            total_bytes += len(chunk)
+                            if total_bytes > FILE_MAX:
+                                oversize = True
+                                break
+                            chunks.append(chunk)
+                    if oversize:
+                        rejected.append(entry_name)
+                        continue
+                    bid = m.group(1).upper()
+                    staged[bid] = b''.join(chunks)
+        except (zipfile.BadZipFile, _ag.ArchiveSafetyError, OSError, ValueError):
+            return 0, [bn]
+
+        imported = 0
+        for bid, payload in staged.items():
+            try:
+                _atomic_write_bytes(dest_root / f'{bid}.txt', payload)
+                imported += 1
+            except OSError:
+                rejected.append(f'{bid}.txt')
+        return imported, rejected
+
+    @staticmethod
     def import_paths(paths: list[str], dest_folder: str, title_id: str = '') -> tuple[int, list[str]]:
         os.makedirs(dest_folder, exist_ok=True)
         imported = 0
@@ -872,6 +957,11 @@ class CheatFiles:
         for p in paths:
             if os.path.isfile(p) and not os.path.islink(p):
                 bn = os.path.basename(p)
+                if bn.lower().endswith('.zip'):
+                    z_imp, z_rej = CheatFiles._import_zip_cheats(p, dest_folder, title_id=title_id)
+                    imported += z_imp
+                    rejected.extend(z_rej)
+                    continue
                 m = BUILD_ID_RE.match(bn)
                 if m:
                     try:
@@ -1145,6 +1235,18 @@ def _default_urlopen(req: urllib.request.Request, timeout: float):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+def _source_candidate_urls(base_url: str, preferred_mirror: str | None) -> list[tuple[str | None, str]]:
+    """Return `(mirror_prefix_or_none, full_url)` candidates, keeping a proven mirror first."""
+    all_urls = _tc.mirror_urls(base_url)
+    candidates: list[tuple[str | None, str]] = []
+    for u in all_urls:
+        prefix = u[:-len(base_url)] if u.endswith(base_url) and len(u) > len(base_url) else None
+        candidates.append((prefix, u))
+    if preferred_mirror is not None:
+        candidates.sort(key=lambda item: 0 if item[0] == preferred_mirror else 1)
+    return candidates
+
+
 def fetch_online_cheats(
     title_id: str,
     build_id: str,
@@ -1153,7 +1255,7 @@ def fetch_online_cheats(
     timeout: float = DEFAULT_FETCH_TIMEOUT,
     urlopen: Callable[..., Any] | None = None,
 ) -> CheatFetchOutcome:
-    """Fetch public Atmosphere cheats for (title_id, build_id) with local-edit protection."""
+    """Fetch public Atmosphere cheats for (title_id, build_id) with GitHub mirror fallback."""
     tid = normalize_hex16(title_id)
     bid = normalize_hex16(build_id, allow32=True)
     if not tid or not bid:
@@ -1163,29 +1265,56 @@ def fetch_online_cheats(
     merged_by_key: dict[str, CheatItem] = {}
     ordered_keys: list[str] = []
     matched_sources: list[str] = []
-    any_network_ok = False
+    sources_ok_count = 0
+    had_network_error = False
+    preferred_mirror: str | None = None
 
     for src_label, url_tpl in FETCH_SOURCES:
-        url = url_tpl.format(tid=tid)
-        req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
-        try:
-            with opener(req, timeout=timeout) as resp:
-                status_code = getattr(resp, 'status', 200)
-                if status_code == 404:
-                    any_network_ok = True
-                    continue
-                if status_code != 200:
-                    continue
-                raw_bytes = resp.read(FILE_MAX + 1)
-                any_network_ok = True
-                if len(raw_bytes) > FILE_MAX:
-                    continue
-                data = json.loads(raw_bytes.decode('utf-8', errors='replace'))
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                any_network_ok = True
-            continue
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError):
+        base_url = url_tpl.format(tid=tid)
+        candidates = _source_candidate_urls(base_url, preferred_mirror)
+        data: Any = None
+        source_ok = False
+        for mirror_prefix, url in candidates:
+            req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+            try:
+                with opener(req, timeout=timeout) as resp:
+                    status_code = getattr(resp, 'status', 200)
+                    if status_code == 404:
+                        source_ok = True
+                        if mirror_prefix is not None and preferred_mirror is None:
+                            preferred_mirror = mirror_prefix
+                        break
+                    if status_code != 200:
+                        had_network_error = True
+                        continue
+                    raw_bytes = resp.read(FILE_MAX + 1)
+                    if len(raw_bytes) > FILE_MAX:
+                        had_network_error = True
+                        continue
+                    parsed = json.loads(raw_bytes.decode('utf-8', errors='replace'))
+                    if not isinstance(parsed, dict):
+                        had_network_error = True
+                        continue
+                    data = parsed
+                    source_ok = True
+                    if mirror_prefix is not None and preferred_mirror is None:
+                        preferred_mirror = mirror_prefix
+                    break
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    source_ok = True
+                    if mirror_prefix is not None and preferred_mirror is None:
+                        preferred_mirror = mirror_prefix
+                    break
+                had_network_error = True
+                continue
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError):
+                had_network_error = True
+                continue
+
+        if source_ok:
+            sources_ok_count += 1
+        if not isinstance(data, dict):
             continue
 
         entries = _parse_db_entries(data, bid)
@@ -1205,7 +1334,10 @@ def fetch_online_cheats(
     old_receipt = CheatFiles.load_fetch_receipt(folder, bid)
 
     if not ordered_keys:
-        status = 'not_found' if any_network_ok else 'offline'
+        if sources_ok_count == len(FETCH_SOURCES) or not had_network_error:
+            status = 'not_found'
+        else:
+            status = 'network_error'
         receipt = CheatFetchReceipt(
             title_id=tid,
             build_id=bid,

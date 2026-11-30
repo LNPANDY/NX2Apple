@@ -25,10 +25,12 @@ than pretending it works and producing a half-written pipeline archive.
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # Importable both as `nspb_qt.win.xcrun_shim` and as a plain script (the `.cmd` stand-in runs it
@@ -155,6 +157,100 @@ def _safe_suffix(p: Path, default: str) -> str:
     return sfx if (sfx and not _needs_staging(sfx)) else default
 
 
+_PCH_STAGE_MAX_KEEP = 16
+_PCH_STAGE_MAX_AGE_SECS = 24 * 3600
+
+
+def _metal_output_path(args: list[str]) -> Path | None:
+    """Return the output path specified by `-o <path>` or `-o<path>` in `args`."""
+    for i, a in enumerate(args):
+        if a == '-o' and i + 1 < len(args):
+            return Path(args[i + 1])
+        if a.startswith('-o') and len(a) > 2:
+            return Path(a[2:])
+    return None
+
+
+def _is_pch_compile(args: list[str]) -> bool:
+    """True when `args` compile a Metal precompiled header (`-x metal-header` or `-o *.pch`)."""
+    for i, a in enumerate(args):
+        if a == '-x' and i + 1 < len(args) and args[i + 1] == 'metal-header':
+            return True
+        if a == '-xmetal-header':
+            return True
+    out = _metal_output_path(args)
+    return out is not None and out.suffix.lower() == '.pch'
+
+
+def _needs_metal_staging(rest: list[str]) -> bool:
+    """Whether `metal` invocation needs `_run_metal_staged` (spaces/non-ASCII or `.metallib` compile+link)."""
+    if '-o' not in rest:
+        return False
+    if any(_needs_staging(x) for x in rest):
+        return True
+    out = _metal_output_path(rest)
+    return (
+        '-c' not in rest
+        and not _is_pch_compile(rest)
+        and out is not None
+        and out.suffix.lower() == '.metallib'
+    )
+
+
+def _cleanup_stale_pch_dirs(base: Path, *, keep_name: str = '', max_keep: int = _PCH_STAGE_MAX_KEEP) -> None:
+    """Remove expired `nspb-pch-*` staging directories whose `.pch` origin no longer exists."""
+    now = time.time()
+    surviving: list[tuple[float, Path]] = []
+    try:
+        entries = list(base.iterdir())
+    except OSError:
+        return
+    for d in entries:
+        if not d.is_dir() or d.is_symlink() or not d.name.startswith('nspb-pch-') or d.name == keep_name:
+            continue
+        origin_file = d / '.origin'
+        remove = False
+        try:
+            mtime = d.stat().st_mtime
+        except OSError:
+            continue
+        if origin_file.is_file():
+            try:
+                origin_target = origin_file.read_text(encoding='utf-8', errors='replace').strip()
+            except OSError:
+                origin_target = ''
+            if not origin_target or not Path(origin_target).is_file():
+                remove = True
+        elif now - mtime > _PCH_STAGE_MAX_AGE_SECS:
+            remove = True
+        if remove:
+            shutil.rmtree(d, ignore_errors=True)
+        else:
+            surviving.append((mtime, d))
+    if len(surviving) > max_keep:
+        surviving.sort(key=lambda item: item[0])
+        for _mtime, old_dir in surviving[: len(surviving) - max_keep]:
+            shutil.rmtree(old_dir, ignore_errors=True)
+
+
+def _persistent_pch_stage_dir(out_target: Path) -> Path:
+    """Return a pure-ASCII staging folder that persists `prefix.h` while `out_target` (.pch) exists.
+
+    Metal writes the source header's path into the `.pch` AST validation table. Deleting the staged
+    `prefix.h` as soon as `.pch` finishes causes every subsequent `-include-pch` compile to fail with
+    `malformed or corrupted AST file: could not find file '.../prefix.h'`.
+    """
+    with tc.ascii_temp_dir('nspb-probe-') as probe_dir:
+        ascii_base = Path(probe_dir).parent
+    digest = hashlib.sha256(str(out_target).encode('utf-8')).hexdigest()[:16]
+    stage_dir = ascii_base / f'nspb-pch-{digest}'
+    _cleanup_stale_pch_dirs(ascii_base, keep_name=stage_dir.name)
+    shutil.rmtree(stage_dir, ignore_errors=True)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    (stage_dir / '.origin').write_text(str(out_target), encoding='utf-8')
+    return stage_dir
+
+
 def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
     """Run `metal.exe` or `metallib.exe` in a pure-ASCII, space-free staging directory.
 
@@ -166,10 +262,14 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
     ASCII and space-free.
     """
     idx = rest.index('-o')
+    if idx + 1 >= len(rest):
+        _die('missing output path after -o')
     out_target = Path(rest[idx + 1]).resolve()
-    compile_and_link = (tool == 'metal' and '-c' not in rest)
-    with tc.ascii_temp_dir('nspb-metal-') as td:
-        td_path = Path(td)
+    is_pch = (tool == 'metal' and _is_pch_compile(rest))
+    compile_and_link = (tool == 'metal' and '-c' not in rest and not is_pch)
+
+    def _execute_in(td_path: Path) -> int:
+        td = str(td_path)
         staged: list[str] = []
         in_idx = 0
         i = 0
@@ -181,7 +281,10 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
             if a == '-include-pch' and i + 1 < len(rest):
                 pch_arg = rest[i + 1]
                 pch_p = Path(pch_arg)
-                if not _needs_staging(pch_arg) and pch_p.is_absolute():
+                resolved_pch = str(pch_p.resolve()) if pch_p.exists() else ''
+                if resolved_pch and not _needs_staging(resolved_pch):
+                    staged.extend(['-include-pch', resolved_pch])
+                elif not _needs_staging(pch_arg) and pch_p.is_absolute():
                     staged.extend(['-include-pch', pch_arg])
                 else:
                     local_pch = pch_p.name if not _needs_staging(pch_p.name) else f'in_{in_idx}.pch'
@@ -209,7 +312,7 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                 staged.append(a)
             i += 1
         try:
-            if compile_and_link and out_target.suffix == '.metallib':
+            if compile_and_link and out_target.suffix.lower() == '.metallib':
                 ml_exe = find(sdk, 'metallib')
                 if not ml_exe:
                     _die(f'no Windows tool for `xcrun -sdk {sdk} metallib`')
@@ -229,9 +332,21 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
             if out_local.is_file():
                 out_target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(out_local, out_target)
+                if is_pch:
+                    out_local.unlink(missing_ok=True)
             return 0
         except OSError as e:
             _die(f'cannot start {exe}: {e}')
+
+    if is_pch:
+        pch_dir = _persistent_pch_stage_dir(out_target)
+        rc = _execute_in(pch_dir)
+        if rc != 0:
+            shutil.rmtree(pch_dir, ignore_errors=True)
+        return rc
+
+    with tc.ascii_temp_dir('nspb-metal-') as td:
+        return _execute_in(Path(td))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -269,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
                 ' (see the Windows build section of frontend-qt/README.md)'))
     if tool == 'metal':
         rest = metal_args(sdk, rest)
-        if '-o' in rest and ('-c' not in rest or any(_needs_staging(x) for x in rest)):
+        if _needs_metal_staging(rest):
             return _run_metal_staged(sdk, tool, exe, rest)
     elif tool == 'metallib':
         if '-o' in rest and any(_needs_staging(x) for x in rest):
