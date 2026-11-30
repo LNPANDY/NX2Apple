@@ -26,6 +26,7 @@ than pretending it works and producing a half-written pipeline archive.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -48,6 +49,27 @@ else:                                        # pragma: no cover - script mode
 #: `-mios-version-min=18.0` (a Metal language version, not the app's deployment target).
 METAL_IOS_TARGET = '18.0'
 METAL_MACOS_TARGET = '15.0'
+
+# CreateProcess takes at most 32767 characters of command line. OpenGL shader builds pass every
+# compiled .air file to metallib in one call, which goes over it (WinError 206). Past this size
+# the arguments go into a response file, which metallib.exe reads with `@file`.
+MAX_COMMAND_LINE = 24000
+
+
+def response_file_args(args: list[str], rsp: Path, limit: int = MAX_COMMAND_LINE) -> list[str]:
+    """Return `args` as they are, or the program plus `@rsp` when the command line is too long.
+
+    Each argument is double-quoted with forward slashes so LLVM's response file reader does not
+    treat Windows backslashes as escape characters.
+    """
+    if sum(len(a) + 1 for a in args) <= limit:
+        return args
+    lines = []
+    for a in args[1:]:
+        a = a.replace('\\', '/').replace('"', '\\"')
+        lines.append(f'"{a}"')
+    rsp.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return [args[0], f'@{rsp.as_posix()}']
 
 
 def metal_args(sdk: str, args: list[str]) -> list[str]:
@@ -325,7 +347,10 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                 out_local = td_path / 'out.metallib'
             else:
                 local_out_name = 'out' + _safe_suffix(out_target, '.out')
-                r = subprocess.run([str(exe), *staged, '-o', local_out_name], cwd=td)
+                cmd = [str(exe), *staged, '-o', local_out_name]
+                if tool == 'metallib':
+                    cmd = response_file_args(cmd, td_path / 'metallib.rsp')
+                r = subprocess.run(cmd, cwd=td)
                 if r.returncode != 0:
                     return r.returncode
                 out_local = td_path / local_out_name
@@ -353,6 +378,15 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     sdk = 'macosx'
     a = list(sys.argv[1:] if argv is None else argv)
+    if len(a) == 2 and a[0] == '--args-file':
+        args_path = Path(a[1])
+        try:
+            a = json.loads(args_path.read_text(encoding='utf-8'))
+        finally:
+            try:
+                args_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     while a and a[0].startswith('-'):
         if a[0] in ('-sdk', '--sdk') and len(a) > 1:
             sdk = a[1]
@@ -390,6 +424,13 @@ def main(argv: list[str] | None = None) -> int:
     elif tool == 'metallib':
         if '-o' in rest and any(_needs_staging(x) for x in rest):
             return _run_metal_staged(sdk, tool, exe, rest)
+        if sum(len(x) + 1 for x in [str(exe), *rest]) > MAX_COMMAND_LINE:
+            with tc.ascii_temp_dir('nspb-metallib-') as td:
+                cmd = response_file_args([str(exe), *rest], Path(td) / 'metallib.rsp')
+                try:
+                    return subprocess.run(cmd).returncode
+                except OSError as e:
+                    _die(f'cannot start {exe}: {e}')
     elif tool == 'clang':
         rest = clang_args(rest)
     try:
