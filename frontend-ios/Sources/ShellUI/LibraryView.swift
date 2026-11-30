@@ -182,7 +182,7 @@ public struct LibraryView: View {
                 content
                 #endif
             }
-            .toolbar { libraryToolbar }
+            .toolbar { libraryToolbarItems }
         }
         .environment(\.shellNativeBars, true)
         .environment(\.shellFocus, focus)
@@ -549,16 +549,6 @@ public struct LibraryView: View {
         }
     }
 
-    @ToolbarContentBuilder var libraryToolbar: some ToolbarContent {
-        #if os(iOS)
-        if #available(iOS 27.1, *) {
-            libraryToolbarItems.axisBehavior(layout.isCoverFlow || layout == .column ? .horizontalOnly : .automatic)
-        } else { libraryToolbarItems }
-        #else
-        libraryToolbarItems
-        #endif
-    }
-
     var libraryTitlePlacement: ToolbarItemPlacement {
         #if os(iOS)
         .topBarLeading
@@ -610,6 +600,7 @@ public struct LibraryView: View {
     func controllerItem(_ item: ToolbarAction) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
+                .badge(controllers.isEmpty ? nil : Text(controllers.count, format: .number))
                 .disabled(menuPresented).accessibilityHidden(menuPresented)
         }
     }
@@ -677,24 +668,9 @@ public struct LibraryView: View {
 
     func toolbarButton(_ label: String, _ symbol: String, _ identifier: String, _ target: String,
                                _ action: @escaping () -> Void) -> some View {
-        let accessibilityLabel = identifier == "controllers.open" ? label + ", \(controllers.count)" : label
         return Button { if !fromSystemEcho { action() } } label: {
-            if identifier == "controllers.open" {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: symbol).foregroundStyle(.white).frame(width: 32, height: 32)
-                        if !controllers.isEmpty {
-                            Text(controllers.count, format: .number)
-                                .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4).frame(minWidth: 18, minHeight: 18)
-                                .background(.black, in: Capsule())
-                                .fixedSize().offset(x: 4, y: -4)
-                                .allowsHitTesting(false).accessibilityHidden(true)
-                        }
-                    }
-            } else { Label(label, systemImage: symbol) }
+            Label(label, systemImage: symbol)
         }
-            .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
             .shellTarget(target, radius: 22, action: action)
             // Toolbar content is separately hosted: register its actual geometry with an instance owner so an outgoing

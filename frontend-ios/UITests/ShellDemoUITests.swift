@@ -1223,7 +1223,10 @@ import XCTest
         let controllers = app.buttons["controllers.open"]
         XCTAssertTrue(controllers.isHittable)
         XCTAssertTrue(rail.isHittable)
-        XCTAssertEqual(controllers.frame.midY, rail.frame.midY, accuracy: 4)
+        // On the Duo outer display the system puts the library actions in its vertical trailing rail:
+        // one column, with Controllers above Settings.
+        XCTAssertEqual(controllers.frame.midX, rail.frame.midX, accuracy: 4)
+        XCTAssertLessThan(controllers.frame.maxY, rail.frame.minY)
         XCTAssertTrue(play.isHittable)
         XCTAssertTrue(settings.isHittable)
         XCTAssertGreaterThan(settings.frame.maxX, rail.frame.minX)
