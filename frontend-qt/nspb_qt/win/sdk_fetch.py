@@ -37,10 +37,70 @@ MAX_ZIP_MEMBERS = 65_536
 MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB ceiling for unpacked SDK archives
 _VALID_SDK_VER_RE = re.compile(r'^\d+(?:\.\d+)*$')
 _VALID_SDK_DIR_RE = re.compile(r'^iPhoneOS\d+(?:\.\d+)*\.sdk$')
+_STRIPPED_GIT_ENV_KEYS = frozenset({
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_COMMON_DIR',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_NAMESPACE',
+    'GIT_SUPER_PREFIX',
+    'GIT_PREFIX',
+    'GIT_CEILING_DIRECTORIES',
+    'GIT_DISCOVERY_ACROSS_FILESYSTEM',
+    'GIT_CONFIG',
+    'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_COUNT',
+})
 
 
 class SdkError(Exception):
     """A user-facing failure: the message says what to do next, not just what broke."""
+
+
+def _git_env() -> dict[str, str]:
+    """Return a clean environment for isolated SDK git operations.
+
+    Strips repository-override variables (such as GIT_DIR / GIT_WORK_TREE) and disables host
+    global/system git config so user hooks, filters, or safe.directory rules cannot hijack the
+    temporary clone, while preserving proxy variables needed for network access.
+    """
+    env: dict[str, str] = {}
+    for k, v in os.environ.items():
+        ku = k.upper()
+        if ku in _STRIPPED_GIT_ENV_KEYS or ku.startswith(('GIT_CONFIG_KEY_', 'GIT_CONFIG_VALUE_')):
+            continue
+        env[k] = v
+    env['GIT_CONFIG_GLOBAL'] = os.devnull
+    env['GIT_CONFIG_NOSYSTEM'] = '1'
+    env['GIT_TERMINAL_PROMPT'] = '0'
+    return env
+
+
+def summarize_error(text: str, limit: int = 400) -> str:
+    """Collapse consecutive duplicate lines and preserve both the first error and tail."""
+    lines = [ln.strip() for ln in (text or '').splitlines() if ln.strip()]
+    if not lines:
+        return ''
+    collapsed: list[str] = []
+    i = 0
+    while i < len(lines):
+        cur = lines[i]
+        count = 1
+        while i + count < len(lines) and lines[i + count] == cur:
+            count += 1
+        collapsed.append(f'{cur} (x{count})' if count > 1 else cur)
+        i += count
+    joined = '\n'.join(collapsed)
+    if len(joined) <= limit:
+        return joined
+    if limit <= 16:
+        return joined[:limit]
+    sep = ' ... '
+    head_len = (limit - len(sep)) * 2 // 3
+    tail_len = limit - len(sep) - head_len
+    return joined[:head_len].rstrip() + sep + joined[-tail_len:].lstrip()
 
 
 def _clean_archive_relpath(raw: str) -> str | None:
@@ -90,7 +150,8 @@ def materialize_symlinks(repo: Path, sub: str, log: Callable[[str], None]) -> in
         args += ['--', sub]
     git = str(tc.git_exe() or shutil.which('git') or 'git')
     try:
-        r = subprocess.run([git, '-C', str(repo), *args], capture_output=True, **tc.no_window())
+        r = subprocess.run([git, '-c', 'safe.directory=*', '-C', str(repo), *args],
+                           capture_output=True, env=_git_env(), **tc.no_window())
     except OSError:
         return 0
     if r.returncode:
@@ -201,6 +262,8 @@ def clone_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
     work = dest / '.tmp'
     rmtree(work)
 
+    git_env = _git_env()
+
     def run(args: list[str], what: str, repo: str = tc.SDK_REPO) -> None:
         log(f'$ git {" ".join(args)}')
         try:
@@ -209,7 +272,7 @@ def clone_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
             # a bug report full of mojibake is a bug report nobody can act on.
             p = subprocess.Popen([git] + args, cwd=str(dest), stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, errors='replace',
-                                 encoding='utf-8', bufsize=1, **tc.no_window())
+                                 encoding='utf-8', bufsize=1, env=git_env, **tc.no_window())
         except OSError as e:
             raise SdkError(f'cannot start git: {e}') from e
         assert p.stdout is not None
@@ -219,7 +282,7 @@ def clone_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
                 log(s)
         p.wait()
         if p.returncode:
-            raise SdkError(f'git {what} failed (exit {p.returncode}); check the network and retry')
+            raise SdkError(f'git {what} failed (exit {p.returncode}), check the network and retry')
 
     # The clone goes through the same mirror list as the file downloads: the repository is on
     # GitHub, and a mainland connection that took 974 s for a 182 MB release asset is not going to
@@ -229,8 +292,8 @@ def clone_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
     # (a swiftinterface inside System/Cryptexes/… tops it), and without this the sparse checkout
     # dies with "Filename too long" — the report's third attempt at the SDK. The config is
     # clone-scoped, so the user's own git is untouched.
-    clone_args = ['-c', 'core.longpaths=true', 'clone', '--filter=blob:none', '--sparse',
-                  '--depth', '1']
+    clone_args = ['-c', 'core.longpaths=true', '-c', 'safe.directory=*', '-c', 'core.autocrlf=false',
+                  'clone', '--filter=blob:none', '--sparse', '--depth', '1']
     last: Exception | None = None
     for i, repo in enumerate(tc.mirror_urls(tc.SDK_REPO)):
         if i:
@@ -243,16 +306,23 @@ def clone_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
         rmtree(work)
         try:
             run(clone_args + [repo, str(work)], 'clone', repo)
+            if not (work / '.git').exists():
+                raise SdkError(f'git clone finished without creating a valid repository at {work}')
             # narrow the working tree to the one SDK inside the mirror loop: `--filter=blob:none`
             # defers all blob downloads to `sparse-checkout set`, so a connection that passes the
             # tiny initial clone and drops during the multi-hundred-MB blob fetch must retry on
             # the next mirror rather than aborting the whole install.
             try:
-                subprocess.run([git, '-c', 'core.longpaths=true', 'sparse-checkout', 'set', version],
+                subprocess.run([git, '-c', 'core.longpaths=true', '-c', 'safe.directory=*',
+                                'sparse-checkout', 'set', version],
                                cwd=str(work), check=True, capture_output=True, text=True,
-                               encoding='utf-8', errors='replace', **tc.no_window())
+                               encoding='utf-8', errors='replace', env=git_env, **tc.no_window())
             except subprocess.CalledProcessError as e:
-                raise SdkError(f'git sparse-checkout failed: {(e.stderr or "").strip()[-400:]}') from e
+                raw_err = (e.stderr or e.stdout or '').strip()
+                if raw_err:
+                    log(raw_err)
+                summary = summarize_error(raw_err, limit=400)
+                raise SdkError(f'git sparse-checkout failed: {summary}') from e
             last = None
             break
         except SdkError as e:
@@ -382,12 +452,17 @@ def install_sdk(version: str = tc.SDK_PINNED, dest: Path | None = None,
         except (wf.DownloadError, SdkError) as e:
             if not fallback_git:
                 raise
-            log(f'release archive download did not succeed ({e}); trying git sparse-checkout fallback…')
-            if not (tc.git_exe() or shutil.which('git')):
-                try:
+            log(f'release archive download did not succeed ({e}), trying git sparse-checkout fallback…')
+            try:
+                if not (tc.git_exe() or shutil.which('git')):
                     wf.install_git(log=log, progress=progress)
-                except wf.DownloadError:
-                    raise SdkError(str(e)) from e
+                return clone_sdk(version=version, dest=dest, log=log)
+            except (wf.DownloadError, SdkError) as git_err:
+                zip_msg = summarize_error(str(e), limit=220)
+                git_msg = summarize_error(str(git_err), limit=240)
+                raise SdkError(
+                    f'release zip failed ({zip_msg}) | git fallback failed ({git_msg})'
+                ) from git_err
     return clone_sdk(version=version, dest=dest, log=log)
 
 
@@ -399,7 +474,7 @@ def available_versions(log: Callable[[str], None] | None = None) -> list[str]:
         return []
     try:
         r = subprocess.run([git, 'ls-remote', '--heads', tc.SDK_REPO], capture_output=True,
-                           text=True, timeout=120, **tc.no_window())
+                           text=True, timeout=120, env=_git_env(), **tc.no_window())
     except (OSError, subprocess.SubprocessError):
         return []
     return [] if r.returncode else list(tc.SDK_ACCEPTED)
