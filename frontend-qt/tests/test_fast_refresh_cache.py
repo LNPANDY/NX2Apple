@@ -1321,6 +1321,71 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
                 str(stale_dir / 'romfs.img'),
             )
 
+        # Bad/encrypted first IPA (RuntimeError/zlib.error) falls back to subsequent valid IPA
+        import zlib
+        bad_ipa = self.root / 'bad_first.ipa'
+        with zipfile.ZipFile(bad_ipa, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'DMROMFS1_BAD')
+        good_ipa = self.root / 'good_second.ipa'
+        with zipfile.ZipFile(good_ipa, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'DMROMFS1_GOOD')
+        orig_open = zipfile.ZipFile.open
+        call_n = [0]
+
+        def flaky_open(self_zf, *args, **kwargs):
+            call_n[0] += 1
+            if call_n[0] == 1:
+                raise zlib.error('corrupt deflate stream')
+            return orig_open(self_zf, *args, **kwargs)
+
+        fallback_stage = self.root / 'work_fb' / 'tmp' / 'ipa-romfs'
+        with mock.patch.object(zipfile.ZipFile, 'open', flaky_open):
+            fb_img = m._extract_romfs_from_existing_ipa([str(bad_ipa), str(good_ipa)], fallback_stage)
+        self.assertIsNotNone(fb_img)
+        assert fb_img is not None
+        self.assertEqual(fb_img.read_bytes(), b'DMROMFS1_GOOD')
+
+    def test_fast_refresh_archive_only_library_passes_archive_dir_to_cheats(self):
+        from nspb_qt import cheats as cheats_mod
+        from nspb_qt import library as lib_mod
+
+        m = self.m
+        tid = '0100000000010000'
+        arch_dir = self.root / 'out_arch' / 'games' / 'ArchiveOnly'
+        (arch_dir / 'cheats').mkdir(parents=True)
+        (arch_dir / 'romfs.img').write_bytes(b'DMROMFS1')
+        m.library.upsert(lib_mod.LibraryGame(
+            title_id=tid,
+            name='ArchiveOnly',
+            archive_path=str(arch_dir),
+            ipa_path='',
+            output_dir=str(self.root / 'out_arch'),
+        ))
+        seed_root = self.root / 'seeds_arch'
+        seed_root.mkdir()
+        build_script = Path(m.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        build_script.parent.mkdir(parents=True, exist_ok=True)
+        build_script.write_text("ap.add_argument('--cheat-dir')\n", encoding='utf-8')
+        m.target = 'ios'
+        m.ipa_kind = 'shared'
+
+        seen_archive_dirs: list[str | None] = []
+
+        def fake_prepare(**kwargs):
+            seen_archive_dirs.append(kwargs.get('archive_dir'))
+            return [], None
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'B'}), \
+                mock.patch.object(cheats_mod.CheatFiles, 'prepare_build_cheat_args', side_effect=fake_prepare), \
+                mock.patch('subprocess.Popen', return_value=mock.MagicMock(stdout=iter(['[1/1] done\n']), returncode=0)), \
+                mock.patch('threading.Thread', side_effect=lambda *, target, daemon: mock.MagicMock(start=target)), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(self.root / 'out_arch'))
+
+        self.assertEqual(seen_archive_dirs, [str(arch_dir)])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
@@ -3253,7 +3254,7 @@ class Model(QObject):
                         part.unlink(missing_ok=True)
                         if aborted and created_stage and stage_dir.exists():
                             shutil.rmtree(stage_dir, ignore_errors=True)
-            except (zipfile.BadZipFile, OSError, ValueError):
+            except (zipfile.BadZipFile, OSError, ValueError, EOFError, zlib.error, RuntimeError, NotImplementedError):
                 continue
         if created_stage and stage_dir.exists():
             try:
@@ -3716,7 +3717,7 @@ class Model(QObject):
                 cheat_args, _ = cheats_mod.CheatFiles.prepare_build_cheat_args(
                     title_id=tid,
                     work_dir=work_dir,
-                    archive_dir=lib_game.archive_path if (lib_game is not None and lib_game.has_ipa) else None,
+                    archive_dir=lib_game.archive_path if (lib_game is not None and lib_game.has_archive) else None,
                     build_id=known_bid,
                     auto_fetch=eff_auto_fetch,
                     supports_cheat_dir=eff_supports_cheat_dir,
