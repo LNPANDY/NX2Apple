@@ -24,14 +24,14 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/shader_lib.py                        |   59 +-
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
  .../tests/test_build_seed_profile_version.py  | 1143 +++++
- .../tests/test_build_seed_rc2_regressions.py  |  760 +++
+ .../tests/test_build_seed_rc2_regressions.py  |  768 +++
  dm/tools/tests/test_build_seed_romfs_guard.py |  243 +
  .../tests/test_build_seed_windows_dir_loop.py |  284 ++
  dm/tools/tests/test_build_seed_zstd.py        | 1149 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 | 1474 ++++--
- 15 files changed, 9533 insertions(+), 295 deletions(-)
+ 15 files changed, 9541 insertions(+), 295 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
  create mode 100644 dm/tools/tests/test_build_seed_profile_version.py
@@ -6156,10 +6156,10 @@ index 0000000..7f0c60b
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
 new file mode 100644
-index 0000000..e36ab96
+index 0000000..5f2e351
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,768 @@
 +#!/usr/bin/env python3
 +"""Regression tests for v1.5.3-rc2 seed fast-refresh and Windows prefill bugs."""
 +
@@ -6714,6 +6714,14 @@ index 0000000..e36ab96
 +                )
 +            self.assertEqual(mac_out, sh / 'cache')
 +            self.assertEqual(shader_lib.read_stamp(sh / 'cache' / f'b-{chain}'), {'game': tid, 'inputs': cur_in})
++
++            # Positional-only chain_tables stub (lambda *a: True, as in test_nsp_mac_app.SeenShaders) must remain compatible
++            with mock.patch.object(nsp, 'chain_tables', lambda *a: True), mock.patch.object(nsp, 'run', side_effect=AssertionError('must reuse')):
++                nsp.build_shaders(
++                    sys.executable, REPO, sh, xlate, env, logs_dir, g,
++                    pkg_key=pkg_key, mac=True, seen=None, pull=None,
++                    seed_dir=Path(saved['path']), from_seed=True,
++                )
 +
 +            # Case 5: Guard rejections without .key -> empty shader_map, loose interrupted folder, partial coverage, and cross-platform macosx-in-ios
 +            self.assertFalse(build_seed.verify_unstamped_shader_image(refresh_img, set(), target_plat='ios'))
@@ -8649,7 +8657,7 @@ index f134b4b..de2e8ae 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 6666611..09f4721 100755
+index 6666611..07d4527 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -48,6 +48,8 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -8851,7 +8859,7 @@ index 6666611..09f4721 100755
          lost_pull = pull and not mac and not seen and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
          if lost_pull: say('the app now needs the pulling vertex libraries, which this image left out: building them')
 -        if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain)):
-+        if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=seed_dir)):
++        if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, *((seed_dir,) if seed_dir is not None else ()))):
 +            if key and not (kmac if mac else kf).is_file():
 +                try: (kmac if mac else kf).write_text(f'{key}\n{note}\n', encoding='utf-8')
 +                except OSError: pass
@@ -8915,7 +8923,7 @@ index 6666611..09f4721 100755
 +    finally:
 +        PROG.watch(None)
 +        if prefill_tmp is not None: rmtree(prefill_tmp)
-+    if not seen and not chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=seed_dir): raise BuildError(f'no stamped Mac shader outputs in {sh / "cache" / f"b-{chain}"} (inputs.tsv): dmsh_build.py did not finish a full build')
++    if not seen and not chain_tables(py, repo, sh, env, logs, g, chain, *((seed_dir,) if seed_dir is not None else ())): raise BuildError(f'no stamped Mac shader outputs in {sh / "cache" / f"b-{chain}"} (inputs.tsv): dmsh_build.py did not finish a full build')
      what = 'Mac' if mac else 'iOS'
      n = sum(1 for _ in shader_lib.view(libs).glob('*_b.metallib')) if shader_lib.exists(libs) else 0   # the image dmsh_build.py writes (a folder from an older chain)
      if n == 0: raise BuildError(f'no {what} shader libraries in {libs}')

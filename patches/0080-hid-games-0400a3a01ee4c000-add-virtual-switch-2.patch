@@ -1492,7 +1492,7 @@ index 4bb97df3..4582c5d1 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index d48f462..243db6d 100755
+index ec759ff..a72f88b 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -3246,6 +3246,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
@@ -1537,7 +1537,7 @@ index d48f462..243db6d 100755
 -        lost_pull = pull and not mac and not seen and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
 +        lost_pull = pull and not mac and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
          if lost_pull: say('the app now needs the pulling vertex libraries, which this image left out: building them')
-         if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, seed_dir=seed_dir)):
+         if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, *((seed_dir,) if seed_dir is not None else ()))):
              if key and not (kmac if mac else kf).is_file():
 @@ -3483,9 +3492,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
              if not seen: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain); pack_libraries(sh, chain, None if mac else pull)   # folders from before this become the one file here
