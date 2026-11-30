@@ -67,6 +67,26 @@ class EngineTestJob(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('OK', logs['test_gfx.py.log'])
 
+    def test_files_run_in_parallel_without_interleaved_groups(self):
+        import time
+        t0 = time.monotonic()
+        body = "(__import__('time').sleep(0.35), self.assertTrue(True))"
+        result, logs = self.run_job(body)
+        elapsed = time.monotonic() - t0
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(set(logs), {'test_tools.py.log', 'test_ios.py.log', 'test_gfx.py.log'})
+        # Check group markers are strictly paired and never nested.
+        open_groups = 0
+        for line in result.stdout.splitlines():
+            if line.startswith('::group::'):
+                self.assertEqual(open_groups, 0, result.stdout)
+                open_groups += 1
+            elif line == '::endgroup::':
+                open_groups -= 1
+                self.assertEqual(open_groups, 0, result.stdout)
+        self.assertEqual(open_groups, 0)
+        self.assertLess(elapsed, 2.0)
+
 
 if __name__ == '__main__':
     unittest.main()
