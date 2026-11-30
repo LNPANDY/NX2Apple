@@ -2283,6 +2283,9 @@ public struct ShellHostConfig: Sendable {
         if let cheatsMenuText = ShellCheatsMenuText.encode() {
             env["DM_CHEATS_MENU_TEXT"] = cheatsMenuText
         }
+        if let amiiboMenuText = ShellAmiiboMenuText.encode() {
+            env["DM_AMIIBO_MENU_TEXT"] = amiiboMenuText
+        }
         if let shellMenu = ShellInGameMenu.encode(profile: profile, titleID: id, shellDefaults: shellSettings.gameDefaults, envFileOverrides: envOverrides) {
             env["DM_SHELL_MENU"] = shellMenu
         }

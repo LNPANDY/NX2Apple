@@ -202,4 +202,45 @@ import ShellUI
         let summary = try #require(try detail().cheatsSummary)
         #expect(summary.totalCount == 1)
     }
+
+    @Test func amiiboMenuTextEncodesEveryFieldAcrossAllShellLocales() throws {
+        let locales = ["en", "zh-Hans", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "sv"]
+        for code in locales {
+            let lprojURL = try #require(HostStrings.bundle.url(forResource: code, withExtension: "lproj"))
+            let bundle = try #require(Bundle(url: lprojURL))
+            let encoded = try #require(ShellAmiiboMenuText.encode(bundle: bundle))
+            let decoded = try JSONDecoder().decode(ShellAmiiboMenuText.self, from: Data(encoded.utf8))
+            let mirror = Mirror(reflecting: decoded)
+            #expect(mirror.children.count == 11)
+            for child in mirror.children {
+                let value = try #require(child.value as? String)
+                #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                #expect(!value.contains(";") && !value.contains("；"))
+            }
+            #expect(decoded.removeAction.contains("%@"))
+            if code == "zh-Hans" {
+                #expect(decoded.scanAction == "扫描 Amiibo…")
+                #expect(decoded.removeAction == "移开 %@")
+            } else if code == "en" {
+                #expect(decoded.scanAction == "Scan Amiibo…")
+                #expect(decoded.removeAction == "Remove %@")
+            }
+        }
+    }
+
+    @Test func launchEnvironmentInjectsAmiiboMenuText() async throws {
+        let box = try Sandbox()
+        try box.giveAppData()
+        let shell = ShellSettingsStore(defaults: TestDefaults.make("t-amiibo-menu"))
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher, shellSettings: shell)
+        await model.waitForDataChecks()
+
+        await model.playNow(Fixtures.orbit)
+        let launch = try #require(launcher.launched.last)
+        let encoded = try #require(launch.environment["DM_AMIIBO_MENU_TEXT"])
+        let decoded = try JSONDecoder().decode(ShellAmiiboMenuText.self, from: Data(encoded.utf8))
+        #expect(decoded.menuTitle == "Amiibo")
+        #expect(decoded.removeAction.contains("%@"))
+    }
 }

@@ -212,3 +212,43 @@ public struct ShellCheatsMenuText: Codable, Equatable, Sendable {
         return String(data: data, encoding: .utf8)
     }
 }
+
+/// Encodes the localized in-game Amiibo submenu & alert strings passed to `GameMenu.swift` via `DM_AMIIBO_MENU_TEXT`.
+public struct ShellAmiiboMenuText: Codable, Equatable, Sendable {
+    public let menuTitle: String
+    public let scanAction: String
+    public let removeAction: String
+    public let noneOnReader: String
+    public let alreadyActiveTitle: String
+    public let alreadyActiveMessage: String
+    public let invalidFileTitle: String
+    public let invalidFileMessage: String
+    public let unreadableTitle: String
+    public let unreadableMessage: String
+    public let ok: String
+
+    public static func build(bundle: Bundle? = nil) -> ShellAmiiboMenuText {
+        let resolvedBundle = bundle ?? HostStrings.bundle
+        func t(_ key: String.LocalizationValue) -> String {
+            String(localized: key, bundle: resolvedBundle)
+        }
+        return ShellAmiiboMenuText(
+            menuTitle: t("Amiibo"),
+            scanAction: t("Scan Amiibo…"),
+            removeAction: t("Remove %@"),
+            noneOnReader: t("No amiibo on the reader"),
+            alreadyActiveTitle: t("Amiibo already on the reader"),
+            alreadyActiveMessage: t("Remove the current amiibo or wait for the game to finish reading it before scanning another."),
+            invalidFileTitle: t("Not an amiibo dump"),
+            invalidFileMessage: t("The file is not a raw amiibo image (a .bin of 520 to 572 bytes)."),
+            unreadableTitle: t("Could not open file"),
+            unreadableMessage: t("The selected file could not be read from Files."),
+            ok: t("OK")
+        )
+    }
+
+    public static func encode(bundle: Bundle? = nil) -> String? {
+        guard let data = try? JSONEncoder().encode(build(bundle: bundle)) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}

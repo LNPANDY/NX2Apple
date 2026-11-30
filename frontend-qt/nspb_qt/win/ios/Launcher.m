@@ -613,14 +613,95 @@ extern int dm_cheats_master(void);
 extern void dm_cheats_master_set(int on);
 extern int dm_cheat_baked_kind_at(int i);
 
-static NSString *nspb_cheats_menu_text(NSString *key, NSString *fallback) {
-    const char *raw = getenv("DM_CHEATS_MENU_TEXT");
+#if __has_include("DmGameMenu.h")
+#import "DmGameMenu.h"
+#else
+typedef struct {
+    const char *already_active_title;
+    const char *already_active_message;
+    const char *invalid_file_title;
+    const char *invalid_file_message;
+    const char *unreadable_title;
+    const char *unreadable_message;
+    const char *ok_title;
+} DmAmiiboAlertText;
+
+extern bool dm_menu_has_nfp(void);
+extern bool dm_menu_amiibo_name(char *out, int cap);
+extern void dm_menu_amiibo_remove(void);
+extern void dm_menu_amiibo_pick(const DmAmiiboAlertText *text);
+#endif
+
+static NSString *nspb_menu_json_text(const char *env_name, NSString *key, NSString *fallback) {
+    const char *raw = getenv(env_name);
     if (!raw || !*raw) return fallback;
     NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
     id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     if (![obj isKindOfClass:NSDictionary.class]) return fallback;
     id val = obj[key];
     return ([val isKindOfClass:NSString.class] && [val length]) ? val : fallback;
+}
+
+static NSString *nspb_cheats_menu_text(NSString *key, NSString *fallback) {
+    return nspb_menu_json_text("DM_CHEATS_MENU_TEXT", key, fallback);
+}
+
+static NSString *nspb_amiibo_menu_text(NSString *key, NSString *fallback) {
+    return nspb_menu_json_text("DM_AMIIBO_MENU_TEXT", key, fallback);
+}
+
+static void nspb_amiibo_pick(void) {
+    NSString *activeTitle = nspb_amiibo_menu_text(@"alreadyActiveTitle", @"Amiibo already on the reader");
+    NSString *activeMsg = nspb_amiibo_menu_text(@"alreadyActiveMessage", @"Remove the current amiibo or wait for the game to finish reading it before scanning another.");
+    NSString *invalidTitle = nspb_amiibo_menu_text(@"invalidFileTitle", @"Not an amiibo dump");
+    NSString *invalidMsg = nspb_amiibo_menu_text(@"invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
+    NSString *unreadTitle = nspb_amiibo_menu_text(@"unreadableTitle", @"Could not open file");
+    NSString *unreadMsg = nspb_amiibo_menu_text(@"unreadableMessage", @"The selected file could not be read from Files.");
+    NSString *okTitle = nspb_amiibo_menu_text(@"ok", @"OK");
+    DmAmiiboAlertText payload = {
+        .already_active_title = activeTitle.UTF8String,
+        .already_active_message = activeMsg.UTF8String,
+        .invalid_file_title = invalidTitle.UTF8String,
+        .invalid_file_message = invalidMsg.UTF8String,
+        .unreadable_title = unreadTitle.UTF8String,
+        .unreadable_message = unreadMsg.UTF8String,
+        .ok_title = okTitle.UTF8String,
+    };
+    dm_menu_amiibo_pick(&payload);
+}
+
+static NSArray<UIMenuElement *> *nspb_build_amiibo_elements(void) {
+    NSString *scanTitle = nspb_amiibo_menu_text(@"scanAction", @"Scan Amiibo…");
+    UIAction *scan = [UIAction actionWithTitle:scanTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+        nspb_amiibo_pick();
+    }];
+    char name[128] = {0};
+    bool have = dm_menu_amiibo_name(name, (int)sizeof name);
+    UIAction *removeAct = nil;
+    if (have && name[0]) {
+        NSString *tpl = nspb_amiibo_menu_text(@"removeAction", @"Remove %@");
+        NSString *tag = @(name);
+        NSString *title = [tpl containsString:@"%@"]
+            ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:tag]
+            : [NSString stringWithFormat:@"%@ %@", tpl, tag];
+        removeAct = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            dm_menu_amiibo_remove();
+        }];
+    } else {
+        NSString *noneTitle = nspb_amiibo_menu_text(@"noneOnReader", @"No amiibo on the reader");
+        removeAct = [UIAction actionWithTitle:noneTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
+        removeAct.attributes = UIMenuElementAttributesDisabled;
+    }
+    return @[scan, removeAct];
+}
+
+static UIMenu *nspb_amiibo_submenu(void) {
+    if (!dm_menu_has_nfp()) return nil;
+    NSString *title = nspb_amiibo_menu_text(@"menuTitle", @"Amiibo");
+    UIDeferredMenuElement *def = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+        done(nspb_build_amiibo_elements());
+    }];
+    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:@[def]];
 }
 
 static UIMenu *nspb_cheats_submenu(void) {
@@ -780,6 +861,10 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     }
     if (!placed) {
         [items insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]] atIndex:0];
+    }
+    UIMenu *amiiboMenu = nspb_amiibo_submenu();
+    if (amiiboMenu) {
+        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[amiiboMenu]]];
     }
     UIMenu *cheatsMenu = nspb_cheats_submenu();
     if (cheatsMenu) {
