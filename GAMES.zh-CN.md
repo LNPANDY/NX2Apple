@@ -15,7 +15,7 @@
 | Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | 在 Mac 上能玩到第一片原野（更新 v196608），从 NUP 构建。没有构建过 IPA | 没有试过 |
 | Mario Kart World | `0400C3F00006E000` | 在 Mac 上能玩到比赛（v0），60 fps。没有构建过 IPA | 没有试过 |
 | Mario Tennis Fever | `0400D4201C6EA000` | 在 Mac 上可玩（更新 v327680），60 fps。没有构建过 IPA | 没有试过 |
-| The Legend of Zelda: Ocarina of Time | `0400486024DEC000` | 在 Mac 上能玩到标题画面、开场和科吉里森林（更新 v131072），约 59 fps。目前仅 Mac | 从命令行构建，在 Mac 上一直玩到结局：到盖侬城堡内部 2 小时 41 分钟共 462,601 帧，从那里到片尾字幕 4 小时 39 分钟共 584,242 帧，帧时间 p50 16.68 ms，没有崩溃。用的是 host `92aa1222`，落后 `main` 240 个提交，之后的进度没有覆盖 |
+| The Legend of Zelda: Ocarina of Time | `0400486024DEC000` | 在 Mac 上能玩到标题画面、开场和科吉里森林（更新 v131072），约 59 fps。目前仅 Mac | 从命令行构建，在 Mac 上从开头一直玩到结局；存档自身的计时是 26.6 小时。只有最后两次会话有完整日志：到盖侬城堡内部 2 小时 41 分钟共 462,601 帧，从那里到片尾字幕 4 小时 39 分钟共 584,242 帧，帧时间 p50 16.68 ms，没有崩溃。用的是 host `92aa1222`，落后 `main` 240 个提交，之后的进度没有覆盖 |
 | Star Fox | `0400E88025B1A000` | 在 Mac 上可玩（更新 v131072，NUP），测试到标题画面与教学关。目前仅 Mac | 没有试过 |
 | Yoshi and the Mysterious Book | `0400245021D2C000` | 在 Mac 上可玩（更新 v131072 / 1.0.2），首个区域 60 fps。目前仅 Mac | 没有试过 |
 | Kirby Air Riders | `040077201BE50000` | 在 Mac 上可玩（更新 v458752 / 1.3.3，NUP）。目前仅 Mac | 没有试过 |
