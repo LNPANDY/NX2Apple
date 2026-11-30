@@ -194,8 +194,18 @@ jobs:
               + glob.glob('dm/gfx/tests/test_*.py')
           )
           # Schedule larger test files first to avoid tail latency across parallel workers.
-          files.sort(key=lambda p: (-os.path.getsize(p), p))
-          workers = min(4, max(2, os.cpu_count() or 3))
+          # Keep real subprocess SIGTERM timing tests serial after the pool to avoid CPU contention races.
+          serial_names = {
+              'test_bench.py',
+              'test_build_seed_zstd.py',
+              'test_proc_group.py',
+              'test_pso_archive.py',
+              'test_regress.py',
+          }
+          parallel_files = [p for p in files if os.path.basename(p) not in serial_names]
+          serial_files = [p for p in files if os.path.basename(p) in serial_names]
+          parallel_files.sort(key=lambda p: (-os.path.getsize(p), p))
+          workers = min(3, max(2, os.cpu_count() or 2))
 
           def run_one(path: str) -> tuple[str, int, str]:
               env = os.environ.copy()
@@ -212,26 +222,32 @@ jobs:
               return path, res.returncode, res.stdout
 
           failed = 0
+
+          def report(path: str, rc: int, out: str) -> int:
+              log_err = None
+              try:
+                  (Path('logs') / f'{os.path.basename(path)}.log').write_text(out, encoding='utf-8')
+              except OSError as exc:
+                  log_err = str(exc)
+              print(f'::group::{path}', flush=True)
+              if out:
+                  sys.stdout.write(out)
+                  if not out.endswith('\n'):
+                      sys.stdout.write('\n')
+              if log_err is not None:
+                  print(f'failed to write log for {path}: {log_err}', flush=True)
+              err = 1 if (rc != 0 or log_err is not None) else 0
+              if err:
+                  print(f'::error::{path} failed', flush=True)
+              print('::endgroup::', flush=True)
+              return err
+
           with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-              futs = [pool.submit(run_one, f) for f in files]
+              futs = [pool.submit(run_one, f) for f in parallel_files]
               for fut in concurrent.futures.as_completed(futs):
-                  path, rc, out = fut.result()
-                  log_err = None
-                  try:
-                      (Path('logs') / f'{os.path.basename(path)}.log').write_text(out, encoding='utf-8')
-                  except OSError as exc:
-                      log_err = str(exc)
-                  print(f'::group::{path}', flush=True)
-                  if out:
-                      sys.stdout.write(out)
-                      if not out.endswith('\n'):
-                          sys.stdout.write('\n')
-                  if log_err is not None:
-                      print(f'failed to write log for {path}: {log_err}', flush=True)
-                  if rc != 0 or log_err is not None:
-                      print(f'::error::{path} failed', flush=True)
-                      failed = 1
-                  print('::endgroup::', flush=True)
+                  failed |= report(*fut.result())
+          for f in serial_files:
+              failed |= report(*run_one(f))
           sys.exit(failed)
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
