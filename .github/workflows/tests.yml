@@ -194,13 +194,15 @@ jobs:
               + glob.glob('dm/gfx/tests/test_*.py')
           )
           # Schedule larger test files first to avoid tail latency across parallel workers.
-          # Keep real subprocess SIGTERM timing tests serial after the pool to avoid CPU contention races.
+          # Keep real subprocess SIGTERM timing and hdiutil disk-image tests serial after the pool.
           serial_names = {
               'test_bench.py',
               'test_build_seed_zstd.py',
+              'test_nsp_mac_app.py',
               'test_proc_group.py',
               'test_pso_archive.py',
               'test_regress.py',
+              'test_romfs_startup.py',
           }
           parallel_files = [p for p in files if os.path.basename(p) not in serial_names]
           serial_files = [p for p in files if os.path.basename(p) in serial_names]
