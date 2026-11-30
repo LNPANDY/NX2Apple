@@ -24,6 +24,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
+from . import archive_guard as ag
 from . import inputs as _inputs
 from . import known_banners as _kb
 from . import platform_util as pu
@@ -2676,6 +2677,8 @@ class DriveCopy:
                 ['/sbin/mount'] if os.path.isfile('/sbin/mount') else ['mount'],
                 capture_output=True,
                 text=True,
+                encoding='utf-8',
+                errors='replace',
                 timeout=2,
             )
             if proc.returncode == 0:
@@ -2862,9 +2865,7 @@ class DriveCopy:
                         os.fsync(fout.fileno())
                     except OSError:
                         pass
-                if os.path.exists(dst):
-                    os.remove(dst)
-                os.replace(partial, dst)
+                ag.safe_replace(partial, dst)
                 partial = ''
                 try:
                     shutil.copystat(src, dst)

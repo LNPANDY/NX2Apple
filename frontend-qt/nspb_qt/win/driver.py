@@ -43,7 +43,6 @@ import codecs
 import ctypes
 import importlib.util
 import io
-import locale
 import os
 import queue
 import re
@@ -58,9 +57,13 @@ from pathlib import Path
 from types import ModuleType
 
 if __package__:
+    from . import archive_guard as ag
+    from . import big_result
     from . import toolchain as tc
 else:                                       # pragma: no cover - script mode
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from nspb_qt.win import archive_guard as ag
+    from nspb_qt.win import big_result
     from nspb_qt.win import toolchain as tc
 
 #: The upstream `run()`, captured by `patch()` before the name is replaced.
@@ -436,7 +439,7 @@ class _WinProcGroup:
 
         threading.Thread(target=_reader, daemon=True).start()
         dec = io.IncrementalNewlineDecoder(
-            codecs.getincrementaldecoder(locale.getpreferredencoding(False))(errors='replace'),
+            codecs.getincrementaldecoder('utf-8')(errors='replace'),
             translate=True,
         )
         buf = ''
@@ -1365,7 +1368,7 @@ def main(argv: list[str] | None = None) -> int:
     env = shim.build_env(python_exe=sys.executable)
     owned_spool: str | None = None
     if not env.get('NSPB_SPOOL_DIR', '').strip():
-        owned_spool = tempfile.mkdtemp(prefix='nspb-spool-')
+        owned_spool = big_result.create_spool_dir(env=env)
         env['NSPB_SPOOL_DIR'] = owned_spool
     try:
         os.environ.clear()
@@ -1385,7 +1388,7 @@ def main(argv: list[str] | None = None) -> int:
         return mod.cli(argv)
     finally:
         if owned_spool:
-            shutil.rmtree(owned_spool, ignore_errors=True)
+            ag.safe_rmtree(owned_spool, ignore_errors=True)
 
 
 if __name__ == '__main__':

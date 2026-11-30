@@ -2843,6 +2843,7 @@ class MainWindow(QMainWindow):
         lw.setContentsMargins(14, 12, 14, 14)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(10000)
         self.log.setPlaceholderText(self.m.t('log.placeholder'))
         self.log.setMinimumHeight(200)
         self._log_highlighter = BuildLogHighlighter(self.log.document())

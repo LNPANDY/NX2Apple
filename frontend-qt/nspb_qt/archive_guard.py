@@ -8,11 +8,14 @@ symlink stubs, and half-written target directories on failed first-time or overw
 from __future__ import annotations
 
 from dataclasses import dataclass
+import errno
 import os
 from pathlib import Path
 import shutil
 import stat
+import time
 from typing import Callable
+import uuid
 import zipfile
 
 
@@ -22,6 +25,7 @@ class ArchiveSafetyError(RuntimeError):
 
 DEFAULT_MAX_ENTRIES = 100_000
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024 * 1024  # 4 GiB
+_IS_WINDOWS = os.name == 'nt'
 
 
 @dataclass
@@ -101,6 +105,105 @@ def rmtree_force(path: Path | str) -> None:
     shutil.rmtree(str(wp), onerror=_clear_ro)
     if wp.exists() or p.exists():
         shutil.rmtree(str(wp), ignore_errors=True)
+
+
+def _is_transient_lock_error(exc: OSError) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    if getattr(exc, 'winerror', None) in (5, 32):
+        return True
+    return exc.errno in (errno.EACCES, errno.EPERM, errno.EBUSY)
+
+
+def safe_replace(
+    src: Path | str,
+    dst: Path | str,
+    *,
+    retries: int = 20,
+    base_delay: float = 0.05,
+) -> None:
+    """Atomically replace `dst` with `src`, retrying transient Windows file-lock errors.
+
+    Never deletes an existing `dst` beforehand: if all retries fail, `dst` stays intact.
+    """
+    src_s = os.fspath(src)
+    dst_s = os.fspath(dst)
+    attempts = max(1, int(retries))
+    last_exc: OSError | None = None
+    for i in range(attempts):
+        try:
+            os.replace(src_s, dst_s)
+            return
+        except OSError as exc:
+            last_exc = exc
+            if not _is_transient_lock_error(exc) or i + 1 >= attempts:
+                raise
+            time.sleep(base_delay * (i + 1))
+    if last_exc is not None:  # pragma: no cover - defensive fallback
+        raise last_exc
+
+
+def safe_rmtree(
+    path: Path | str,
+    *,
+    retries: int = 8,
+    base_delay: float = 0.05,
+    ignore_errors: bool = False,
+) -> bool:
+    """Remove `path` with lock-backoff retries and Windows rename-aside for immediate reuse.
+
+    On Windows, deleting a directory held briefly by Explorer/Defender can leave the path in
+    a pending-delete state that breaks an immediate `mkdir()`. Renaming the directory aside
+    in the same parent first frees the target path right away before purging the tree.
+    """
+    p = Path(path)
+    wp = Path(win_path(p))
+
+    def _exists(target: Path) -> bool:
+        try:
+            os.lstat(os.fspath(target))
+            return True
+        except OSError:
+            return False
+
+    if not _exists(wp) and not _exists(p):
+        return True
+
+    attempts = max(1, int(retries))
+    purge_target = p
+    if _IS_WINDOWS:
+        try:
+            st = os.lstat(os.fspath(wp))
+            is_real_dir = stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+        except OSError:
+            is_real_dir = False
+        if is_real_dir:
+            aside = p.parent / f'.trash-{p.name}-{uuid.uuid4().hex[:8]}'
+            for i in range(min(4, attempts)):
+                try:
+                    os.replace(os.fspath(p), os.fspath(aside))
+                    purge_target = aside
+                    break
+                except OSError as exc:
+                    if not _exists(p):
+                        return True
+                    if not _is_transient_lock_error(exc) or i + 1 >= min(4, attempts):
+                        break
+                    time.sleep(base_delay * (i + 1))
+
+    purge_wp = Path(win_path(purge_target))
+    for i in range(attempts):
+        rmtree_force(purge_target)
+        if not _exists(purge_wp) and not _exists(purge_target):
+            return True
+        if i + 1 < attempts:
+            time.sleep(base_delay * (i + 1))
+
+    if _exists(purge_wp) or _exists(purge_target):
+        if ignore_errors:
+            return False
+        raise PermissionError(errno.EACCES, 'cannot remove locked path', os.fspath(purge_target))
+    return True
 
 
 def clean_archive_relpath(raw: str) -> str | None:

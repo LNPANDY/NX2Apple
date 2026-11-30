@@ -6,6 +6,7 @@ the window never branch on sys.platform themselves.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import ntpath
 import os
 import re
 import shutil
@@ -627,8 +628,20 @@ def proxy_env(
 
 def short_path(p: str) -> str:
     """Home shown as ~ (keeps the account name out of screenshots)."""
-    home = str(Path.home())
-    return '~' + p[len(home):] if p.startswith(home) else p
+    home = str(Path.home()).rstrip('\\/')
+    if not home:
+        return p
+    if IS_WIN:
+        p_cmp = ntpath.normcase(p)
+        h_cmp = ntpath.normcase(home)
+    else:
+        p_cmp = p
+        h_cmp = home
+    if p_cmp == h_cmp:
+        return '~'
+    if p_cmp.startswith(h_cmp) and p[len(home):len(home) + 1] in ('/', '\\'):
+        return '~' + p[len(home):]
+    return p
 
 
 def no_window_kwargs() -> dict:

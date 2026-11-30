@@ -13,6 +13,8 @@ from ..archive_guard import (
     is_within,
     materialize_unix_symlinks,
     rmtree_force,
+    safe_replace,
+    safe_rmtree,
     win_path,
 )
 
@@ -28,5 +30,7 @@ __all__ = [
     'is_within',
     'materialize_unix_symlinks',
     'rmtree_force',
+    'safe_replace',
+    'safe_rmtree',
     'win_path',
 ]

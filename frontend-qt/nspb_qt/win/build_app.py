@@ -37,6 +37,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 if __package__:
+    from .. import archive_guard as ag
     from .. import post_build_cleanup as pbc
     from . import toolchain as tc
     from . import fix_ipa_modes
@@ -44,6 +45,7 @@ if __package__:
     from . import IOS_CPU, IOS_DEPLOYMENT
 else:                                       # pragma: no cover - script mode
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from nspb_qt import archive_guard as ag
     from nspb_qt import post_build_cleanup as pbc
     from nspb_qt.win import toolchain as tc
     from nspb_qt.win import fix_ipa_modes
@@ -149,7 +151,7 @@ def _build_shared_fonts(repo: Path, out_dir: Path, font: Path, letter: Path) -> 
 def py(*args, env=None, capture=True) -> str:
     """Run one of the repository's own Python tools and return its stdout."""
     r = subprocess.run([sys.executable, *map(str, args)], capture_output=capture, text=True,
-                       env=env, errors='replace')
+                       encoding='utf-8', errors='replace', env=env)
     if r.returncode:
         die(f'{Path(str(args[0])).name}: {(r.stderr or r.stdout or "").strip()[-2000:]}')
     return (r.stdout or '').strip() if capture else ''
@@ -280,7 +282,7 @@ def compat_rt_needed(clang: Path) -> bool:
     ok = False
     try:
         r = subprocess.run([str(clang), '-print-resource-dir'], capture_output=True, text=True,
-                           timeout=60)
+                           encoding='utf-8', errors='replace', timeout=60)
         if r.returncode == 0:
             res = Path(r.stdout.strip())
             ok = not list(res.glob('lib/darwin/libclang_rt.ios.a'))
@@ -364,10 +366,11 @@ def compile_all(clang: Path, sdk: Path, files: list[Path], incs: list[Path],
         d = o.with_suffix('.d')
         tmp = Path(str(o) + '.tmp')
         r = subprocess.run([str(clang), *flags, '-MMD', '-MF', str(d), '-c', str(f),
-                            '-o', str(tmp)], capture_output=True, text=True, errors='replace')
+                            '-o', str(tmp)], capture_output=True, text=True, encoding='utf-8',
+                           errors='replace')
         if r.returncode == 0:
             try:
-                os.replace(str(tmp), o)
+                ag.safe_replace(str(tmp), o)
             except OSError:
                 try:
                     tmp.unlink()
@@ -438,7 +441,7 @@ def link(clang: Path, sdk: Path, objs: list[Path], frameworks: list[str], out: P
     env['PATH'] = str(lld_dir) + os.pathsep + env.get('PATH', '')
     t(f'link: {len(objs)} objects, {len(frameworks)} frameworks (ld64.lld)')
     args = response_file_args(args, (objs[0].parent if objs else Path(tempfile.gettempdir())) / f'{out.name}.link.rsp')
-    r = subprocess.run(args, capture_output=True, text=True, errors='replace', env=env)
+    r = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env)
     if r.returncode:
         print((r.stderr or r.stdout)[-6000:], file=sys.stderr)
         die('link failed (see the linker output above)')
@@ -487,7 +490,7 @@ def link_framework(clang: Path, sdk: Path, objs: list[Path], frameworks: list[st
     env['PATH'] = str(lld_dir) + os.pathsep + env.get('PATH', '')
     t(f'link framework: {len(objs)} objects, {len(frameworks)} frameworks (ld64.lld)')
     args = response_file_args(args, (objs[0].parent if objs else Path(tempfile.gettempdir())) / f'{out.name}.link.rsp')
-    r = subprocess.run(args, capture_output=True, text=True, errors='replace', env=env)
+    r = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env)
     if r.returncode:
         print((r.stderr or r.stdout)[-6000:], file=sys.stderr)
         die('framework link failed (see the linker output above)')
@@ -626,13 +629,15 @@ def _read_source_commit(repo: Path) -> str:
         return ''
     try:
         r = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--short=12', 'HEAD'],
-                           capture_output=True, text=True, timeout=10, **tc.no_window())
+                           capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=10, **tc.no_window())
         raw = r.stdout.decode('utf-8', 'replace') if isinstance(r.stdout, bytes) else (r.stdout or '')
         commit = raw.strip()
         if r.returncode != 0 or not re.fullmatch(r'[0-9a-fA-F]{7,40}', commit):
             return ''
         st = subprocess.run(['git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=no'],
-                            capture_output=True, text=True, timeout=10, **tc.no_window())
+                            capture_output=True, text=True, encoding='utf-8', errors='replace',
+                            timeout=10, **tc.no_window())
         st_out = st.stdout.decode('utf-8', 'replace') if isinstance(st.stdout, bytes) else (st.stdout or '')
         if st.returncode == 0 and st_out.strip():
             commit += '+dirty'
@@ -905,7 +910,7 @@ def record_msl_cache(
         try:
             with os.fdopen(tmp_fd, 'w', encoding='utf-8') as f:
                 f.write(payload)
-            os.replace(tmp_file, dst_json)
+            ag.safe_replace(tmp_file, dst_json)
         except BaseException:
             Path(tmp_file).unlink(missing_ok=True)
             raise
@@ -957,7 +962,8 @@ def build_pso_archive(repo: Path, w: Path, game: str, gd: Path, gp, gfx: str,
     ]
     if env.get('DM_PSO_IOS_MIN'):
         cmd += ['--os-min', env['DM_PSO_IOS_MIN']]
-    r = subprocess.run(cmd, env=dict(env), capture_output=True, text=True, errors='replace')
+    r = subprocess.run(cmd, env=dict(env), capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
     for ln in (r.stdout + '\n' + r.stderr).splitlines():
         if ln.strip():
             t(ln)
@@ -1157,9 +1163,9 @@ def main(argv: list[str] | None = None) -> int:
 
     base = w / 'build/ios/win'
     gen, app = base / 'Gen', base / 'Payload/DmIOS.app'
-    shutil.rmtree(app, ignore_errors=True)
+    ag.safe_rmtree(app, ignore_errors=True)
     (gen / 'profile').mkdir(parents=True, exist_ok=True)
-    app.mkdir(parents=True)
+    app.mkdir(parents=True, exist_ok=True)
 
     def _replace_if_changed(tmp_p: Path, dst_p: Path) -> None:
         if dst_p.is_file():
@@ -1169,7 +1175,7 @@ def main(argv: list[str] | None = None) -> int:
                     return
             except OSError:
                 pass
-        os.replace(tmp_p, dst_p)
+        ag.safe_replace(tmp_p, dst_p)
 
     # --- generate Gen/ (the same generators build_ipa.sh calls, preserving mtime when unchanged)
     t('generate Gen/ (profile header, embedded modules, tables)')
@@ -1223,12 +1229,22 @@ def main(argv: list[str] | None = None) -> int:
     dmres.mkdir()
     _copy_patched_tables(patched, dmres)
     # the tables the host reads at run time (c1_full is only for the NVN chain, pso_manifest is optional)
-    tables = ['shader_map.tsv'] + ([] if gfx in ('vulkan', 'gl') else ['c1_full.tsv'])
-    for f in tables:
-        src = gd / f
-        if not src.exists():
-            die(f'no {src} in the game profile (the shader step must run first)')
-        shutil.copy2(src, dmres)
+    if gfx in ('vulkan', 'gl'):
+        shmap_src = gd / 'shader_map.tsv'
+        if shmap_src.exists():
+            shutil.copy2(shmap_src, dmres)
+        else:
+            (dmres / 'shader_map.tsv').write_text(
+                '# empty shader map for gl/vulkan\n'
+                'package\tindex\tstage\tdm_ctl_sha16\tsource\n',
+                encoding='utf-8',
+            )
+    else:
+        for f in ('shader_map.tsv', 'c1_full.tsv'):
+            src = gd / f
+            if not src.exists():
+                die(f'no {src} in the game profile (the shader step must run first)')
+            shutil.copy2(src, dmres)
     if gfx == 'nvn':
         if (gd / 'cb_extent.tsv').exists():
             shutil.copy2(gd / 'cb_extent.tsv', dmres)
@@ -1363,7 +1379,7 @@ def main(argv: list[str] | None = None) -> int:
         r = subprocess.run([str(clang), '-target', f'arm64-apple-ios{deployment}',
                             '-isysroot', str(sdk), '-Os', '-c',
                             str(HERE / 'ios' / 'compat_rt.c'), '-o', str(rt_obj)],
-                           capture_output=True, text=True, errors='replace')
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode:
             print(r.stderr, file=sys.stderr)
             die('compat_rt.c did not compile (it stands in for Darwin\'s compiler-rt)')
@@ -1397,7 +1413,8 @@ def main(argv: list[str] | None = None) -> int:
         if romfs.is_file() and not env.get('DM_FULL_ROMFS'):
             r_id = subprocess.run([sys.executable, str(repo / 'dm/tools/romfs_image.py'),
                                    '--identity', str(romfs), str(game), str(version),
-                                   str(pkg or '')], capture_output=True, text=True, errors='replace')
+                                   str(pkg or '')], capture_output=True, text=True,
+                                  encoding='utf-8', errors='replace')
             if r_id.returncode != 0 or not r_id.stdout.strip():
                 die(f'identity of {romfs}: {r_id.stderr.strip() or r_id.stdout.strip()}')
             romfs_id = r_id.stdout.strip()
@@ -1532,7 +1549,7 @@ def main(argv: list[str] | None = None) -> int:
     if (env.get('DM_SHADER_FILES') or '0').strip() == '1':
         pack.append('--shader-files')
     pack += maps
-    r = subprocess.run(pack, capture_output=True, text=True, errors='replace')
+    r = subprocess.run(pack, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode:
         print(((r.stdout or '') + (r.stderr or ''))[-3000:], file=sys.stderr)
         die('pack_ipa failed')

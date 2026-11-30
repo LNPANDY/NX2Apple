@@ -1149,6 +1149,9 @@ def install(shim_dir: Path, python_exe: str | None = None) -> None:
     _write_if_changed(shim_dir / 'python3.cmd', body_py)
 
 
+_IS_WINDOWS = os.name == 'nt'
+
+
 def shim_dir() -> Path:
     """Where the stand-ins live: inside the app's data folder, so no repository file changes."""
     base = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local'))
@@ -1228,6 +1231,14 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
     # dmsh_build.py spawns worker processes with multiprocessing.get_context('fork') when
     # DMSH_PROCS != 0, which raises ValueError on Windows. 0 keeps its in-process thread pool.
     env.setdefault('DMSH_PROCS', '0')
+    if _IS_WINDOWS:
+        from . import big_result as _br
+        sandbox_tmp = _br.win_build_tmp_root(require_ascii_no_space=True, env=env)
+        if sandbox_tmp is not None:
+            tmp_s = str(sandbox_tmp)
+            env['TMP'] = tmp_s
+            env['TEMP'] = tmp_s
+            env['TMPDIR'] = tmp_s
     return env
 
 
