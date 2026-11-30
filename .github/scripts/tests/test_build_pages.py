@@ -441,6 +441,52 @@ class BuildPagesFixtureAndSecurityTests(unittest.TestCase):
             "Fire Emblem Fortune's Weave (Switch\u00a02)",
         )
 
+    def test_head_auto_zh_redirect_and_zero_semicolons(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='nx-pages-lang-') as tmp:
+            root = Path(tmp) / 'repo'
+            out = Path(tmp) / 'out'
+            root.mkdir()
+            self._write_fixture_repo(root, xss_payload=False)
+
+            bp.build_site(root, out, 'https://example.github.io/NX2Apple')
+            en_raw = (out / 'index.html').read_text(encoding='utf-8')
+            zh_raw = (out / 'zh/index.html').read_text(encoding='utf-8')
+
+            en_head = en_raw.split('<head>', 1)[1].split('</head>', 1)[0]
+            zh_head = zh_raw.split('<head>', 1)[1].split('</head>', 1)[0]
+
+            # Head redirect script must sit before styles so redirect precedes first paint and analytics
+            self.assertIn("window.location.replace('zh/' + window.location.search + window.location.hash)", en_head)
+            self.assertLess(en_head.index("window.location.replace('zh/'"), en_head.index('<style>'))
+            self.assertIn("localStorage.getItem('nx_pages_lang')", en_head)
+            self.assertIn("localStorage.setItem('nx_pages_lang', 'en')", en_head)
+            self.assertIn("params.get('lang')", en_head)
+            self.assertIn("explicitLang === 'en'", en_head)
+            self.assertIn("saved === 'en'", en_head)
+            self.assertIn('navigator.languages', en_head)
+            self.assertIn('bot|crawl|spider|slurp|mediapartners', en_head)
+
+            # Standard hreflang links including x-default pointing to English root
+            self.assertIn('<link rel="alternate" hreflang="en" href="https://example.github.io/NX2Apple/">', en_head)
+            self.assertIn('<link rel="alternate" hreflang="zh-Hans" href="https://example.github.io/NX2Apple/zh/">', en_head)
+            self.assertIn('<link rel="alternate" hreflang="x-default" href="https://example.github.io/NX2Apple/">', en_head)
+
+            # Chinese page must never auto-redirect back to English root
+            self.assertNotIn('window.location.replace', zh_head)
+            self.assertNotIn('nx_pages_lang', zh_head)
+            self.assertIn('href="../?lang=en"', zh_raw)
+            self.assertIn("localStorage.setItem('nx_pages_lang', 'en')", zh_raw)
+            self.assertIn("localStorage.setItem('nx_pages_lang', 'zh')", zh_raw)
+            self.assertIn("enParams.set('lang', 'en')", zh_raw)
+
+            # Generated head redirect and bottom JS must contain zero semicolons or em dashes
+            head_js = bp.build_head_lang_script()
+            bottom_js_en = bp.build_js('en', 'Copied {tid}', 'Showing {shown} of {total}')
+            bottom_js_zh = bp.build_js('zh', '已复制 {tid}', '显示 {shown} / {total}')
+            for script_text in (head_js, bottom_js_en, bottom_js_zh):
+                for bad in FORBIDDEN_SEMICOLONS + ('\u2014',):
+                    self.assertNotIn(bad, script_text, f'Forbidden character {bad!r} in generated JS')
+
 
 if __name__ == '__main__':
     unittest.main()
