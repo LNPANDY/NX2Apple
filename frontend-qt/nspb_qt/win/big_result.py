@@ -26,7 +26,9 @@ on every platform.
 from __future__ import annotations
 
 import atexit
+import ctypes
 import os
+from pathlib import Path
 import pickle
 import tempfile
 import threading
@@ -178,3 +180,97 @@ def submit(pool_submit, fn, args, kwargs):
 
     future.result = result
     return future
+
+
+def _win_short_path(path: Path) -> Path:
+    """Return the 8.3 short path on Windows when available, otherwise `path` unchanged."""
+    if os.name != 'nt':
+        return path
+    raw = os.fspath(path)
+    try:
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        buf_len = kernel32.GetShortPathNameW(raw, None, 0)
+        if buf_len <= 0:
+            return path
+        buf = ctypes.create_unicode_buffer(buf_len)
+        got = kernel32.GetShortPathNameW(raw, buf, buf_len)
+        if 0 < got < buf_len and buf.value:
+            cand = Path(buf.value)
+            if cand.is_dir():
+                return cand
+    except (AttributeError, OSError):
+        pass
+    return path
+
+
+def _is_ascii_no_space(path: str | Path) -> bool:
+    s = os.fspath(path)
+    return bool(s) and s.isascii() and ' ' not in s
+
+
+def _usable_dir(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def win_build_tmp_root(
+    *,
+    require_ascii_no_space: bool = False,
+    env: dict[str, str] | None = None,
+) -> Path | None:
+    """Return a Defender-excluded Windows build temp root, safely falling back for ASCII tools.
+
+    Prefers `%LOCALAPPDATA%\\NS Port Builder\\tmp` (already inside `defender.app_data_root()`).
+    When `require_ascii_no_space=True` (for `TMP`/`TEMP` consumed by `metal.exe` and
+    `shim._resolve()`), converts to an 8.3 short path first so `NS Port Builder` and non-ASCII
+    usernames stay space-free and ASCII. If short names are disabled or the path still contains
+    spaces or non-ASCII characters, falls back to space-free ASCII system/public temp folders
+    instead of breaking `shim._resolve()`.
+    """
+    src_env = env if env is not None else os.environ
+    local_app = (src_env.get('LOCALAPPDATA') or '').strip()
+    base_app = Path(local_app) if local_app else (Path.home() / 'AppData' / 'Local')
+    defender_tmp = base_app / 'NS Port Builder' / 'tmp'
+    if _usable_dir(defender_tmp):
+        short_tmp = _win_short_path(defender_tmp)
+        if not require_ascii_no_space:
+            return short_tmp if _is_ascii_no_space(short_tmp) else defender_tmp
+        if _is_ascii_no_space(short_tmp):
+            return short_tmp
+
+    if not require_ascii_no_space:
+        return None
+
+    candidates: list[Path] = []
+    for key in ('TMPDIR', 'TEMP', 'TMP'):
+        val = (src_env.get(key) or '').strip()
+        if val:
+            candidates.append(Path(val))
+    cur_tmp = tempfile.gettempdir()
+    if cur_tmp:
+        candidates.append(Path(cur_tmp))
+    pub = (src_env.get('PUBLIC') or (r'C:\Users\Public' if os.sep == '\\' else '')).strip()
+    if pub and (os.sep == '\\' or pub.startswith('/')):
+        candidates.append(Path(pub) / 'Temp' / 'nspb-tmp')
+    if os.sep == '\\':
+        candidates.extend([Path(r'C:\Windows\Temp\nspb-tmp'), Path(r'C:\Temp\nspb-tmp')])
+
+    for cand in candidates:
+        short_cand = _win_short_path(cand)
+        if _is_ascii_no_space(short_cand) and _usable_dir(short_cand):
+            return short_cand
+    return None
+
+
+def create_spool_dir(*, env: dict[str, str] | None = None) -> str:
+    """Create a per-build `nspb-spool-*` folder, preferring Defender-excluded temp storage."""
+    root = win_build_tmp_root(require_ascii_no_space=False, env=env)
+    if root is not None:
+        try:
+            return tempfile.mkdtemp(prefix='nspb-spool-', dir=os.fspath(root))
+        except OSError:
+            pass
+    return tempfile.mkdtemp(prefix='nspb-spool-')

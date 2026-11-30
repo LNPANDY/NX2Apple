@@ -156,20 +156,56 @@ def check_release(data: bytes | str | None, current: str = APP_VERSION) -> Check
     return CheckResult('found', release=rel, tag=tag)
 
 
-def fetch_latest_json(url: str = LATEST_RELEASE_URL, timeout: float = 15.0) -> bytes | None:
-    """Fetch the latest release metadata from GitHub."""
-    req = urllib.request.Request(
-        url,
-        headers={
-            'Accept': 'application/vnd.github+json',
-            'User-Agent': f'NX2Apple/{APP_VERSION}',
-        },
-    )
+def _release_metadata_urls(url: str) -> list[str]:
+    """Return `url` followed by GitHub mirror fallbacks when applicable."""
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
+        from .win import toolchain as tc
+        mirrors = tuple(getattr(tc, 'GITHUB_MIRRORS', ()))
+        mirror_fn = getattr(tc, 'mirror_urls', None)
+    except ImportError:
+        mirrors = ()
+        mirror_fn = None
+
+    candidates = mirror_fn(url) if callable(mirror_fn) else [url]
+    if 'api.github.com/' in url or 'raw.githubusercontent.com/' in url:
+        for m in mirrors:
+            cand = m + url
+            if cand not in candidates:
+                candidates.append(cand)
+    return list(dict.fromkeys(candidates))
+
+
+def _is_valid_mirror_release_payload(data: bytes) -> bool:
+    if data.lstrip()[:1] == b'<':
+        return False
+    try:
+        obj = json.loads(data.decode('utf-8', errors='replace'))
+    except (ValueError, TypeError):
+        return False
+    return isinstance(obj, dict) and ('tag_name' in obj or 'assets' in obj)
+
+
+def fetch_latest_json(url: str = LATEST_RELEASE_URL, timeout: float = 15.0) -> bytes | None:
+    """Fetch the latest release metadata from GitHub, falling back to mirrors."""
+    for idx, cand in enumerate(_release_metadata_urls(url)):
+        req = urllib.request.Request(
+            cand,
+            headers={
+                'Accept': 'application/vnd.github+json',
+                'User-Agent': f'NX2Apple/{APP_VERSION}',
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = resp.read()
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+        if not data:
+            continue
+        if idx > 0 and not _is_valid_mirror_release_payload(data):
+            continue
+        return data
+    return None
 
 
 def sha256_file(path: Path) -> str | None:
@@ -187,14 +223,25 @@ def sha256_file(path: Path) -> str | None:
         return None
 
 
+def digest_hex(expected: str | None) -> str | None:
+    """Extract lowercase 64-char SHA-256 hex from `'sha256:<hex>'`, or None when absent/invalid."""
+    if not expected or not expected.lower().startswith('sha256:'):
+        return None
+    want = expected[len('sha256:'):].strip().lower()
+    if len(want) != 64 or any(c not in '0123456789abcdef' for c in want):
+        return None
+    return want
+
+
 def check_digest(path: Path, expected: str | None) -> str:
     """Compare `path` against `expected` ('sha256:<hex>'). Returns 'match' | 'mismatch' | 'missing'."""
     if not expected or not expected.lower().startswith('sha256:'):
         return 'missing'
-    want = expected[len('sha256:'):].strip().lower()
-    if not want:
+    raw = expected[len('sha256:'):].strip().lower()
+    if not raw:
         return 'missing'
-    if len(want) != 64 or any(c not in '0123456789abcdef' for c in want):
+    want = digest_hex(expected)
+    if want is None:
         return 'mismatch'
     have = sha256_file(path)
     if have is None:

@@ -8692,9 +8692,9 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                         self.assertFalse(dm_manifest.exists())
                         self.assertFalse(dm_keep.exists())
 
-        # Missing required shader_map.tsv must still stop the build
+        # Missing required shader_map.tsv must still stop NVN builds
         with tempfile.TemporaryDirectory() as td:
-            fx = self._setup_minimal_fixture(Path(td), gfx='vulkan', with_manifest=False)
+            fx = self._setup_minimal_fixture(Path(td), gfx='nvn', with_manifest=False)
             (fx['gd'] / 'shader_map.tsv').unlink()
             fake_gm = self._make_fake_game_module(fx['gd'])
             env_bad = {
@@ -8704,7 +8704,7 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                 'PATCHED': str(fx['patched']),
                 'ROMFS': str(fx['romfs']),
                 'MSL_IOS': str(fx['msl_ios']),
-                'GFXAPI': 'vulkan',
+                'GFXAPI': 'nvn',
                 'DM_DISPLAY_NAME': 'Pokemon Pokopia',
                 'DM_FRAMEWORK_ONLY': str(Path(td) / 'fw_bad'),
             }
@@ -8718,11 +8718,17 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                 mock.patch.multiple(
                     build_app,
                     py=lambda script, *args, **_kw: (
-                        Path(args[2]).write_text('// stub\n', encoding='utf-8') or ''
-                        if Path(script).name == 'game.py'
-                        else (Path(args[-2]).write_text('.text\n', encoding='utf-8') or '')
+                        'abcdef012345'
+                        if Path(script).name == 'dmsh_chain.py'
+                        else (
+                            Path(args[2]).write_text('// stub\n', encoding='utf-8') or ''
+                            if Path(script).name == 'game.py'
+                            else (Path(args[-2]).write_text('.text\n', encoding='utf-8') or '')
+                        )
                     ),
                     romfs_has=lambda *_a, **_kw: True,
+                    shader_lib_has=lambda *_a, **_kw: True,
+                    shader_lib_stamp_lines=lambda *_a, **_kw: ['game\t0400A3A01EE4C000', 'inputs\tabcdef012345'],
                 ),
             ):
                 with self.assertRaises(SystemExit) as ctx:

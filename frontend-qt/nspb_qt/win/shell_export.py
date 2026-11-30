@@ -25,6 +25,7 @@ from typing import Callable
 
 from .. import known_banners as _kb
 from .. import platform_util as pu
+from . import archive_guard as ag
 from . import fix_ipa_modes, macho_sign, toolchain as tc
 
 IPA_NAME = 'NX2Apple.ipa'
@@ -33,6 +34,7 @@ SCHEME = 'DmShell'
 DEFAULT_BUNDLE_ID = 'org.nxnative.shell'
 DISCARD_PREFIX = '.discarded-'
 SHELL_ENTITLEMENTS = {'com.apple.developer.kernel.increased-memory-limit': True}
+PACK_STORE_SUFFIXES = '.metallib:.img:.png:.jpg:.jpeg:.ttf:.zst'
 ZIP32_ENTRY_LIMIT = 0xFFFF - 2  # 65,533: reserves _CodeSignature/ and CodeResources for sideloaders
 _IGNORED_META_FILES = frozenset({'.titleid', '.packstamp'})
 
@@ -959,7 +961,7 @@ def _stage_and_pack_shell_ipa(
             executables.append(f'Payload/{APP_NAME}/Frameworks/{fw_name}/{fw_exe}')
         maps.append(f'Payload/{APP_NAME}={staged_app}')
 
-        cmd = [py_exe, str(pack_py), str(tmp_ipa), '--no-reuse'] + maps
+        cmd = [py_exe, str(pack_py), str(tmp_ipa), '--no-reuse', '--store', PACK_STORE_SUFFIXES] + maps
         log(f'[{pack_stage_name}] {" ".join(cmd)}\n')
         r = subprocess.run(
             cmd, capture_output=True, text=True, encoding='utf-8', errors='replace',
@@ -982,7 +984,7 @@ def _stage_and_pack_shell_ipa(
 
         mode_summary = fix_ipa_modes.fix(tmp_ipa, executables)
         log(f'{mode_summary}\n')
-        os.replace(tmp_ipa, out_ipa)
+        ag.safe_replace(tmp_ipa, out_ipa)
         try:
             (export_folder(root_p) / 'external-msl.json').unlink(missing_ok=True)
         except OSError:
@@ -992,7 +994,7 @@ def _stage_and_pack_shell_ipa(
             stage_cb(pack_stage_name, 'failed')
         return False, '', _t('shell.exportFailed', str(e)), notes
     finally:
-        shutil.rmtree(stage_dir, ignore_errors=True)
+        ag.safe_rmtree(stage_dir, ignore_errors=True)
         _cleanup_tmp_sidecars(tmp_ipa)
 
     if stage_cb:

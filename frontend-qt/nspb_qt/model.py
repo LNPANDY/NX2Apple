@@ -50,6 +50,7 @@ class _IsolatedTestSettings:
         pass
 
 from . import app_update
+from . import archive_guard as ag
 from . import build_failure as bf
 from . import build_notes
 from . import build_queue as bq
@@ -1610,8 +1611,14 @@ class Model(QObject):
                     wf.download(
                         rel.url,
                         zip_path,
+                        sha256=app_update.digest_hex(rel.digest),
                         progress=on_progress,
+                        log=lambda msg: self.log(msg.rstrip('\n') + '\n'),
                     )
+                except TypeError as exc:
+                    self.log(f'{exc}\n')
+                    self.app_update_status = self.t('app.unpackFail', rel.tag)
+                    raise
                 except Exception as exc:
                     self.log(f'{exc}\n')
                     self.app_update_status = self.t('app.stageNetFail', rel.tag)
@@ -4061,7 +4068,7 @@ class Model(QObject):
             # files from different folders or a shared ROMs folder: a stable folder of links per game, so the script sees
             # one game and its fingerprints match on the next build (#58, #132)
             staging = input_staging.folder(work_dir)
-            if input_staging.sync(staged, staging, hard_links=not pu.IS_WIN) == 0:
+            if input_staging.sync(staged, staging, hard_links=True) == 0:
                 self.finished.emit(False, self.t('msg.stagingFailed'))
                 return
             input_dir = staging
@@ -4079,7 +4086,7 @@ class Model(QObject):
             resolved_dir, _used_staging = s2arm_builder.resolve_source_input(
                 input_dir,
                 work_dir=work_dir,
-                hard_links=not pu.IS_WIN,
+                hard_links=True,
             )
             if not resolved_dir:
                 self.finished.emit(False, self.t('msg.stagingFailed'))
@@ -4540,7 +4547,8 @@ class Model(QObject):
             run_env = env
             try:
                 if pu.IS_WIN:
-                    spool_dir = tempfile.mkdtemp(prefix='nspb-spool-')
+                    from .win import big_result as wbig
+                    spool_dir = wbig.create_spool_dir(env=env)
                     run_env = {**env, 'NSPB_SPOOL_DIR': spool_dir}
                 proc = subprocess.Popen([active_py] + args, cwd=build_cwd,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -4563,7 +4571,7 @@ class Model(QObject):
                 if proc is not None and (not ok or still_running):
                     pu.kill_process_tree(proc)
                 if spool_dir:
-                    shutil.rmtree(spool_dir, ignore_errors=True)
+                    ag.safe_rmtree(spool_dir, ignore_errors=True)
                 close_out = getattr(getattr(proc, 'stdout', None), 'close', None)
                 if callable(close_out):
                     try:
@@ -5859,8 +5867,61 @@ class Model(QObject):
 
         return None
 
+    def _run_cancellable_tool(
+        self,
+        cmd: list[str],
+        *,
+        env: dict[str, str],
+        stream_log: bool = False,
+    ) -> tuple[bool, list[str]]:
+        """Run a packaging/injection child process under `self._proc` with cancellation support."""
+        if getattr(self, '_build_cancelled', False):
+            return False, []
+        proc: subprocess.Popen | None = None
+        lines: list[str] = []
+        ok = False
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                env=env,
+                **pu.process_group_kwargs(),
+            )
+            self._proc = proc
+            if getattr(self, '_build_cancelled', False):
+                pu.kill_process_tree(proc)
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                lines.append(line)
+                if stream_log:
+                    self.log(line)
+            proc.wait()
+            ok = proc.returncode == 0 and not getattr(self, '_build_cancelled', False)
+            return ok, lines
+        except OSError as exc:
+            self.log(f'{exc}\n')
+            return False, lines
+        finally:
+            poll_fn = getattr(proc, 'poll', None)
+            still_running = (poll_fn() is None) if callable(poll_fn) else False
+            if proc is not None and (not ok or still_running):
+                pu.kill_process_tree(proc)
+            close_out = getattr(getattr(proc, 'stdout', None), 'close', None)
+            if callable(close_out):
+                try:
+                    close_out()
+                except OSError:
+                    pass
+            self._proc = None
+
     def _inject_msl_trailer(self, out_img: Path, msl_info: tuple[str, str | None, str | None, bool]) -> bool:
         """Append (or replace) the `DMMSLTR1` shader trailer on `out_img`, breaking shared hardlinks only when modifying."""
+        if getattr(self, '_build_cancelled', False):
+            return False
         msl_src, gfx_api, chain, multi_prog = msl_info
         py_exe = self.python_path
         if not py_exe:
@@ -5877,6 +5938,7 @@ class Model(QObject):
             opts.append('--multi-program')
 
         action: str | None = None
+        proc_inspect: subprocess.Popen | None = None
         try:
             from . import build_seed_cache
             proc_inspect = subprocess.Popen(
@@ -5887,10 +5949,17 @@ class Model(QObject):
                 encoding='utf-8',
                 errors='replace',
                 env=env,
-                **pu.no_window_kwargs(),
+                **pu.process_group_kwargs(),
             )
+            self._proc = proc_inspect
+            if getattr(self, '_build_cancelled', False):
+                pu.kill_process_tree(proc_inspect)
             inspect_out, _ = proc_inspect.communicate()
-            if proc_inspect.returncode == 0 and inspect_out.strip():
+            if (
+                proc_inspect.returncode == 0
+                and not getattr(self, '_build_cancelled', False)
+                and inspect_out.strip()
+            ):
                 inspect_info = json.loads(inspect_out.strip())
                 action = build_seed_cache.trailer_action(
                     inspect_info,
@@ -5900,7 +5969,14 @@ class Model(QObject):
                 )
         except Exception:
             action = None
+        finally:
+            poll_fn = getattr(proc_inspect, 'poll', None)
+            if proc_inspect is not None and callable(poll_fn) and poll_fn() is None:
+                pu.kill_process_tree(proc_inspect)
+            self._proc = None
 
+        if getattr(self, '_build_cancelled', False):
+            return False
         if action == 'skip':
             self.log(f'shader trailer up to date ({chain or gfx_api}): reuse without rewrite\n')
             return True
@@ -5908,21 +5984,13 @@ class Model(QObject):
         pbc.ensure_unshared_file(out_img)
         modes = [f'--{action}-msl'] if action in ('append', 'replace') else ['--append-msl', '--replace-msl']
         for idx, mode_flag in enumerate(modes):
+            if getattr(self, '_build_cancelled', False):
+                return False
             cmd = [py_exe, '-I', tool_path, mode_flag, str(out_img), msl_src] + opts
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding='utf-8',
-                errors='replace',
-                env=env,
-                **pu.no_window_kwargs(),
-            )
-            assert proc.stdout is not None
-            lines = list(proc.stdout)
-            proc.wait()
-            if proc.returncode == 0:
+            ok, lines = self._run_cancellable_tool(cmd, env=env, stream_log=False)
+            if getattr(self, '_build_cancelled', False):
+                return False
+            if ok:
                 for line in lines:
                     self.log(line)
                 return True
@@ -5945,6 +6013,8 @@ class Model(QObject):
 
     def pack_archive(self, title_id: str | None = None, *, export_shell: bool = False) -> tuple[bool, str]:
         """Run the final shared-build step on the build worker."""
+        if getattr(self, '_build_cancelled', False):
+            return False, self.t('msg.stopped')
         work = getattr(self, 'effective_work_dir', '')
         tid = self._verified_title_id(work, title_id)
         tid_is_hex = bool(re.fullmatch(r'[0-9A-Fa-f]{16}', tid or ''))
@@ -6048,21 +6118,7 @@ class Model(QObject):
                         str(out_img),
                     ]
                     env = pu.child_env({'PYTHONPATH': str(Path(self.engine_path, 'dm', 'tools'))})
-                    p = subprocess.Popen(
-                        args,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        encoding='utf-8',
-                        errors='replace',
-                        env=env,
-                        **pu.no_window_kwargs(),
-                    )
-                    assert p.stdout is not None
-                    for line in p.stdout:
-                        self.log(line)
-                    p.wait()
-                    ok = p.returncode == 0
+                    ok, _lines = self._run_cancellable_tool(args, env=env, stream_log=True)
                     if ok:
                         if id_src.is_file():
                             shutil.copy2(id_src, id_dst)
@@ -6071,6 +6127,8 @@ class Model(QObject):
                         pbc.ensure_unshared_file(out_img)
                         pbc._clean_stale_legacy_images(out_img)
 
+            if getattr(self, '_build_cancelled', False):
+                ok = False
             if ok and out_img.is_file() and msl_info is not None:
                 ok = self._inject_msl_trailer(out_img, msl_info)
                 if ok and (getattr(self, '_is_fast_refresh', False) or bool(ext_img) or not versions):
@@ -6112,6 +6170,8 @@ class Model(QObject):
             return self._export_shell_after_archive(True, '')
         if ok:
             self._record_library_ios_completion(tid if (title_id or tid_is_hex) else None)
+        if not ok and getattr(self, '_build_cancelled', False):
+            return False, self.t('msg.stopped')
         return ok, self._with_replace_old_img_reminder('') if ok else self.t('msg.archiveFailed')
 
     def _export_shell_after_archive(self, archive_ok: bool, archive_note: str) -> tuple[bool, str]:

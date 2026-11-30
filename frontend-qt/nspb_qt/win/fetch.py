@@ -94,14 +94,16 @@ def rank_by_speed(urls: list[str], log: Callable[[str], None],
     return [u for _, u in results]
 
 
-def download(url: str, dest: Path, sha256: str, size: int | None = None,
+def download(url: str, dest: Path, sha256: str | None = None, size: int | None = None,
              log: Callable[[str], None] | None = None,
              progress: Callable[[int, int], None] | None = None,
              algo: str = 'sha256') -> Path:
-    """Fetch `url` into `dest`, verifying its digest.
+    """Fetch `url` into `dest`, verifying its digest when `sha256` is provided.
 
     Downloads to a `.part` file and renames on success, so an interrupted download never looks
-    like a usable archive on the next start.
+    like a usable archive on the next start. When `sha256` is `None` (for example an app update
+    release without an API digest), download-side digest pinning is skipped so `stage_zip` can
+    perform the downstream verification. Passing any string enforces strict digest matching.
 
     `algo` exists because Microsoft publishes SHA-512 for the .NET archives (their
     `releases.json` hashes are 128 hex characters, not 64) and we use their number rather than a
@@ -111,7 +113,7 @@ def download(url: str, dest: Path, sha256: str, size: int | None = None,
     log = log or (lambda s: None)
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_file():
+    if sha256 is not None and dest.is_file():
         got = digest_of(dest, algo)
         if got == sha256.lower():
             log(f'cached: {dest.name} ({got[:16]}…)')
@@ -155,7 +157,7 @@ def download(url: str, dest: Path, sha256: str, size: int | None = None,
             errors.append(f'{u}: {e}')
             continue
         got = h.hexdigest()
-        if got != sha256.lower():
+        if sha256 is not None and got != sha256.lower():
             # A mirror that serves different bytes is rejected exactly like a corrupted direct
             # download: the hash is the only thing that says the toolchain is the one we tested.
             part.unlink(missing_ok=True)
@@ -168,7 +170,7 @@ def download(url: str, dest: Path, sha256: str, size: int | None = None,
         if size and total != size:
             log(f'note: {dest.name} is {total} bytes, the pinned size says {size} — content '
                 f'verified by {algo.upper()}, continuing')
-        part.replace(dest)
+        ag.safe_replace(part, dest)
         log(f'downloaded {dest.name} ({total / 2**20:.0f} MiB in {time.time() - t0:.0f} s, '
             f'{algo} {got[:16]}…)')
         return dest
