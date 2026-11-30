@@ -1057,6 +1057,361 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         self.assertEqual(after_ios.archive_path, str(ios_arch))
         self.assertIsNone(next((g for g in m.library.games if g.title_id == '0100535012974000'), None))
 
+    @staticmethod
+    def _make_build_popen_recorder(
+        captured_cmds: list[list[str]],
+        captured_envs: list[dict[str, str]],
+        *,
+        on_build_cmd=None,
+    ):
+        """Record only build-script Popen calls, stubbing ancillary `dotnet --list-runtimes` probes."""
+        def fake_popen(cmd, **kwargs):
+            cmd_s = [str(c) for c in cmd]
+            if '--list-runtimes' in cmd_s:
+                proc = mock.MagicMock()
+                proc.communicate.return_value = (
+                    'Microsoft.NETCore.App 8.0.0 [/usr/share/dotnet/shared/Microsoft.NETCore.App]\n',
+                    '',
+                )
+                proc.returncode = 0
+                return proc
+            captured_cmds.append(cmd_s)
+            captured_envs.append(dict(kwargs.get('env') or {}))
+            if on_build_cmd is not None:
+                on_build_cmd(cmd_s)
+            proc = mock.MagicMock()
+            proc.stdout = iter(['[1/1] done\n'])
+            proc.returncode = 0
+            return proc
+
+        return fake_popen
+
+    def test_one_game_fast_refresh_and_bake_pass_romfs_from_extracts_ipa_and_supports_separate(self):
+        import zipfile
+        from nspb_qt import build_failure as bf
+        from nspb_qt import build_queue as bq
+
+        m = self.m
+        tid = '0100000000010000'
+        seed_root = self.root / 'seeds'
+        seed_root.mkdir()
+        build_script = Path(m.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        build_script.parent.mkdir(parents=True, exist_ok=True)
+        build_script.write_text("ap.add_argument('--romfs'); ap.add_argument('--romfs-from'); ap.add_argument('--cheat-dir')\n", encoding='utf-8')
+
+        m.target = 'ios'
+        m.ipa_kind = 'oneGame'
+
+        def inline_thread(*, target, daemon):
+            return mock.MagicMock(start=target)
+
+        # Case 1: Bundled mode with no loose .img, but existing <TID>.ipa containing Payload/DmIOS.app/romfs.img
+        out_zip_dir = self.root / 'out_zip'
+        out_zip_dir.mkdir()
+        ipa_file = out_zip_dir / f'{tid}.ipa'
+        with zipfile.ZipFile(ipa_file, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'DMROMFS1_PAYLOAD')
+
+        captured_cmds: list[list[str]] = []
+        captured_envs: list[dict[str, str]] = []
+        observed_extracted_exists: list[bool] = []
+        m.dotnet_ok = True
+        m.dotnet_path = '/usr/bin/dotnet'
+
+        def check_extracted(cmd_s: list[str]) -> None:
+            if '--romfs-from' in cmd_s:
+                rf = Path(cmd_s[cmd_s.index('--romfs-from') + 1])
+                observed_extracted_exists.append(rf.is_file() and rf.read_bytes() == b'DMROMFS1_PAYLOAD')
+
+        fake_popen = self._make_build_popen_recorder(
+            captured_cmds,
+            captured_envs,
+            on_build_cmd=check_extracted,
+        )
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'B'}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen), \
+                mock.patch('threading.Thread', side_effect=inline_thread), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            ok, why = m.start_fast_bake_cheats(tid, out_dir=str(out_zip_dir))
+
+        self.assertTrue(ok, why)
+        self.assertEqual(len(captured_cmds), 1)
+        cmd1 = captured_cmds[0]
+        self.assertIn('--romfs-from', cmd1)
+        romfs_arg = cmd1[cmd1.index('--romfs-from') + 1]
+        self.assertTrue(romfs_arg.lower().endswith('.img'), romfs_arg)
+        self.assertNotEqual(romfs_arg, str(ipa_file))
+        self.assertEqual(observed_extracted_exists, [True])
+        self.assertEqual(captured_envs[0].get('DM_FULL_ROMFS'), '1')
+        # Temporary ipa-romfs staging dir must be cleaned after completion
+        self.assertFalse((out_zip_dir / f'{tid}_build' / 'tmp' / 'ipa-romfs').exists())
+
+        # Case 2: Bundled mode prefers an existing loose .img (e.g. games/<TID>/<TID>.img) without touching .ipa
+        captured_cmds.clear()
+        captured_envs.clear()
+        loose_img = out_zip_dir / 'games' / tid / f'{tid}.img'
+        loose_img.parent.mkdir(parents=True, exist_ok=True)
+        loose_img.write_bytes(b'DMROMFS1_LOOSE')
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'B'}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen), \
+                mock.patch('threading.Thread', side_effect=inline_thread), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(out_zip_dir))
+        self.assertIn('--romfs-from', captured_cmds[0])
+        self.assertIn(str(loose_img), captured_cmds[0])
+
+        # Case 3: Separate RomFS mode passes --romfs separate + DM_COPY_ROMFS=NO, preserves RomFS.img, and round-trips through BuildQueue
+        captured_cmds.clear()
+        captured_envs.clear()
+        m.set_separate_romfs(True)
+        out_sep_dir = self.root / 'out_sep'
+        out_sep_dir.mkdir()
+        sep_ipa = out_sep_dir / f'{tid}.ipa'
+        sep_ipa.write_bytes(b'SLIM_IPA')
+        v0_img = out_sep_dir / f'{tid}_build' / 'extract' / 'v0' / 'RomFS.img'
+        v0_img.parent.mkdir(parents=True, exist_ok=True)
+        v0_img.write_bytes(b'DMROMFS1_KEEP')
+        finished_notes: list[tuple[bool, str]] = []
+        m.finished.connect(lambda ok_f, note: finished_notes.append((ok_f, note)))
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'B'}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen), \
+                mock.patch('threading.Thread', side_effect=inline_thread), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(out_sep_dir))
+
+        self.assertIn('--romfs', captured_cmds[0])
+        self.assertEqual(captured_cmds[0][captured_cmds[0].index('--romfs') + 1], 'separate')
+        self.assertEqual(captured_envs[0].get('DM_COPY_ROMFS'), 'NO')
+        self.assertNotIn('DM_FULL_ROMFS', captured_envs[0])
+        self.assertTrue(v0_img.is_file(), 'separate RomFS mode must keep extracted RomFS.img')
+        self.assertTrue((out_sep_dir / f'{tid}-romfs' / 'romfs.img').is_file())
+        self.assertTrue(finished_notes[-1][0])
+
+        # QueueEntry persistence & start_build_from_queue_entry preserve separate_romfs
+        q_entry = bq.QueueEntry(
+            title_id=tid,
+            name='OneGame',
+            base_path='/tmp/base.nsp',
+            target='ios',
+            ipa_kind='oneGame',
+            separate_romfs=True,
+        )
+        restored = bq.QueueEntry.from_dict(q_entry.to_dict())
+        self.assertIsNotNone(restored)
+        assert restored is not None
+        self.assertTrue(restored.separate_romfs)
+        legacy = bq.QueueEntry.from_dict({'base_path': '/tmp/old.nsp'})
+        self.assertIsNotNone(legacy)
+        assert legacy is not None
+        self.assertFalse(legacy.separate_romfs)
+
+        # BuildFailure classifies missing --romfs-from clearly
+        f_romfs = bf.classify('--from-seed with --romfs bundle requires --romfs-from (or use --romfs separate / --shell-framework)')
+        self.assertEqual(f_romfs.kind, bf.NO_FAST_REFRESH_ROMFS)
+
+    def test_queue_entry_preserves_separate_romfs_across_engine_sync(self):
+        from nspb_qt import build_queue as bq
+        from nspb_qt import engine as engine_mod
+
+        model_mod = _load_model_with_qt_fallback()
+        m = self.m
+        tid = '0100000000010000'
+        base_nsp = self.root / f'SyncGame [{tid}].nsp'
+        base_nsp.write_bytes(b'NSP')
+        keys_dat = self.root / 'prod.keys'
+        keys_dat.write_bytes(b'KEYS')
+        out_sync = self.root / 'out_sync'
+        out_sync.mkdir()
+
+        repo_root = Path(m.engine_path)
+        (repo_root / 'scripts').mkdir(parents=True, exist_ok=True)
+        (repo_root / 'scripts' / 'build_ipa_from_nsp.py').write_text(
+            "ap.add_argument('--romfs'); ap.add_argument('--romfs-from'); ap.add_argument('--work-dir')\n",
+            encoding='utf-8',
+        )
+        m.repo_path = str(repo_root)
+        m.set_separate_romfs(False)
+
+        sync_needed = [True]
+        captured_cmds: list[list[str]] = []
+        captured_envs: list[dict[str, str]] = []
+
+        def fake_sync(cb):
+            sync_needed[0] = False
+            cb(True)
+
+        def fake_invoke(obj, slot, *_args):
+            if slot == '_build_after_sync':
+                obj._build_after_sync(True, '')
+
+        m.dotnet_ok = True
+        m.dotnet_path = '/usr/bin/dotnet'
+        fake_popen = self._make_build_popen_recorder(captured_cmds, captured_envs)
+
+        entry = bq.QueueEntry(
+            title_id=tid,
+            name='SyncGame',
+            base_path=str(base_nsp),
+            keys_path=str(keys_dat),
+            out_dir=str(out_sync),
+            target='ios',
+            ipa_kind='oneGame',
+            separate_romfs=True,
+        )
+        with mock.patch.object(type(m), 'repo_ok', new_callable=mock.PropertyMock, return_value=True), \
+                mock.patch.object(m, 'prebuild_block_reason', return_value=''), \
+                mock.patch.object(engine_mod, 'needs_sync_before_build', side_effect=lambda _p: sync_needed[0]), \
+                mock.patch.object(m, 'sync_engine', side_effect=fake_sync), \
+                mock.patch.object(model_mod.QMetaObject, 'invokeMethod', side_effect=fake_invoke), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen), \
+                mock.patch('threading.Thread', side_effect=lambda *, target, daemon: mock.MagicMock(start=target)):
+            err = m.start_build_from_queue_entry(entry)
+
+        self.assertIsNone(err)
+        self.assertEqual(len(captured_cmds), 1)
+        cmd = captured_cmds[0]
+        self.assertIn('--romfs', cmd)
+        self.assertEqual(cmd[cmd.index('--romfs') + 1], 'separate')
+        self.assertEqual(captured_envs[0].get('DM_COPY_ROMFS'), 'NO')
+        self.assertNotIn('DM_FULL_ROMFS', captured_envs[0])
+
+    def test_fast_bake_cheats_accepts_needs_adopt_work_dir_without_out_dir(self):
+        m = self.m
+        tid = '0100000000010000'
+        adopt_out = self.root / 'adopt_out'
+        work_dir = adopt_out / f'{tid}_build'
+        (work_dir / 'ExeFS').mkdir(parents=True)
+        (work_dir / 'ExeFS' / 'main').write_bytes(b'NSO0')
+        build_script = Path(m.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        build_script.parent.mkdir(parents=True, exist_ok=True)
+        build_script.write_text("ap.add_argument('--cheat-dir')\n", encoding='utf-8')
+
+        fake_status = {'can_refresh': True, 'valid': False, 'needs_adopt': True, 'work_dir': str(work_dir)}
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch.object(m, 'fast_refresh_status', return_value=fake_status), \
+                mock.patch.object(m, 'start_fast_refresh') as mock_refresh:
+            can_ok, can_why = m.can_fast_bake_cheats(tid, work_dir=str(work_dir), out_dir=None)
+            self.assertTrue(can_ok, can_why)
+            can_fallback, _ = m.can_fast_bake_cheats(tid, work_dir=None, out_dir=None)
+            self.assertTrue(can_fallback)
+            ok, why = m.start_fast_bake_cheats(tid, work_dir=str(work_dir), out_dir=None, cheat_dir=str(self.root / 'cheats'))
+
+        self.assertTrue(ok, why)
+        mock_refresh.assert_called_once()
+        self.assertEqual(mock_refresh.call_args.kwargs.get('out_dir'), str(adopt_out))
+
+    def test_extract_romfs_cancel_cleanup_and_stale_separate_romfs_identity_guard(self):
+        import zipfile
+
+        m = self.m
+        tid = '0100000000010000'
+        ipa_path = self.root / f'{tid}.ipa'
+        with zipfile.ZipFile(ipa_path, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'A' * (3 << 20))
+
+        stage_dir = self.root / 'work' / 'tmp' / 'ipa-romfs'
+        checks = [0]
+
+        def cancel_after_one() -> bool:
+            checks[0] += 1
+            return checks[0] >= 2
+
+        out_img = m._extract_romfs_from_existing_ipa([str(ipa_path)], stage_dir, cancel_check=cancel_after_one)
+        self.assertIsNone(out_img)
+        self.assertFalse(stage_dir.exists(), 'cancelled extraction must remove newly created tmp/ipa-romfs dir')
+
+        # Stale separate romfs.img with mismatched .id must NOT be reported when extract/ has no RomFS.img
+        seed_root = self.root / 'seeds_id'
+        (seed_root / tid).mkdir(parents=True)
+        (seed_root / tid / 'romfs.img.id').write_text(f'DMROMFSID1 size=100 index={"a" * 16}\n', encoding='utf-8')
+        out_dir = self.root / 'sep_id_out'
+        stale_dir = out_dir / f'{tid}-romfs'
+        stale_dir.mkdir(parents=True)
+        (stale_dir / 'romfs.img').write_bytes(b'STALE_IMG')
+        (stale_dir / 'romfs.img.id').write_text(f'DMROMFSID1 size=100 index={"b" * 16}\n', encoding='utf-8')
+        sep_ipa = out_dir / f'{tid}.ipa'
+        sep_ipa.write_bytes(b'IPA')
+        with mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root):
+            self.assertEqual(m._stage_one_game_separate_romfs(str(self.root / 'empty_work'), str(sep_ipa), title_id=tid), '')
+            (stale_dir / 'romfs.img.id').write_text(f'DMROMFSID1 size=100 index={"a" * 16}\n', encoding='utf-8')
+            self.assertEqual(
+                m._stage_one_game_separate_romfs(str(self.root / 'empty_work'), str(sep_ipa), title_id=tid),
+                str(stale_dir / 'romfs.img'),
+            )
+
+        # Bad/encrypted first IPA (RuntimeError/zlib.error) falls back to subsequent valid IPA
+        import zlib
+        bad_ipa = self.root / 'bad_first.ipa'
+        with zipfile.ZipFile(bad_ipa, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'DMROMFS1_BAD')
+        good_ipa = self.root / 'good_second.ipa'
+        with zipfile.ZipFile(good_ipa, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/romfs.img', b'DMROMFS1_GOOD')
+        orig_open = zipfile.ZipFile.open
+        call_n = [0]
+
+        def flaky_open(self_zf, *args, **kwargs):
+            call_n[0] += 1
+            if call_n[0] == 1:
+                raise zlib.error('corrupt deflate stream')
+            return orig_open(self_zf, *args, **kwargs)
+
+        fallback_stage = self.root / 'work_fb' / 'tmp' / 'ipa-romfs'
+        with mock.patch.object(zipfile.ZipFile, 'open', flaky_open):
+            fb_img = m._extract_romfs_from_existing_ipa([str(bad_ipa), str(good_ipa)], fallback_stage)
+        self.assertIsNotNone(fb_img)
+        assert fb_img is not None
+        self.assertEqual(fb_img.read_bytes(), b'DMROMFS1_GOOD')
+
+    def test_fast_refresh_archive_only_library_passes_archive_dir_to_cheats(self):
+        from nspb_qt import cheats as cheats_mod
+        from nspb_qt import library as lib_mod
+
+        m = self.m
+        tid = '0100000000010000'
+        arch_dir = self.root / 'out_arch' / 'games' / 'ArchiveOnly'
+        (arch_dir / 'cheats').mkdir(parents=True)
+        (arch_dir / 'romfs.img').write_bytes(b'DMROMFS1')
+        m.library.upsert(lib_mod.LibraryGame(
+            title_id=tid,
+            name='ArchiveOnly',
+            archive_path=str(arch_dir),
+            ipa_path='',
+            output_dir=str(self.root / 'out_arch'),
+        ))
+        seed_root = self.root / 'seeds_arch'
+        seed_root.mkdir()
+        build_script = Path(m.engine_path, 'scripts', 'build_ipa_from_nsp.py')
+        build_script.parent.mkdir(parents=True, exist_ok=True)
+        build_script.write_text("ap.add_argument('--cheat-dir')\n", encoding='utf-8')
+        m.target = 'ios'
+        m.ipa_kind = 'shared'
+
+        seen_archive_dirs: list[str | None] = []
+
+        def fake_prepare(**kwargs):
+            seen_archive_dirs.append(kwargs.get('archive_dir'))
+            return [], None
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'B'}), \
+                mock.patch.object(cheats_mod.CheatFiles, 'prepare_build_cheat_args', side_effect=fake_prepare), \
+                mock.patch('subprocess.Popen', return_value=mock.MagicMock(stdout=iter(['[1/1] done\n']), returncode=0)), \
+                mock.patch('threading.Thread', side_effect=lambda *, target, daemon: mock.MagicMock(start=target)), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(self.root / 'out_arch'))
+
+        self.assertEqual(seen_archive_dirs, [str(arch_dir)])
+
 
 if __name__ == '__main__':
     unittest.main()

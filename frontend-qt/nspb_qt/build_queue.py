@@ -118,6 +118,7 @@ class QueueEntry:
     out_dir: str = ''
     target: str = 'ios'
     ipa_kind: str = 'shared'
+    separate_romfs: bool = False
     upstream: str = 'nxnative'
     bc_on_cpu: bool = False
     auto_fetch_cheats: bool | None = None
@@ -141,6 +142,7 @@ class QueueEntry:
         self.out_dir = str(self.out_dir or '').strip()
         self.target = normalize_target(self.target)
         self.ipa_kind = normalize_ipa_kind(self.ipa_kind)
+        self.separate_romfs = bool(self.separate_romfs)
         self.upstream = normalize_upstream(self.upstream)
         self.bc_on_cpu = bool(self.bc_on_cpu)
         self.auto_fetch_cheats = None if self.auto_fetch_cheats is None else bool(self.auto_fetch_cheats)
@@ -224,6 +226,7 @@ class QueueEntry:
             'out_dir': self.out_dir,
             'target': self.target,
             'ipa_kind': self.ipa_kind,
+            'separate_romfs': self.separate_romfs,
             'upstream': self.upstream,
             'bc_on_cpu': self.bc_on_cpu,
             'auto_fetch_cheats': self.auto_fetch_cheats,
@@ -259,6 +262,7 @@ class QueueEntry:
             out_dir=str(data.get('out_dir') or ''),
             target=str(data.get('target') or 'ios'),
             ipa_kind=str(data.get('ipa_kind') or 'shared'),
+            separate_romfs=bool(data.get('separate_romfs', False)),
             upstream=str(data.get('upstream') or 'nxnative'),
             bc_on_cpu=bool(data.get('bc_on_cpu', False)),
             auto_fetch_cheats=(
@@ -309,6 +313,7 @@ class DiscoveredGame:
         out_dir: str = '',
         target: str = 'ios',
         ipa_kind: str = 'shared',
+        separate_romfs: bool = False,
         upstream: str = 'nxnative',
         bc_on_cpu: bool = False,
         auto_fetch_cheats: bool | None = None,
@@ -329,6 +334,7 @@ class DiscoveredGame:
             out_dir=out_dir,
             target=target,
             ipa_kind=ipa_kind,
+            separate_romfs=separate_romfs,
             upstream=upstream,
             bc_on_cpu=bc_on_cpu,
             auto_fetch_cheats=auto_fetch_cheats,
@@ -1691,6 +1697,7 @@ if HAS_QT:
                 out_dir=getattr(self.m, 'out_dir', ''),
                 target=getattr(self.m, 'target', 'ios'),
                 ipa_kind=getattr(self.m, 'ipa_kind', 'shared'),
+                separate_romfs=bool(getattr(self.m, 'separate_romfs', False)),
                 upstream=getattr(self.m, 'build_upstream', 'nxnative'),
                 bc_on_cpu=bool(getattr(self.m, 'bc_on_cpu', False)),
                 keys_path=getattr(self.m, 'keys_path', ''),

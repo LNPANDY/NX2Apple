@@ -213,7 +213,7 @@ GITHUB_MIRRORS = ('https://ghfast.top/', 'https://gh-proxy.com/')
 def mirror_urls(url: str) -> list[str]:
     """`url` plus the GitHub mirrors that can serve it (empty for non-GitHub URLs)."""
     out = [url]
-    if 'github.com/' in url:
+    if any(host in url for host in ('github.com/', 'raw.githubusercontent.com/')):
         out += [m + url for m in GITHUB_MIRRORS]
     return out
 

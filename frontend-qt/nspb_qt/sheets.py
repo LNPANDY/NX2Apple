@@ -713,6 +713,9 @@ class CheatsDialog(QDialog):
         elif rec.status == 'not_found':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNotFound'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+        elif rec.status == 'network_error':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNetworkError'))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNetworkError'))
         elif rec.status == 'offline':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusOffline'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
@@ -966,6 +969,8 @@ class CheatsDialog(QDialog):
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
             elif outcome.status == 'not_found':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+            elif outcome.status == 'network_error':
+                self.status_lbl.setText(self.m.t('cheats.fetch.detailNetworkError'))
             elif outcome.status == 'offline':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
         self._reload()
@@ -1005,6 +1010,7 @@ class CheatsDialog(QDialog):
             self.game.title_id,
             cheat_dir=self.folder,
             cheat_file=cheat_file,
+            work_dir=self.game.work_dir,
             out_dir=self.game.output_dir or self.m.out_dir,
             game_name=self.game.name,
         )
@@ -1019,7 +1025,7 @@ class CheatsDialog(QDialog):
             self,
             self.m.t('cheats.pickMessage'),
             '',
-            'Cheat files (*.txt)',
+            'Cheat files (*.txt *.zip);;All files (*)',
         )
         if not files:
             return

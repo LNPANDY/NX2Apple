@@ -2315,6 +2315,32 @@ class MainWindow(QMainWindow):
         self.ipa_kind_seg.changed.connect(self._on_ipa_kind_changed)
         rk_lay.addWidget(self.ipa_kind_seg)
         grp.add_row(r_kind)
+
+        # Row 1b: Separate romfs.img option for standalone one-game IPA
+        self.separate_romfs_container = QWidget()
+        sep_outer = QVBoxLayout(self.separate_romfs_container)
+        sep_outer.setContentsMargins(0, 0, 0, 0)
+        sep_outer.setSpacing(0)
+        sep_outer.addWidget(make_divider())
+        r_sep = QWidget()
+        rsep_lay = QHBoxLayout(r_sep)
+        rsep_lay.setContentsMargins(18, 11, 18, 11)
+        rsep_lay.setSpacing(12)
+        scol = QVBoxLayout()
+        scol.setSpacing(2)
+        self.separate_romfs_title = QLabel(self.m.t('upstream.kwsSeparateRomfs'))
+        self.separate_romfs_title.setObjectName('rowTitle')
+        self.separate_romfs_note = QLabel(self.m.t('upstream.kwsSeparateRomfs.note'))
+        self.separate_romfs_note.setObjectName('muted')
+        self.separate_romfs_note.setWordWrap(True)
+        scol.addWidget(self.separate_romfs_title)
+        scol.addWidget(self.separate_romfs_note)
+        rsep_lay.addLayout(scol, 1)
+        self.separate_romfs_sw = LauncherSwitch(bool(getattr(self.m, 'separate_romfs', False)))
+        self.separate_romfs_sw.toggled.connect(self._on_separate_romfs_toggled)
+        rsep_lay.addWidget(self.separate_romfs_sw)
+        sep_outer.addWidget(r_sep)
+        grp.add_row(self.separate_romfs_container)
         grp.add_divider()
 
         # Step 1: Export IPA
@@ -2458,6 +2484,13 @@ class MainWindow(QMainWindow):
         self.m.ipa_kind = kind
         self._refresh_install_card()
 
+    def _on_separate_romfs_toggled(self, checked: bool) -> None:
+        if hasattr(self.m, 'set_separate_romfs'):
+            self.m.set_separate_romfs(checked)
+        else:
+            self.m.separate_romfs = bool(checked)
+        self._refresh_install_card()
+
     def _refresh_install_card(self) -> None:
         self.install_group.set_title(self.m.t('dev.section'))
         self.ipa_kind_title.setText(self.m.t('shell.ipaKind'))
@@ -2471,10 +2504,23 @@ class MainWindow(QMainWindow):
         )
         one = self.m.ipa_kind == 'oneGame'
         fw = self.m.ipa_kind == 'framework'
+        show_sep = one and bool(getattr(self.m, 'supports_romfs_mode', lambda: False)())
+        sep_on = show_sep and bool(getattr(self.m, 'separate_romfs', False))
+        self.separate_romfs_title.setText(self.m.t('upstream.kwsSeparateRomfs'))
+        self.separate_romfs_note.setText(self.m.t('upstream.kwsSeparateRomfs.note'))
+        if self.separate_romfs_sw.isChecked() != bool(getattr(self.m, 'separate_romfs', False)):
+            self.separate_romfs_sw.blockSignals(True)
+            self.separate_romfs_sw.setChecked(bool(getattr(self.m, 'separate_romfs', False)))
+            self.separate_romfs_sw.blockSignals(False)
+        self.separate_romfs_container.setVisible(show_sep)
         note_key = 'shell.ipaOneGameNote' if one else ('shell.ipaFrameworkNote' if fw else 'shell.ipaSharedNote')
         self.ipa_kind_note.setText(self.m.t(note_key))
         self.step1_title.setText('①  ' + self.m.t('shell.frameworkStep1Title' if fw else 'shell.step1Title'))
-        s1_sub_key = 'shell.oneGameSub' if one else ('shell.frameworkUnsignedNote' if fw else 'shell.step1Sub')
+        s1_sub_key = (
+            ('shell.oneGameSeparateSub' if sep_on else 'shell.oneGameSub')
+            if one
+            else ('shell.frameworkUnsignedNote' if fw else 'shell.step1Sub')
+        )
         self.step1_sub.setText(self.m.t(s1_sub_key))
         ipa_p = self._effective_ipa_path()
         has_ipa = bool(ipa_p and os.path.exists(ipa_p))
@@ -2503,7 +2549,11 @@ class MainWindow(QMainWindow):
         self.step1_reveal_btn.setToolTip(self.m.t('msg.ipaAt', ipa_p) if has_ipa else '')
         self.step1_reveal_btn.setVisible(has_ipa)
         self.step2_title.setText('②  ' + self.m.t('shell.frameworkStep2Title' if fw else 'shell.step2Title'))
-        s2_sub_key = 'shell.oneGameStep2Sub' if one else ('shell.frameworkStep2Sub' if fw else 'shell.step2Sub')
+        s2_sub_key = (
+            ('shell.oneGameSeparateStep2Sub' if sep_on else 'shell.oneGameStep2Sub')
+            if one
+            else ('shell.frameworkStep2Sub' if fw else 'shell.step2Sub')
+        )
         self.step2_sub.setText(self.m.t(s2_sub_key))
         self.step3_title.setText('③  ' + self.m.t('shell.step3Title') + ' · ' + self.m.t('shell.whereDrive'))
         self.drive_path_lbl.setText(self._drive_folder or self.m.t('shell.driveNone'))
@@ -4217,6 +4267,7 @@ class MainWindow(QMainWindow):
         self.files_group.setEnabled(not running)
         self.target_group.setEnabled(not running)
         self.ipa_kind_seg.setEnabled(not running)
+        self.separate_romfs_sw.setEnabled(not running)
         has_build_target = bool(self.m.game_folder is not None or self.m.base_path)
         self.build_cheats_btn.setEnabled((not running) and has_build_target)
         if self.auto_fetch_cheats_switch.isChecked() != self.m.auto_fetch_cheats:

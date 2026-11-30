@@ -38,6 +38,7 @@ APP_ID_LIMIT = 'appIDLimit'
 FREE_APPLE_ID_LIMIT = 'freeAppleIdLimit'
 WIN_PREREQ = 'winPrereq'
 NO_IOS_SHADERS = 'noIOSShaders'
+NO_FAST_REFRESH_ROMFS = 'noFastRefreshRomfs'
 UNKNOWN = 'unknown'
 
 # (id, kind, regular expression searched in the log)
@@ -96,7 +97,7 @@ _APP_ID_RESET = re.compile(
 )
 
 EXTRA_KINDS = [
-    WIN_PREREQ, METAL_TOOLCHAIN, PROFILE_TABLES_MISMATCH, PROFILE_UPDATE_MISMATCH, APP_ID_LIMIT, FREE_APPLE_ID_LIMIT, NO_IOS_SHADERS
+    WIN_PREREQ, METAL_TOOLCHAIN, PROFILE_TABLES_MISMATCH, PROFILE_UPDATE_MISMATCH, APP_ID_LIMIT, FREE_APPLE_ID_LIMIT, NO_IOS_SHADERS, NO_FAST_REFRESH_ROMFS
 ]
 EXTRA_TABLE: list[tuple[str, str, str]] = [
     (
@@ -133,6 +134,11 @@ EXTRA_TABLE: list[tuple[str, str, str]] = [
         'shaders.noIOS',
         NO_IOS_SHADERS,
         r'(?:no (?:iOS|Mac) shader libraries in |no stamped Mac shader outputs in [^\n]+: dmsh_build\.py did not finish a full build)',
+    ),
+    (
+        'seed.noRomfs',
+        NO_FAST_REFRESH_ROMFS,
+        r'--from-seed with --romfs bundle (?:requires --romfs-from|refused candidate RomFS image)',
     ),
 ]
 # The Swift app has four more rows that no log line sets (a drive that is gone, a signing team, a device transfer):
