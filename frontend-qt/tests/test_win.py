@@ -3833,6 +3833,241 @@ class WindowsBuildFixesTest(unittest.TestCase):
                 self.assertEqual(len(mirror_attempts), 2)
                 self.assertTrue(tc.is_sdk_dir(target))
 
+    def test_clone_sdk_isolates_git_env_and_validates_dot_git(self) -> None:
+        """clone_sdk must strip host GIT_* overrides, isolate global/system git config, pass
+        safe.directory=*, and retry the next mirror if a clone exits 0 without creating .git."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fake_git = root / 'git.exe'
+            fake_git.write_bytes(b'git')
+            seen_envs: list[dict[str, str]] = []
+            seen_cmds: list[list[str]] = []
+            sparse_calls = 0
+
+            class FakePopen:
+                def __init__(self, cmd, *a, **kw):
+                    args = [str(c) for c in cmd]
+                    seen_cmds.append(args)
+                    seen_envs.append(dict(kw.get('env') or {}))
+                    url = args[-2]
+                    stage = Path(args[-1])
+                    stage.mkdir(parents=True, exist_ok=True)
+                    if 'mirror2' in url:
+                        stage.joinpath('.git').mkdir(exist_ok=True)
+                    self.stdout = [f'Cloning {url}...\n']
+                    self.returncode = 0
+
+                def wait(self):
+                    return 0
+
+            def fake_run(cmd, *a, **kw):
+                nonlocal sparse_calls
+                args = [str(c) for c in cmd]
+                seen_cmds.append(args)
+                seen_envs.append(dict(kw.get('env') or {}))
+                if 'sparse-checkout' in args:
+                    sparse_calls += 1
+                    make_fake_sdk(Path(kw['cwd']), '27.2')
+                    return subprocess.CompletedProcess(cmd, 0, '', '')
+                return subprocess.CompletedProcess(cmd, 0, b'', b'')
+
+            polluted = {
+                'LOCALAPPDATA': str(root / 'local'),
+                'GIT_DIR': str(root / 'bogus-git-dir'),
+                'GIT_WORK_TREE': str(root / 'bogus-work-tree'),
+                'GIT_COMMON_DIR': str(root / 'bogus-common'),
+                'GIT_CONFIG_PARAMETERS': "'core.bare=true'",
+                'GIT_CONFIG_KEY_0': 'filter.lfs.smudge',
+                'GIT_CONFIG_VALUE_0': 'false',
+                'HTTPS_PROXY': 'http://127.0.0.1:7890',
+            }
+            with mock.patch.dict(os.environ, polluted, clear=False), \
+                 mock.patch.object(tc, 'git_exe', return_value=fake_git), \
+                 mock.patch.object(tc, 'mirror_urls', return_value=['https://mirror1/repo.git', 'https://mirror2/repo.git']), \
+                 mock.patch.object(sdk_fetch.subprocess, 'Popen', FakePopen), \
+                 mock.patch.object(sdk_fetch.subprocess, 'run', side_effect=fake_run):
+                target = sdk_fetch.clone_sdk('iPhoneOS27.2.sdk')
+                self.assertTrue(tc.is_sdk_dir(target))
+
+            # mirror1 exited 0 without .git, so sparse-checkout must only run for mirror2
+            self.assertEqual(sparse_calls, 1)
+            self.assertGreaterEqual(len(seen_envs), 3)
+            for env in seen_envs:
+                for forbidden in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR',
+                                  'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'):
+                    self.assertNotIn(forbidden, env)
+                self.assertEqual(env.get('GIT_CONFIG_GLOBAL'), os.devnull)
+                self.assertEqual(env.get('GIT_CONFIG_NOSYSTEM'), '1')
+                self.assertEqual(env.get('GIT_TERMINAL_PROMPT'), '0')
+                self.assertEqual(env.get('HTTPS_PROXY'), 'http://127.0.0.1:7890')
+            clone_cmd = next(c for c in seen_cmds if 'clone' in c)
+            sparse_cmd = next(c for c in seen_cmds if 'sparse-checkout' in c)
+            self.assertIn('safe.directory=*', clone_cmd)
+            self.assertIn('safe.directory=*', sparse_cmd)
+
+    def test_clone_sdk_real_git_ignores_polluted_host_git_dir(self) -> None:
+        """Real git clone + sparse-checkout succeeds even when host GIT_DIR/GIT_WORK_TREE point elsewhere."""
+        real_git = shutil.which('git')
+        if not real_git:
+            self.skipTest('git not available on PATH')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            origin = root / 'origin-sdk'
+            origin.mkdir()
+            make_fake_sdk(origin, '27.2')
+            clean_env = sdk_fetch._git_env()
+            for cmd in (
+                [real_git, '-C', str(origin), 'init', '-q'],
+                [real_git, '-C', str(origin), 'config', 'user.name', 'Test'],
+                [real_git, '-C', str(origin), 'config', 'user.email', 'test@example.com'],
+                [real_git, '-C', str(origin), 'add', '.'],
+                [real_git, '-C', str(origin), 'commit', '-q', '-m', 'seed'],
+            ):
+                subprocess.run(cmd, check=True, env=clean_env, capture_output=True)
+
+            polluted = {
+                'GIT_DIR': str(root / 'nonexistent-git-dir'),
+                'GIT_WORK_TREE': str(root / 'nonexistent-work-tree'),
+                'GIT_CONFIG_GLOBAL': str(root / 'nonexistent-gitconfig'),
+            }
+            with mock.patch.dict(os.environ, polluted, clear=False), \
+                 mock.patch.object(tc, 'git_exe', return_value=Path(real_git)), \
+                 mock.patch.object(tc, 'mirror_urls', return_value=[origin.as_uri()]):
+                out = sdk_fetch.clone_sdk('iPhoneOS27.2.sdk', dest=root / 'sdks')
+                self.assertTrue(tc.is_sdk_dir(out))
+
+    def test_clone_sdk_collapses_repeated_sparse_errors_and_logs_stderr(self) -> None:
+        """Repeated sparse-checkout stderr lines must collapse so the first root error is never truncated."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fake_git = root / 'git.exe'
+            fake_git.write_bytes(b'git')
+            logs: list[str] = []
+            noisy_err = '\n'.join(
+                ['error: unable to access promisor remote']
+                + ['fatal: not a git repository (or any of the parent directories): .git'] * 20
+            )
+
+            class FakePopen:
+                def __init__(self, cmd, *a, **kw):
+                    stage = Path(cmd[-1])
+                    stage.mkdir(parents=True, exist_ok=True)
+                    stage.joinpath('.git').mkdir(exist_ok=True)
+                    self.stdout = ['Cloning...\n']
+                    self.returncode = 0
+
+                def wait(self):
+                    return 0
+
+            def fake_run(cmd, *a, **kw):
+                raise subprocess.CalledProcessError(128, cmd, '', noisy_err)
+
+            with mock.patch.dict(os.environ, {'LOCALAPPDATA': str(root / 'local')}, clear=False), \
+                 mock.patch.object(tc, 'git_exe', return_value=fake_git), \
+                 mock.patch.object(tc, 'mirror_urls', return_value=['https://mirror1/repo.git']), \
+                 mock.patch.object(sdk_fetch.subprocess, 'Popen', FakePopen), \
+                 mock.patch.object(sdk_fetch.subprocess, 'run', side_effect=fake_run):
+                with self.assertRaises(sdk_fetch.SdkError) as ctx:
+                    sdk_fetch.clone_sdk('iPhoneOS27.2.sdk', log=logs.append)
+            msg = str(ctx.exception)
+            self.assertIn('unable to access promisor remote', msg)
+            self.assertIn('(x20)', msg)
+            self.assertTrue(any('unable to access promisor remote' in ln for ln in logs))
+
+    def test_install_sdk_and_model_surface_zip_error_when_git_fallback_fails(self) -> None:
+        """When the zip download fails and the git fallback also fails, both install_sdk and
+        Model._install_win must surface the original zip error alongside the git error."""
+        import ast
+        from nspb_qt.i18n import Lang
+        from nspb_qt.l10n import t as l10n_t
+        from nspb_qt.win import fetch as wf
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            with mock.patch.object(wf, 'download', side_effect=wf.DownloadError('connection timed out')), \
+                 mock.patch.object(tc, 'git_exe', return_value=Path('git')), \
+                 mock.patch.object(sdk_fetch, 'clone_sdk', side_effect=sdk_fetch.SdkError('git sparse-checkout failed: boom')):
+                with self.assertRaises(sdk_fetch.SdkError) as ctx:
+                    sdk_fetch.install_sdk(dest=root / 'sdks', fallback_git=True)
+            combined = str(ctx.exception)
+            self.assertIn('release zip failed', combined)
+            self.assertIn('connection timed out', combined)
+            self.assertIn('git fallback failed', combined)
+            self.assertIn('boom', combined)
+
+        src = (QT / 'nspb_qt' / 'model.py').read_text(encoding='utf-8')
+        tree = ast.parse(src)
+        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'Model')
+        wanted = {
+            '_install_win', '_stage_progress_logger', '_progress_logger',
+            '_set_dep_progress', '_clear_installing', '_record_install_failure',
+            '_classify_install_failure',
+        }
+        methods = [n for n in cls_node.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        mod_node = ast.fix_missing_locations(ast.Module(body=methods, type_ignores=[]))
+
+        class _SyncThread:
+            def __init__(self, target=None, daemon=None):
+                self._target = target
+            def start(self):
+                if self._target:
+                    self._target()
+
+        class _Sig:
+            def emit(self):
+                pass
+
+        ns: dict = {
+            'Path': Path,
+            'shutil': shutil,
+            'threading': type('T', (), {'Thread': _SyncThread}),
+            '__package__': 'nspb_qt',
+        }
+        exec(compile(mod_node, str(QT / 'nspb_qt' / 'model.py'), 'exec'), ns)
+
+        class _Harness:
+            _install_win = ns['_install_win']
+            _stage_progress_logger = ns['_stage_progress_logger']
+            _progress_logger = ns['_progress_logger']
+            _set_dep_progress = ns['_set_dep_progress']
+            _clear_installing = ns['_clear_installing']
+            _record_install_failure = ns['_record_install_failure']
+            _classify_install_failure = ns['_classify_install_failure']
+            def __init__(self):
+                self.lang = Lang('en')
+                self.logs: list[str] = []
+                self.deps: list = []
+                self.depsChanged = _Sig()
+            def log(self, msg: str) -> None:
+                self.logs.append(str(msg))
+            def t(self, key: str, *args: object) -> str:
+                return l10n_t(key, self.lang, *args)
+            def check_deps(self) -> None:
+                pass
+
+        class _Dep:
+            def __init__(self):
+                self.id = 'ios_sdk'
+                self.title_key = 'dep.iossdk'
+                self.installing = False
+                self.install_stage = ''
+                self.install_detail = ''
+                self.install_pct = None
+                self.queue_index = 0
+                self.last_error = ''
+                self.fix_hint = ''
+
+        h = _Harness()
+        dep = _Dep()
+        h.deps = [dep]
+        with mock.patch.object(sdk_fetch, 'install_sdk', side_effect=wf.DownloadError('connection timed out')), \
+             mock.patch.object(tc, 'git_exe', return_value=Path('git')), \
+             mock.patch.object(sdk_fetch, 'clone_sdk', side_effect=sdk_fetch.SdkError('git sparse-checkout failed: bad repo')):
+            h._install_win(dep, 'ios_sdk')
+        self.assertIn('connection timed out', dep.last_error)
+        self.assertIn('bad repo', dep.last_error)
+        self.assertEqual(dep.fix_hint, 'dep.fix.network')
+
     def test_pyinstaller_internal_pyd_and_dll_are_isolated_from_build_python(self) -> None:
         """A PyInstaller `_internal` folder holding `_ctypes.pyd` + `python312.dll` must never enter
         a build child's `PYTHONPATH`, `sys.path`, `PATH` or `cwd` (prevents `ImportError: Module use

@@ -2182,14 +2182,21 @@ class Model(QObject):
                             fallback_git=False)
                     except Exception as zip_err:
                         self.log(f'{zip_err}\n')
-                        if not (wtc.git_exe() or shutil.which('git')):
-                            self.log(self.t('dep.git.downloading') + '\n')
-                            gpath = wf.install_git(
-                                log=lambda s: self.log(str(s) + '\n'),
-                                progress=self._stage_progress_logger(
-                                    dep, self.t('dep.phase.download'), 'PortableGit', phase='download'))
-                            self.log(self.t('dep.git.done', str(gpath)) + '\n')
-                        path = sf.clone_sdk(log=lambda s: self.log(str(s) + '\n'))
+                        try:
+                            if not (wtc.git_exe() or shutil.which('git')):
+                                self.log(self.t('dep.git.downloading') + '\n')
+                                gpath = wf.install_git(
+                                    log=lambda s: self.log(str(s) + '\n'),
+                                    progress=self._stage_progress_logger(
+                                        dep, self.t('dep.phase.download'), 'PortableGit', phase='download'))
+                                self.log(self.t('dep.git.done', str(gpath)) + '\n')
+                            path = sf.clone_sdk(log=lambda s: self.log(str(s) + '\n'))
+                        except Exception as git_err:
+                            zip_msg = sf.summarize_error(str(zip_err), limit=220)
+                            git_msg = sf.summarize_error(str(git_err), limit=240)
+                            raise sf.SdkError(
+                                f'release zip failed ({zip_msg}) | git fallback failed ({git_msg})'
+                            ) from git_err
                     self.log(self.t('dep.iossdk.done', str(path)) + '\n')
                     ok = True
                 elif what == 'ios_sdk_archive':
