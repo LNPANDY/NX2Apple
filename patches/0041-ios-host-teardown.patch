@@ -10,93 +10,95 @@ Upstream-Status: fork-only
 Reason: Cleanly tear down host, GPU, audio, input, and background threads when returning to the shared iOS shell
 Issue: none
 ---
- dm/gfx/gl/hle_gl.m                     |  196 +++-
- dm/gfx/nvn/hle_nvn.c                   |  264 ++++-
- dm/gfx/nvn/nvn_dirty.c                 |   29 +
- dm/gfx/nvn/nvn_dirty.h                 |    1 +
- dm/gfx/nvn/nvn_feedback.inc            |   13 +
- dm/gfx/nvn/nvn_geometry.inc            |  114 +-
- dm/gfx/nvn/nvn_live.inc                |   18 +-
- dm/gfx/nvn/nvn_mtl.m                   | 1386 ++++++++++++++++++------
- dm/gfx/nvn/nvn_ndve.inc                |    5 +-
- dm/gfx/nvn/nvn_obj.h                   |    1 +
- dm/gfx/nvn/nvn_owner.h                 |    1 +
- dm/gfx/nvn/nvn_owner.m                 |   44 +
- dm/gfx/nvn/nvn_queue.inc               |  119 +-
- dm/gfx/nvn/nvn_raytrace_program.inc    |   10 +-
- dm/gfx/nvn/nvn_rec.h                   |  125 ++-
- dm/gfx/nvn/nvn_tess.inc                |    5 +
- dm/gfx/nvn/nvn_wline.inc               |    7 +
- dm/gfx/tests/Makefile                  |    5 +
- dm/gfx/tests/t_dirty_slots.c           |   19 +-
- dm/gfx/tests/t_host_stubs.c            |   13 +
- dm/gfx/tests/t_mtl_teardown.m          |  138 +++
- dm/gfx/tests/t_rt_recycle.m            |   15 +-
- dm/gfx/tests/t_serial_owner.m          |    9 +
- dm/gfx/vk/hle_vk.m                     |  283 +++--
- dm/host/crash.c                        |   91 +-
- dm/host/dm.h                           |    5 +
- dm/host/haptics_apple.m                |  188 +++-
- dm/host/hle.c                          |    9 +
- dm/host/hle.h                          |    1 +
- dm/host/hle_account.c                  |   11 +
- dm/host/hle_audio.c                    |   88 +-
- dm/host/hle_audren.c                   |   30 +-
- dm/host/hle_audren_sv.c                |   65 +-
- dm/host/hle_bigstack.c                 |    4 +-
- dm/host/hle_cheats.c                   |   31 +-
- dm/host/hle_codec_video.c              |   53 +
- dm/host/hle_exl.c                      |   53 +-
- dm/host/hle_fpslock.c                  |  108 +-
- dm/host/hle_fs.c                       |   35 +-
- dm/host/hle_hid.c                      |   14 +-
- dm/host/hle_irs.c                      |    7 +
- dm/host/hle_lifecycle.c                |   92 +-
- dm/host/hle_movie.c                    |   49 +-
- dm/host/hle_net.c                      |   22 +
- dm/host/hle_oe.c                       |    9 +-
- dm/host/hle_os.c                       |   16 +-
- dm/host/hle_sdk16.c                    |   43 +-
- dm/host/hle_sf.c                       |   81 +-
- dm/host/hle_stack_alloc.c              |   45 +-
- dm/host/hle_svc.c                      |  106 +-
- dm/host/hle_thread.c                   |  211 +++-
- dm/host/hle_uemalloc.c                 |   33 +-
- dm/host/hle_web.c                      |   15 +-
- dm/host/loader.c                       |  116 +-
- dm/host/main.c                         |    2 +
- dm/host/pad_switch2_apple.h            |    1 +
- dm/host/pad_switch2_apple.m            |   78 +-
- dm/host/save_sync.c                    |   41 +-
- dm/host/session_events.c               |   14 +
- dm/host/session_events.h               |    1 +
- dm/host/tests/Makefile                 |    5 +-
- dm/host/tests/t_audio_device.c         |   54 +-
- dm/host/tests/t_audren_sv.c            |   41 +-
- dm/host/tests/t_cheats.c               |    6 +
- dm/host/tests/t_codec_video.c          |    1 +
- dm/host/tests/t_condvar_stub.c         |    2 +
- dm/host/tests/t_controllers_mac.m      |    1 +
- dm/host/tests/t_haptics_apple.m        |   77 ++
- dm/host/tests/t_hid.c                  |   15 +
- dm/host/tests/t_nfc.c                  |   11 +
- dm/host/tests/t_oe.c                   |    2 +
- dm/host/tests/t_pause.c                |    8 +
- dm/host/tests/t_sf.c                   |   71 ++
- dm/host/tests/t_shell_crash_teardown.c |  120 ++
- dm/host/tests/t_svc_memory.c           |   18 +-
- dm/host/tests/t_system_event.c         |    1 +
- dm/host/thread.c                       |   26 +-
- dm/ios/Sources/DmGamepad.m             |   92 +-
- dm/ios/Sources/front_ios.m             |   95 +-
- dm/ios/framework/ShellGlue.m           |    9 +-
- dm/ios/project-framework.yml           |   14 +-
- dm/ios/tests/test_framework_link.py    |   41 +-
- dm/ios/tests/test_objc_namespace.py    |  511 +++++++++
- dm/ios/tools/build_ipa.sh              |   12 +-
- dm/ios/tools/compile_check.py          |   16 +-
- dm/ios/tools/gen_objc_namespace.py     |  381 +++++++
- 86 files changed, 5344 insertions(+), 874 deletions(-)
+ dm/gfx/gl/hle_gl.m                       |  196 ++-
+ dm/gfx/nvn/hle_nvn.c                     |  264 ++++-
+ dm/gfx/nvn/nvn_dirty.c                   |   29 +
+ dm/gfx/nvn/nvn_dirty.h                   |    1 +
+ dm/gfx/nvn/nvn_feedback.inc              |   13 +
+ dm/gfx/nvn/nvn_geometry.inc              |  114 +-
+ dm/gfx/nvn/nvn_live.inc                  |   18 +-
+ dm/gfx/nvn/nvn_mtl.m                     | 1386 +++++++++++++++++-----
+ dm/gfx/nvn/nvn_ndve.inc                  |    5 +-
+ dm/gfx/nvn/nvn_obj.h                     |    1 +
+ dm/gfx/nvn/nvn_owner.h                   |    1 +
+ dm/gfx/nvn/nvn_owner.m                   |   44 +
+ dm/gfx/nvn/nvn_queue.inc                 |  119 +-
+ dm/gfx/nvn/nvn_raytrace_program.inc      |   10 +-
+ dm/gfx/nvn/nvn_rec.h                     |  125 +-
+ dm/gfx/nvn/nvn_tess.inc                  |    5 +
+ dm/gfx/nvn/nvn_wline.inc                 |    7 +
+ dm/gfx/tests/Makefile                    |    5 +
+ dm/gfx/tests/native_functions/Program.cs |    2 +-
+ dm/gfx/tests/rt_api/api.c                |    8 +-
+ dm/gfx/tests/t_dirty_slots.c             |   19 +-
+ dm/gfx/tests/t_host_stubs.c              |   13 +
+ dm/gfx/tests/t_mtl_teardown.m            |  138 +++
+ dm/gfx/tests/t_rt_recycle.m              |   15 +-
+ dm/gfx/tests/t_serial_owner.m            |    9 +
+ dm/gfx/vk/hle_vk.m                       |  283 +++--
+ dm/host/crash.c                          |   91 +-
+ dm/host/dm.h                             |    5 +
+ dm/host/haptics_apple.m                  |  188 ++-
+ dm/host/hle.c                            |    9 +
+ dm/host/hle.h                            |    1 +
+ dm/host/hle_account.c                    |   11 +
+ dm/host/hle_audio.c                      |   88 +-
+ dm/host/hle_audren.c                     |   30 +-
+ dm/host/hle_audren_sv.c                  |   65 +-
+ dm/host/hle_bigstack.c                   |    4 +-
+ dm/host/hle_cheats.c                     |   31 +-
+ dm/host/hle_codec_video.c                |   53 +
+ dm/host/hle_exl.c                        |   53 +-
+ dm/host/hle_fpslock.c                    |  108 +-
+ dm/host/hle_fs.c                         |   35 +-
+ dm/host/hle_hid.c                        |   14 +-
+ dm/host/hle_irs.c                        |    7 +
+ dm/host/hle_lifecycle.c                  |   92 +-
+ dm/host/hle_movie.c                      |   49 +-
+ dm/host/hle_net.c                        |   22 +
+ dm/host/hle_oe.c                         |    9 +-
+ dm/host/hle_os.c                         |   16 +-
+ dm/host/hle_sdk16.c                      |   43 +-
+ dm/host/hle_sf.c                         |   81 +-
+ dm/host/hle_stack_alloc.c                |   45 +-
+ dm/host/hle_svc.c                        |  106 +-
+ dm/host/hle_thread.c                     |  211 +++-
+ dm/host/hle_uemalloc.c                   |   33 +-
+ dm/host/hle_web.c                        |   15 +-
+ dm/host/loader.c                         |  116 +-
+ dm/host/main.c                           |    2 +
+ dm/host/pad_switch2_apple.h              |    1 +
+ dm/host/pad_switch2_apple.m              |   78 +-
+ dm/host/save_sync.c                      |   41 +-
+ dm/host/session_events.c                 |   14 +
+ dm/host/session_events.h                 |    1 +
+ dm/host/tests/Makefile                   |    5 +-
+ dm/host/tests/t_audio_device.c           |   54 +-
+ dm/host/tests/t_audren_sv.c              |   41 +-
+ dm/host/tests/t_cheats.c                 |    6 +
+ dm/host/tests/t_codec_video.c            |    1 +
+ dm/host/tests/t_condvar_stub.c           |    2 +
+ dm/host/tests/t_controllers_mac.m        |    1 +
+ dm/host/tests/t_haptics_apple.m          |   77 ++
+ dm/host/tests/t_hid.c                    |   15 +
+ dm/host/tests/t_nfc.c                    |   11 +
+ dm/host/tests/t_oe.c                     |    2 +
+ dm/host/tests/t_pause.c                  |    8 +
+ dm/host/tests/t_sf.c                     |   71 ++
+ dm/host/tests/t_shell_crash_teardown.c   |  120 ++
+ dm/host/tests/t_svc_memory.c             |   18 +-
+ dm/host/tests/t_system_event.c           |    1 +
+ dm/host/thread.c                         |   26 +-
+ dm/ios/Sources/DmGamepad.m               |   92 +-
+ dm/ios/Sources/front_ios.m               |   95 +-
+ dm/ios/framework/ShellGlue.m             |    9 +-
+ dm/ios/project-framework.yml             |   14 +-
+ dm/ios/tests/test_framework_link.py      |   41 +-
+ dm/ios/tests/test_objc_namespace.py      |  511 ++++++++
+ dm/ios/tools/build_ipa.sh                |   12 +-
+ dm/ios/tools/compile_check.py            |   16 +-
+ dm/ios/tools/gen_objc_namespace.py       |  381 ++++++
+ 88 files changed, 5352 insertions(+), 876 deletions(-)
  create mode 100644 dm/gfx/tests/t_mtl_teardown.m
  create mode 100644 dm/host/tests/t_shell_crash_teardown.c
  create mode 100644 dm/ios/tests/test_objc_namespace.py
@@ -3828,7 +3830,7 @@ index 6d2b63a..86031be 100644
 +    pthread_mutex_unlock(&nq_mu);
 +}
 diff --git a/dm/gfx/nvn/nvn_raytrace_program.inc b/dm/gfx/nvn/nvn_raytrace_program.inc
-index f117cf6..50298e9 100644
+index f117cf6..5b2673b 100644
 --- a/dm/gfx/nvn/nvn_raytrace_program.inc
 +++ b/dm/gfx/nvn/nvn_raytrace_program.inc
 @@ -55,12 +55,12 @@ static NSString *rtp_metadata_sha(uint64_t address, size_t length) {
@@ -3855,7 +3857,7 @@ index f117cf6..50298e9 100644
  }
  
  static NSMutableDictionary<NSNumber *, NvRayProgram *> *g_rtp_recipes;
-+static void rtp_teardown(void) {
++static __attribute__((unused)) void rtp_teardown(void) {
 +    g_rtp_library = nil;
 +    g_rtp_recipes = nil;
 +}
@@ -4126,6 +4128,53 @@ index 2441bb9..dfcd689 100644
  t_gfx_suspend: t_gfx_suspend.c ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(GFX_H)
  	clang $(CFLAGS) -fobjc-arc -o $@ t_gfx_suspend.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
  t_mtl_init: t_mtl_init.m $(MTL_T_DEP)
+diff --git a/dm/gfx/tests/native_functions/Program.cs b/dm/gfx/tests/native_functions/Program.cs
+index d8be0d2..6e640f4 100644
+--- a/dm/gfx/tests/native_functions/Program.cs
++++ b/dm/gfx/tests/native_functions/Program.cs
+@@ -118,7 +118,7 @@ static class Program
+             Ssa.Rename(cfg.Blocks);
+             TransformContext context = new(helpers, cfg.Blocks, definitions, resources, accessor,
+                 TargetApi.Vulkan, TargetLanguage.Spirv, ShaderStage.Compute, true, ref features);
+-            Optimizer.RunPass(context);
++            Optimizer.RunPass(context, false);
+             TransformPasses.RunPass(context);
+             functions[i] = new(cfg.Blocks, $"function{i}", false, 0, 0);
+         }
+diff --git a/dm/gfx/tests/rt_api/api.c b/dm/gfx/tests/rt_api/api.c
+index 05f9bf0..d3a71d7 100644
+--- a/dm/gfx/tests/rt_api/api.c
++++ b/dm/gfx/tests/rt_api/api.c
+@@ -34,8 +34,9 @@ static uint64_t serial_to_assign=123;
+ static const NVNshaderData *modules_seen;
+ static NVNdevice *device_seen;
+ static prog_t *program_seen;
+-static unsigned program_records;
++static unsigned program_records, untracked_programs;
+ static prog_t recorded_program;
++static const NVNprogram *last_untracked_program;
+ static int32_t indices_seen[3];
+ static uint8_t handle_prefix[16]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+ static pthread_mutex_t g_sub_mu=PTHREAD_MUTEX_INITIALIZER;
+@@ -44,6 +45,10 @@ static void require_submit_lock(void) {
+     if(!result)pthread_mutex_unlock(&g_sub_mu);
+ }
+ 
++static void program_track_device(const NVNprogram *program,const NVNdevice *device) {
++    if(!device){untracked_programs++;last_untracked_program=program;}
++}
++
+ static NVNboolean h_nvnProgramInitialize(NVNprogram *program,NVNdevice *device) {
+     initialized++;device_seen=device;
+     if(!init_result)return 0;
+@@ -124,6 +129,7 @@ static void builder(void) {
+     CHECK(h_nvnProgramInitializeFromBuilder(&program,b)==0 && ((prog_t *)&program)->serial==0);
+     backend_result=1;serial_to_assign=0;
+     CHECK(h_nvnProgramInitializeFromBuilder(&program,b)==0); // No fake success from a backend without a serial.
++    CHECK(untracked_programs==2 && last_untracked_program==&program);
+     serial_to_assign=123;init_result=0;
+     int before=backend_calls;
+     CHECK(h_nvnProgramInitializeFromBuilder(&program,b)==0 && backend_calls==before);
 diff --git a/dm/gfx/tests/t_dirty_slots.c b/dm/gfx/tests/t_dirty_slots.c
 index 1468b21..f7e3b17 100644
 --- a/dm/gfx/tests/t_dirty_slots.c
