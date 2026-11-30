@@ -867,6 +867,41 @@ footer {
 """
 
 
+def build_head_lang_script() -> str:
+    """Return early head redirect script for Chinese browsers with zero semicolons."""
+    # Placed before styles and analytics beacon so redirects happen before first paint
+    return (
+        '(function () {\n'
+        '  try {\n'
+        '    const params = new URLSearchParams(window.location.search)\n'
+        "    const explicitLang = params.get('lang')\n"
+        "    let saved = ''\n"
+        '    try {\n'
+        "      saved = localStorage.getItem('nx_pages_lang') || ''\n"
+        '    } catch (_) {}\n'
+        "    if (explicitLang === 'en') {\n"
+        '      try {\n'
+        "        localStorage.setItem('nx_pages_lang', 'en')\n"
+        '      } catch (_) {}\n'
+        "      params.delete('lang')\n"
+        '      const qs = params.toString()\n'
+        "      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash\n"
+        "      window.history.replaceState(null, '', cleanUrl)\n"
+        '      return\n'
+        '    }\n'
+        "    if (saved === 'en') return\n"
+        "    const ua = navigator.userAgent || ''\n"
+        '    if (/bot|crawl|spider|slurp|mediapartners/i.test(ua)) return\n'
+        "    const langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || '']\n"
+        "    const primary = String(langs[0] || '').trim()\n"
+        '    if (/^zh(?:$|[-_])/i.test(primary)) {\n'
+        "      window.location.replace('zh/' + window.location.search + window.location.hash)\n"
+        '    }\n'
+        '  } catch (_) {}\n'
+        '})()'
+    )
+
+
 def build_js(lang: str, copied_template: str, showing_template: str) -> str:
     """Return progressive enhancement script with zero semicolons and DOM-safe text rendering."""
     # Keep every statement newline-separated so JavaScript works cleanly without semicolons
@@ -941,13 +976,21 @@ def build_js(lang: str, copied_template: str, showing_template: str) -> str:
   }}
 
   function updateLangLinks(q, filter) {{
-    const params = new URLSearchParams()
-    if (q) params.set('q', q)
-    if (filter && filter !== 'all') params.set('filter', filter)
-    const qs = params.toString()
-    const suffix = qs ? '?' + qs : ''
-    if (langEn) langEn.href = (LANG === 'zh' ? '../' : './') + suffix
-    if (langZh) langZh.href = (LANG === 'zh' ? './' : 'zh/') + suffix
+    const baseParams = new URLSearchParams()
+    if (q) baseParams.set('q', q)
+    if (filter && filter !== 'all') baseParams.set('filter', filter)
+    const baseQs = baseParams.toString()
+    const baseSuffix = baseQs ? '?' + baseQs : ''
+    if (langZh) langZh.href = (LANG === 'zh' ? './' : 'zh/') + baseSuffix
+    if (langEn) {{
+      if (LANG === 'zh') {{
+        const enParams = new URLSearchParams(baseParams)
+        enParams.set('lang', 'en')
+        langEn.href = '../?' + enParams.toString()
+      }} else {{
+        langEn.href = './' + baseSuffix
+      }}
+    }}
   }}
 
   function syncUrl(q, filter) {{
@@ -1059,6 +1102,21 @@ def build_js(lang: str, copied_template: str, showing_template: str) -> str:
       }}
     }}
   }})
+
+  if (langEn) {{
+    langEn.addEventListener('click', () => {{
+      try {{
+        localStorage.setItem('nx_pages_lang', 'en')
+      }} catch (_) {{}}
+    }})
+  }}
+  if (langZh) {{
+    langZh.addEventListener('click', () => {{
+      try {{
+        localStorage.setItem('nx_pages_lang', 'zh')
+      }} catch (_) {{}}
+    }})
+  }}
 
   const initParams = new URLSearchParams(window.location.search)
   const initQ = initParams.get('q') || ''
@@ -1186,7 +1244,7 @@ def render_page(
     canonical = f'{base}/zh/' if lang == 'zh' else f'{base}/'
     en_alt = f'{base}/'
     zh_alt = f'{base}/zh/'
-    en_href = '../' if lang == 'zh' else './'
+    en_href = '../?lang=en' if lang == 'zh' else './'
     zh_href = './' if lang == 'zh' else 'zh/'
 
     meta_desc = strings['meta_desc'].format(all=counts['all'])
@@ -1215,6 +1273,7 @@ def render_page(
     catalog_html = render_game_cards(games, lang, strings)
     data_json = safe_json_for_script(games)
     css = build_css()
+    head_lang_tag = f'<script>{build_head_lang_script()}</script>\n' if lang == 'en' else ''
     js = build_js(lang, strings['copied_toast'], showing_tpl)
     beacon_tag = render_cf_beacon_script(cf_beacon_token)
 
@@ -1238,7 +1297,7 @@ def render_page(
 <link rel="alternate" hreflang="zh-Hans" href="{html.escape(zh_alt, quote=True)}">
 <link rel="alternate" hreflang="x-default" href="{html.escape(en_alt, quote=True)}">
 {favicon_tag}
-<style>{css}</style>
+{head_lang_tag}<style>{css}</style>
 </head>
 <body>
 <header class="topbar">
