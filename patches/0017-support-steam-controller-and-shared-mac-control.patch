@@ -1,4 +1,4 @@
-From 38808aa3c5e7ba572fe3a54213ef4314ab0d31bf Mon Sep 17 00:00:00 2001
+From f419e28d8ac51d120835670f372a0239fec1ca5e Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Wed, 4 Nov 2026 20:40:56 -0800
 Subject: [PATCH] Support Steam Controller and shared Mac control mappings
@@ -33,7 +33,7 @@ Issue: seedds/nxnative#221
  dm/host/pad_motion.h                |   36 +
  dm/host/steam_input.h               |   97 +++
  dm/host/tests/Makefile              |   11 +
- dm/host/tests/t_controllers_mac.m   | 1091 ++++++++++++++++++++++++
+ dm/host/tests/t_controllers_mac.m   | 1093 ++++++++++++++++++++++++
  dm/host/tests/t_haptics_apple.m     |   53 +-
  dm/host/tests/t_hid.c               |  245 +++++-
  dm/host/tests/t_input_map.c         |   35 +
@@ -48,7 +48,7 @@ Issue: seedds/nxnative#221
  docs/frontends.md                   |   32 +
  docs/mac-controllers.md             |  250 ++++++
  docs/reference/services.md          |   36 +-
- 33 files changed, 3807 insertions(+), 637 deletions(-)
+ 33 files changed, 3809 insertions(+), 637 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -61,7 +61,7 @@ Issue: seedds/nxnative#221
  create mode 100644 docs/mac-controllers.md
 
 diff --git a/dm/games/0100F2C0115B6000/README.md b/dm/games/0100F2C0115B6000/README.md
-index cfb70d4..34ec09e 100644
+index cfb70d43..34ec09e4 100644
 --- a/dm/games/0100F2C0115B6000/README.md
 +++ b/dm/games/0100F2C0115B6000/README.md
 @@ -69,6 +69,8 @@ Game-specific findings. The general host changes they led to are listed under [F
@@ -85,7 +85,7 @@ index cfb70d4..34ec09e 100644
  
  - **Resolved in the host (#342): recurring startup crash during archive compaction**, with a workaround for Metal's serializer defect: [Pipeline archive compaction crashes in Metal's serializer](../../../docs/reference/shaders.md#a-compaction-flush-that-crashes-then-crashes-every-start). Confirmed with local manifest replays; no new gameplay or iOS validation.
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index e2741e4..f2530ee 100644
+index e2741e44..f2530ee3 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
 @@ -25,7 +25,7 @@ ifeq ($(filter -j%,$(MAKEFLAGS)),)
@@ -99,7 +99,7 @@ index e2741e4..f2530ee 100644
  GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
 new file mode 100644
-index 0000000..bd852c4
+index 00000000..bd852c4e
 --- /dev/null
 +++ b/dm/host/controllers_mac.h
 @@ -0,0 +1,27 @@
@@ -132,7 +132,7 @@ index 0000000..bd852c4
 +int front_cp_poll(void);
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
 new file mode 100644
-index 0000000..ee5d71a
+index 00000000..10f2d8b8
 --- /dev/null
 +++ b/dm/host/controllers_mac.m
 @@ -0,0 +1,1190 @@
@@ -515,7 +515,7 @@ index 0000000..ee5d71a
 +            controller_reset_motion(d);
 +            if(!listening) d->input=(steam_state){0};
 +            controller_publish(d);
-+            if(d->s2 && d->slot>=0) { int p=g_merge ? 0 : d->slot; dm_joy_set(p,0,0,0,0); dm_joy_set(p,1,0,0,0); }   // nothing a Joy-Con 2 pressed stays pressed in the npad layer
++            if((d->s2 || d->jc1) && d->slot>=0) { int p=g_merge ? 0 : d->slot; dm_joy_set(p,0,0,0,0); dm_joy_set(p,1,0,0,0); }   // nothing a Joy-Con pressed stays pressed in the npad layer
 +        }
 +        controller_touches();
 +    } else if(!was_focused) {
@@ -1327,7 +1327,7 @@ index 0000000..ee5d71a
 +        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { front_controllers_focus([n.name isEqual:NSApplicationDidBecomeActiveNotification]); }];
 +}
 diff --git a/dm/host/dm_input.h b/dm/host/dm_input.h
-index 24bf458..d7f8029 100644
+index 24bf4585..d7f80291 100644
 --- a/dm/host/dm_input.h
 +++ b/dm/host/dm_input.h
 @@ -21,7 +21,7 @@ uint64_t dm_input_samples(void);   // Cumulative number of times the game has sa
@@ -1351,7 +1351,7 @@ index 24bf458..d7f8029 100644
  // Optional diagnostic DM_HID_RECEIPT_LOG=<writable JSONL path>: received samples of real GetNpadState returns.
  // Fields read_start_ns/time_ns use the same host now_ns(); the front-end publish window must use the same helper, and a read interval that spans a publish must not be force-matched.
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 8a45246..b50b9b0 100644
+index 8a45246e..b50b9b0f 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -7,7 +7,7 @@
@@ -2077,7 +2077,7 @@ index 8a45246..b50b9b0 100644
      if (!r) return 0;
      (void)max_chars;                              // Truncation is done uniformly in hle_swkbd.c in UTF-16 units
 diff --git a/dm/host/haptics_apple.h b/dm/host/haptics_apple.h
-index 8b34bb6..c605b8f 100644
+index 8b34bb68..c605b8f2 100644
 --- a/dm/host/haptics_apple.h
 +++ b/dm/host/haptics_apple.h
 @@ -7,4 +7,14 @@ void dm_haptics_apple_controller(int player, GCController *controller);
@@ -2096,7 +2096,7 @@ index 8b34bb6..c605b8f 100644
 +// Mac game-window/modal gate, independent of application activation.
 +void dm_haptics_apple_focus(int active);
 diff --git a/dm/host/haptics_apple.m b/dm/host/haptics_apple.m
-index 7750e56..ccb797b 100644
+index 7750e56b..ccb797ba 100644
 --- a/dm/host/haptics_apple.m
 +++ b/dm/host/haptics_apple.m
 @@ -41,6 +41,9 @@ - (void)stop;
@@ -2224,7 +2224,7 @@ index 7750e56..ccb797b 100644
      if (queue) suspend(DM_HAPTICS_INACTIVE, YES);
  }
 diff --git a/dm/host/hle_haptics.h b/dm/host/hle_haptics.h
-index bfaf961..f57ab3c 100644
+index bfaf9612..f57ab3cf 100644
 --- a/dm/host/hle_haptics.h
 +++ b/dm/host/hle_haptics.h
 @@ -6,7 +6,7 @@ typedef struct { float amplitude_low, frequency_low, amplitude_high, frequency_h
@@ -2237,7 +2237,7 @@ index bfaf961..f57ab3c 100644
  // The sink copies/enqueues each snapshot in order; called under the state lock, it must not reenter.
  // No hardware calls on the sending thread. A changed epoch invalidates all older queued snapshots.
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 5562fed..b057233 100644
+index 5562fed1..b057233c 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -3,7 +3,7 @@
@@ -2594,7 +2594,7 @@ index 5562fed..b057233 100644
  HLE_FORCE("_ZN2nn3hid28InitializeSevenSixAxisSensorEPvm", "console six-axis sensor initialization; not provided by the host", Result, h_hid_SevenInit, void *buf, size_t n) { (void)buf; (void)n; return RES_OK; }
  HLE_FORCE("_ZN2nn3hid26FinalizeSevenSixAxisSensorEv", "console six-axis sensor", Result, h_hid_SevenFini, void) { return RES_OK; }
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index 64b6b9d..ddab115 100644
+index 64b6b9de..ddab1156 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -1,9 +1,9 @@
@@ -2610,7 +2610,7 @@ index 64b6b9d..ddab115 100644
  // Games app or the player's chosen app), the game window loses the focus and whatever was shown closes (hq_cancel). DM_HOME_QUIT=0 turns it off. A front end passes the
  // texts in the player's language as DM_HOME_QUIT_TEXT (hq_text_line, docs/frontends.md), English otherwise.
 diff --git a/dm/host/input_map.h b/dm/host/input_map.h
-index 56fa499..64419ad 100644
+index 56fa4993..64419adc 100644
 --- a/dm/host/input_map.h
 +++ b/dm/host/input_map.h
 @@ -1,10 +1,11 @@
@@ -2693,7 +2693,7 @@ index 56fa499..64419ad 100644
      uint64_t out = btn & ~0xffffull;
 diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
 new file mode 100644
-index 0000000..b3a2dee
+index 00000000..b3a2deef
 --- /dev/null
 +++ b/dm/host/input_preferences_mac.h
 @@ -0,0 +1,47 @@
@@ -2745,7 +2745,7 @@ index 0000000..b3a2dee
 +    return value;
 +}
 diff --git a/dm/host/pad_hid_mac.h b/dm/host/pad_hid_mac.h
-index fdf6e48..c3cab15 100644
+index fdf6e488..c3cab15f 100644
 --- a/dm/host/pad_hid_mac.h
 +++ b/dm/host/pad_hid_mac.h
 @@ -1,6 +1,6 @@
@@ -3043,7 +3043,7 @@ index fdf6e48..c3cab15 100644
  }
 diff --git a/dm/host/pad_map.h b/dm/host/pad_map.h
 new file mode 100644
-index 0000000..2f482e5
+index 00000000..2f482e5c
 --- /dev/null
 +++ b/dm/host/pad_map.h
 @@ -0,0 +1,17 @@
@@ -3066,7 +3066,7 @@ index 0000000..2f482e5
 +}
 diff --git a/dm/host/pad_motion.h b/dm/host/pad_motion.h
 new file mode 100644
-index 0000000..27b19e2
+index 00000000..27b19e26
 --- /dev/null
 +++ b/dm/host/pad_motion.h
 @@ -0,0 +1,36 @@
@@ -3108,7 +3108,7 @@ index 0000000..27b19e2
 +}
 diff --git a/dm/host/steam_input.h b/dm/host/steam_input.h
 new file mode 100644
-index 0000000..a252573
+index 00000000..a2525732
 --- /dev/null
 +++ b/dm/host/steam_input.h
 @@ -0,0 +1,97 @@
@@ -3210,7 +3210,7 @@ index 0000000..a252573
 +    memset(out, 0, 64); out[0] = 1; out[1] = 0x87; out[2] = 3; out[3] = 48; out[4] = enabled ? 0x18 : 0;
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 45f5762..a041ec3 100644
+index 45f57628..a041ec34 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -103,6 +103,9 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
@@ -3237,10 +3237,10 @@ index 45f5762..a041ec3 100644
 +	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
 new file mode 100644
-index 0000000..5ff9f93
+index 00000000..bcce00ed
 --- /dev/null
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -0,0 +1,1091 @@
+@@ -0,0 +1,1093 @@
 +// GameController snapshots exercise the same read/remap/publish path as hardware.
 +#import <GameController/GameController.h>
 +#import <IOKit/hid/IOHIDManager.h>
@@ -3514,7 +3514,7 @@ index 0000000..5ff9f93
 +// GameController's controller of them unread. The transport itself (reports, npad states, motion, rumble reports) is upstream's and has its own tests.
 +static void test_jc1_pads(void) {
 +    for(int merged=0;merged<2;merged++) {
-+        g_merge=merged; g_slots=(pad_slots){0}; g_sink[0]=NULL;
++        g_merge=merged; g_jc1_joy=!merged; g_slots=(pad_slots){0}; g_sink[0]=NULL;
 +        memset(joy_sides,0,sizeof joy_sides); memset(joy_received,0,sizeof joy_received);
 +        JoyConController *pair=[JoyConController new];
 +        pair.testMotion=[TestNativeMotion new];
@@ -3543,9 +3543,11 @@ index 0000000..5ff9f93
 +        p->map[0]=3; right.buttons=DM_BTN_A; left.buttons=0; jc1pad_read(&pad);
 +        assert(received[0]==DM_BTN_Y);
 +        // The prompt and focus loss release everything, and focus back reads the pad as it is now
-+        front_controllers_quit_prompt(1); assert(!received[0]);
++        joy_received[0][0]=DM_BTN_DOWN; joy_received[0][1]=DM_BTN_A;
++        front_controllers_quit_prompt(1); assert(!received[0] && !joy_received[0][0] && !joy_received[0][1]);
 +        front_controllers_quit_prompt(0); assert(received[0]==DM_BTN_Y);
-+        front_controllers_window(0); assert(!received[0]);
++        joy_received[0][0]=DM_BTN_DOWN; joy_received[0][1]=DM_BTN_A;
++        front_controllers_window(0); assert(!received[0] && !joy_received[0][0] && !joy_received[0][1]);
 +        front_controllers_window(1); assert(received[0]==DM_BTN_Y);
 +        assert(jc1pad_blocked()==0);
 +        // A pair split leaves the right Joy-Con alone: the same player, a name of its own
@@ -3558,7 +3560,7 @@ index 0000000..5ff9f93
 +        controllers_reconcile(@[pair]); assert(g_devices.count==1);   // the transport gone: GameController's controller plays again
 +        [g_devices removeAllObjects]; native_devices=@[];
 +    }
-+    g_merge=0; g_slots=(pad_slots){0};
++    g_merge=0; g_jc1_joy=1; g_slots=(pad_slots){0};
 +    puts("Original Joy-Cons (HID) share slots, maps, focus and the prompt, and leave GameController's controller unread: OK");
 +}
 +static void test_nintendo_labels(void) {
@@ -4333,7 +4335,7 @@ index 0000000..5ff9f93
 +    }
 +}
 diff --git a/dm/host/tests/t_haptics_apple.m b/dm/host/tests/t_haptics_apple.m
-index dc874ee..9a86665 100644
+index dc874ee0..9a866658 100644
 --- a/dm/host/tests/t_haptics_apple.m
 +++ b/dm/host/tests/t_haptics_apple.m
 @@ -100,7 +100,7 @@ @interface TestEngine : NSObject
@@ -4419,7 +4421,7 @@ index dc874ee..9a86665 100644
  
      // Switch Pro Controller route: falls back to Core Haptics without a free live 057E:2009 HID device
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 7e62992..a9a8c78 100644
+index 7e629926..a9a8c78b 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -42,6 +42,8 @@ uint64_t guest_ns(void) { return guest_now; }
@@ -4752,7 +4754,7 @@ index 7e62992..a9a8c78 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_input_map.c b/dm/host/tests/t_input_map.c
-index 96736ad..8ea0ab7 100644
+index 96736ad6..8ea0ab70 100644
 --- a/dm/host/tests/t_input_map.c
 +++ b/dm/host/tests/t_input_map.c
 @@ -28,6 +28,29 @@ int main(void) {
@@ -4805,7 +4807,7 @@ index 96736ad..8ea0ab7 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_pad_hid_mac.m b/dm/host/tests/t_pad_hid_mac.m
-index 0b08909..786045f 100644
+index 0b08909b..786045ff 100644
 --- a/dm/host/tests/t_pad_hid_mac.m
 +++ b/dm/host/tests/t_pad_hid_mac.m
 @@ -169,6 +169,7 @@ static void advance_timers(uint64_t ns) {
@@ -4830,7 +4832,7 @@ index 0b08909..786045f 100644
      TestDev *synthetic = virtual_pad(@"Synthetic pad", 0x045e, 107); synthetic.synthetic = YES;
 diff --git a/dm/host/tests/t_pad_map.c b/dm/host/tests/t_pad_map.c
 new file mode 100644
-index 0000000..6035d6e
+index 00000000..6035d6ed
 --- /dev/null
 +++ b/dm/host/tests/t_pad_map.c
 @@ -0,0 +1,104 @@
@@ -4940,7 +4942,7 @@ index 0000000..6035d6e
 +}
 diff --git a/dm/host/tests/t_pad_motion.c b/dm/host/tests/t_pad_motion.c
 new file mode 100644
-index 0000000..f785cf0
+index 00000000..f785cf02
 --- /dev/null
 +++ b/dm/host/tests/t_pad_motion.c
 @@ -0,0 +1,19 @@
@@ -4964,7 +4966,7 @@ index 0000000..f785cf0
 +    puts("motion timestamp wrap, units, orientation and stale-gap handling: OK");
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 6dc86b8..efba66b 100644
+index 6dc86b88..efba66b8 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -7,6 +7,8 @@
@@ -5033,7 +5035,7 @@ index 6dc86b8..efba66b 100644
      cloud_saves_folder();
      microphone_at_launch();
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index f3ced78..3c33829 100755
+index f3ced78d..3c338290 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -130,7 +130,7 @@ def info_plist(a, minos, icon):
@@ -5055,7 +5057,7 @@ index f3ced78..3c33829 100755
          def tree(p):   # a folder's entries; a RomFS image's one row as a large file's (as_packed)
              rows = inventory(Path(p))
 diff --git a/dm/tools/impact_map.tsv b/dm/tools/impact_map.tsv
-index 3477104..9306827 100644
+index 3477104c..93068273 100644
 --- a/dm/tools/impact_map.tsv
 +++ b/dm/tools/impact_map.tsv
 @@ -179,6 +179,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
@@ -5075,7 +5077,7 @@ index 3477104..9306827 100644
  dm/ios/*	*:*	the iOS app
  dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/ResourceReservations.cs	shader:stage:gs	geometry compute varying slots
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 752c1c6..ff0e707 100644
+index 752c1c6d..ff0e7075 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -139,7 +139,7 @@ class PackReuse(unittest.TestCase):
@@ -5223,7 +5225,7 @@ index 752c1c6..ff0e707 100644
          for target in (self.app, self.app / 'Contents/MacOS/dmhost'):
              subprocess.run(['codesign', '--verify', '--strict', target], check=True, capture_output=True)
 diff --git a/docs/development.md b/docs/development.md
-index 0e78947..03344f3 100644
+index 0e789478..03344f38 100644
 --- a/docs/development.md
 +++ b/docs/development.md
 @@ -637,6 +637,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
@@ -5238,7 +5240,7 @@ index 0e78947..03344f3 100644
  
  With an Apple developer account, Xcode can sign and install the app itself:
 diff --git a/docs/frontends.md b/docs/frontends.md
-index a569da0..50561cf 100644
+index a569da09..50561cfd 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -81,6 +81,7 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID
@@ -5289,7 +5291,7 @@ index a569da0..50561cf 100644
  The folder a Mac app's save is synced through ([Cloud saves](settings.md#cloud-saves)) is not a row of the settings list, since a folder is none of its kinds. It has a key of its own in the same store: `cloudSaves.folder`, a string with the folder's absolute path (`defaults write org.nxnative.<title ID> cloudSaves.folder "$HOME/Library/Mobile Documents/com~apple~CloudDocs/My Saves"`). Remove the key, or write an empty string, to turn cloud saves off. The app's settings window shows and changes the same key, so the player sees the folder a front end chose.
 diff --git a/docs/mac-controllers.md b/docs/mac-controllers.md
 new file mode 100644
-index 0000000..66d6aa4
+index 00000000..66d6aa4d
 --- /dev/null
 +++ b/docs/mac-controllers.md
 @@ -0,0 +1,250 @@
@@ -5544,7 +5546,7 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index 5951678..7edb2a5 100644
+index 59516784..7edb2a5f 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
 @@ -498,6 +498,27 @@ Most service calls can be found before they crash, before the first boot or the

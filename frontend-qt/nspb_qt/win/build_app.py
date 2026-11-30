@@ -691,6 +691,7 @@ def info_plist(*, bundle_id: str, name: str, version: str, category: str, show_f
         'LSSupportsGameMode': True,
         'GCSupportsControllerUserInteraction': True,
         'GCSupportedGameControllers': [{'ProfileName': 'ExtendedGamepad'}],
+        'NSBluetoothAlwaysUsageDescription': 'Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.',
         'CADisableMinimumFrameDurationOnPhone': True,
         'UIApplicationSceneManifest': {
             'UIApplicationSupportsMultipleScenes': False,

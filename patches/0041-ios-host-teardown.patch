@@ -1,4 +1,4 @@
-From 6c95544aaf0237aff0cdc1b52cccd4765bc07a52 Mon Sep 17 00:00:00 2001
+From 890bc4535d3a793b29c3ded329129859c9ae3dd1 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:57 +0800
 Subject: [PATCH] ios: full host teardown, ObjC class isolation, and async
@@ -17,21 +17,21 @@ Issue: none
  dm/gfx/nvn/nvn_feedback.inc            |   13 +
  dm/gfx/nvn/nvn_geometry.inc            |  114 +-
  dm/gfx/nvn/nvn_live.inc                |   18 +-
- dm/gfx/nvn/nvn_mtl.m                   | 1352 ++++++++++++++++++------
+ dm/gfx/nvn/nvn_mtl.m                   | 1371 ++++++++++++++++++------
  dm/gfx/nvn/nvn_ndve.inc                |    5 +-
  dm/gfx/nvn/nvn_obj.h                   |    1 +
  dm/gfx/nvn/nvn_owner.h                 |    1 +
  dm/gfx/nvn/nvn_owner.m                 |   36 +
- dm/gfx/nvn/nvn_queue.inc               |  119 ++-
+ dm/gfx/nvn/nvn_queue.inc               |  119 +-
  dm/gfx/nvn/nvn_rec.h                   |  125 ++-
  dm/gfx/nvn/nvn_tess.inc                |    5 +
  dm/gfx/nvn/nvn_wline.inc               |    7 +
  dm/gfx/tests/Makefile                  |    5 +
  dm/gfx/tests/t_dirty_slots.c           |   19 +-
  dm/gfx/tests/t_host_stubs.c            |   13 +
- dm/gfx/tests/t_mtl_teardown.m          |   94 ++
+ dm/gfx/tests/t_mtl_teardown.m          |  127 +++
  dm/gfx/tests/t_rt_recycle.m            |   15 +-
- dm/gfx/vk/hle_vk.m                     |  273 +++--
+ dm/gfx/vk/hle_vk.m                     |  275 +++--
  dm/host/crash.c                        |   91 +-
  dm/host/dm.h                           |    5 +
  dm/host/haptics_apple.m                |  162 ++-
@@ -47,7 +47,7 @@ Issue: none
  dm/host/hle_exl.c                      |   53 +-
  dm/host/hle_fpslock.c                  |  108 +-
  dm/host/hle_fs.c                       |   25 +-
- dm/host/hle_hid.c                      |    8 +
+ dm/host/hle_hid.c                      |   14 +-
  dm/host/hle_irs.c                      |    7 +
  dm/host/hle_lifecycle.c                |   90 +-
  dm/host/hle_movie.c                    |   49 +-
@@ -65,7 +65,7 @@ Issue: none
  dm/host/main.c                         |    2 +
  dm/host/pad_switch2_apple.h            |    1 +
  dm/host/pad_switch2_apple.m            |   79 +-
- dm/host/save_sync.c                    |   40 +-
+ dm/host/save_sync.c                    |   41 +-
  dm/host/tests/Makefile                 |    5 +-
  dm/host/tests/t_audio_device.c         |   50 +-
  dm/host/tests/t_audren_sv.c            |   41 +-
@@ -74,6 +74,7 @@ Issue: none
  dm/host/tests/t_condvar_stub.c         |    2 +
  dm/host/tests/t_controllers_mac.m      |    1 +
  dm/host/tests/t_haptics_apple.m        |   77 ++
+ dm/host/tests/t_hid.c                  |   15 +
  dm/host/tests/t_oe.c                   |    2 +
  dm/host/tests/t_pause.c                |    8 +
  dm/host/tests/t_sf.c                   |   71 ++
@@ -82,7 +83,7 @@ Issue: none
  dm/host/tests/t_system_event.c         |    1 +
  dm/host/thread.c                       |   26 +-
  dm/ios/Sources/DmGamepad.m             |   92 +-
- dm/ios/Sources/front_ios.m             |   93 +-
+ dm/ios/Sources/front_ios.m             |   95 +-
  dm/ios/framework/ShellGlue.m           |    9 +-
  dm/ios/project-framework.yml           |   14 +-
  dm/ios/tests/test_framework_link.py    |   41 +-
@@ -90,14 +91,14 @@ Issue: none
  dm/ios/tools/build_ipa.sh              |   12 +-
  dm/ios/tools/compile_check.py          |   16 +-
  dm/ios/tools/gen_objc_namespace.py     |  381 +++++++
- 80 files changed, 5089 insertions(+), 846 deletions(-)
+ 81 files changed, 5166 insertions(+), 847 deletions(-)
  create mode 100644 dm/gfx/tests/t_mtl_teardown.m
  create mode 100644 dm/host/tests/t_shell_crash_teardown.c
  create mode 100644 dm/ios/tests/test_objc_namespace.py
  create mode 100644 dm/ios/tools/gen_objc_namespace.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 903d2f8..70bd574 100644
+index 903d2f88..70bd5741 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -844,15 +844,16 @@ static MTLTextureSwizzleChannels tex_swz(const tex_t *t) {
@@ -431,7 +432,7 @@ index 903d2f8..70bd574 100644
 +    pthread_mutex_unlock(&g_gl_mu);
 +} }
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index f731a4d..afeb42b 100644
+index f731a4da..afeb42b0 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
 @@ -352,7 +352,8 @@ NVN(nvnMemoryPoolFlushMappedRange, void, const NVNmemoryPool *p, ptrdiff_t off,
@@ -860,7 +861,7 @@ index f731a4d..afeb42b 100644
 +    nvn_dirty_teardown();
 +}
 diff --git a/dm/gfx/nvn/nvn_dirty.c b/dm/gfx/nvn/nvn_dirty.c
-index 7a8c214..2cefc32 100644
+index 7a8c2144..2cefc327 100644
 --- a/dm/gfx/nvn/nvn_dirty.c
 +++ b/dm/gfx/nvn/nvn_dirty.c
 @@ -550,3 +550,32 @@ void nvn_dirty_mp_stats(uint64_t *calls, uint64_t *pages, uint64_t *ns) {
@@ -897,7 +898,7 @@ index 7a8c214..2cefc32 100644
 +    pthread_mutex_unlock(&g_slot_mu);
 +}
 diff --git a/dm/gfx/nvn/nvn_dirty.h b/dm/gfx/nvn/nvn_dirty.h
-index 48d155c..993bab1 100644
+index 48d155c3..993bab1d 100644
 --- a/dm/gfx/nvn/nvn_dirty.h
 +++ b/dm/gfx/nvn/nvn_dirty.h
 @@ -29,3 +29,4 @@ void nvn_dirty_stats(uint64_t *faults, uint64_t *preps);           // Cumulative
@@ -906,7 +907,7 @@ index 48d155c..993bab1 100644
  void nvn_dirty_slot_stats(int *live, int *used_slots, uint64_t *adds_total); // Currently live slots, slot table high-water mark, total number of registrations
 +void nvn_dirty_teardown(void);                                     // Release all tracked range blocks and per-page arrays at game teardown
 diff --git a/dm/gfx/nvn/nvn_feedback.inc b/dm/gfx/nvn/nvn_feedback.inc
-index 87920f0..7d86613 100644
+index 87920f00..7d86613f 100644
 --- a/dm/gfx/nvn/nvn_feedback.inc
 +++ b/dm/gfx/nvn/nvn_feedback.inc
 @@ -216,3 +216,16 @@ static void tf_geometry(NvShader *reader,uint64_t indices,uint64_t args,uint32_t
@@ -927,7 +928,7 @@ index 87920f0..7d86613 100644
 +    g_tf_nsave = 0;
 +}
 diff --git a/dm/gfx/nvn/nvn_geometry.inc b/dm/gfx/nvn/nvn_geometry.inc
-index 889fcee..a1cfc27 100644
+index 889fcee2..a1cfc278 100644
 --- a/dm/gfx/nvn/nvn_geometry.inc
 +++ b/dm/gfx/nvn/nvn_geometry.inc
 @@ -400,11 +400,12 @@ enum { GEO_MESH_PRIMS = 32, GEO_MESH_DRAW_SLOT = 12, GEO_MESH_GS_SLOT = 13 };
@@ -1136,7 +1137,7 @@ index 889fcee..a1cfc27 100644
 +    os_unfair_lock_unlock(&g_gcp_lk);
 +}
 diff --git a/dm/gfx/nvn/nvn_live.inc b/dm/gfx/nvn/nvn_live.inc
-index 5f4268f..26a7fab 100644
+index 5f4268f3..26a7fabd 100644
 --- a/dm/gfx/nvn/nvn_live.inc
 +++ b/dm/gfx/nvn/nvn_live.inc
 @@ -9,10 +9,12 @@ static NSMutableDictionary<NSString *, id> *g_live_shaders;
@@ -1179,7 +1180,7 @@ index 5f4268f..26a7fab 100644
 +static void live_teardown(void) {}
  #endif
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index ceeb962..e3ffcbc 100644
+index ceeb962a..a49c9216 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -105,6 +105,37 @@ static inline uint64_t tex_slot_h(const uint64_t *tex, const uint64_t *img, unsi
@@ -2916,7 +2917,7 @@ index ceeb962..e3ffcbc 100644
      *seen += step;
      pthread_mutex_unlock(&g_link_mu); return 1;
  }
-@@ -27377,4 +27540,545 @@ void mem_census(const char *why) { @autoreleasepool {
+@@ -27377,4 +27540,564 @@ void mem_census(const char *why) { @autoreleasepool {
  } }
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
@@ -3101,6 +3102,7 @@ index ceeb962..e3ffcbc 100644
 +    nvn_hm_clear(&g_demand_rec, NULL);
 +    nvn_hm_clear(&g_cps, hm_rel);
 +    nvn_hm_clear(&g_pool_ds, NULL);
++    nvn_hm_clear(&g_pool_ds_loc, NULL); g_pool_ds_gen = 0;
 +    nvn_hm_clear(&g_arch_ix, NULL);
 +
 +    os_unfair_lock_lock(&g_fn4_lock); g_fn4 = nil; os_unfair_lock_unlock(&g_fn4_lock);
@@ -3451,6 +3453,24 @@ index ceeb962..e3ffcbc 100644
 +    g_draw_mp_pr = nil; g_draw_mp_fn = NULL; g_draw_mp_ps = NULL; g_draw_mp_pass = 0; g_draw_mp_gen = 0; g_draw_mp_flags = 0;
 +    g_draw_cur_ds = nil; g_draw_cur_ds_pass = 0;
 +    g_pre_out = nil;
++    g_gml_writebacks = nil; g_up_keys = nil;
++    g_sp16_heaps = nil; free(g_sp16_free); g_sp16_free = NULL; g_sp16_nfree = g_sp16_freecap = 0;
++    free(g_sp16_late); g_sp16_late = NULL; g_sp16_nlate = g_sp16_latecap = 0; g_sp16_live = g_sp16_peak = 0;
++    g_gb_pool = nil; g_gb_sub = nil; g_gb_cur = nil; g_gb_made = 0; atomic_store(&g_gb_live_bytes, 0);
++    os_unfair_lock_lock(&g_pkg_lock); g_pkg_items = nil; os_unfair_lock_unlock(&g_pkg_lock);
++    atomic_store(&g_pkg_unkeyed_lost, 0);
++    free(g_ipool_img_ids); g_ipool_img_ids = NULL; g_ipool_img_nids = g_ipool_img_cap = 0; g_ipool_img_rg = 0;
++    free(g_ipool_img_in); g_ipool_img_in = NULL; g_ipool_img_incap = 0;
++    g_fb_pool_snapshot = nil; g_fb_pool_root = nil; g_fb_pool_views = nil;
++    g_fb_pool_nt = 0; g_fb_pool_seq = 0; g_fb_pool_ser = g_fb_pool_bar = g_fb_pool_sub = g_fb_pool_reg = g_fb_pool_storage = g_fb_pool_gen = 0;
++    g_fb_pool_base = g_fb_pool_copied = 0;
++    memset(g_bdc, 0, sizeof g_bdc); memset(g_cbm, 0, sizeof g_cbm); memset(g_cbsc, 0, sizeof g_cbsc);
++    g_present_hold = nil; atomic_store(&g_present_hold_v, 0);
++    atomic_store(&g_hdr_req, -1); atomic_store(&g_hdr_game_native, -1); atomic_store(&g_hdr_vi_on, 0);
++    pthread_mutex_lock(&g_hdr_mu);
++    g_edr_pot = g_edr_live = 0; g_edr_pushed = 0; g_hdr_cap = -1; g_hdr_cap_raw = 0; g_hdr_cap_since = 0; g_hdr_s = 0; g_hdr_s_at = 0;
++    pthread_mutex_unlock(&g_hdr_mu);
++    g_pq_used_q4 = 1;
 +    g_q4 = nil; g_q = nil; g_dev = nil;
 +    g_feedback_q = nil;
 +}
@@ -3463,7 +3483,7 @@ index ceeb962..e3ffcbc 100644
 +}
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_ndve.inc b/dm/gfx/nvn/nvn_ndve.inc
-index 71c0403..859a6ca 100644
+index 71c04036..859a6ca2 100644
 --- a/dm/gfx/nvn/nvn_ndve.inc
 +++ b/dm/gfx/nvn/nvn_ndve.inc
 @@ -67,7 +67,7 @@ static int ndve_index(NvShader *cs, int from) { for (int i = from; i < NDVE_N; i
@@ -3483,7 +3503,7 @@ index 71c0403..859a6ca 100644
 +    g_nd = (typeof(g_nd)){0};
 +}
 diff --git a/dm/gfx/nvn/nvn_obj.h b/dm/gfx/nvn/nvn_obj.h
-index 59bfd7b..19297ae 100644
+index 59bfd7b4..19297ae0 100644
 --- a/dm/gfx/nvn/nvn_obj.h
 +++ b/dm/gfx/nvn/nvn_obj.h
 @@ -319,6 +319,7 @@ void mtl_present_wait(uint64_t ticket);                    // Wait until the pre
@@ -3495,7 +3515,7 @@ index 59bfd7b..19297ae 100644
  #ifdef __OBJC__
  @protocol MTLSharedEvent;
 diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
-index 06005a8..a100647 100644
+index 06005a81..a1006477 100644
 --- a/dm/gfx/nvn/nvn_owner.h
 +++ b/dm/gfx/nvn/nvn_owner.h
 @@ -177,3 +177,4 @@ void own_alias_put_locked(const alias_key *k, id o, uint64_t seen);   // o under
@@ -3504,7 +3524,7 @@ index 06005a8..a100647 100644
  int own_check_locked(char *why, size_t n);   // the invariants: 1, or 0 with the first difference in why
 +void own_teardown(void);                     // iOS shell teardown: release and reset every owner table
 diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
-index 5b67c47..c2b413f 100644
+index 5b67c479..c2b413f8 100644
 --- a/dm/gfx/nvn/nvn_owner.m
 +++ b/dm/gfx/nvn/nvn_owner.m
 @@ -744,3 +744,39 @@ int own_check_locked(char *why, size_t n) {
@@ -3548,7 +3568,7 @@ index 5b67c47..c2b413f 100644
 +    os_unfair_lock_unlock(&g_prog_pin_lk);
 +}
 diff --git a/dm/gfx/nvn/nvn_queue.inc b/dm/gfx/nvn/nvn_queue.inc
-index 24412cd..1df1f08 100644
+index 24412cde..1df1f086 100644
 --- a/dm/gfx/nvn/nvn_queue.inc
 +++ b/dm/gfx/nvn/nvn_queue.inc
 @@ -59,7 +59,9 @@ typedef struct nq_queue {
@@ -3763,7 +3783,7 @@ index 24412cd..1df1f08 100644
 +    pthread_mutex_unlock(&nq_mu);
 +}
 diff --git a/dm/gfx/nvn/nvn_rec.h b/dm/gfx/nvn/nvn_rec.h
-index 7635098..d2f40f5 100644
+index 76350987..d2f40f5f 100644
 --- a/dm/gfx/nvn/nvn_rec.h
 +++ b/dm/gfx/nvn/nvn_rec.h
 @@ -28,6 +28,9 @@ static _Alignas(128) _Atomic uint64_t g_ubc_head;   // ops queued (monotonic; th
@@ -3983,7 +4003,7 @@ index 7635098..d2f40f5 100644
  // submitted before it presents is published by then (a submission publishes its records before it returns), so the block runs after the frame's work, and the presenting thread
  // does not wait for the encode thread
 diff --git a/dm/gfx/nvn/nvn_tess.inc b/dm/gfx/nvn/nvn_tess.inc
-index 58b737a..15990ce 100644
+index 58b737a4..15990ce1 100644
 --- a/dm/gfx/nvn/nvn_tess.inc
 +++ b/dm/gfx/nvn/nvn_tess.inc
 @@ -343,3 +343,8 @@ static void tess_draw(NvProg *pr, const p_draw *dw0, const p_draw_idx *di0) {
@@ -3996,7 +4016,7 @@ index 58b737a..15990ce 100644
 +    g_tess_draws = g_tess_patches = g_tess_refused = 0;
 +}
 diff --git a/dm/gfx/nvn/nvn_wline.inc b/dm/gfx/nvn/nvn_wline.inc
-index 3701e9b..3e1eefe 100644
+index 3701e9bd..3e1eefe2 100644
 --- a/dm/gfx/nvn/nvn_wline.inc
 +++ b/dm/gfx/nvn/nvn_wline.inc
 @@ -86,3 +86,10 @@ static void wl_encode(id<MTLRenderCommandEncoder> en_) {
@@ -4011,7 +4031,7 @@ index 3701e9b..3e1eefe 100644
 +    g_wl_segments = 0;
 +}
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 539248d..63328c2 100644
+index 539248d6..63328c2c 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -85,6 +85,11 @@ check_t_arena_trim: t_arena_trim
@@ -4027,7 +4047,7 @@ index 539248d..63328c2 100644
  	clang $(CFLAGS) -fobjc-arc -o $@ t_gfx_suspend.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
  t_mtl_init: t_mtl_init.m $(MTL_T_DEP)
 diff --git a/dm/gfx/tests/t_dirty_slots.c b/dm/gfx/tests/t_dirty_slots.c
-index 07c0b33..92506e3 100644
+index 07c0b33a..92506e38 100644
 --- a/dm/gfx/tests/t_dirty_slots.c
 +++ b/dm/gfx/tests/t_dirty_slots.c
 @@ -255,7 +255,24 @@ int main(void) {
@@ -4057,7 +4077,7 @@ index 07c0b33..92506e3 100644
  
      // Written pages but those holding a byte of the host's own write (nvn_dirty_since_except: a GPU copy's bytes the host wrote into a texture's storage, nvn_mtl.m pkg_copy_absorb)
 diff --git a/dm/gfx/tests/t_host_stubs.c b/dm/gfx/tests/t_host_stubs.c
-index 33ea009..12c8510 100644
+index 33ea0095..12c85109 100644
 --- a/dm/gfx/tests/t_host_stubs.c
 +++ b/dm/gfx/tests/t_host_stubs.c
 @@ -14,5 +14,18 @@ __attribute__((weak)) void dm_device_share(const void *p, uint64_t size, int sha
@@ -4081,10 +4101,10 @@ index 33ea009..12c8510 100644
  #include "../../host/hle_profile.c"
 diff --git a/dm/gfx/tests/t_mtl_teardown.m b/dm/gfx/tests/t_mtl_teardown.m
 new file mode 100644
-index 0000000..0a7f764
+index 00000000..886db5ef
 --- /dev/null
 +++ b/dm/gfx/tests/t_mtl_teardown.m
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,127 @@
 +// Regression test for Metal graphics teardown races and wakeups (dm_gfx_teardown / mtl_wake_teardown):
 +// 1. g_link_started=1 with g_link_rl=NULL cleared concurrently by exiting link_main must not spin under -O2.
 +// 2. pso_pend_take blocked while g_gfx_teardown=1 triggers must wake cleanly without deadlocking.
@@ -4175,12 +4195,45 @@ index 0000000..0a7f764
 +        dm_gfx_teardown();
 +        pthread_join(th, NULL);
 +
++        // Case 4: cross-game teardown resets ARC caches, sparse heaps, pool caches, and HDR state
++        g_gml_writebacks = [NSMutableArray array];
++        g_up_keys = [NSMutableSet setWithObject:@"k"];
++        g_sp16_heaps = [NSMutableArray array]; g_sp16_live = 7; g_sp16_peak = 9;
++        g_gb_pool = [NSMutableArray array]; g_gb_made = 3; atomic_store(&g_gb_live_bytes, 4096);
++        os_unfair_lock_lock(&g_pkg_lock); g_pkg_items = [NSMutableDictionary dictionary]; os_unfair_lock_unlock(&g_pkg_lock);
++        atomic_store(&g_pkg_unkeyed_lost, 2);
++        pool_ds_loc ds_k = {0x1000, 0x2000};
++        nvn_hm_put(&g_pool_ds_loc, &ds_k, (void *)1);
++        g_pool_ds_gen = 5;
++        g_fb_pool_views = [NSMutableDictionary dictionary]; g_fb_pool_nt = 2; g_fb_pool_gen = 8;
++        g_cbsc[0].gpu = 0xdeadbeef; g_bdc[0].need = 1; g_cbm[0][0].addr = 0x4000;
++        atomic_store(&g_present_hold_v, 99);
++        atomic_store(&g_hdr_req, 1); atomic_store(&g_hdr_game_native, 1); atomic_store(&g_hdr_vi_on, 1);
++        pthread_mutex_lock(&g_hdr_mu);
++        g_edr_pot = 2.0f; g_edr_pushed = 1; g_hdr_cap = 1; g_hdr_s = 1.5;
++        pthread_mutex_unlock(&g_hdr_mu);
++        g_pq_used_q4 = 0;
++
++        dm_gfx_teardown();
++
++        assert(g_gml_writebacks == nil && g_up_keys == nil);
++        assert(g_sp16_heaps == nil && g_sp16_live == 0 && g_sp16_peak == 0);
++        assert(g_gb_pool == nil && g_gb_made == 0 && atomic_load(&g_gb_live_bytes) == 0);
++        assert(g_pkg_items == nil && atomic_load(&g_pkg_unkeyed_lost) == 0);
++        assert(g_pool_ds_loc.n == 0 && g_pool_ds_gen == 0);
++        assert(g_fb_pool_views == nil && g_fb_pool_nt == 0 && g_fb_pool_gen == 0);
++        assert(g_cbsc[0].gpu == 0 && g_bdc[0].need == 0 && g_cbm[0][0].addr == 0);
++        assert(g_present_hold == nil && atomic_load(&g_present_hold_v) == 0);
++        assert(atomic_load(&g_hdr_req) == -1 && atomic_load(&g_hdr_game_native) == -1 && atomic_load(&g_hdr_vi_on) == 0);
++        assert(g_edr_pot == 0 && g_edr_pushed == 0 && g_hdr_cap == -1 && g_hdr_s == 0);
++        assert(g_pq_used_q4 == 1);
++
 +        printf("t_mtl_teardown passed\n");
 +        return 0;
 +    }
 +}
 diff --git a/dm/gfx/tests/t_rt_recycle.m b/dm/gfx/tests/t_rt_recycle.m
-index 13bc4ff..43a6cc3 100644
+index 13bc4ff3..43a6cc34 100644
 --- a/dm/gfx/tests/t_rt_recycle.m
 +++ b/dm/gfx/tests/t_rt_recycle.m
 @@ -200,6 +200,19 @@ int main(void) { @autoreleasepool {
@@ -4205,7 +4258,7 @@ index 13bc4ff..43a6cc3 100644
      printf("t_rt_recycle: %d checks, %d failed\n", checks, failed); return failed != 0;
  } }
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index e839f50..5d572c5 100644
+index e839f503..11fff553 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -192,7 +192,7 @@ @implementation VkSamplerMetal
@@ -4689,7 +4742,7 @@ index e839f50..5d572c5 100644
      }
  }
  static uint64_t g_frames;
-@@ -3642,3 +3711,69 @@ static void frame_end(void) {
+@@ -3642,3 +3711,71 @@ static void frame_end(void) {
  }
  VK(vkGetInstanceProcAddr, PFN_vkVoidFunction, VkInstance i, const char *name) { (void)i; return (PFN_vkVoidFunction)vk_lookup(name); }
  VK(vkGetDeviceProcAddr, PFN_vkVoidFunction, VkDevice d, const char *name) { (void)d; return (PFN_vkVoidFunction)vk_lookup(name); }
@@ -4754,13 +4807,15 @@ index e839f50..5d572c5 100644
 +    g_vk_ticket_wait = vk_ticket_wait_default; g_vk_sleep_ns = vk_sleep_default;
 +    g_vk_link_active = mtl_link_active; g_vk_link_wait_tick = mtl_link_wait_tick;
 +    g_lib = nil;
++    g_ts_set = nil; g_ts_scratch = nil; g_ts_ev = nil; g_ts_ev_val = 0; g_ts_ok = 0;
++    for (int i = 0; i < 256; i++) { g_dss_cache[i].dss = nil; g_dss_cache[i].used = 0; g_dss_cache[i].k = (dss_key_t){0}; }
 +    g_dss_off = nil;
 +    g_ev = nil;
 +    g_q = nil;
 +    g_dev = nil;
 +} }
 diff --git a/dm/host/crash.c b/dm/host/crash.c
-index b2e03cf..66d0591 100644
+index b2e03cf9..66d05913 100644
 --- a/dm/host/crash.c
 +++ b/dm/host/crash.c
 @@ -27,6 +27,15 @@ static char g_watch_stage[2][256] = {"startup", "startup"};
@@ -4895,7 +4950,7 @@ index b2e03cf..66d0591 100644
 +    atomic_store(&g_crash_installed, 0);
  }
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 5b0cb19..fbca01a 100644
+index 5b0cb192..fbca01a0 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -201,6 +201,9 @@ void crash_watch_frame(void);
@@ -4915,7 +4970,7 @@ index 5b0cb19..fbca01a 100644
 +int dm_teardown_is_parking(void);
 +void dm_teardown_check_current_thread(void);
 diff --git a/dm/host/haptics_apple.m b/dm/host/haptics_apple.m
-index ccb797b..fc750c3 100644
+index ccb797ba..fc750c39 100644
 --- a/dm/host/haptics_apple.m
 +++ b/dm/host/haptics_apple.m
 @@ -15,6 +15,7 @@
@@ -5179,7 +5234,7 @@ index ccb797b..fc750c3 100644
 +    pthread_mutex_unlock(&routeLock);
  }
 diff --git a/dm/host/hle.c b/dm/host/hle.c
-index ba94397..ce0069e 100644
+index ba94397c..ce0069e0 100644
 --- a/dm/host/hle.c
 +++ b/dm/host/hle.c
 @@ -121,6 +121,15 @@ void gate_register(uint64_t ret_abs, const char *kind, int arg, uint64_t orig) {
@@ -5199,7 +5254,7 @@ index ba94397..ce0069e 100644
  
  uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs) {
 diff --git a/dm/host/hle.h b/dm/host/hle.h
-index f536ce6..b59b257 100644
+index f536ce60..b59b2574 100644
 --- a/dm/host/hle.h
 +++ b/dm/host/hle.h
 @@ -119,6 +119,7 @@ typedef struct {
@@ -5211,7 +5266,7 @@ index f536ce6..b59b257 100644
  typedef struct { const char *name; sf_answer answer; } sf_service_ent;
  #define SF_SERVICE(svc, fn) DM_REGISTER("swsf", sf_service_ent, sf_service_##fn, {svc, fn})
 diff --git a/dm/host/hle_account.c b/dm/host/hle_account.c
-index 2433d6d..fec4fcb 100644
+index 2433d6d4..fec4fcb2 100644
 --- a/dm/host/hle_account.c
 +++ b/dm/host/hle_account.c
 @@ -250,3 +250,14 @@ HLE_FORCE("_ZN2nn7account12AsyncContext6CancelEv", "async context cancel; no req
@@ -5230,7 +5285,7 @@ index 2433d6d..fec4fcb 100644
 +    pthread_mutex_unlock(&g_account_lock);
 +}
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index be46b0f..fce7391 100644
+index be46b0fc..fce73919 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -63,7 +63,10 @@ typedef struct {
@@ -5313,7 +5368,7 @@ index be46b0f..fce7391 100644
 +    }
 +}
 diff --git a/dm/host/hle_audren.c b/dm/host/hle_audren.c
-index 88a6a97..23b352a 100644
+index 88a6a97a..23b352aa 100644
 --- a/dm/host/hle_audren.c
 +++ b/dm/host/hle_audren.c
 @@ -79,10 +79,10 @@ size_t dm_audren_work_size(const uint8_t *p, uint32_t revision) {
@@ -5359,7 +5414,7 @@ index 88a6a97..23b352a 100644
 +    g_ar_in_process_v = -1;
 +}
 diff --git a/dm/host/hle_audren_sv.c b/dm/host/hle_audren_sv.c
-index 4613b37..2af4963 100644
+index 4613b37a..2af49632 100644
 --- a/dm/host/hle_audren_sv.c
 +++ b/dm/host/hle_audren_sv.c
 @@ -18,6 +18,7 @@
@@ -5509,7 +5564,7 @@ index 4613b37..2af4963 100644
  }
  SF_SERVICE("audren:u", sf_audren);
 diff --git a/dm/host/hle_bigstack.c b/dm/host/hle_bigstack.c
-index fbd733a..0aaaf01 100644
+index fbd733a2..0aaaf016 100644
 --- a/dm/host/hle_bigstack.c
 +++ b/dm/host/hle_bigstack.c
 @@ -22,8 +22,8 @@ int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
@@ -5524,7 +5579,7 @@ index fbd733a..0aaaf01 100644
  static void bs_init(void) { if (pthread_key_create(&g_bs_key, bs_free)) die("big stack pthread_key_create"); }
  
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 921af59..2d0d56d 100644
+index 921af597..2d0d56d8 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -1005,10 +1005,14 @@ void dm_cheats_present(void) {
@@ -5593,7 +5648,7 @@ index 921af59..2d0d56d 100644
  // ---------- the Mac cheats menu and panel (callers: front_mac.m; nothing else uses these) ----------
  // Cheap accessors read straight from the shared state: the list itself is rebuilt only from the main thread (this
 diff --git a/dm/host/hle_codec_video.c b/dm/host/hle_codec_video.c
-index 9b57466..d8c2a69 100644
+index 9b57466f..d8c2a696 100644
 --- a/dm/host/hle_codec_video.c
 +++ b/dm/host/hle_codec_video.c
 @@ -710,3 +710,56 @@ HLE_FORCE("_ZN2nn6syncpt3sdk21DestroySyncPointEventEPNS1_18SyncPointEventTypeE",
@@ -5654,7 +5709,7 @@ index 9b57466..d8c2a69 100644
 +    pthread_mutex_unlock(&g_spt_mu);
 +}
 diff --git a/dm/host/hle_exl.c b/dm/host/hle_exl.c
-index b4e6984..241784b 100644
+index b4e69841..241784b6 100644
 --- a/dm/host/hle_exl.c
 +++ b/dm/host/hle_exl.c
 @@ -28,6 +28,10 @@ static int g_mod_plugins;
@@ -5757,7 +5812,7 @@ index b4e6984..241784b 100644
 +#endif
 +}
 diff --git a/dm/host/hle_fpslock.c b/dm/host/hle_fpslock.c
-index 9acec3a..69b485f 100644
+index 9acec3af..69b485f2 100644
 --- a/dm/host/hle_fpslock.c
 +++ b/dm/host/hle_fpslock.c
 @@ -65,42 +65,42 @@ static const struct { const char *build; uint32_t clamp, publish, floor0, floor1
@@ -5954,7 +6009,7 @@ index 9acec3a..69b485f 100644
          }
      }
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index 698db17..3b8c8e2 100644
+index 698db174..3b8c8e25 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
 @@ -81,8 +81,8 @@ static void save_test_init(void) {
@@ -5994,26 +6049,39 @@ index 698db17..3b8c8e2 100644
 +    pthread_mutex_unlock(&g_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 5a1dc9f..839e588 100644
+index 5a1dc9fb..53c34f2f 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -1980,6 +1980,14 @@ static int touch_read(void *s, int N, int want) {
+@@ -1980,6 +1980,19 @@ static int touch_read(void *s, int N, int want) {
      pthread_mutex_unlock(&g_touch_mu);
      return cnt;
  }
++static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
 +void dm_hid_touch_teardown(void) {
 +    pthread_mutex_lock(&g_touch_mu);
 +    memset(g_touch_hist, 0, sizeof g_touch_hist);
 +    g_touch_kept = g_touch_newest = g_touch_points = 0;
 +    g_touch_at = 0;
 +    pthread_mutex_unlock(&g_touch_mu);
++    atomic_store(&g_lr_assign, 0);
++    atomic_store(&g_single_mask, 0);
++    for (int p = 0; p < DM_PLAYERS; p++) atomic_store(&g_joy_rejoin[p], 0);
++    for (int p = 0; p < SIX_NPADS; p++) for (int d = 0; d < SIX_DEVICES; d++) atomic_store_explicit(&g_six_pass[p][d], 0, memory_order_relaxed);
 +    dm_stick_motion_set(0);
 +}
  HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
  // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
  HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEii", "connect to the hid touch screen (SDK 18 two-argument version); the host takes touch points from the front end", void, h_hid_InitTouch2, int a, int b) { (void)a; (void)b; }
+@@ -2026,7 +2039,6 @@ HLE_FORCE("_ZN2nn3hid28IsSixAxisSensorFusionEnabledERKNS0_19SixAxisSensorHandleE
+ // addr=0 in hid::detail::EnableSixAxisSensorPassthrough). By its name it hands the game the sensor's values without the user calibration; the host has no user calibration to
+ // leave out (the rest offset it takes off a GameController's gyro stays), so its values do not change: the setting is kept per sensor (device 2's under device 0, one
+ // sensor as for its calibration) and answered back
+-static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
+ HLE_FORCE("_ZN2nn3hid30EnableSixAxisSensorPassthroughERKNS0_19SixAxisSensorHandleEb", "six-axis unaltered passthrough: kept; the host has no user calibration to leave out",
+           Result, h_hid_SixPassOn, const uint32_t *h, uint32_t on) {
+     int slot, dev; Result r = six_handle_slot("EnableSixAxisSensorPassthrough", *h, &slot, &dev);
 diff --git a/dm/host/hle_irs.c b/dm/host/hle_irs.c
-index bdf5805..e3149b4 100644
+index bdf58053..e3149b4b 100644
 --- a/dm/host/hle_irs.c
 +++ b/dm/host/hle_irs.c
 @@ -180,3 +180,10 @@ static Result irs_answer(sf_req *r) {
@@ -6028,7 +6096,7 @@ index bdf5805..e3149b4 100644
 +    pthread_mutex_unlock(&irs_lock);
 +}
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 59e61f1..560b194 100644
+index 59e61f1e..560b194e 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -40,10 +40,90 @@ void dm_host_shutdown_then(const char *why, void (*then)(void *), void *arg) {
@@ -6128,7 +6196,7 @@ index 59e61f1..560b194 100644
 +    LOG("host torn down for shell game switch");
  }
 diff --git a/dm/host/hle_movie.c b/dm/host/hle_movie.c
-index de45fad..ba492ab 100644
+index de45fad4..ba492ab3 100644
 --- a/dm/host/hle_movie.c
 +++ b/dm/host/hle_movie.c
 @@ -68,7 +68,8 @@ HLE_FORCE("_ZN5movie9Extractor13SetDataSourceEPKc", "movie demuxer: the host doe
@@ -6248,7 +6316,7 @@ index de45fad..ba492ab 100644
 +    g_df_stop = 0;
 +}
 diff --git a/dm/host/hle_net.c b/dm/host/hle_net.c
-index 305d842..dd4e68b 100644
+index 305d8429..dd4e68b8 100644
 --- a/dm/host/hle_net.c
 +++ b/dm/host/hle_net.c
 @@ -89,10 +89,18 @@ int dm_sk_close(int fd) {
@@ -6296,7 +6364,7 @@ index 305d842..dd4e68b 100644
 +    pthread_mutex_unlock(&g_efd_m);
 +}
 diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
-index 3c6ea7e..4ecc12e 100644
+index 3c6ea7eb..4ecc12e6 100644
 --- a/dm/host/hle_oe.c
 +++ b/dm/host/hle_oe.c
 @@ -459,17 +459,24 @@ HLE_FORCE("_ZN2nn2oe25TryPopNotificationMessageEPj", "system notification queue;
@@ -6326,7 +6394,7 @@ index 3c6ea7e..4ecc12e 100644
      }
  }
 diff --git a/dm/host/hle_os.c b/dm/host/hle_os.c
-index 265e8b3..0599e5c 100644
+index 265e8b34..0599e5cb 100644
 --- a/dm/host/hle_os.c
 +++ b/dm/host/hle_os.c
 @@ -102,19 +102,25 @@ static pthread_mutex_t g_gfz_mu = PTHREAD_MUTEX_INITIALIZER; static unsigned g_g
@@ -6372,7 +6440,7 @@ index 265e8b3..0599e5c 100644
  // Entropy source: true random by default (arc4random); with DM_DETCLOCK on it becomes a fixed-seed splitmix64 stream (so that replay pictures are byte-for-byte comparable, the camp blue fire particles differed between two passes).
  // The two outlets (libc getentropy, svc GetInfo RandomEntropy) share one stream; the call count is reported in the log (first call and every 1000 calls)
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index bb4c152..afac24b 100644
+index bb4c1520..afac24b9 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -89,6 +89,7 @@ static pthread_mutex_t font_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -6431,7 +6499,7 @@ index bb4c152..afac24b 100644
  }
  __attribute__((weak)) int mtl_link_wait_vsync(uint64_t *seen, uint64_t timeout_ns) { (void)seen; (void)timeout_ns; return 0; }   // nvn_mtl.m
 diff --git a/dm/host/hle_sf.c b/dm/host/hle_sf.c
-index 0453fb9..c65c06d 100644
+index 0453fb9d..c65c06d8 100644
 --- a/dm/host/hle_sf.c
 +++ b/dm/host/hle_sf.c
 @@ -16,16 +16,21 @@
@@ -6581,7 +6649,7 @@ index 0453fb9..c65c06d 100644
 +    atomic_store(&g_sf_trace, -1);
 +}
 diff --git a/dm/host/hle_stack_alloc.c b/dm/host/hle_stack_alloc.c
-index 324c529..72ef623 100644
+index 324c529b..72ef6230 100644
 --- a/dm/host/hle_stack_alloc.c
 +++ b/dm/host/hle_stack_alloc.c
 @@ -46,21 +46,26 @@ static void (*g_orig_base_ctor)(void *, uint64_t, uint64_t, uint64_t, const void
@@ -6681,7 +6749,7 @@ index 324c529..72ef623 100644
 +    pthread_mutex_unlock(&g_stack_alloc_mu);
 +}
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 8cf6537..d532b59 100644
+index 8cf65370..d532b594 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
 @@ -84,6 +84,22 @@ static size_t g_gf_chunk;          // each file's size; the last one holds the r
@@ -6876,7 +6944,7 @@ index 8cf6537..d532b59 100644
      return NULL;
  }
 diff --git a/dm/host/hle_thread.c b/dm/host/hle_thread.c
-index 8615fff..824fb65 100644
+index 8615fff7..824fb65a 100644
 --- a/dm/host/hle_thread.c
 +++ b/dm/host/hle_thread.c
 @@ -137,7 +137,7 @@ static inline int g_cond_wait(pthread_cond_t *cv, const struct timespec *dl) {
@@ -7265,7 +7333,7 @@ index 8615fff..824fb65 100644
 +    g_unlock();
 +}
 diff --git a/dm/host/hle_uemalloc.c b/dm/host/hle_uemalloc.c
-index 536b206..89301ca 100644
+index 536b2067..89301ca7 100644
 --- a/dm/host/hle_uemalloc.c
 +++ b/dm/host/hle_uemalloc.c
 @@ -75,15 +75,19 @@ static void *alloc(size_t n, uint32_t a) {
@@ -7324,7 +7392,7 @@ index 536b206..89301ca 100644
 +    atomic_store(&g_peak, 0);
 +}
 diff --git a/dm/host/hle_web.c b/dm/host/hle_web.c
-index e2c19dd..9deee8f 100644
+index e2c19ddf..9deee8fd 100644
 --- a/dm/host/hle_web.c
 +++ b/dm/host/hle_web.c
 @@ -138,7 +138,20 @@ static void web_return(void *rv) {   // the ended page's result into the return
@@ -7350,7 +7418,7 @@ index e2c19dd..9deee8f 100644
  // The page as a session the game drives while it runs (Super Mario 3D All-Stars' Sunshine: its launcher pause menu, launcher_pause_menu.htdocs, started hidden at boot and shown with
  // Appear when the player suspends; Super Mario 64 imports the same). The SDK's own Start creates a library applet (null read in applet::StartLibraryAppletImmediately)
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 5843705..e8cc8d3 100644
+index 5843705e..e8cc8d3f 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -21,7 +21,10 @@ int g_nmod;
@@ -7537,7 +7605,7 @@ index 5843705..e8cc8d3 100644
 +    dm_fps_step_max = 0; g_render_scale_max = 1.0f; g_fstep_t120 = 0;
 +}
 diff --git a/dm/host/main.c b/dm/host/main.c
-index a63d7d3..fe759d3 100644
+index a63d7d37..fe759d30 100644
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
 @@ -181,6 +181,8 @@ int main(int argc, char **argv) {
@@ -7550,7 +7618,7 @@ index a63d7d3..fe759d3 100644
          void crash_thread_init(void); crash_thread_init();   // The signal alternate stack is per thread: loading installed it on another thread, so add it for this thread
          LOG("host loading already finished early in the background (dm_host_preload_start)");
 diff --git a/dm/host/pad_switch2_apple.h b/dm/host/pad_switch2_apple.h
-index cf7b96d..56f3d6d 100644
+index cf7b96d2..56f3d6db 100644
 --- a/dm/host/pad_switch2_apple.h
 +++ b/dm/host/pad_switch2_apple.h
 @@ -33,6 +33,7 @@ typedef struct {
@@ -7562,7 +7630,7 @@ index cf7b96d..56f3d6d 100644
  s2_pad *dm_switch2_pads(void);                          // the pads, a list through next
  // Rumble: the sink for a player whose pad is a Switch 2 controller (dm_haptics_apple_set_sink(player, dm_switch2_rumble)). The game's two full-key motors, left and right, reach the
 diff --git a/dm/host/pad_switch2_apple.m b/dm/host/pad_switch2_apple.m
-index f079add..afc1445 100644
+index f079adda..afc14450 100644
 --- a/dm/host/pad_switch2_apple.m
 +++ b/dm/host/pad_switch2_apple.m
 @@ -58,6 +58,10 @@ @interface S2Session : NSObject <CBPeripheralDelegate>
@@ -7703,7 +7771,7 @@ index f079add..afc1445 100644
      e = getenv("DM_SW2_VERBOSE"); g_verbose = e && atoi(e);
      e = getenv("DM_PAD_MERGE"); g_joy = !(e && atoi(e));   // merged, every pad is player 1: no pad holds a game's Joy-Cons apart
 diff --git a/dm/host/save_sync.c b/dm/host/save_sync.c
-index ada97a9..ab3e44b 100644
+index ada97a94..790aecce 100644
 --- a/dm/host/save_sync.c
 +++ b/dm/host/save_sync.c
 @@ -1079,29 +1079,34 @@ done:
@@ -7767,7 +7835,7 @@ index ada97a9..ab3e44b 100644
      pthread_mutex_unlock(&g_mount_mu);
      return r;
  }
-@@ -1266,6 +1270,26 @@ int save_sync_flush(int timeout_ms) {
+@@ -1266,6 +1270,27 @@ int save_sync_flush(int timeout_ms) {
      return ok;
  }
  
@@ -7785,6 +7853,7 @@ index ada97a9..ab3e44b 100644
 +        atomic_store(&g_on, 0);
 +        g_stop = 0;
 +    }
++    atomic_store(&g_offline, 0);
 +    pthread_mutex_lock(&g_mount_mu);
 +    g_mounted = 0;
 +    g_mount_unsafe = 0;
@@ -7795,7 +7864,7 @@ index ada97a9..ab3e44b 100644
      char cloud[PATH_MAX], dd[PATH_MAX], chosen[SS_HASH + 1];
      if (!save || !*save) return 1;
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 08c8ef1..ca15caa 100644
+index 08c8ef1a..ca15caaa 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -12,7 +12,7 @@ QUIET = $(if $(findstring -fsanitize,$(SAN)),,2>/dev/null)
@@ -7825,7 +7894,7 @@ index 08c8ef1..ca15caa 100644
  	$(CLANG) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_memstat.m ../memstat.m -framework Foundation -framework Metal
  $(B)/t_net_eventfd: t_net_eventfd.c ../hle_net.c ../hle_net.h ../hle.h ../dm.h $(GAME_H) | $(B)
 diff --git a/dm/host/tests/t_audio_device.c b/dm/host/tests/t_audio_device.c
-index f21b649..5142683 100644
+index f21b649b..51426831 100644
 --- a/dm/host/tests/t_audio_device.c
 +++ b/dm/host/tests/t_audio_device.c
 @@ -337,6 +337,28 @@ static void blocked_start(void *out) {
@@ -7941,7 +8010,7 @@ index f21b649..5142683 100644
      test_route_layouts();
      puts("audio device: buffer configuration, blocked start, callback handoff, retry and lifecycle passed");
 diff --git a/dm/host/tests/t_audren_sv.c b/dm/host/tests/t_audren_sv.c
-index 0e94ae1..c24b22f 100644
+index 0e94ae1b..c24b22f5 100644
 --- a/dm/host/tests/t_audren_sv.c
 +++ b/dm/host/tests/t_audren_sv.c
 @@ -14,14 +14,17 @@ static int checks, fails, signals;
@@ -8004,7 +8073,7 @@ index 0e94ae1..c24b22f 100644
      printf("t_audren_sv: %d checks, %d failed\n", checks, fails);
      return fails != 0;
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index cdda5bd..f3eff1f 100644
+index cdda5bdf..f3eff1f3 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
 @@ -708,6 +708,12 @@ int main(int argc, char **argv) {
@@ -8021,7 +8090,7 @@ index cdda5bd..f3eff1f 100644
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
      printf("%d / %d checks passed\n", checks - fails, checks);
 diff --git a/dm/host/tests/t_codec_video.c b/dm/host/tests/t_codec_video.c
-index 97af107..c8aee7e 100644
+index 97af107f..c8aee7e8 100644
 --- a/dm/host/tests/t_codec_video.c
 +++ b/dm/host/tests/t_codec_video.c
 @@ -52,6 +52,7 @@ static OSStatus vt_test_create(CFAllocatorRef allocator, CMVideoFormatDescriptio
@@ -8033,7 +8102,7 @@ index 97af107..c8aee7e 100644
  static struct { void *ev; int bound, set; pthread_t by; } g_ev[16];   // by: the thread that signalled it last
  static pthread_mutex_t g_ev_mu = PTHREAD_MUTEX_INITIALIZER;   // the decoder's thread signals and clears events too
 diff --git a/dm/host/tests/t_condvar_stub.c b/dm/host/tests/t_condvar_stub.c
-index 903d63e..03b9754 100644
+index 903d63e7..03b9754b 100644
 --- a/dm/host/tests/t_condvar_stub.c
 +++ b/dm/host/tests/t_condvar_stub.c
 @@ -6,6 +6,8 @@ void crash_thread_init(void) {}
@@ -8046,7 +8115,7 @@ index 903d63e..03b9754 100644
  #ifndef DM_TEST_THREAD_ENTER
  void dm_thread_enter(uint64_t entry, uint64_t arg, uint64_t sp) { (void)entry; (void)arg; (void)sp; abort(); }
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index 1dec8fa..047edb5 100644
+index 3e86576c..d1faea1c 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -165,6 +165,7 @@ static IOReturn fake_write(IOHIDDeviceRef d, IOHIDReportType type, CFIndex id, c
@@ -8058,7 +8127,7 @@ index 1dec8fa..047edb5 100644
  void dm_switch2_rumble(const dm_haptic_state *s) { (void)s; }
  static dm_motion motions[DM_PLAYERS]; static int motion_present[DM_PLAYERS];
 diff --git a/dm/host/tests/t_haptics_apple.m b/dm/host/tests/t_haptics_apple.m
-index 9a86665..a6a365d 100644
+index 9a866658..a6a365d6 100644
 --- a/dm/host/tests/t_haptics_apple.m
 +++ b/dm/host/tests/t_haptics_apple.m
 @@ -131,6 +131,7 @@ - (void)stopWithCompletionHandler:(CHHapticCompletionHandler)handler { self.stop
@@ -8166,8 +8235,41 @@ index 9a86665..a6a365d 100644
 +    dm_haptics_apple_teardown();
      puts("Apple haptics: channels, pulses, idle release, startup handlers, engine replacement, backoff, stale callbacks, plain players, Joy-Con recovery and lifetime, the DualSense's handles, level cutoff, DualShock 4, Pro Controller and 8BitDo report routes passed");
  } }
+diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
+index a9a8c78b..17327812 100644
+--- a/dm/host/tests/t_hid.c
++++ b/dm/host/tests/t_hid.c
+@@ -2125,6 +2125,20 @@ static void t_bind_gap(void) {
+     dm_pad_players(0x1); g_signals = 0; g_signalled = NULL;
+ }
+ 
++static void t_hid_teardown_joy_state(void) {
++    uint32_t sh = 0x20003;
++    atomic_store(&g_lr_assign, 1);
++    h_hid_JoySingle(&(uint32_t){0});
++    atomic_store(&g_joy_rejoin[0], 12345);
++    CHECK(h_hid_SixPassOn(&sh, 1) == RES_OK && h_hid_SixPassQ(&sh) == 1,
++          "six-axis passthrough enabled before teardown");
++    dm_hid_touch_teardown();
++    CHECK(atomic_load(&g_lr_assign) == 0, "teardown clears L/R assignment mode");
++    CHECK(atomic_load(&g_single_mask) == 0, "teardown clears single-Joy-Con assignment mask");
++    CHECK(atomic_load(&g_joy_rejoin[0]) == 0, "teardown clears Joy-Con rejoin timer");
++    CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
++}
++
+ int main(void) {
+     CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
+     setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
+@@ -2265,6 +2279,7 @@ int main(void) {
+     }
+     t_bind_gap();
+     t_applet_input();
++    t_hid_teardown_joy_state();
+     printf("hid players: %d checks, %d failed\n", checks, fails);
+     return fails != 0;
+ }
 diff --git a/dm/host/tests/t_oe.c b/dm/host/tests/t_oe.c
-index 1c96586..d26290d 100644
+index 1c96586f..d26290d6 100644
 --- a/dm/host/tests/t_oe.c
 +++ b/dm/host/tests/t_oe.c
 @@ -15,6 +15,8 @@ void dm_gfx_suspend(int on) { (void)on; }
@@ -8180,7 +8282,7 @@ index 1c96586..d26290d 100644
  static int ev_bound, ev_sig;
  void hle_bind_system_event(void *g, int autoclear) { (void)g; (void)autoclear; ev_bound = 1; }
 diff --git a/dm/host/tests/t_pause.c b/dm/host/tests/t_pause.c
-index 9520f75..5649227 100644
+index 9520f757..56492278 100644
 --- a/dm/host/tests/t_pause.c
 +++ b/dm/host/tests/t_pause.c
 @@ -388,6 +388,10 @@ static int concurrent_activity_serialized(void) {
@@ -8206,7 +8308,7 @@ index 9520f75..5649227 100644
      return ok ? 0 : 1;
  }
 diff --git a/dm/host/tests/t_sf.c b/dm/host/tests/t_sf.c
-index 453aab0..4c1da31 100644
+index 453aab04..4c1da313 100644
 --- a/dm/host/tests/t_sf.c
 +++ b/dm/host/tests/t_sf.c
 @@ -227,6 +227,76 @@ static Result domain_request(uint32_t h, uint32_t *m, unsigned cmd, int pid, voi
@@ -8296,7 +8398,7 @@ index 453aab0..4c1da31 100644
  }
 diff --git a/dm/host/tests/t_shell_crash_teardown.c b/dm/host/tests/t_shell_crash_teardown.c
 new file mode 100644
-index 0000000..350277f
+index 00000000..350277fe
 --- /dev/null
 +++ b/dm/host/tests/t_shell_crash_teardown.c
 @@ -0,0 +1,120 @@
@@ -8421,7 +8523,7 @@ index 0000000..350277f
 +    return 0;
 +}
 diff --git a/dm/host/tests/t_svc_memory.c b/dm/host/tests/t_svc_memory.c
-index e28d098..0808785 100644
+index e28d0982..0808785b 100644
 --- a/dm/host/tests/t_svc_memory.c
 +++ b/dm/host/tests/t_svc_memory.c
 @@ -909,7 +909,21 @@ int main(int argc, char **argv) {
@@ -8449,7 +8551,7 @@ index e28d098..0808785 100644
      return 0;
  }
 diff --git a/dm/host/tests/t_system_event.c b/dm/host/tests/t_system_event.c
-index 8c23a9f..a7a950c 100644
+index 8c23a9f0..a7a950cf 100644
 --- a/dm/host/tests/t_system_event.c
 +++ b/dm/host/tests/t_system_event.c
 @@ -41,6 +41,7 @@ static int test_sleep(const struct timespec *ts, struct timespec *left) {
@@ -8461,7 +8563,7 @@ index 8c23a9f..a7a950c 100644
  struct dm_flags g_flag;
  module_t *g_mod;
 diff --git a/dm/host/thread.c b/dm/host/thread.c
-index b1345d4..2dfbb88 100644
+index b1345d40..2dfbb883 100644
 --- a/dm/host/thread.c
 +++ b/dm/host/thread.c
 @@ -7,8 +7,8 @@
@@ -8512,7 +8614,7 @@ index b1345d4..2dfbb88 100644
      uintptr_t prev = (uintptr_t)pthread_getspecific(g_keygslot);
      int k;
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 1cf370f..6d967a6 100644
+index 1cf370fe..6d967a6d 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -167,6 +167,7 @@ - (void)contextMenuInteraction:(UIContextMenuInteraction *)i willEndForConfigura
@@ -8684,7 +8786,7 @@ index 1cf370f..6d967a6 100644
 +    k_idle = nil; k_on = nil; k_line = nil; k_ringFill = nil; k_text = nil; k_textOn = nil;
 +}
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index e117235..ce8694f 100644
+index e117235b..90c77044 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -8,6 +8,7 @@
@@ -8819,7 +8921,7 @@ index e117235..ce8694f 100644
      switch (ev) {
          case 0: quit_close(); dm_movie_active(0); dm_gamepad_inactive(); dm_focus_set(2); break;
          case 1:
-@@ -892,14 +901,62 @@ static void quit_show_prompt(GCController *holder) {
+@@ -892,14 +901,64 @@ static void quit_show_prompt(GCController *holder) {
      g_hq_view = v;
      UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, v.accessibilityElements.firstObject);
  }
@@ -8852,6 +8954,8 @@ index e117235..ce8694f 100644
 +        g_root = nil;
 +    }
 +    g_layer = nil;
++    atomic_store(&g_hdr_want, 0);
++    g_hdr_mode = 0;
 +    g_rotation_was[0] = 0;
 +    atomic_store(&g_quitting, 0);
 +}
@@ -8884,7 +8988,7 @@ index e117235..ce8694f 100644
          dm_host_shutdown("the quit prompt");
      });
  }
-@@ -930,7 +987,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -930,7 +989,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
  }
  void front_ios_quit_poll(void) {   // DmGamepad.m on a controller's change, and the hold's timer (main queue)
      quit_start();
@@ -8893,7 +8997,7 @@ index e117235..ce8694f 100644
      g_hq_busy = 1;
      int home, a, b; GCController *holder = nil; quit_buttons(&home, &a, &b, &holder);
      double now = CACurrentMediaTime();
-@@ -949,7 +1006,7 @@ void front_ios_quit_poll(void) {   // DmGamepad.m on a controller's change, and
+@@ -949,7 +1008,7 @@ void front_ios_quit_poll(void) {   // DmGamepad.m on a controller's change, and
  }
  static void quit_open(void) {   // the in-game menu's Quit
      quit_start();
@@ -8903,7 +9007,7 @@ index e117235..ce8694f 100644
      hq_phase was = g_hq.phase;
      if (hq_touch_open(&g_hq, home, a, b) != was) quit_changed(was, HQ_PROMPT, nil);
 diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
-index 4bc48ff..19874f7 100644
+index 4bc48ff1..19874f77 100644
 --- a/dm/ios/framework/ShellGlue.m
 +++ b/dm/ios/framework/ShellGlue.m
 @@ -20,13 +20,17 @@
@@ -8940,7 +9044,7 @@ index 4bc48ff..19874f7 100644
  bool dm_show_launcher(void *view_controller, void (*done)(void)) { (void)view_controller; (void)done; return false; }
 +bool front_ios_hud_enabled_from_saved_choice(void) { return false; }
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 4bbd385..527039c 100644
+index 4bbd3850..527039c6 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
 @@ -11,6 +11,9 @@ options:
@@ -8989,7 +9093,7 @@ index 4bbd385..527039c 100644
        DEBUG_INFORMATION_FORMAT: dwarf
        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
 diff --git a/dm/ios/tests/test_framework_link.py b/dm/ios/tests/test_framework_link.py
-index 5c6d3d0..a0622ae 100644
+index 5c6d3d03..a0622aea 100644
 --- a/dm/ios/tests/test_framework_link.py
 +++ b/dm/ios/tests/test_framework_link.py
 @@ -145,9 +145,17 @@ class FrameworkLinkTests(unittest.TestCase):
@@ -9057,7 +9161,7 @@ index 5c6d3d0..a0622ae 100644
  
 diff --git a/dm/ios/tests/test_objc_namespace.py b/dm/ios/tests/test_objc_namespace.py
 new file mode 100644
-index 0000000..d62b431
+index 00000000..d62b4310
 --- /dev/null
 +++ b/dm/ios/tests/test_objc_namespace.py
 @@ -0,0 +1,511 @@
@@ -9573,7 +9677,7 @@ index 0000000..d62b431
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 8de4efa..7832392 100755
+index 8de4efab..7832392e 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -48,10 +48,13 @@ PATCHED=${PATCHED:-$W/build/patched_$PKG}; ROMFS=${ROMFS:-$W/data/$PKG/RomFS}; M
@@ -9612,7 +9716,7 @@ index 8de4efa..7832392 100755
      || { grep -E 'error:' "$O/build-framework.log" | head -20; die "xcodebuild, log $O/build-framework.log"; }
    BUILT=$DD/Build/Products/Release-iphoneos/$FW_NAME.framework
 diff --git a/dm/ios/tools/compile_check.py b/dm/ios/tools/compile_check.py
-index 821daaa..30f69c1 100755
+index 821daaa3..30f69c1b 100755
 --- a/dm/ios/tools/compile_check.py
 +++ b/dm/ios/tools/compile_check.py
 @@ -7,7 +7,7 @@ Each file is compiled to nothing (-c -o /dev/null), so the assembler sees entry.
@@ -9651,7 +9755,7 @@ index 821daaa..30f69c1 100755
  sys.exit(1 if bad else 0)
 diff --git a/dm/ios/tools/gen_objc_namespace.py b/dm/ios/tools/gen_objc_namespace.py
 new file mode 100644
-index 0000000..0044eb0
+index 00000000..0044eb02
 --- /dev/null
 +++ b/dm/ios/tools/gen_objc_namespace.py
 @@ -0,0 +1,381 @@

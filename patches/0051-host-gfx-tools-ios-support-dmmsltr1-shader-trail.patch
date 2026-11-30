@@ -1,4 +1,4 @@
-From ec3fbe6604a0e5fcc753674076b4a2b21df81007 Mon Sep 17 00:00:00 2001
+From 6ea6806a7c358332a08016b1ce22a1fe87fe569c Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:58 +0800
 Subject: [PATCH] host, gfx, tools, ios: record built-at timestamp and support
@@ -33,7 +33,7 @@ Issue: none
  create mode 100644 dm/tools/tests/test_msl_trailer.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index b742908..0a0d9b0 100644
+index b742908e..0a0d9b0f 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -27,8 +27,11 @@
@@ -199,7 +199,7 @@ index b742908..0a0d9b0 100644
      g_ev = nil; g_q = nil; g_dev = nil;
 diff --git a/dm/gfx/msl_mount.h b/dm/gfx/msl_mount.h
 new file mode 100644
-index 0000000..75a5a83
+index 00000000..75a5a83a
 --- /dev/null
 +++ b/dm/gfx/msl_mount.h
 @@ -0,0 +1,28 @@
@@ -233,7 +233,7 @@ index 0000000..75a5a83
 +#endif
 diff --git a/dm/gfx/nvn/msl_mount.c b/dm/gfx/nvn/msl_mount.c
 new file mode 100644
-index 0000000..4167f1c
+index 00000000..4167f1cd
 --- /dev/null
 +++ b/dm/gfx/nvn/msl_mount.c
 @@ -0,0 +1,260 @@
@@ -498,7 +498,7 @@ index 0000000..4167f1c
 +    pthread_mutex_unlock(&g_msl_tr_mu);
 +}
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index e3ffcbc..7c3f339 100644
+index a49c9216..0dfd7dd3 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -47,6 +47,7 @@
@@ -597,7 +597,7 @@ index e3ffcbc..7c3f339 100644
  // 1 (and the file noted) when the library lacks <key><suffix>
  static int pre_lib_absent(NSString *key, NSString *suffix) {
      NSString *name = [key stringByAppendingString:suffix];
-@@ -27829,10 +27854,11 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -27830,10 +27855,11 @@ void dm_gfx_teardown(void) { @autoreleasepool {
  
      romfs_img *mimg = atomic_exchange(&g_msl_img, NULL);
      if (mimg) romfs_image_close(mimg);
@@ -611,7 +611,7 @@ index e3ffcbc..7c3f339 100644
      g_pso_user_seen = nil; g_progpf_seen = nil; g_hy_kick_set = nil;
      g_pre_known = nil; g_pre_fails = nil; g_pre_nolib_file = nil; g_pre_nolib = 0;
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index 54c4d4f..c88df06 100644
+index 54c4d4f0..c88df06e 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
 @@ -154,6 +154,85 @@ int main(void) { @autoreleasepool {
@@ -701,7 +701,7 @@ index 54c4d4f..c88df06 100644
      [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
      printf("%d checks, %d failed\n", g_checks, g_failed);
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index 5d572c5..101254e 100644
+index 11fff553..35a59373 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -26,9 +26,13 @@
@@ -831,11 +831,11 @@ index 5d572c5..101254e 100644
      g_vk_link_active = mtl_link_active; g_vk_link_wait_tick = mtl_link_wait_tick;
      g_lib = nil;
 +    dm_msl_trailer_teardown();
+     g_ts_set = nil; g_ts_scratch = nil; g_ts_ev = nil; g_ts_ev_val = 0; g_ts_ok = 0;
+     for (int i = 0; i < 256; i++) { g_dss_cache[i].dss = nil; g_dss_cache[i].used = 0; g_dss_cache[i].k = (dss_key_t){0}; }
      g_dss_off = nil;
-     g_ev = nil;
-     g_q = nil;
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 5a2fc85..a4f908e 100644
+index 5a2fc85c..a4f908e6 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -104,6 +104,7 @@ __attribute__((weak)) void dm_codec_video_teardown_post(void) {}
@@ -855,7 +855,7 @@ index 5a2fc85..a4f908e 100644
      dm_account_teardown();
      dm_stack_alloc_teardown();
 diff --git a/dm/host/romfs_identity.h b/dm/host/romfs_identity.h
-index d18a066..e6c7b31 100644
+index d18a0664..e6c7b31c 100644
 --- a/dm/host/romfs_identity.h
 +++ b/dm/host/romfs_identity.h
 @@ -5,6 +5,7 @@
@@ -895,7 +895,7 @@ index d18a066..e6c7b31 100644
  static void romfs_id_field(char *dst, size_t cap, const char *v, size_t n) {
      if (n >= cap) n = cap - 1;
 diff --git a/dm/host/romfs_image.h b/dm/host/romfs_image.h
-index 687b41c..8c9853e 100644
+index 687b41cf..8c9853eb 100644
 --- a/dm/host/romfs_image.h
 +++ b/dm/host/romfs_image.h
 @@ -2,6 +2,7 @@
@@ -1055,7 +1055,7 @@ index 687b41c..8c9853e 100644
      }
  }
 diff --git a/dm/host/tests/t_fs.c b/dm/host/tests/t_fs.c
-index e8e0806..0c78427 100644
+index e8e08062..0c78427e 100644
 --- a/dm/host/tests/t_fs.c
 +++ b/dm/host/tests/t_fs.c
 @@ -469,6 +469,82 @@ int main(void) {
@@ -1142,7 +1142,7 @@ index e8e0806..0c78427 100644
      snprintf(save, sizeof save, "%s/save", root); snprintf(work, sizeof work, "%s.work", save);
      mkdir(save, 0755); snprintf(p, sizeof p, "%s/a", save); put(p, "old");
 diff --git a/dm/ios/tests/test_framework_build.py b/dm/ios/tests/test_framework_build.py
-index bb599e5..57606d0 100644
+index bb599e54..57606d09 100644
 --- a/dm/ios/tests/test_framework_build.py
 +++ b/dm/ios/tests/test_framework_build.py
 @@ -107,15 +107,36 @@ class ManifestTests(unittest.TestCase):
@@ -1195,7 +1195,7 @@ index bb599e5..57606d0 100644
  
  class FrameworkPackagingTests(unittest.TestCase):
 diff --git a/dm/ios/tests/test_romfs_startup.py b/dm/ios/tests/test_romfs_startup.py
-index 4792b5e..54671a3 100644
+index 4792b5ef..54671a30 100644
 --- a/dm/ios/tests/test_romfs_startup.py
 +++ b/dm/ios/tests/test_romfs_startup.py
 @@ -157,6 +157,38 @@ class Startup(unittest.TestCase):
@@ -1238,7 +1238,7 @@ index 4792b5e..54671a3 100644
          """Slim builds carry no add-on content: games/<id>/aoc (the layout hle_fs.c aoc_dir reads) must reach DM_AOC_DIR, before aoc_locate takes Documents/aoc or <App>/aoc, and never over an explicit value."""
          main = (REPO / 'dm/ios/Sources/main.m').read_text()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 7832392..d10de3e 100755
+index 7832392e..d10de3ef 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -259,9 +259,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
@@ -1255,7 +1255,7 @@ index 7832392..d10de3e 100755
      --header Gen/framework/objc_namespace.h --exports Gen/framework/exported_symbols.txt \
      "$DM/host" "$DM/gfx" "$DM/ios/Sources" "$DM/ios/framework") || die "framework ObjC namespace"
 diff --git a/dm/ios/tools/gen_manifest.py b/dm/ios/tools/gen_manifest.py
-index 963156f..4f03f2a 100644
+index 963156fd..4f03f2a5 100644
 --- a/dm/ios/tools/gen_manifest.py
 +++ b/dm/ios/tools/gen_manifest.py
 @@ -28,6 +28,8 @@ SHADER_MAP = 'dm/shader_map.tsv'  # inside the framework: main.m points DM_NVN_S
@@ -1299,7 +1299,7 @@ index 963156f..4f03f2a 100644
      args = ap.parse_args(argv)
      data = manifest(args)
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 84daf7f..28bb04c 100644
+index 84daf7f0..28bb04cd 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -24,20 +24,72 @@ from typing import TYPE_CHECKING
@@ -1393,7 +1393,7 @@ index 84daf7f..28bb04c 100644
          _fd_ranges[self.fd] = (self.start, self.length)
      def readable(self): return True
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 32dd622..4823a73 100755
+index 32dd6221..4823a73d 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -14,12 +14,26 @@
@@ -2019,7 +2019,7 @@ index 32dd622..4823a73 100755
 +        sys.exit(f'[RED] {e}')
 diff --git a/dm/tools/tests/test_msl_trailer.py b/dm/tools/tests/test_msl_trailer.py
 new file mode 100644
-index 0000000..716a797
+index 00000000..716a7971
 --- /dev/null
 +++ b/dm/tools/tests/test_msl_trailer.py
 @@ -0,0 +1,491 @@

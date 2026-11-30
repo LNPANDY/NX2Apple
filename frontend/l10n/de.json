@@ -181,7 +181,7 @@
   "cheats.fastBakeToolsOld": "Aktualisiere die Engine-Werkzeuge für schnelles Cheat-Einbauen.",
   "cheats.fastBakeWinHint.framework": "Kopiere nach dem schnellen Einbetten das aktualisierte DmGame-Framework nach Documents/Frameworks auf dem iPhone für das .p12-Neusignieren.",
   "cheats.fastBakeWinHint.oneGame": "Eine Einzelspiel-IPA enthält die komplette romfs.img und dauert bei häufigem Einbetten länger. Geteilte App oder Framework wird empfohlen.",
-  "cheats.fastBakeWinHint.shared": "Installiere nach dem schnellen Einbetten die schlanke NX2Apple.ipa einfach per Sideload darüber, ohne romfs.img erneut zu kopieren.",
+  "cheats.fastBakeWinHint.shared": "Installiere nach dem schnellen Einbetten die schlanke geteilte IPA einfach per Sideload darüber, ohne romfs.img erneut zu kopieren.",
   "cheats.fetch.checkedAt": "Geprüft %@",
   "cheats.fetch.detailFetched": "Gefundene Quellen: %@. Alle Schalter bleiben aus, bis du sie aktivierst.",
   "cheats.fetch.detailFetchedNoSource": "Lokal gespeichert. Alle Schalter bleiben aus, bis du sie aktivierst.",

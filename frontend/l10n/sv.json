@@ -180,7 +180,7 @@
   "cheats.fastBakeToolsOld": "Uppdatera motorverktygen för att aktivera snabb inbakning.",
   "cheats.fastBakeWinHint.framework": "Efter snabb inbakning kopierar du det uppdaterade DmGame-ramverket till Documents/Frameworks på iPhone för omsignering med .p12.",
   "cheats.fastBakeWinHint.oneGame": "En fristående spel-IPA innehåller hela romfs.img och går långsammare vid täta ändringar. Delad app eller ramverk rekommenderas.",
-  "cheats.fastBakeWinHint.shared": "Efter snabb inbakning installerar du bara den lätta NX2Apple.ipa över befintlig app utan att kopiera romfs.img igen.",
+  "cheats.fastBakeWinHint.shared": "Efter snabb inbakning installerar du bara den lätta delade IPA-filen över befintlig app utan att kopiera romfs.img igen.",
   "cheats.fetch.checkedAt": "Kontrollerad %@",
   "cheats.fetch.detailFetched": "Källor: %@. Alla reglage förblir avstängda tills du slår på dem.",
   "cheats.fetch.detailFetchedNoSource": "Sparad lokalt. Alla reglage förblir avstängda tills du slår på dem.",

@@ -180,7 +180,7 @@
   "cheats.fastBakeToolsOld": "치트 빠른 굽기를 사용하려면 엔진 도구를 업데이트하세요.",
   "cheats.fastBakeWinHint.framework": "빠른 베이크 후 업데이트된 DmGame 프레임워크를 iPhone의 Documents/Frameworks로 복사하면 셸의 .p12로 자동 재서명됩니다.",
   "cheats.fastBakeWinHint.oneGame": "단독 게임 IPA는 전체 romfs.img를 포함하므로 잦은 재베이크가 느립니다. 공유 앱 또는 프레임워크 모드를 권장합니다.",
-  "cheats.fastBakeWinHint.shared": "빠른 베이크 후 슬림 NX2Apple.ipa를 덮어쓰기 사이드로드하면 romfs.img를 다시 복사하지 않고 적용됩니다.",
+  "cheats.fastBakeWinHint.shared": "빠른 베이크 후 슬림 공유 앱 IPA를 덮어쓰기 사이드로드하면 romfs.img를 다시 복사하지 않고 적용됩니다.",
   "cheats.fetch.checkedAt": "확인됨 %@",
   "cheats.fetch.detailFetched": "일치한 소스: %@. 직접 켜기 전까지 모든 스위치는 꺼진 상태로 유지됩니다.",
   "cheats.fetch.detailFetchedNoSource": "로컬에 저장되었습니다. 직접 켜기 전까지 모든 스위치는 꺼진 상태로 유지됩니다.",

@@ -1,4 +1,4 @@
-From e3e0411d7ecb5c3e6e27b3fc20dcd78ff756ea65 Mon Sep 17 00:00:00 2001
+From 7b5f122b232968e14c3801bf4639e7516bb5e944 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:59 +0800
 Subject: [PATCH] gfx: iOS memory convergence, mip skip, MetalFX 30-to-60, and
@@ -40,7 +40,7 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_rt_recycle_policy.c
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9a39884..4a3fa77 100644
+index 9a39884b..4a3fa777 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -16,8 +16,12 @@
@@ -57,7 +57,7 @@ index 9a39884..4a3fa77 100644
  DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
  DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
 diff --git a/dm/gfx/metal/mtl_backend.m b/dm/gfx/metal/mtl_backend.m
-index b9f6f68..f3339ab 100644
+index b9f6f682..f3339ab5 100644
 --- a/dm/gfx/metal/mtl_backend.m
 +++ b/dm/gfx/metal/mtl_backend.m
 @@ -7,7 +7,9 @@
@@ -87,7 +87,7 @@ index b9f6f68..f3339ab 100644
          c.queue = [dev newCommandQueue];
 diff --git a/dm/gfx/msl/fgmv.metal b/dm/gfx/msl/fgmv.metal
 new file mode 100644
-index 0000000..7f84607
+index 00000000..7f84607e
 --- /dev/null
 +++ b/dm/gfx/msl/fgmv.metal
 @@ -0,0 +1,213 @@
@@ -306,7 +306,7 @@ index 0000000..7f84607
 +}
 diff --git a/dm/gfx/nvn/nvn_framegen.inc b/dm/gfx/nvn/nvn_framegen.inc
 new file mode 100644
-index 0000000..a9964ef
+index 00000000..a9964ef1
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_framegen.inc
 @@ -0,0 +1,873 @@
@@ -1185,7 +1185,7 @@ index 0000000..a9964ef
 +#endif
 diff --git a/dm/gfx/nvn/nvn_mip_skip.h b/dm/gfx/nvn/nvn_mip_skip.h
 new file mode 100644
-index 0000000..c636fba
+index 00000000..c636fba9
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_mip_skip.h
 @@ -0,0 +1,177 @@
@@ -1367,7 +1367,7 @@ index 0000000..c636fba
 +
 +#endif
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 7c3f339..31a0011 100644
+index 0dfd7dd3..96d19d71 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -20,6 +20,7 @@
@@ -2295,7 +2295,7 @@ index 7c3f339..31a0011 100644
      pthread_cond_broadcast(&g_pq_cv);
      pthread_mutex_unlock(&g_pq_mu);
      // A snapshot present returns its ticket and, in *copy, its copy: the game's next acquire of this texture waits for the copy (mtl_present_wait_texture), not for the screen
-@@ -27957,11 +28237,15 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -27958,11 +28238,15 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (int i = 0; i < 3; i++) {
          g_up_slot_blk[i] = nil; g_up_slot_over[i] = nil;
          g_up_alloc4[i] = nil;
@@ -2311,7 +2311,7 @@ index 7c3f339..31a0011 100644
      g_up_src_bytes = 0; g_up_src_budget = SIZE_MAX;
      g_up_idle_ns = -1; g_up_idle_report = 0; g_up_idle_said_ns = 0;
      memset(g_up_idle_slot, 0, sizeof g_up_idle_slot);
-@@ -27973,6 +28257,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -27974,6 +28258,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
          g_snap[i].tex = nil; g_snap[i].old = nil;
          g_snap_alloc[i] = nil; g_snap_cb[i] = nil;
      }
@@ -2319,7 +2319,7 @@ index 7c3f339..31a0011 100644
      if (g_snap_res && g_q4) [g_q4 removeResidencySet:g_snap_res];
      g_snap_res = nil; g_snap_ev = nil;
  
-@@ -27985,6 +28270,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -27986,6 +28271,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (unsigned i = 0; i < g_rh_n; i++) if (g_rh[i].heap) CFRelease(g_rh[i].heap);
      free(g_rh); g_rh = NULL; g_rh_n = g_rh_cap = 0; g_rh_bytes = 0;
      os_unfair_lock_unlock(&g_rh_lk);
@@ -2334,8 +2334,8 @@ index 7c3f339..31a0011 100644
  
      pthread_mutex_lock(&g_res_commit_mu);
      pthread_mutex_lock(&g_res_mu);
-@@ -28099,6 +28392,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
-     g_pre_out = nil;
+@@ -28118,6 +28411,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+     g_pq_used_q4 = 1;
      g_q4 = nil; g_q = nil; g_dev = nil;
      g_feedback_q = nil;
 +    nvn_mip_skip_teardown();
@@ -2343,7 +2343,7 @@ index 7c3f339..31a0011 100644
      atomic_fetch_add(&g_defer_gen, 1);
      atomic_store(&g_image_heap_n, 0);
 diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
-index a100647..cb3ae96 100644
+index a1006477..cb3ae963 100644
 --- a/dm/gfx/nvn/nvn_owner.h
 +++ b/dm/gfx/nvn/nvn_owner.h
 @@ -116,6 +116,9 @@ void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
@@ -2357,7 +2357,7 @@ index a100647..cb3ae96 100644
  // (allocatedSize, several keys can name one); writable_bytes is the part made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the
  // longest any of them has gone without a lookup, in submissions (issue #2629: how much of a long session's memory growth they are). A walk: the memory report
 diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
-index c2b413f..e3c3a01 100644
+index c2b413f8..e3c3a01a 100644
 --- a/dm/gfx/nvn/nvn_owner.m
 +++ b/dm/gfx/nvn/nvn_owner.m
 @@ -68,6 +68,7 @@ static void pool_tex_del(uint64_t serial) {
@@ -2455,7 +2455,7 @@ index c2b413f..e3c3a01 100644
      nvn_hm_clear(&g_pool_tex, hm_rel_own);
 diff --git a/dm/gfx/nvn/nvn_rt_recycle.h b/dm/gfx/nvn/nvn_rt_recycle.h
 new file mode 100644
-index 0000000..3691763
+index 00000000..36917631
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_rt_recycle.h
 @@ -0,0 +1,60 @@
@@ -2520,7 +2520,7 @@ index 0000000..3691763
 +
 +#endif
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 63328c2..b6fbec9 100644
+index 63328c2c..b6fbec93 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -99,6 +99,14 @@ check_t_mtl_init: t_mtl_init
@@ -2571,7 +2571,7 @@ index 63328c2..b6fbec9 100644
 +check_t_mip_skip: RUN_ENV = MTL_DEBUG_LAYER=1
 diff --git a/dm/gfx/tests/t_framegen.m b/dm/gfx/tests/t_framegen.m
 new file mode 100644
-index 0000000..f89dca1
+index 00000000..f89dca15
 --- /dev/null
 +++ b/dm/gfx/tests/t_framegen.m
 @@ -0,0 +1,399 @@
@@ -2976,7 +2976,7 @@ index 0000000..f89dca1
 +} }
 diff --git a/dm/gfx/tests/t_mip_skip.m b/dm/gfx/tests/t_mip_skip.m
 new file mode 100644
-index 0000000..7b4af50
+index 00000000..7b4af501
 --- /dev/null
 +++ b/dm/gfx/tests/t_mip_skip.m
 @@ -0,0 +1,272 @@
@@ -3254,7 +3254,7 @@ index 0000000..7b4af50
 +} }
 diff --git a/dm/gfx/tests/t_mtl_concurrent_compile.m b/dm/gfx/tests/t_mtl_concurrent_compile.m
 new file mode 100644
-index 0000000..2533661
+index 00000000..25336615
 --- /dev/null
 +++ b/dm/gfx/tests/t_mtl_concurrent_compile.m
 @@ -0,0 +1,60 @@
@@ -3319,7 +3319,7 @@ index 0000000..2533661
 +    return g_failed != 0;
 +} }
 diff --git a/dm/gfx/tests/t_rt_recycle.m b/dm/gfx/tests/t_rt_recycle.m
-index 43a6cc3..d4ee322 100644
+index 43a6cc34..d4ee322a 100644
 --- a/dm/gfx/tests/t_rt_recycle.m
 +++ b/dm/gfx/tests/t_rt_recycle.m
 @@ -200,6 +200,160 @@ int main(void) { @autoreleasepool {
@@ -3494,7 +3494,7 @@ index 43a6cc3..d4ee322 100644
  } }
 diff --git a/dm/gfx/tests/t_rt_recycle_policy.c b/dm/gfx/tests/t_rt_recycle_policy.c
 new file mode 100644
-index 0000000..29ea626
+index 00000000..29ea6264
 --- /dev/null
 +++ b/dm/gfx/tests/t_rt_recycle_policy.c
 @@ -0,0 +1,169 @@
@@ -3668,7 +3668,7 @@ index 0000000..29ea626
 +    return failed != 0;
 +}
 diff --git a/dm/gfx/tests/t_serial_owner.m b/dm/gfx/tests/t_serial_owner.m
-index b50547f..954453a 100644
+index b50547f7..954453af 100644
 --- a/dm/gfx/tests/t_serial_owner.m
 +++ b/dm/gfx/tests/t_serial_owner.m
 @@ -156,6 +156,36 @@ int main(void) { @autoreleasepool {
@@ -3709,7 +3709,7 @@ index b50547f..954453a 100644
          // GHOST_TRIM a commit at most, until the table is back at NGHOST
          enum { BASE = 941000, N = 4 * NGHOST };
 diff --git a/dm/gfx/tests/t_sparse_copy.m b/dm/gfx/tests/t_sparse_copy.m
-index a95ae7d..848f2a0 100644
+index a95ae7d8..848f2a0a 100644
 --- a/dm/gfx/tests/t_sparse_copy.m
 +++ b/dm/gfx/tests/t_sparse_copy.m
 @@ -139,7 +139,7 @@ static void sparse_pattern(pool_t *virt, pool_t *phys, uint8_t *pmem) {
@@ -3722,7 +3722,7 @@ index a95ae7d..848f2a0 100644
          id<MTLBuffer> out = [g_dev newBufferWithLength:sizeof want options:MTLResourceStorageModeShared];
          id<MTLCommandBuffer> cb = q_cb();
 diff --git a/dm/ios/tests/launcher_storage_check.swift b/dm/ios/tests/launcher_storage_check.swift
-index 88a294e..7016957 100644
+index 88a294e7..70169576 100644
 --- a/dm/ios/tests/launcher_storage_check.swift
 +++ b/dm/ios/tests/launcher_storage_check.swift
 @@ -78,7 +78,7 @@ import Foundation
@@ -3735,7 +3735,7 @@ index 88a294e..7016957 100644
          mm.values["DM_FULLSCREEN"] = "1"; mm.apply()
          expect(String(cString: getenv("DM_FULLSCREEN")) == "1" && d.string(forKey: "launcher.DM_FULLSCREEN") == "1", "Fullscreen goes into the environment and is saved")
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index dfb3bc8..39262f3 100644
+index dfb3bc86..39262f39 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -140,6 +140,18 @@ class LauncherSettingsTests(unittest.TestCase):

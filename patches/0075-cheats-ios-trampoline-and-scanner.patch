@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ab5fa83c36062fdda2bd8954ce7549d1bc6439d9 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:17:24 +0800
 Subject: [PATCH] cheats/ios: add offline trampolines, VM-driven conditional
@@ -32,7 +32,7 @@ Issue: none
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index a44d954..c501621 100644
+index a44d9541..c5016218 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -110,6 +110,7 @@ typedef struct {
@@ -78,7 +78,7 @@ index a44d954..c501621 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 116526e..e824a12 100644
+index 116526e5..e824a12f 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
 @@ -114,3 +114,29 @@ void dm_web_failed(const char *why);
@@ -112,7 +112,7 @@ index 116526e..e824a12 100644
 +int dm_cheat_scan_append_cheat(const char *name, uint8_t region, uint64_t offset, int type, uint64_t value_raw);
 +void dm_cheat_scan_reset(void);
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 2d0d56d..b5dd660 100644
+index 2d0d56d8..b5dd6608 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -70,6 +70,7 @@
@@ -1137,10 +1137,10 @@ index 2d0d56d..b5dd660 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 685e702..34a0939 100644
+index 2e6308d7..ddd36260 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -771,29 +771,20 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -773,29 +773,20 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
      if (id == NPAD_HANDHELD) s->attributes |= ATTR_WIRED | ATTR_LEFT_WIRED | ATTR_RIGHT_WIRED;
  }
  // The cheat VM's key mask (hle_cheats.c "all keys of the mask held"): the OR of every player's controller buttons
@@ -1176,7 +1176,7 @@ index 685e702..34a0939 100644
  // GetNpadStates(out, n, id): newest first, n entries: the current state repeated with consecutive sampling numbers. The host keeps no history, but on hardware the
  // 16-entry history is always full, and games read all of it whatever count comes back: Super Mario Odyssey (main+0x93fc20) polls every controller slot each frame, which advances
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index e8cc8d3..5bcb5ca 100644
+index e8cc8d3f..5bcb5ca6 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -422,6 +422,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1202,7 +1202,7 @@ index e8cc8d3..5bcb5ca 100644
  
  static void register_gates(module_t *m, const char *dir) {
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index f3eff1f..619fc2c 100644
+index f3eff1f3..619fc2cf 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
 @@ -57,7 +57,7 @@ const char *dm_module_dir(void) { return moddir; }
@@ -1448,11 +1448,11 @@ index f3eff1f..619fc2c 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 77437e4..d98d712 100644
+index f77e3eae..9747d49b 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2205,6 +2205,42 @@ static void t_joy_hold_type(void) {
-     h_hid_JoyDual(&(uint32_t){0}); h_hid_HoldType(0); dm_joy_attach(0, 0); dm_pad_players(1); h_hid_SetStyles(0xffffffffu);
+@@ -2238,6 +2238,42 @@ static void t_joy_single_detach_clears_latch(void) {
+     h_hid_SetStyles(0xffffffffu);
  }
  
 +static void t_cheats_keys(void) {
@@ -1494,16 +1494,16 @@ index 77437e4..d98d712 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2346,6 +2382,7 @@ int main(void) {
-     t_bind_gap();
-     t_applet_input();
+@@ -2381,6 +2417,7 @@ int main(void) {
+     t_hid_teardown_joy_state();
      t_joy_hold_type();
+     t_joy_single_detach_clears_latch();
 +    t_cheats_keys();
      printf("hid players: %d checks, %d failed\n", checks, fails);
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index c364f6f..be63a6b 100755
+index c364f6fd..be63a6b8 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -176,6 +176,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
@@ -1517,7 +1517,7 @@ index c364f6f..be63a6b 100755
    if [ -f "$GD/shader_map.tsv" ]; then cp "$GD/shader_map.tsv" $TD/ || die "copy shader tables"; fi   # optional empty NVN table: the NVN layer draws nothing
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
-index 0000000..4193cb5
+index 00000000..4193cb58
 --- /dev/null
 +++ b/dm/tools/cheat_bake.py
 @@ -0,0 +1,2050 @@
@@ -3573,7 +3573,7 @@ index 0000000..4193cb5
 +    return start
 diff --git a/dm/tools/cheat_fetch.py b/dm/tools/cheat_fetch.py
 new file mode 100755
-index 0000000..5b9dd85
+index 00000000..5b9dd85f
 --- /dev/null
 +++ b/dm/tools/cheat_fetch.py
 @@ -0,0 +1,553 @@
@@ -4131,7 +4131,7 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index ed52b02..6d25532 100644
+index ed52b021..6d255327 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -23,7 +23,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
@@ -4302,7 +4302,7 @@ index ed52b02..6d25532 100644
      if FPS_TARGET_F32: f.write('# FPS_TARGET_F32\t0x1\n')
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
 new file mode 100644
-index 0000000..803e54a
+index 00000000..803e54a4
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_bake.py
 @@ -0,0 +1,728 @@
@@ -5036,7 +5036,7 @@ index 0000000..803e54a
 +    unittest.main()
 diff --git a/dm/tools/tests/test_cheat_fetch.py b/dm/tools/tests/test_cheat_fetch.py
 new file mode 100644
-index 0000000..90d1f41
+index 00000000..90d1f419
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_fetch.py
 @@ -0,0 +1,311 @@
@@ -5352,7 +5352,7 @@ index 0000000..90d1f41
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index c26c039..1fe3708 100644
+index c26c039b..1fe3708b 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
 @@ -96,5 +96,33 @@ class IpaTables(unittest.TestCase):
@@ -5390,7 +5390,7 @@ index c26c039..1fe3708 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index eb89111..0a49399 100755
+index eb891119..0a49399d 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -2100,12 +2100,78 @@ def provisional_modules(g, exe_dir, nros):
