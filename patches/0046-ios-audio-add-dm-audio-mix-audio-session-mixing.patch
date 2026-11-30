@@ -765,10 +765,10 @@ index 349d1cc..0a487d0 100644
  }
  // The channels the route takes now (hle_audio.c decides the output from it: six only when the session has six)
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 34d6bc6..16538ca 100644
+index 72a25cd..448690a 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -246,6 +246,7 @@ void dm_fstep_settle(void) {}
+@@ -252,6 +252,7 @@ void dm_fstep_settle(void) {}
  void dm_audio_suspend(int on) { (void)on; }
  void dm_audio_reset(void) {}
  void dm_audio_route_changed(void) {}

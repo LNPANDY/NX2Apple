@@ -1226,10 +1226,10 @@ index 7f6bc2a..514f463 100644
      }
  
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 16538ca..07acfd7 100644
+index 448690a..99a4ede 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -262,4 +262,9 @@ void dm_cloud_saves_env(void) {}
+@@ -268,4 +268,9 @@ void dm_cloud_saves_env(void) {}
      static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
      return &profile;
  }
