@@ -18,7 +18,7 @@ Issue: LNPANDY/NX2Apple#1652
 ---
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
- dm/tools/build_seed.py                        | 4291 +++++++++++++++++
+ dm/tools/build_seed.py                        | 4311 +++++++++++++++++
  dm/tools/romfs.py                             |   46 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
@@ -27,11 +27,11 @@ Issue: LNPANDY/NX2Apple#1652
  .../tests/test_build_seed_rc2_regressions.py  |  768 +++
  dm/tools/tests/test_build_seed_romfs_guard.py |  243 +
  .../tests/test_build_seed_windows_dir_loop.py |  284 ++
- dm/tools/tests/test_build_seed_zstd.py        | 1149 +++++
+ dm/tools/tests/test_build_seed_zstd.py        | 1155 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 | 1474 ++++--
- 15 files changed, 9541 insertions(+), 295 deletions(-)
+ 15 files changed, 9567 insertions(+), 295 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
  create mode 100644 dm/tools/tests/test_build_seed_profile_version.py
@@ -167,10 +167,10 @@ index d10de3e..c364f6f 100755
  if [ "$DM_COPY_ROMFS" != NO ] && [ -n "$AOC" ] && [ -d "$AOC" ]; then
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 new file mode 100755
-index 0000000..0db64c2
+index 0000000..68e9a47
 --- /dev/null
 +++ b/dm/tools/build_seed.py
-@@ -0,0 +1,4291 @@
+@@ -0,0 +1,4311 @@
 +#!/usr/bin/env python3
 +"""Persistent build seed cache (Schema v1) for fast launcher/engine refreshes without NSPs or prod.keys."""
 +
@@ -1172,24 +1172,38 @@ index 0000000..0db64c2
 +    return backend, dst_p
 +
 +
++_ZSTD_STOP_SLICE = 256 << 10
++
++
++def _iter_stop_slices(chunk_iter, stop_ctrl):
++    for chunk in chunk_iter:
++        if stop_ctrl is not None:
++            stop_ctrl.check()
++        if not chunk:
++            continue
++        if stop_ctrl is not None and len(chunk) > _ZSTD_STOP_SLICE:
++            mv = memoryview(chunk)
++            for off in range(0, len(mv), _ZSTD_STOP_SLICE):
++                stop_ctrl.check()
++                yield mv[off:off + _ZSTD_STOP_SLICE]
++        else:
++            yield chunk
++
++
 +def _zstd_write_python_chunks(kind, handle, dst_p, chunk_iter, level, stop_ctrl=None):
 +    with open(dst_p, 'wb') as raw_out:
 +        if kind == 'pep784':
 +            zfile_cls = getattr(handle, 'ZstdFile', None) or handle.open
 +            with zfile_cls(raw_out, 'wb', level=level) as zout:
-+                for chunk in chunk_iter:
-+                    if stop_ctrl is not None:
-+                        stop_ctrl.check()
-+                    if chunk:
-+                        zout.write(chunk)
++                for sub in _iter_stop_slices(chunk_iter, stop_ctrl):
++                    zout.write(sub)
 +        else:
 +            cctx = handle.ZstdCompressor(level=level)
 +            with cctx.stream_writer(raw_out, closefd=False) as writer:
-+                for chunk in chunk_iter:
-+                    if stop_ctrl is not None:
-+                        stop_ctrl.check()
-+                    if chunk:
-+                        writer.write(chunk)
++                for sub in _iter_stop_slices(chunk_iter, stop_ctrl):
++                    writer.write(sub)
++        if stop_ctrl is not None:
++            stop_ctrl.check()
 +        raw_out.flush()
 +        os.fsync(raw_out.fileno())
 +
@@ -4265,6 +4279,23 @@ index 0000000..0db64c2
 +                    'before_bytes': before_b,
 +                    'error': str(exc),
 +                })
++
++        status = 'stopped' if stop_ctrl.stopped else ('partial' if failed_games > 0 else 'completed')
++        elapsed_sec = round(time.monotonic() - t_start, 3)
++        saved_total = max(0, agg_before - agg_after)
++        done_payload = {
++            'event': 'done',
++            'status': status,
++            'completed_games': completed_games,
++            'failed_games': failed_games,
++            'before_bytes': agg_before,
++            'after_bytes': agg_after,
++            'saved_bytes': saved_total,
++            'elapsed_sec': elapsed_sec,
++            'results': results,
++        }
++        _emit(done_payload)
++        return done_payload
 +    finally:
 +        stop_ctrl.cleanup_tmps()
 +        for sig, prev in installed_handlers.items():
@@ -4272,23 +4303,6 @@ index 0000000..0db64c2
 +                signal.signal(sig, prev)
 +            except (OSError, ValueError):
 +                pass
-+
-+    status = 'stopped' if stop_ctrl.stopped else ('partial' if failed_games > 0 else 'completed')
-+    elapsed_sec = round(time.monotonic() - t_start, 3)
-+    saved_total = max(0, agg_before - agg_after)
-+    done_payload = {
-+        'event': 'done',
-+        'status': status,
-+        'completed_games': completed_games,
-+        'failed_games': failed_games,
-+        'before_bytes': agg_before,
-+        'after_bytes': agg_after,
-+        'saved_bytes': saved_total,
-+        'elapsed_sec': elapsed_sec,
-+        'results': results,
-+    }
-+    _emit(done_payload)
-+    return done_payload
 +
 +
 +def _build_cli_parser():
@@ -4416,6 +4430,12 @@ index 0000000..0db64c2
 +
 +        if args.cmd == 'compress-seeds':
 +            progress_mode = getattr(args, 'progress', None)
++            sigterm_num = getattr(signal, 'SIGTERM', None)
++            if sigterm_num is not None and threading.current_thread() is threading.main_thread():
++                try:
++                    signal.signal(sigterm_num, signal.SIG_IGN)
++                except (OSError, ValueError):
++                    pass
 +
 +            def _progress_cb(ev):
 +                if progress_mode == 'json':
@@ -7469,10 +7489,10 @@ index 0000000..1a5e311
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_zstd.py b/dm/tools/tests/test_build_seed_zstd.py
 new file mode 100644
-index 0000000..9928892
+index 0000000..92d967f
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_zstd.py
-@@ -0,0 +1,1149 @@
+@@ -0,0 +1,1155 @@
 +#!/usr/bin/env python3
 +"""Tests for streaming zstd compression of build seed metal-sources archives."""
 +
@@ -7802,16 +7822,20 @@ index 0000000..9928892
 +        self.assertNotIn(tid_sym, scanned_tids)
 +
 +    def test_compress_seeds_sigterm_preserves_completed_and_cleans_tmp(self):
++        import random
++
 +        seed_root = self.root / 'seeds_sigterm'
 +        tid1 = '0100000000000401'
 +        tid2 = '0100000000000402'
++        # Keep img1 larger than img2 so worklist sorts tid1 first while all-'A' compresses in milliseconds,
++        # and make img2 incompressible pseudo-random data at high zstd level so SIGTERM reliably lands mid-stream.
 +        _, img1 = self._make_legacy_seed_with_uncompressed_img(
 +            seed_root, tid1, chain='1111aaaa2222bbbb',
-+            extra_files={'0000000000000001_b.metal': b'A' * 200000},
++            extra_files={'0000000000000001_b.metal': b'A' * (9 << 20)},
 +        )
 +        _, img2 = self._make_legacy_seed_with_uncompressed_img(
 +            seed_root, tid2, chain='2222bbbb3333cccc',
-+            extra_files={'0000000000000001_b.metal': b'B' * 100000},
++            extra_files={'0000000000000001_b.metal': random.Random(1652).randbytes(8 << 20)},
 +        )
 +
 +        # Spawn real subprocess and send SIGTERM right after item 1 completes
@@ -7824,6 +7848,8 @@ index 0000000..9928892
 +                str(seed_root),
 +                '--progress',
 +                'json',
++                '--level',
++                '19',
 +            ],
 +            stdout=subprocess.PIPE,
 +            stderr=subprocess.PIPE,
