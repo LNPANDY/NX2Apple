@@ -180,7 +180,7 @@
   "cheats.fastBakeToolsOld": "Aggiorna gli strumenti del motore per attivare l'integrazione rapida.",
   "cheats.fastBakeWinHint.framework": "Dopo la scrittura rapida, copia il framework DmGame aggiornato in Documents/Frameworks su iPhone per la rifirma .p12 in app.",
   "cheats.fastBakeWinHint.oneGame": "Un IPA singolo include l’intero romfs.img ed è più lento per riscritture frequenti. Consigliata app condivisa o framework.",
-  "cheats.fastBakeWinHint.shared": "Dopo la scrittura rapida, reinstalla in sideload il pacchetto leggero NX2Apple.ipa senza ricopiare romfs.img.",
+  "cheats.fastBakeWinHint.shared": "Dopo la scrittura rapida, reinstalla in sideload l’IPA leggero dell’app condivisa senza ricopiare romfs.img.",
   "cheats.fetch.checkedAt": "Controllato %@",
   "cheats.fetch.detailFetched": "Fonti trovate: %@. Tutti gli interruttori restano spenti finché non li attivi.",
   "cheats.fetch.detailFetchedNoSource": "Salvato localmente. Tutti gli interruttori restano spenti finché non li attivi.",

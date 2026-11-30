@@ -180,7 +180,7 @@
   "cheats.fastBakeToolsOld": "Atualize as ferramentas do motor para ativar a gravação rápida.",
   "cheats.fastBakeWinHint.framework": "Após a gravação rápida, copie o framework DmGame atualizado para Documents/Frameworks no iPhone para reassinar com .p12.",
   "cheats.fastBakeWinHint.oneGame": "O IPA de jogo único inclui todo o romfs.img e demora mais em regravações frequentes. Prefira app compartilhado ou framework.",
-  "cheats.fastBakeWinHint.shared": "Após a gravação rápida, reinstale o NX2Apple.ipa enxuto por cima sem copiar o romfs.img novamente.",
+  "cheats.fastBakeWinHint.shared": "Após a gravação rápida, reinstale o IPA enxuto do app compartilhado por cima sem copiar o romfs.img novamente.",
   "cheats.fetch.checkedAt": "Verificado %@",
   "cheats.fetch.detailFetched": "Fontes encontradas: %@. Todas as chaves permanecem desligadas até você ativá-las.",
   "cheats.fetch.detailFetchedNoSource": "Salvo localmente. Todas as chaves permanecem desligadas até você ativá-las.",

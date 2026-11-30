@@ -179,7 +179,7 @@
   "cheats.fastBakeToolsOld": "高速書き込みを使うにはエンジンツールを更新してください。",
   "cheats.fastBakeWinHint.framework": "高速焼き込み後、更新された DmGame フレームワークを iPhone の Documents/Frameworks にコピーするとシェル内で .p12 再署名されます。",
   "cheats.fastBakeWinHint.oneGame": "単体 IPA は romfs.img をすべて含むため頻繁な再焼き込みに時間がかかります。共有アプリまたはフレームワーク形式を推奨します。",
-  "cheats.fastBakeWinHint.shared": "高速焼き込み後、軽量版 NX2Apple.ipa を上書きサイドロードするだけで反映され、romfs.img の再転送は不要です。",
+  "cheats.fastBakeWinHint.shared": "高速焼き込み後、軽量版の共有アプリ IPA を上書きサイドロードするだけで反映され、romfs.img の再転送は不要です。",
   "cheats.fetch.checkedAt": "確認日時 %@",
   "cheats.fetch.detailFetched": "取得元: %@。有効にするまでスイッチはすべてオフのままです。",
   "cheats.fetch.detailFetchedNoSource": "ローカルに保存されました。有効にするまでスイッチはすべてオフのままです。",

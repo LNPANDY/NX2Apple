@@ -180,7 +180,7 @@
   "cheats.fastBakeToolsOld": "请先更新引擎工具以支持快刷写入金手指。",
   "cheats.fastBakeWinHint.framework": "快烘完成后，将更新后的 DmGame 框架传至手机 Documents/Frameworks，由共享壳内置 .p12 自动重签热加载。",
   "cheats.fastBakeWinHint.oneGame": "单游戏独立 IPA 会打包完整 romfs.img，频繁重烘较慢，建议改用共享壳或独立框架模式。",
-  "cheats.fastBakeWinHint.shared": "快烘完成后，用侧载工具覆盖安装瘦身版 NX2Apple.ipa 即可生效，无需重新拷贝手机上的 romfs.img。",
+  "cheats.fastBakeWinHint.shared": "快烘完成后，用侧载工具覆盖安装瘦身版共享壳 IPA 即可生效，无需重新拷贝手机上的 romfs.img。",
   "cheats.fetch.checkedAt": "检查于 %@",
   "cheats.fetch.detailFetched": "来源：%@。为安全起见，所有新获取的开关默认关闭。",
   "cheats.fetch.detailFetchedNoSource": "已保存至本地。所有新获取的开关默认关闭。",
