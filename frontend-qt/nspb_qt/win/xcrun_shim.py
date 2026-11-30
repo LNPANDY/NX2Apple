@@ -26,6 +26,7 @@ than pretending it works and producing a half-written pipeline archive.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -242,12 +243,11 @@ def _persistent_pch_stage_dir(out_target: Path) -> Path:
     """
     with tc.ascii_temp_dir('nspb-probe-') as probe_dir:
         ascii_base = Path(probe_dir).parent
-    digest = hashlib.sha256(str(out_target).encode('utf-8')).hexdigest()[:16]
+    digest = hashlib.sha256(os.path.normcase(str(out_target)).encode('utf-8')).hexdigest()[:16]
     stage_dir = ascii_base / f'nspb-pch-{digest}'
     _cleanup_stale_pch_dirs(ascii_base, keep_name=stage_dir.name)
     shutil.rmtree(stage_dir, ignore_errors=True)
     stage_dir.mkdir(parents=True, exist_ok=True)
-    (stage_dir / '.origin').write_text(str(out_target), encoding='utf-8')
     return stage_dir
 
 
@@ -292,7 +292,7 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                     if pch_p.is_file():
                         shutil.copyfile(pch_p, td_path / local_pch)
                         for hdr in pch_p.parent.glob('*.h'):
-                            if not _needs_staging(hdr.name):
+                            if hdr.is_file() and not _needs_staging(hdr.name):
                                 shutil.copyfile(hdr, td_path / hdr.name)
                     staged.extend(['-include-pch', local_pch])
                 i += 2
@@ -300,7 +300,7 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
             if not a.startswith('-') and (a.endswith(('.metal', '.air', '.dia', '.pch', '.h'))
                                           or (_needs_staging(a) and Path(a).is_file())):
                 src_p = Path(a)
-                if src_p.suffix == '.h' and not _needs_staging(src_p.name) and not (td_path / src_p.name).exists():
+                if src_p.suffix.lower() == '.h' and not _needs_staging(src_p.name) and not (td_path / src_p.name).exists():
                     local_name = src_p.name
                 else:
                     local_name = f'in_{in_idx}{_safe_suffix(src_p, ".in")}'
@@ -333,6 +333,7 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                 out_target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(out_local, out_target)
                 if is_pch:
+                    (td_path / '.origin').write_text(str(out_target), encoding='utf-8')
                     out_local.unlink(missing_ok=True)
             return 0
         except OSError as e:

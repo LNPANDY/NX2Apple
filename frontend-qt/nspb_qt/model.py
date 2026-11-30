@@ -3179,10 +3179,16 @@ class Model(QObject):
         stage_dir: Path,
         *,
         log_fn: Callable[[str], None] | None = None,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> Path | None:
         """Safely stream `Payload/DmIOS.app/romfs.img` out of an existing bundled `.ipa` for `--romfs-from`."""
+        created_stage = not stage_dir.exists()
         seen: set[str] = set()
         for raw in ipa_paths:
+            if cancel_check is not None and cancel_check():
+                if created_stage and stage_dir.exists():
+                    shutil.rmtree(stage_dir, ignore_errors=True)
+                return None
             p_str = (raw or '').strip()
             if not p_str:
                 continue
@@ -3208,33 +3214,53 @@ class Model(QObject):
                             break
                     if target_info is None or target_info.file_size <= 0:
                         continue
-                    stage_dir.mkdir(parents=True, exist_ok=True)
+                    probe = stage_dir
+                    while not probe.exists() and probe.parent != probe:
+                        probe = probe.parent
                     try:
-                        free_bytes = shutil.disk_usage(stage_dir).free
+                        free_bytes = shutil.disk_usage(probe).free
                         if free_bytes < target_info.file_size + (128 << 20):
                             if log_fn:
                                 log_fn(f'skipping romfs extraction from {ipa_p.name}: insufficient free disk space\n')
                             continue
                     except OSError:
                         pass
+                    stage_dir.mkdir(parents=True, exist_ok=True)
                     part = stage_dir / '.romfs.img.partial'
                     out_img = stage_dir / 'romfs.img'
                     written = 0
+                    aborted = False
                     try:
                         with zf.open(target_info, 'r') as zsrc, open(part, 'wb') as zdst:
                             while True:
+                                if cancel_check is not None and cancel_check():
+                                    aborted = True
+                                    break
                                 chunk = zsrc.read(1 << 20)
                                 if not chunk:
                                     break
+                                if cancel_check is not None and cancel_check():
+                                    aborted = True
+                                    break
                                 zdst.write(chunk)
                                 written += len(chunk)
+                        if aborted:
+                            return None
                         if written > 0:
                             os.replace(part, out_img)
                             return out_img
                     finally:
                         part.unlink(missing_ok=True)
+                        if aborted and created_stage and stage_dir.exists():
+                            shutil.rmtree(stage_dir, ignore_errors=True)
             except (zipfile.BadZipFile, OSError, ValueError):
                 continue
+        if created_stage and stage_dir.exists():
+            try:
+                if not any(stage_dir.iterdir()):
+                    stage_dir.rmdir()
+            except OSError:
+                pass
         return None
 
     def _collect_one_game_romfs_images(
@@ -3296,7 +3322,7 @@ class Model(QObject):
                 out.append(cand)
         return out
 
-    def _stage_one_game_separate_romfs(self, work_dir: str, ipa_path: str) -> str:
+    def _stage_one_game_separate_romfs(self, work_dir: str, ipa_path: str, title_id: str = '') -> str:
         """Expose `<work>/extract/v*/RomFS.img` beside a separate-RomFS `.ipa` if present."""
         if not work_dir or not ipa_path:
             return ''
@@ -3320,7 +3346,45 @@ class Model(QObject):
         dest_dir = ipa_p.with_name(f'{ipa_p.stem}-romfs')
         dest_img = dest_dir / 'romfs.img'
         if src_img is None:
-            return str(dest_img) if dest_img.is_file() else ''
+            if not dest_img.is_file() or dest_img.is_symlink():
+                return ''
+            from . import build_seed_cache, refresh_flow
+            eff_tid = (title_id or '').strip().upper() or ipa_p.stem.strip().upper()
+            seed_root = build_seed_cache.default_seed_root()
+            exp_id = ''
+            if eff_tid:
+                seed_id_file = seed_root / eff_tid / 'romfs.img.id'
+                if seed_id_file.is_file() and not seed_id_file.is_symlink():
+                    try:
+                        for ln in seed_id_file.read_text(encoding='utf-8', errors='replace').splitlines():
+                            s = ln.strip()
+                            if refresh_flow.parse_romfs_identity(s) is not None:
+                                exp_id = s
+                                break
+                    except OSError:
+                        pass
+                if not exp_id:
+                    meta_id = build_seed_cache.inspect_seed(seed_root, eff_tid).get('romfs_identity')
+                    if isinstance(meta_id, str) and refresh_flow.parse_romfs_identity(meta_id.strip()) is not None:
+                        exp_id = meta_id.strip()
+            dest_id_file = Path(f'{dest_img}.id')
+            if exp_id:
+                if dest_id_file.is_file() and not dest_id_file.is_symlink():
+                    try:
+                        dest_lines = [ln.strip() for ln in dest_id_file.read_text(encoding='utf-8', errors='replace').splitlines() if ln.strip()]
+                        if exp_id in dest_lines:
+                            return str(dest_img)
+                    except OSError:
+                        pass
+                return str(dest_img) if refresh_flow.matches_romfs_identity(dest_img, exp_id) else ''
+            if dest_id_file.is_file() and not dest_id_file.is_symlink():
+                try:
+                    for ln in dest_id_file.read_text(encoding='utf-8', errors='replace').splitlines():
+                        if refresh_flow.parse_romfs_identity(ln.strip()) is not None:
+                            return str(dest_img)
+                except OSError:
+                    pass
+            return str(dest_img) if refresh_flow.compute_romfs_identity(dest_img) is not None else ''
         try:
             pbc.link_or_copy_file(src_img, dest_img)
             src_id = Path(f'{src_img}.id')
@@ -3334,7 +3398,7 @@ class Model(QObject):
         """Clean staging and emit the completion note for bundled or separate oneGame IPA builds."""
         ipa_exists = bool(self.ipa_path) and Path(self.ipa_path).is_file()
         if separate_romfs:
-            staged_img = self._stage_one_game_separate_romfs(self.effective_work_dir, self.ipa_path) if ipa_exists else ''
+            staged_img = self._stage_one_game_separate_romfs(self.effective_work_dir, self.ipa_path, title_id=tid) if ipa_exists else ''
             if ipa_exists:
                 pbc.clean_work_dir(self.effective_work_dir, remove_extracted_romfs=False)
             if staged_img:
@@ -3614,78 +3678,96 @@ class Model(QObject):
                     )
                     if not one_game_imgs:
                         stage_dir = Path(work_dir, 'tmp', 'ipa-romfs')
+                        stage_existed_before = stage_dir.exists()
                         ipa_cands = [
                             self.ipa_path,
                             lib_game.ipa_path if (lib_game is not None and lib_game.has_ipa) else '',
                             str(Path(out_d, f'{tid}.ipa')),
                         ]
                         extracted_img = self._extract_romfs_from_existing_ipa(
-                            ipa_cands, stage_dir, log_fn=self.log
+                            ipa_cands, stage_dir, log_fn=self.log, cancel_check=_aborted
                         )
-                        if extracted_img is not None:
+                        if extracted_img is not None or (not stage_existed_before and stage_dir.exists()):
                             ipa_romfs_stage_dir = stage_dir
+                        if _aborted():
+                            if ipa_romfs_stage_dir is not None:
+                                shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                            return False, self.t('msg.stopped')
+                        if extracted_img is not None:
                             one_game_imgs.append(extracted_img)
                     for r_img in one_game_imgs:
                         args += ['--romfs-from', str(r_img)]
 
-            seen_prefill: set[tuple[object, ...]] = set()
-            for cand in prefill_cands:
-                c_str = str(cand)
-                c_key = build_seed_cache.file_identity_key(cand)
-                if c_key not in seen_prefill:
-                    seen_prefill.add(c_key)
-                    args += ['--prefill-msl', c_str]
+            try:
+                seen_prefill: set[tuple[object, ...]] = set()
+                for cand in prefill_cands:
+                    c_str = str(cand)
+                    c_key = build_seed_cache.file_identity_key(cand)
+                    if c_key not in seen_prefill:
+                        seen_prefill.add(c_key)
+                        args += ['--prefill-msl', c_str]
 
-            known_bid = cheats_mod.CheatFiles.read_build_id(
-                work_dir=work_dir,
-                ipa_path=lib_game.ipa_path if (lib_game is not None and lib_game.has_ipa) else None,
-                title_id=tid,
-                seed_root=seed_root,
-            )
-            cheat_args, _ = cheats_mod.CheatFiles.prepare_build_cheat_args(
-                title_id=tid,
-                work_dir=work_dir,
-                archive_dir=lib_game.archive_path if (lib_game is not None and lib_game.has_archive) else None,
-                build_id=known_bid,
-                auto_fetch=eff_auto_fetch,
-                supports_cheat_dir=eff_supports_cheat_dir,
-                supports_fetch_cheats=eff_supports_fetch_cheats,
-                explicit_cheat_dir=explicit_cheat_dir or None,
-                explicit_cheat_file=explicit_cheat_file or None,
-                is_ios=not mac_app,
-            )
-            if '--fetch-cheats' in cheat_args:
-                self.log(self.t('msg.fetchCheatsOn') + '\n')
-            args += cheat_args
+                known_bid = cheats_mod.CheatFiles.read_build_id(
+                    work_dir=work_dir,
+                    ipa_path=lib_game.ipa_path if (lib_game is not None and lib_game.has_ipa) else None,
+                    title_id=tid,
+                    seed_root=seed_root,
+                )
+                cheat_args, _ = cheats_mod.CheatFiles.prepare_build_cheat_args(
+                    title_id=tid,
+                    work_dir=work_dir,
+                    archive_dir=lib_game.archive_path if (lib_game is not None and lib_game.has_ipa) else None,
+                    build_id=known_bid,
+                    auto_fetch=eff_auto_fetch,
+                    supports_cheat_dir=eff_supports_cheat_dir,
+                    supports_fetch_cheats=eff_supports_fetch_cheats,
+                    explicit_cheat_dir=explicit_cheat_dir or None,
+                    explicit_cheat_file=explicit_cheat_file or None,
+                    is_ios=not mac_app,
+                )
+                if '--fetch-cheats' in cheat_args:
+                    self.log(self.t('msg.fetchCheatsOn') + '\n')
+                args += cheat_args
 
-            if drive_reused_name:
-                self.log(self.t('imgGuide.driveReused', drive_reused_name) + '\n')
-            self.log(self.t('msg.running', py + ' ' + ' '.join(args)) + '\n')
+                if drive_reused_name:
+                    self.log(self.t('imgGuide.driveReused', drive_reused_name) + '\n')
+                self.log(self.t('msg.running', py + ' ' + ' '.join(args)) + '\n')
 
-            env = pu.child_env()
-            if ipa_kind == 'oneGame' and not mac_app:
-                if eff_separate_romfs:
-                    env['DM_COPY_ROMFS'] = 'NO'
+                env = pu.child_env()
+                if ipa_kind == 'oneGame' and not mac_app:
+                    if eff_separate_romfs:
+                        env.pop('DM_FULL_ROMFS', None)
+                        env['DM_COPY_ROMFS'] = 'NO'
+                    else:
+                        env.pop('DM_COPY_ROMFS', None)
+                        env['DM_FULL_ROMFS'] = '1'
                 else:
-                    env['DM_FULL_ROMFS'] = '1'
-            droot = pu.dotnet_root(dotnet_path) if dotnet_ok else None
-            if droot:
-                env['DOTNET_ROOT'] = droot
-                env['DOTNET_ROOT_ARM64'] = droot
-            if pu.IS_WIN:
-                try:
-                    from .win import shim as wshim
-                    env = wshim.build_env(env, python_exe=py)
-                    cwd = str(wshim.clean_pkg_root(wshim.shim_dir()))
-                    ok_shim, why = wshim.verify_shim(env)
-                    if not ok_shim:
-                        self.log(f'[shim] {why}\n')
-                except Exception as e:
-                    self.log(f'[shim] could not prepare the Windows shim: {e}\n')
-                env['NSPB_REPO'] = eng_path
+                    env.pop('DM_FULL_ROMFS', None)
+                    env.pop('DM_COPY_ROMFS', None)
+                droot = pu.dotnet_root(dotnet_path) if dotnet_ok else None
+                if droot:
+                    env['DOTNET_ROOT'] = droot
+                    env['DOTNET_ROOT_ARM64'] = droot
+                if pu.IS_WIN:
+                    try:
+                        from .win import shim as wshim
+                        env = wshim.build_env(env, python_exe=py)
+                        cwd = str(wshim.clean_pkg_root(wshim.shim_dir()))
+                        ok_shim, why = wshim.verify_shim(env)
+                        if not ok_shim:
+                            self.log(f'[shim] {why}\n')
+                    except Exception as e:
+                        self.log(f'[shim] could not prepare the Windows shim: {e}\n')
+                    env['NSPB_REPO'] = eng_path
 
-            if _aborted():
-                return False, self.t('msg.stopped')
+                if _aborted():
+                    if ipa_romfs_stage_dir is not None:
+                        shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                    return False, self.t('msg.stopped')
+            except BaseException:
+                if ipa_romfs_stage_dir is not None:
+                    shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                raise
 
             ok = False
             proc: subprocess.Popen | None = None
@@ -3825,7 +3907,8 @@ class Model(QObject):
         info = self.fast_refresh_status(tid, out_dir=out_dir)
         if info.get('can_refresh') and info.get('valid'):
             return True, ''
-        if work_dir and os.path.isdir(work_dir) and info.get('needs_adopt'):
+        eff_work_dir = work_dir or info.get('work_dir') or ''
+        if eff_work_dir and os.path.isdir(eff_work_dir) and info.get('needs_adopt'):
             return True, ''
         return False, self.t('cheats.fastBakeNoSeed')
 
@@ -3835,17 +3918,22 @@ class Model(QObject):
         *,
         cheat_dir: str | None = None,
         cheat_file: str | None = None,
+        work_dir: str | None = None,
         out_dir: str | None = None,
         game_name: str = '',
         separate_romfs: bool | None = None,
     ) -> tuple[bool, str]:
         """Launch a ~10s fast refresh focused on baking the user's selected iOS cheats."""
-        ok, why = self.can_fast_bake_cheats(title_id, out_dir=out_dir)
+        tid = (title_id or '').strip().upper()
+        resolved_out_dir = out_dir
+        if not (resolved_out_dir or '').strip() and work_dir and tid and Path(work_dir).name.upper() == f'{tid}_BUILD':
+            resolved_out_dir = str(Path(work_dir).parent)
+        ok, why = self.can_fast_bake_cheats(title_id, work_dir=work_dir, out_dir=resolved_out_dir)
         if not ok:
             return False, why
         self.start_fast_refresh(
             title_id,
-            out_dir=out_dir,
+            out_dir=resolved_out_dir,
             game_name=game_name,
             target='ios',
             auto_fetch_cheats=False,
@@ -3900,6 +3988,7 @@ class Model(QObject):
                     self._queued_auto_fetch_cheats = queued_fetch
                     self._queued_cheat_dir = queued_cdir
                     self._queued_cheat_file = queued_cfile
+                    self._queued_separate_romfs = queued_sep_romfs
                 QMetaObject.invokeMethod(
                     self, '_build_after_sync', Qt.QueuedConnection, Q_ARG(bool, ok), Q_ARG(str, title_id or '')
                 )
@@ -4416,9 +4505,14 @@ class Model(QObject):
             env = pu.child_env()
             if self.ipa_kind == 'oneGame' and not mac_app:
                 if eff_separate_romfs:
+                    env.pop('DM_FULL_ROMFS', None)
                     env['DM_COPY_ROMFS'] = 'NO'
                 else:
+                    env.pop('DM_COPY_ROMFS', None)
                     env['DM_FULL_ROMFS'] = '1'
+            else:
+                env.pop('DM_FULL_ROMFS', None)
+                env.pop('DM_COPY_ROMFS', None)
             droot = pu.dotnet_root(self.dotnet_path) if self.dotnet_ok else None
             if droot:
                 env['DOTNET_ROOT'] = droot

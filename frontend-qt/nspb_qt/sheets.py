@@ -1010,6 +1010,7 @@ class CheatsDialog(QDialog):
             self.game.title_id,
             cheat_dir=self.folder,
             cheat_file=cheat_file,
+            work_dir=self.game.work_dir,
             out_dir=self.game.output_dir or self.m.out_dir,
             game_name=self.game.name,
         )

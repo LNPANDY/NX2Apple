@@ -1113,7 +1113,7 @@
   "fail.keysOld.what": "你的 prod.keys 文件比这个游戏旧。",
   "fail.metalToolchain.next": "请在终端运行 xcodebuild -downloadComponent MetalToolchain 或在“设置”中安装 Metal 组件，然后再重新构建。",
   "fail.metalToolchain.what": "Xcode 缺少编译着色器所需的 Metal 工具链组件。",
-  "fail.noFastRefreshRomfs.next": "可在安装卡片中开启“分离游戏数据 (romfs.img)”、保留包含游戏数据的 .ipa 或 romfs.img 文件，或使用原游戏包重新构建一次。",
+  "fail.noFastRefreshRomfs.next": "可在安装卡片中开启“外置游戏数据 (romfs.img)”、保留包含游戏数据的 .ipa 或 romfs.img 文件，或使用原游戏包重新构建一次。",
   "fail.noFastRefreshRomfs.what": "快刷未能找到匹配当前单游戏独立 IPA 的 romfs.img 游戏数据。",
   "fail.noIOSShaders.next": "打开“设置”检查“依赖”列表中的每一项（重点确认 Visual C++ 运行库与 Metal Developer Tools for Windows 是否正常）。也可查看 _build 目录下 logs/dmsh_build.log 中的具体编译器报错，修复后重新构建。",
   "fail.noIOSShaders.what": "iOS 着色器编译阶段未能产出任何可用的 .metallib 着色器库。",

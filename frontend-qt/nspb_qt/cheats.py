@@ -22,6 +22,7 @@ from typing import Any, Callable
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 
 from . import archive_guard as _ag
 from .win import toolchain as _tc
@@ -937,7 +938,7 @@ class CheatFiles:
                         continue
                     bid = m.group(1).upper()
                     staged[bid] = b''.join(chunks)
-        except (zipfile.BadZipFile, _ag.ArchiveSafetyError, OSError, ValueError):
+        except (zipfile.BadZipFile, _ag.ArchiveSafetyError, OSError, ValueError, RuntimeError, NotImplementedError, EOFError, zlib.error):
             return 0, [bn]
 
         imported = 0

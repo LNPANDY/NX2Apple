@@ -9272,6 +9272,8 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                 cwd = k.get('cwd')
                 calls.append((args, cwd))
                 if '-x' in args and 'metal-header' in args:
+                    if cwd is not None:
+                        self.assertFalse((Path(cwd) / '.origin').exists(), 'must not write .origin before .pch is produced')
                     h_idx = args.index('metal-header') + 1
                     h_arg = Path(cwd, args[h_idx]) if cwd and not Path(args[h_idx]).is_absolute() else Path(args[h_idx])
                     self.assertTrue(h_arg.is_file(), f'missing prefix.h at {h_arg}')
@@ -9329,6 +9331,7 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                     self.assertEqual(rc_zh_pch, 0)
                     persisted_hdr = Path(zh_pch.read_text(encoding='utf-8').strip())
                     self.assertTrue(persisted_hdr.is_file(), 'staged prefix.h must persist after PCH compile')
+                    self.assertTrue((persisted_hdr.parent / '.origin').is_file(), '.origin must be written once .pch lands')
                     self.assertTrue(str(persisted_hdr).isascii() and ' ' not in str(persisted_hdr))
 
                     rc_zh_use = xcrun_shim.main([
@@ -9362,6 +9365,7 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
                 "_tc.metal_tool = lambda tool, sdk='macosx': Path(f'C:/metal/{tool}.exe')\n"
                 "res_pch = sitecustomize._resolve(['-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0', '-x', 'metal-header', 'C:/w/prefix.h', '-o', 'C:/w/prefix.pch'])\n"
                 "assert res_pch is not None and res_pch[0].endswith('metal.exe'), res_pch\n"
+                "assert '-target' in res_pch and 'air64-apple-ios18.0' in res_pch, res_pch\n"
                 "res_lib = sitecustomize._resolve(['-sdk', 'iphoneos', 'metal', '-mios-version-min=18.0', 'C:/w/a.metal', '-o', 'C:/w/a.metallib'])\n"
                 "assert res_lib is None, res_lib\n"
             )

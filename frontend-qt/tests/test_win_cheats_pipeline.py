@@ -317,6 +317,22 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
         self.assertEqual(c_big, 0)
         self.assertEqual(r_big, [f'{bid_ok1}.txt'])
 
+        # 5. Encrypted / unsupported-method / corrupt-deflate .zip is rejected safely without crashing
+        import zlib
+        from unittest import mock as _mock
+        enc_zip = self.dir / 'encrypted.zip'
+        with zipfile.ZipFile(enc_zip, 'w') as zf:
+            zf.writestr(f'{tid}/cheats/{bid_ok1}.txt', '[Enc]\n04000000 00001000 00000001\n')
+        for exc in (
+            RuntimeError('File is encrypted, password required for extraction'),
+            NotImplementedError('That compression method is not supported'),
+            zlib.error('Error -3 while decompressing data'),
+        ):
+            with _mock.patch.object(zipfile.ZipFile, 'open', side_effect=exc):
+                c_enc, r_enc = ch.CheatFiles.import_paths([str(enc_zip)], str(self.dir / 'dest_enc'), tid)
+            self.assertEqual(c_enc, 0)
+            self.assertEqual(r_enc, ['encrypted.zip'])
+
     def test_selective_bake_filter_and_build_args_and_queue_roundtrip(self) -> None:
         tid = '01007EF00011E000'
         bid = '0123456789ABCDEF'
