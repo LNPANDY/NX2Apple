@@ -1,4 +1,4 @@
-From 70b0832d0a9635ed94b7025ced6233ae45ae53dd Mon Sep 17 00:00:00 2001
+From ab5fa83c36062fdda2bd8954ce7549d1bc6439d9 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:17:24 +0800
 Subject: [PATCH] cheats/ios: add offline trampolines, VM-driven conditional
@@ -16,7 +16,7 @@ Issue: none
  dm/host/hle_hid.c                  |   19 +-
  dm/host/loader.c                   |    8 +
  dm/host/tests/t_cheats.c           |  216 ++-
- dm/host/tests/t_hid.c              |   35 +
+ dm/host/tests/t_hid.c              |   37 +
  dm/ios/tools/build_ipa.sh          |    2 +
  dm/tools/cheat_bake.py             | 2050 ++++++++++++++++++++++++++++
  dm/tools/cheat_fetch.py            |  553 ++++++++
@@ -25,7 +25,7 @@ Issue: none
  dm/tools/tests/test_cheat_fetch.py |  311 +++++
  dm/tools/tests/test_ipa_tables.py  |   28 +
  scripts/build_ipa_from_nsp.py      |  104 +-
- 15 files changed, 5048 insertions(+), 37 deletions(-)
+ 15 files changed, 5050 insertions(+), 37 deletions(-)
  create mode 100644 dm/tools/cheat_bake.py
  create mode 100755 dm/tools/cheat_fetch.py
  create mode 100644 dm/tools/tests/test_cheat_bake.py
@@ -1448,13 +1448,13 @@ index f3eff1f3..619fc2cf 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index d3a45a7d..f3b6c98e 100644
+index f77e3eae..9747d49b 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2234,6 +2234,40 @@ static void t_joy_single_detach_clears_latch(void) {
-     dm_joy_set(0, 0, 0, 0, 0);
-     dm_joy_attach(0, 0);
+@@ -2238,6 +2238,42 @@ static void t_joy_single_detach_clears_latch(void) {
      h_hid_SetStyles(0xffffffffu);
+ }
+ 
 +static void t_cheats_keys(void) {
 +    dm_input_hold(0);
 +    dm_input_set(0, 0, 0, 0, 0);
@@ -1489,10 +1489,12 @@ index d3a45a7d..f3b6c98e 100644
 +    dm_pad_set_player(1, 0, 0, 0, 0, 0);
 +    script_set(0, 0, 0, 0, 0);
 +    CHECK(dm_cheats_keys() == 0, "cheats_keys: clearing all sources returns 0");
- }
- 
++}
++
  int main(void) {
-@@ -2379,6 +2413,7 @@ int main(void) {
+     CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
+     setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
+@@ -2381,6 +2417,7 @@ int main(void) {
      t_hid_teardown_joy_state();
      t_joy_hold_type();
      t_joy_single_detach_clears_latch();

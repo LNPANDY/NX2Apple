@@ -1,4 +1,4 @@
-From 626b0f72bc044e14a34c5fe2da9daac7a8a69995 Mon Sep 17 00:00:00 2001
+From 285c1997ad8de4ea17c057e893c96a800678ce5f Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:59 +0800
 Subject: [PATCH] controllers: radial deadzones, Mac followups, prefs domain,
@@ -14,9 +14,9 @@ Issue: none
  dm/host/input_preferences_mac.h   |   2 +-
  dm/host/tests/Makefile            |   5 +-
  dm/host/tests/t_controllers_mac.m |  42 ++++++++-
- dm/host/tests/t_hid.c             |  99 ++++++++++++++++++++++
+ dm/host/tests/t_hid.c             | 101 ++++++++++++++++++++++
  dm/host/tests/t_stick_deadzone.c  | 136 +++++++++++++++++++++++++++++-
- 6 files changed, 340 insertions(+), 21 deletions(-)
+ 6 files changed, 342 insertions(+), 21 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
 index 53c34f2f..2e6308d7 100644
@@ -282,13 +282,13 @@ index d1faea1c..408e2a40 100644
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 17327812..d3a45a7d 100644
+index 17327812..f77e3eae 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2137,6 +2137,103 @@ static void t_hid_teardown_joy_state(void) {
-     CHECK(atomic_load(&g_single_mask) == 0, "teardown clears single-Joy-Con assignment mask");
-     CHECK(atomic_load(&g_joy_rejoin[0]) == 0, "teardown clears Joy-Con rejoin timer");
+@@ -2139,6 +2139,105 @@ static void t_hid_teardown_joy_state(void) {
      CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
+ }
+ 
 +// SetNpadJoyHoldType (0 = Vertical, 1 = Horizontal): single Joy-Con whole-controller fallback (KIND_PAD) rotates sideways only when Horizontal, while native JoyLeft/JoyRight/JoyDual stay upright per Horizon OS
 +static void t_joy_hold_type(void) {
 +    g_mode = 1; ids((uint32_t[]){0, 1, 2, 3}, 4);
@@ -386,10 +386,12 @@ index 17327812..d3a45a7d 100644
 +    dm_joy_set(0, 0, 0, 0, 0);
 +    dm_joy_attach(0, 0);
 +    h_hid_SetStyles(0xffffffffu);
- }
- 
++}
++
  int main(void) {
-@@ -2280,6 +2377,8 @@ int main(void) {
+     CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
+     setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
+@@ -2280,6 +2379,8 @@ int main(void) {
      t_bind_gap();
      t_applet_input();
      t_hid_teardown_joy_state();

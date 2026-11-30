@@ -1,4 +1,4 @@
-From 5cc2b5cf1538627e229a1099c4ef7ab75680c4ed Mon Sep 17 00:00:00 2001
+From 890bc4535d3a793b29c3ded329129859c9ae3dd1 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:57 +0800
 Subject: [PATCH] ios: full host teardown, ObjC class isolation, and async
