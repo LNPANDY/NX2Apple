@@ -1,29 +1,28 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
-Date: Tue, 1 Dec 2026 06:37:52 +0800
+Date: Tue, 1 Dec 2026 06:53:02 +0800
 Subject: [PATCH] mac: localize game menus across 10 languages and add live
  in-game settings
 
 Upstream-Status: pending
 Reason: Localize the Mac game menu bar and panels across 10 languages and add live in-game settings
 Issue: none
-
 ---
  dm/gfx/nvn/nvn_mtl.m               |   13 +-
  dm/host/controllers_mac.m          |  106 +-
- dm/host/front_mac.m                |  656 ++++++++----
+ dm/host/front_mac.m                |  671 ++++++++----
  dm/host/front_mac_settings.h       |   86 ++
  dm/host/hle.h                      |    2 +
  dm/host/hle_audio.c                |    8 +-
- dm/host/mac_menu_l10n.h            |  220 ++++
+ dm/host/mac_menu_l10n.h            |  229 +++++
  dm/host/tests/Makefile             |    7 +-
  dm/host/tests/t_audio_spsc.c       |   41 +-
- dm/host/tests/t_mac_menu_l10n.m    |  135 +++
+ dm/host/tests/t_mac_menu_l10n.m    |  143 +++
  dm/mac/launcher.c                  |   12 +-
  dm/mac/mac_menu_l10n.json          | 1512 ++++++++++++++++++++++++++++
  dm/mac/pack_app.py                 |    3 +-
  dm/tools/tests/test_nsp_mac_app.py |   15 +-
- 14 files changed, 2610 insertions(+), 206 deletions(-)
+ 14 files changed, 2641 insertions(+), 207 deletions(-)
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
  create mode 100644 dm/host/tests/t_mac_menu_l10n.m
@@ -60,7 +59,7 @@ index faa0f36..d9b4455 100644
  }
  static void present_cover(double w, double h, NSUInteger r[4], double dw, double dh) {
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index 8dbcb20..281263b 100644
+index 8dbcb20..0855799 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -18,6 +18,7 @@
@@ -209,7 +208,7 @@ index 8dbcb20..281263b 100644
 +        ? dm_mac_menu_str("controllers.noteFixed", @"Standard buttons are fixed by the launch environment or env.txt for this run. Extra inputs remain configurable for this model.")
 +        : input_preferences_enabled()
 +            ? dm_mac_menu_str("controllers.noteSaved", @"Standard button choices apply to every controller for this game and are shared with launchers. Extra inputs, trackpads and motion are saved per model.")
-+            : dm_mac_menu_str("controllers.noteSession", @"Saved choices are disabled. Changes apply only to this session. Standard buttons apply to every controller, extra inputs apply to this model.");
++            : dm_mac_menu_str("controllers.noteSession", @"Saved choices are disabled. Changes apply only to this session. Standard buttons apply to every controller, and extra inputs apply to this model.");
      self.importLegacy.hidden=!g_legacy_maps[self.selected.model ?: @""];
      self.importLegacy.enabled=self.selected && !g_map_fixed;
      for(NSButton *preset in self.presets) preset.enabled=self.selected && !g_map_fixed;
@@ -238,7 +237,7 @@ index 8dbcb20..281263b 100644
  }
  void front_controllers_start(void) {
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 85ae5b4..87c513f 100644
+index 85ae5b4..47bda70 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -14,10 +14,13 @@
@@ -306,7 +305,11 @@ index 85ae5b4..87c513f 100644
 +            }
 +        }
 +        break;
-+    }
+     }
+-    CFStringRef v = CFStringCreateWithFormat(NULL, NULL, CFSTR("%d"), mode);
+-    int listed = values && CFGetTypeID(values) == CFArrayGetTypeID() && CFArrayContainsValue(values, CFRangeMake(0, CFArrayGetCount(values)), v);
+-    if (!dom || !listed) { LOG("front end: HDR %s for this run (the app's settings do not list it to keep)", k_hdr_titles[mode].UTF8String); CFRelease(v); return; }
+-    CFPreferencesSetAppValue(CFSTR("launcher.DM_HDR"), mode ? v : NULL, dom); CFPreferencesAppSynchronize(dom); CFRelease(v);
 +    if (!listed) {
 +        CFTypeRef values = NULL;
 +        CFTypeRef rules = b ? CFBundleGetValueForInfoDictionaryKey(b, CFSTR("DMSettings")) : NULL;
@@ -316,11 +319,7 @@ index 85ae5b4..87c513f 100644
 +        }
 +        CFStringRef v = (__bridge CFStringRef)val_str;
 +        if (values && CFGetTypeID(values) == CFArrayGetTypeID() && CFArrayContainsValue(values, CFRangeMake(0, CFArrayGetCount(values)), v)) listed = YES;
-     }
--    CFStringRef v = CFStringCreateWithFormat(NULL, NULL, CFSTR("%d"), mode);
--    int listed = values && CFGetTypeID(values) == CFArrayGetTypeID() && CFArrayContainsValue(values, CFRangeMake(0, CFArrayGetCount(values)), v);
--    if (!dom || !listed) { LOG("front end: HDR %s for this run (the app's settings do not list it to keep)", k_hdr_titles[mode].UTF8String); CFRelease(v); return; }
--    CFPreferencesSetAppValue(CFSTR("launcher.DM_HDR"), mode ? v : NULL, dom); CFPreferencesAppSynchronize(dom); CFRelease(v);
++    }
 +    if (!dom || !listed) { LOG("front end: HDR %s for this run (the app's settings do not list it to keep)", k_hdr_log_names[mode]); return; }
 +    dm_mac_setting_persist_choice((__bridge NSString *)dom, "DM_HDR", val_str, def_str);
      if (hdr_listed(getenv("DM_ENV_FILE_KEYS")) || hdr_listed(getenv("DM_ENV_LAUNCH_KEYS")))
@@ -404,7 +403,7 @@ index 85ae5b4..87c513f 100644
      return YES;
  }
  - (void)sendNmouse:(NSEvent *)e wheelX:(int)wx wheelY:(int)wy {
-@@ -945,8 +996,82 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
+@@ -945,8 +996,83 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
      ((guest_arg *)p)->fn(); LOG("guest thread finished"); exit(0);
  }
  
@@ -476,8 +475,9 @@ index 85ae5b4..87c513f 100644
 +        (void)t;
 +        uint64_t n = mtl_present_count();
 +        double now = CACurrentMediaTime();
-+        if (now - t0 < 1.5 && g_fps_badge.label) {
-+            g_fps_badge.label.stringValue = [NSString stringWithFormat:@"%.0f fps", (n - n0) / (now - t0)];
++        double dt = now - t0;
++        if (dt > 0.05 && dt < 1.5 && n >= n0 && g_fps_badge.label) {
++            g_fps_badge.label.stringValue = [NSString stringWithFormat:@"%.0f fps", (n - n0) / dt];
 +        }
 +        n0 = n;
 +        t0 = now;
@@ -489,7 +489,7 @@ index 85ae5b4..87c513f 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -984,45 +1109,41 @@ static BOOL cheat_has_row(int i) {
+@@ -984,45 +1110,41 @@ static BOOL cheat_has_row(int i) {
      return !(f & (DM_CHEAT_PAIR_OFF | DM_CHEAT_SECTION_START | DM_CHEAT_SECTION_END));
  }
  
@@ -521,7 +521,7 @@ index 85ae5b4..87c513f 100644
 -    if (f & DM_CHEAT_PAIR_ON) [t appendString:@"\nSwitching it off puts the game's original code back."];
 -    if (f & DM_CHEAT_WEAK) [t appendString:@"\nResolved weakly for this build: check its effect."];
 +    if (f & DM_CHEAT_HOST) [t appendFormat:@"\n%@", dm_mac_menu_str("cheats.tipHost", @"Run by nxnative itself: keeps the highest value seen since it was turned on.")];
-+    if (f & DM_CHEAT_ONCE) [t appendFormat:@"\n%@", dm_mac_menu_str("cheats.tipOnce", @"Applied once: writes one pass, then turns itself off.")];
++    if (f & DM_CHEAT_ONCE) [t appendFormat:@"\n%@", dm_mac_menu_str("cheats.tipOnce", @"Applied once: it writes one pass, then turns itself off.")];
 +    if (f & DM_CHEAT_PAIR_ON) [t appendFormat:@"\n%@", dm_mac_menu_str("cheats.tipPair", @"Switching it off puts the game's original code back.")];
 +    if (f & DM_CHEAT_WEAK) [t appendFormat:@"\n%@", dm_mac_menu_str("cheats.tipWeak", @"Resolved weakly for this build: check its effect.")];
      return t;
@@ -546,7 +546,7 @@ index 85ae5b4..87c513f 100644
  static void cheats_open_folder(void) {
      const char *dir = dm_cheats_dir_path();
      if (dir && *dir) { mkdir(dir, 0755); [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:@(dir)]]; }
-@@ -1099,98 +1220,284 @@ - (BOOL)isFlipped { return YES; }
+@@ -1099,98 +1221,296 @@ - (BOOL)isFlipped { return YES; }
  @interface DmCheatsMenuDelegate : NSObject <NSMenuDelegate>
  @end
  @implementation DmCheatsMenuDelegate
@@ -734,7 +734,6 @@ index 85ae5b4..87c513f 100644
 +    if (dm_mac_setting_lock("DM_OPMODE") != DM_MAC_SETTING_EDITABLE) return;
 +    int mode = item.tag ? 1 : 0;
 +    dm_set_opmode(mode);
-+    setenv("DM_OPMODE", mode ? "1" : "0", 1);
 +    NSString *def = dm_mac_setting_default_in("DM_OPMODE", dm_profile()->opmode ? @"1" : @"0", nil);
 +    dm_mac_setting_persist_choice(nil, "DM_OPMODE", mode ? @"1" : @"0", def);
 +    LOG("front end: console mode %s (in-game menu)", mode ? "docked" : "handheld");
@@ -745,7 +744,6 @@ index 85ae5b4..87c513f 100644
 +    int fill = item.tag ? 1 : 0;
 +    atomic_store_explicit(&g_picture_fill, fill, memory_order_relaxed);
 +    mtl_set_present_fill(fill);
-+    setenv("DM_PICTURE_FIT", fill ? "fill" : "fit", 1);
 +    NSString *def = dm_mac_setting_default_in("DM_PICTURE_FIT", @"fit", nil);
 +    dm_mac_setting_persist_choice(nil, "DM_PICTURE_FIT", fill ? @"fill" : @"fit", def);
 +    LOG("front end: picture %s (in-game menu)", fill ? "Fill" : "Fit");
@@ -756,7 +754,6 @@ index 85ae5b4..87c513f 100644
 +    if (dm_mac_setting_lock("DM_SHOW_FPS") != DM_MAC_SETTING_EDITABLE) return;
 +    int next = !g_fps_on;
 +    fps_overlay_set(next);
-+    setenv("DM_SHOW_FPS", next ? "1" : "0", 1);
 +    dm_mac_setting_persist_choice(nil, "DM_SHOW_FPS", next ? @"1" : @"0", @"0");
 +    if (!next) LOG("front end: frame-rate counter off");
 +}
@@ -766,7 +763,6 @@ index 85ae5b4..87c513f 100644
 +    if (!hud_live_available() || dm_mac_setting_lock("DM_METAL_HUD") != DM_MAC_SETTING_EDITABLE) return;
 +    int next = !g_hud_on;
 +    g_hud_on = next;
-+    setenv("DM_METAL_HUD", next ? "1" : "0", 1);
 +    if (g_layer) g_layer.developerHUDProperties = @{@"mode": next ? @"default" : @"disabled"};
 +    NSString *def = dm_mac_setting_default_in("DM_METAL_HUD", @"0", nil);
 +    dm_mac_setting_persist_choice(nil, "DM_METAL_HUD", next ? @"1" : @"0", def);
@@ -778,7 +774,6 @@ index 85ae5b4..87c513f 100644
 +    if (dm_mac_setting_lock("DM_RUMBLE") != DM_MAC_SETTING_EDITABLE) return;
 +    int next = !dm_haptics_enabled();
 +    dm_haptics_set_enabled(next);
-+    setenv("DM_RUMBLE", next ? "1" : "0", 1);
 +    NSString *def = dm_mac_setting_default_in("DM_RUMBLE", @"1", nil);
 +    dm_mac_setting_persist_choice(nil, "DM_RUMBLE", next ? @"1" : @"0", def);
 +    LOG("front end: game rumble %s (in-game menu)", next ? "on" : "off");
@@ -823,12 +818,12 @@ index 85ae5b4..87c513f 100644
 +    panel.allowedContentTypes = binType ? @[binType, UTTypeData] : @[UTTypeData];
      [panel beginWithCompletionHandler:^(NSModalResponse r) {
 -        if (r != NSModalResponseOK || !panel.URL) return;
+-        int rc = dm_amiibo_scan(panel.URL.fileSystemRepresentation);
 +        if (g_win) [g_win makeKeyWindow];
 +        if (r != NSModalResponseOK || !panel.URL || !panel.URL.isFileURL) return;
-+        BOOL isDir = NO;
-+        NSString *path = panel.URL.path;
-+        if (!path.length || ![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&isDir] || isDir ||
-+            ![NSFileManager.defaultManager isReadableFileAtPath:path]) {
++        const char *fs_path = panel.URL.fileSystemRepresentation;
++        struct stat st;
++        if (!fs_path || !*fs_path || lstat(fs_path, &st) != 0) {
 +            NSAlert *a = [NSAlert new];
 +            a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
 +            a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
@@ -837,7 +832,25 @@ index 85ae5b4..87c513f 100644
 +            if (g_win) [g_win makeKeyWindow];
 +            return;
 +        }
-         int rc = dm_amiibo_scan(panel.URL.fileSystemRepresentation);
++        if (!S_ISREG(st.st_mode) || st.st_size < 520 || st.st_size > 4096) {
++            NSAlert *a = [NSAlert new];
++            a.messageText = dm_mac_menu_str("amiibo.invalidFileTitle", @"Not an amiibo dump");
++            a.informativeText = dm_mac_menu_str("amiibo.invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
++            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++            [a runModal];
++            if (g_win) [g_win makeKeyWindow];
++            return;
++        }
++        if (access(fs_path, R_OK) != 0) {
++            NSAlert *a = [NSAlert new];
++            a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
++            a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
++            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++            [a runModal];
++            if (g_win) [g_win makeKeyWindow];
++            return;
++        }
++        int rc = dm_amiibo_scan(fs_path);
          if (rc <= 0) {
              NSAlert *a = [NSAlert new];
 -            a.messageText = rc < 0 ? @"Amiibo already on the reader" : @"Not an amiibo dump";
@@ -863,7 +876,7 @@ index 85ae5b4..87c513f 100644
  
  @implementation DmCheatsPanel {
      NSPanel *_panel;              // created once in show, kept for the process's lifetime
-@@ -1241,12 +1548,12 @@ - (void)makePanel {
+@@ -1241,12 +1561,12 @@ - (void)makePanel {
                                                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                          | NSWindowStyleMaskUtilityWindow
                                                    backing:NSBackingStoreBuffered defer:NO];
@@ -882,12 +895,12 @@ index 85ae5b4..87c513f 100644
      _panel.minSize = NSMakeSize(360, 260);
      _panel.delegate = self;
      NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-@@ -1260,14 +1567,14 @@ - (void)makePanel {
+@@ -1260,14 +1580,14 @@ - (void)makePanel {
      _header.translatesAutoresizingMaskIntoConstraints = NO;
      _header.lineBreakMode = NSLineBreakByTruncatingTail;
      [_header setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 -    NSTextField *safeText = panel_note(@"Last run ended unexpectedly with cheats on: all are off.");
-+    NSTextField *safeText = panel_note(dm_mac_menu_str("cheats.safeBanner", @"Last run ended unexpectedly with cheats on: all are off."));
++    NSTextField *safeText = panel_note(dm_mac_menu_str("cheats.safeBanner", @"Last run ended unexpectedly with cheats on, so all are off."));
      safeText.textColor = NSColor.systemOrangeColor;
 -    _safeRow = panel_hrow(@[safeText, panel_button(@"Restore", self, @selector(restoreSafe:))]);
 -    _master = [NSButton checkboxWithTitle:@"Cheats On" target:self action:@selector(toggleMaster:)];
@@ -903,7 +916,7 @@ index 85ae5b4..87c513f 100644
      _search.delegate = self;
      _search.sendsSearchStringImmediately = YES;
      [_search setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-@@ -1291,22 +1598,26 @@ - (void)makePanel {
+@@ -1291,22 +1611,26 @@ - (void)makePanel {
          [_stack.leadingAnchor constraintEqualToAnchor:_doc.leadingAnchor],
          [_stack.trailingAnchor constraintEqualToAnchor:_doc.trailingAnchor],
          [_doc.leadingAnchor constraintEqualToAnchor:_scroll.contentView.leadingAnchor],
@@ -935,7 +948,7 @@ index 85ae5b4..87c513f 100644
      // the header, the safe-mode line and the toolbar in one column: a stack view detaches a hidden view, so the safe-mode
      // line takes no room while it is hidden
      NSStackView *top = [NSStackView stackViewWithViews:@[_header, _safeRow, tools]];
-@@ -1493,8 +1804,8 @@ - (void)findCheats:(NSButton *)b {
+@@ -1493,8 +1817,8 @@ - (void)findCheats:(NSButton *)b {
      if (_finding) return;
      _finding = YES;
      NSString *title = b.title;
@@ -946,7 +959,7 @@ index 85ae5b4..87c513f 100644
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
          dispatch_async(dispatch_get_main_queue(), ^{
-@@ -1504,38 +1815,30 @@ - (void)findCheats:(NSButton *)b {
+@@ -1504,38 +1828,30 @@ - (void)findCheats:(NSButton *)b {
          });
      });
  }
@@ -989,7 +1002,7 @@ index 85ae5b4..87c513f 100644
      NSString *dir = engine_str(dirc), *build = engine_str(dm_cheats_build());
      NSString *tid = [NSString stringWithFormat:@"%016llX", (unsigned long long)dm_profile()->program_id];
      NSFileManager *fm = NSFileManager.defaultManager;
-@@ -1548,18 +1851,20 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
+@@ -1548,18 +1864,20 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
          else {
              NSString *stem = name.length >= 16 ? [name substringToIndex:16].uppercaseString : @"";
              BOOL hex = stem.length == 16 && [stem rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEF"].invertedSet].location == NSNotFound;
@@ -1016,7 +1029,7 @@ index 85ae5b4..87c513f 100644
              NSString *bak = [path stringByAppendingString:@".bak"];
              [fm removeItemAtPath:bak error:nil];
              [fm moveItemAtPath:path toPath:bak error:nil];
-@@ -1574,8 +1879,6 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
+@@ -1574,8 +1892,6 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
  
  // ---- the rows ----
  
@@ -1025,7 +1038,7 @@ index 85ae5b4..87c513f 100644
  - (NSView *)cheatRow:(int)i {
      int kind = dm_cheat_kind_at(i), f = dm_cheat_flags_at(i);
      NSString *title = cheat_row_title(i), *tip = cheat_row_tip(i);
-@@ -1587,7 +1890,7 @@ - (NSView *)cheatRow:(int)i {
+@@ -1587,7 +1903,7 @@ - (NSView *)cheatRow:(int)i {
          _labels[@(i)] = l;
          [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
          [views addObject:l];
@@ -1034,7 +1047,7 @@ index 85ae5b4..87c513f 100644
          b.controlSize = NSControlSizeSmall;
      } else {
          b = [NSButton checkboxWithTitle:title target:self action:@selector(cheatClicked:)];
-@@ -1602,16 +1905,16 @@ - (NSView *)cheatRow:(int)i {
+@@ -1602,16 +1918,16 @@ - (NSView *)cheatRow:(int)i {
          NSTextField *v = [NSTextField textFieldWithString:@""];
          char cur[64]; if (dm_cheat_value_get(i, cur, sizeof cur)) v.stringValue = @(cur);
          v.placeholderString = @(dm_cheat_value_bounds(i));
@@ -1050,11 +1063,11 @@ index 85ae5b4..87c513f 100644
 +    NSImage *icon = [NSImage imageWithSystemSymbolName:@"info.circle" accessibilityDescription:dm_mac_menu_str("cheats.detailsLabel", @"Details")];
      NSButton *info = icon ? [NSButton buttonWithImage:icon target:self action:@selector(infoClicked:)] : [NSButton buttonWithTitle:@"i" target:self action:@selector(infoClicked:)];
 -    info.bordered = NO; info.tag = i; info.toolTip = @"Show what it writes now, and its note";
-+    info.bordered = NO; info.tag = i; info.toolTip = dm_mac_menu_str("cheats.detailsTip", @"Show what it writes now, and its note");
++    info.bordered = NO; info.tag = i; info.toolTip = dm_mac_menu_str("cheats.detailsTip", @"Show what it writes now and its note");
      [views addObject:info];
      return panel_hrow(views);
  }
-@@ -1661,14 +1964,14 @@ - (void)rebuildRows {
+@@ -1661,14 +1977,14 @@ - (void)rebuildRows {
          else [_stack addArrangedSubview:[self cheatRow:i]];
      }
      for (int i = 0, n = dm_cheats_nskipped(); i < n; i++)
@@ -1074,7 +1087,7 @@ index 85ae5b4..87c513f 100644
          }
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
-@@ -1690,8 +1993,8 @@ - (void)copyCompile:(NSButton *)b {
+@@ -1690,8 +2006,8 @@ - (void)copyCompile:(NSButton *)b {
                       shell_quote([dir stringByAppendingPathComponent:engine_str(dm_cheats_source((int)b.tag))]), engine_str(dm_cheats_build()), shell_quote(dir)];
      [NSPasteboard.generalPasteboard clearContents];
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
@@ -1085,7 +1098,7 @@ index 85ae5b4..87c513f 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1746,7 +2049,7 @@ - (void)updateSelectButtons {
+@@ -1746,7 +2062,7 @@ - (void)updateSelectButtons {
  // master switch and safe-mode controls
  - (void)fillHeader {
      const char *dir = dm_cheats_dir_path();
@@ -1094,7 +1107,7 @@ index 85ae5b4..87c513f 100644
      for (int i = 0, c = dm_cheats_ncheats(); i < c; i++) {
          int kind = dm_cheat_kind_at(i);
          if (!cheat_has_row(i) || kind == 3) continue;
-@@ -1754,10 +2057,12 @@ - (void)fillHeader {
+@@ -1754,10 +2070,12 @@ - (void)fillHeader {
          n++; on += kind == 0 && dm_cheat_on_at(i);
      }
      NSString *build = build_label(dm_cheats_build(), dm_cheats_version());
@@ -1111,7 +1124,7 @@ index 85ae5b4..87c513f 100644
      _header.toolTip = engine_str(dm_cheats_report());
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
-@@ -1864,12 +2169,14 @@ void front_run(void (*guest)(void)) {
+@@ -1864,12 +2182,14 @@ void front_run(void (*guest)(void)) {
          const char *fs = getenv("DM_FULLSCREEN");   // 1 (or any value but 0): start in fullscreen; 0, the settings window's Window, or unset: a window
          int want_fs = fs && strcmp(fs, "0");
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
@@ -1130,7 +1143,7 @@ index 85ae5b4..87c513f 100644
          const char *want_scr = getenv("DM_SCREEN");
          if (want_scr && *want_scr) {
              NSScreen *on = nil; char *end = NULL; unsigned long id = strtoul(want_scr, &end, 10);
-@@ -1884,63 +2191,72 @@ void front_run(void (*guest)(void)) {
+@@ -1884,63 +2204,72 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -1380,10 +1393,10 @@ index b115e7d..12a6020 100644
  }
 diff --git a/dm/host/mac_menu_l10n.h b/dm/host/mac_menu_l10n.h
 new file mode 100644
-index 0000000..9351052
+index 0000000..edf30e0
 --- /dev/null
 +++ b/dm/host/mac_menu_l10n.h
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,229 @@
 +// Localization lookup for the Mac game menu bar, Cheats panel, Amiibo picker and Controller Mapping panel.
 +// Dual-source resolution:
 +//   1. DM_MAC_MENU_TEXT (JSON object of shortKey -> string passed by the NX2Apple launcher)
@@ -1397,21 +1410,26 @@ index 0000000..9351052
 +#include <stdlib.h>
 +#include <string.h>
 +
++static inline BOOL dm_mac_menu_tag_matches(NSString *tag, NSString *code) {
++    if ([tag isEqualToString:code]) return YES;
++    return [tag hasPrefix:[code stringByAppendingString:@"-"]];
++}
++
 +static inline NSString *dm_mac_menu_match_single_tag(NSString *raw) {
 +    if (!raw) return nil;
 +    NSString *tag = [[raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].lowercaseString
 +                     stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
 +    if (!tag.length) return nil;
-+    if ([tag hasPrefix:@"zh"] || [tag hasPrefix:@"chinese"] || [tag hasPrefix:@"yue"]) return @"zh";
-+    if ([tag hasPrefix:@"pt-br"] || [tag isEqualToString:@"pt"] || [tag hasPrefix:@"pt-"] || [tag hasPrefix:@"portuguese"]) return @"pt-br";
-+    if ([tag hasPrefix:@"ja"] || [tag hasPrefix:@"japanese"]) return @"ja";
-+    if ([tag hasPrefix:@"ko"] || [tag hasPrefix:@"korean"]) return @"ko";
-+    if ([tag hasPrefix:@"de"] || [tag hasPrefix:@"german"] || [tag hasPrefix:@"deutsch"]) return @"de";
-+    if ([tag hasPrefix:@"es"] || [tag hasPrefix:@"spanish"]) return @"es";
-+    if ([tag hasPrefix:@"fr"] || [tag hasPrefix:@"french"]) return @"fr";
-+    if ([tag hasPrefix:@"it"] || [tag hasPrefix:@"italian"]) return @"it";
-+    if ([tag hasPrefix:@"sv"] || [tag hasPrefix:@"swedish"]) return @"sv";
-+    if ([tag hasPrefix:@"en"] || [tag hasPrefix:@"english"]) return @"en";
++    if (dm_mac_menu_tag_matches(tag, @"zh") || dm_mac_menu_tag_matches(tag, @"yue") || [tag isEqualToString:@"chinese"]) return @"zh";
++    if (dm_mac_menu_tag_matches(tag, @"pt") || [tag isEqualToString:@"portuguese"]) return @"pt-br";
++    if (dm_mac_menu_tag_matches(tag, @"ja") || [tag isEqualToString:@"japanese"]) return @"ja";
++    if (dm_mac_menu_tag_matches(tag, @"ko") || [tag isEqualToString:@"korean"]) return @"ko";
++    if (dm_mac_menu_tag_matches(tag, @"de") || [tag isEqualToString:@"german"] || [tag isEqualToString:@"deutsch"]) return @"de";
++    if (dm_mac_menu_tag_matches(tag, @"es") || [tag isEqualToString:@"spanish"]) return @"es";
++    if (dm_mac_menu_tag_matches(tag, @"fr") || [tag isEqualToString:@"french"]) return @"fr";
++    if (dm_mac_menu_tag_matches(tag, @"it") || [tag isEqualToString:@"italian"]) return @"it";
++    if (dm_mac_menu_tag_matches(tag, @"sv") || [tag isEqualToString:@"swedish"]) return @"sv";
++    if (dm_mac_menu_tag_matches(tag, @"en") || [tag isEqualToString:@"english"]) return @"en";
 +    return nil;
 +}
 +
@@ -1550,6 +1568,7 @@ index 0000000..9351052
 +    if (want_n > 9) return 0;
 +    char seen[10] = {0};
 +    size_t next_idx = 1;
++    int saw_pos = 0, saw_seq = 0;
 +    for (const char *p = s; *p; p++) {
 +        if (*p != '%') continue;
 +        p++;
@@ -1557,11 +1576,14 @@ index 0000000..9351052
 +        if (!*p) return 0;
 +        size_t pos = 0;
 +        if (*p >= '1' && *p <= '9' && p[1] == '$') {
++            saw_pos = 1;
 +            pos = (size_t)(*p - '0');
 +            p += 2;
 +        } else {
++            saw_seq = 1;
 +            pos = next_idx++;
 +        }
++        if (saw_pos && saw_seq) return 0;
 +        if (pos < 1 || pos > want_n) return 0;
 +        char spec = *p;
 +        if (spec != '@' && spec != 'd') return 0;
@@ -1691,10 +1713,10 @@ index e450cbc..ceea9a3 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 0000000..917b8ce
+index 0000000..04e8e9d
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,143 @@
 +// Unit tests for Mac in-game menu localization (../mac_menu_l10n.h) and live setting provenance/persistence (../front_mac_settings.h).
 +#define DM_GAME_ID "010015100B514000"
 +#import "../front_mac_settings.h"
@@ -1727,6 +1749,10 @@ index 0000000..917b8ce
 +        CHECK([dm_mac_menu_match_lang(@[@"en-GB"], NULL) isEqualToString:@"en"], "en-GB -> en");
 +        CHECK([dm_mac_menu_match_lang(@[@"pl-PL", @"ja-JP"], NULL) isEqualToString:@"ja"], "skips unsupported first tag to match second");
 +        CHECK([dm_mac_menu_match_lang(@[@"pl-PL", @"ru-RU"], NULL) isEqualToString:@"en"], "falls back to en when none match");
++        CHECK([dm_mac_menu_match_lang(@[@"kok-IN"], NULL) isEqualToString:@"en"], "kok-IN does not falsely match ko");
++        CHECK([dm_mac_menu_match_lang(@[@"frr-DE"], NULL) isEqualToString:@"en"], "frr-DE does not falsely match fr");
++        CHECK([dm_mac_menu_match_lang(@[@"ita-IT", @"deu-DE", @"eng-US"], NULL) isEqualToString:@"en"], "three-letter codes do not match two-letter prefixes");
++        CHECK([dm_mac_menu_match_lang(@[@"kok-IN", @"frr-DE", @"ko-KR"], NULL) isEqualToString:@"ko"], "skips kok-IN and frr-DE to match ko-KR");
 +        CHECK([dm_mac_menu_match_lang(@[@"ja-JP"], "ko") isEqualToString:@"ko"], "explicit DM_MAC_MENU_LANG overrides preferredLanguages");
 +
 +        // 2. Bundled mac_menu_l10n.json resolution across all 10 languages
@@ -1772,11 +1798,15 @@ index 0000000..917b8ce
 +        CHECK(dm_mac_menu_valid_fmt(@"Wrong %d", "@") == 0, "rejects mismatched %d for @");
 +        CHECK(dm_mac_menu_valid_fmt(@"Missing spec", "@") == 0, "rejects missing specifier");
 +        CHECK(dm_mac_menu_valid_fmt(@"Trailing %", "@") == 0, "rejects trailing percent");
++        CHECK(dm_mac_menu_valid_fmt(@"%1$@ %@", "@") == 0, "rejects mixed positional and sequential specifiers (@)");
++        CHECK(dm_mac_menu_valid_fmt(@"%2$@ %d %@", "d@") == 0, "rejects mixed positional and sequential specifiers (d@)");
++        CHECK(dm_mac_menu_valid_fmt(@"%2$d %@", "@d") == 0, "rejects mixed positional and sequential specifiers (@d)");
 +
-+        setenv("DM_MAC_MENU_TEXT", "{\"app.quit\":\"Bad %s %n\",\"controllers.playerDevice\":\"Bad %@\"}", 1);
++        setenv("DM_MAC_MENU_TEXT", "{\"app.quit\":\"Bad %s %n\",\"controllers.playerDevice\":\"Bad %@\",\"amiibo.remove\":\"%1$@ %@\"}", 1);
 +        dm_mac_menu_reset_cache();
 +        CHECK([dm_mac_menu_fmt1("app.quit", @"Quit %@", @"Hades") isEqualToString:@"Quit Hades"], "malformed %s/%n override falls back safely");
 +        CHECK([dm_mac_menu_fmt_d_obj("controllers.playerDevice", @"Player %d: %@", 2, @"Pro") isEqualToString:@"Player 2: Pro"], "mismatched arity falls back safely");
++        CHECK([dm_mac_menu_fmt1("amiibo.remove", @"Remove %@", @"Link") isEqualToString:@"Remove Link"], "mixed positional/sequential override falls back safely");
 +        unsetenv("DM_MAC_MENU_TEXT");
 +
 +        // 5. Setting lock provenance and localized subtitles
