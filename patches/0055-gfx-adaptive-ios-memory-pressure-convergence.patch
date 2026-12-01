@@ -1,0 +1,971 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Wed, 2 Dec 2026 04:07:05 +0800
+Subject: [PATCH] gfx: adaptive iOS memory-pressure convergence for RT heaps
+ and texture caches
+
+Adopt adaptive iOS render-target heap recycle budgets, exact placement
+allocation under memory pressure, and joint submit-start convergence of
+idle texture ghost entries, packaged spares, view cache, idle shared
+aliases, and upload staging blocks. Keep the new convergence helpers in
+dm/gfx/nvn/nvn_rt_recycle.inc with minimal hooks in nvn_mtl.m.
+
+Upstream-Status: pending
+Reason: Improve iOS GPU memory stability under memory pressure
+Issue: none
+---
+ dm/gfx/nvn/nvn_mtl.m               |  80 +++++++++-----
+ dm/gfx/nvn/nvn_owner.h             |   3 +
+ dm/gfx/nvn/nvn_owner.m             |  48 +++++++-
+ dm/gfx/nvn/nvn_rt_recycle.h        |  60 ++++++++++
+ dm/gfx/nvn/nvn_rt_recycle.inc      | 162 +++++++++++++++++++++++++++
+ dm/gfx/nvn/nvn_teardown.inc        |   8 ++
+ dm/gfx/tests/Makefile              |   2 +
+ dm/gfx/tests/t_rt_recycle.m        | 156 ++++++++++++++++++++++++++
+ dm/gfx/tests/t_rt_recycle_policy.c | 169 +++++++++++++++++++++++++++++
+ dm/gfx/tests/t_serial_owner.m      |  30 +++++
+ 10 files changed, 684 insertions(+), 34 deletions(-)
+ create mode 100644 dm/gfx/nvn/nvn_rt_recycle.h
+ create mode 100644 dm/gfx/nvn/nvn_rt_recycle.inc
+ create mode 100644 dm/gfx/tests/t_rt_recycle_policy.c
+
+diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
+index 9c1953f..05f71e2 100644
+--- a/dm/gfx/nvn/nvn_mtl.m
++++ b/dm/gfx/nvn/nvn_mtl.m
+@@ -21,6 +21,7 @@
+ #include <IOKit/IOKitLib.h>   // the GPU's core count (nvn_geometry.inc mesh_scratch)
+ #endif
+ #include <os/os_sync_wait_on_address.h>   // the uniform copy hand-off (nvn_rec.h ubc_wait)
++#include <malloc/malloc.h>
+ #if TARGET_OS_IPHONE
+ #include <os/proc.h>   // os_proc_available_memory: for the memory readout line
+ #endif
+@@ -47,6 +48,7 @@
+ #include "nvn_present_history.h"
+ #include "nvn_timestamp.h"
+ #include "nvn_pso_ds.h"
++#include "nvn_rt_recycle.h"
+ #include "msl_image.h"
+ #include "../msl_mount.h"
+ static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer); static int msl_trailer_has_path(NSString *path);
+@@ -587,22 +589,39 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
+ // added (resource_vis). Heaps idle for RH_IDLE_NS, and the oldest past
+ // RH_CAP bytes waiting, leave the residency set when a submission begins (rh_trim). DM_NVN_RT_RECYCLE=0 makes each texture its own allocation and each family heap exact and freed
+ // with its last texture, as before; ab alternates it with the DM_AB phases
+-enum { RH_CAP = 256u << 20 }; static const uint64_t RH_IDLE_NS = 3000000000ull;
+-typedef struct { void *heap; uint64_t size, t; } rh_ent;   // heap: retained (CFBridgingRetain); t: when it began to wait
++typedef struct { void *heap; uint64_t size, t; } rh_ent;   // heap: retained (CFBridgingRetain), t: when it began to wait
+ static os_unfair_lock g_rh_lk = OS_UNFAIR_LOCK_INIT; static rh_ent *g_rh; static unsigned g_rh_n, g_rh_cap; static uint64_t g_rh_bytes;
+ static _Atomic uint64_t g_rh_made, g_rh_reused, g_rh_trimmed;   // for the memory readout
++#define RH_RECYCLE_DECL
++#include "nvn_rt_recycle.inc"
++#undef RH_RECYCLE_DECL
+ static int sw_mode(const char *name, int dflt); static inline int sw_on(int m);
+-static int rh_mode(void) { static int m = -1; if (m < 0) m = sw_mode("DM_NVN_RT_RECYCLE", 1); return m; }
++static int rh_mode(void) { if (g_rh_mode < 0) g_rh_mode = sw_mode("DM_NVN_RT_RECYCLE", 1); return g_rh_mode; }
+ // A heap whose texture was freed waits for the next texture it fits (with the switch off it is freed). Runs where the texture's last reference goes (defer_drain: the submit thread or a
+ // completion handler)
+ static void rh_wait(id<MTLHeap> heap) {
++    rh_policy p;
++    rh_cur_policy(&p);
+     if (!heap || atomic_load(&g_gfx_teardown)) return;
+-    if (!sw_on(rh_mode())) { res_remove(heap); return; }
+-    rh_ent e = {(void *)CFBridgingRetain(heap), heap.size, clock_gettime_nsec_np(CLOCK_MONOTONIC)};
++    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
++    if (!sw_on(rh_mode())) {
++        res_remove(heap);
++        rh_policy zero = {0, 0, 0, 1};
++        rh_evict_to_budget(now, &zero, NULL);
++        return;
++    }
++    uint64_t sz = (uint64_t)heap.size;
++    if (!rh_should_pool_entry(&p, sz)) {
++        res_remove(heap);
++        rh_evict_to_budget(now, &p, NULL);
++        return;
++    }
++    rh_ent e = {(void *)CFBridgingRetain(heap), sz, now};
+     os_unfair_lock_lock(&g_rh_lk);
+     if (g_rh_n == g_rh_cap) { g_rh_cap = g_rh_cap ? 2 * g_rh_cap : 64; g_rh = realloc_or_die(g_rh, g_rh_cap * sizeof *g_rh, "the recycled texture heaps"); }
+     g_rh[g_rh_n++] = e; g_rh_bytes += e.size;
+     os_unfair_lock_unlock(&g_rh_lk);
++    rh_evict_to_budget(now, &p, NULL);
+ }
+ @interface NvRecycledHeap : NSObject { @public id<MTLHeap> heap; } @end
+ @implementation NvRecycledHeap
+@@ -697,13 +716,14 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+     uint64_t wh = 0; NvImageHeap *o = fam_owner(t, &wh);
+     if (o) fam_set_valid(o, wh);
+ }
+-// A waiting heap can cover a nearby dynamic-resolution size. For new heaps, cap the extra space so a single large target does not keep tens of MB resident for reuse.
+-enum { RH_SLACK = 4u << 20 };
++// A waiting heap can cover a nearby dynamic-resolution size. For new heaps, cap the extra space so a single large target does not keep tens of MB resident for reuse (RH_SLACK in nvn_rt_recycle.h).
+ static id<MTLHeap> rh_heap(uint64_t size, MTLStorageMode sm, MTLCPUCacheMode cm, MTLHazardTrackingMode hm, int *reused) {
+     *reused = 0;
+     if (!size) return nil;
+     int on = sw_on(rh_mode());
+-    uint64_t top = size + size / 2;
++    rh_policy p;
++    rh_cur_policy(&p);
++    uint64_t top = rh_reuse_max(size);
+     void *got = NULL;
+     if (on) {
+         os_unfair_lock_lock(&g_rh_lk);
+@@ -714,11 +734,11 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+             if (h.storageMode != sm || h.cpuCacheMode != cm) continue;   // (a placed texture takes its heap's hazard tracking: a placement heap reports untracked, a descriptor default)
+             best = i;
+         }
+-        if (best < g_rh_n) { got = g_rh[best].heap; g_rh_bytes -= g_rh[best].size; g_rh[best] = g_rh[--g_rh_n]; }
++        if (best < g_rh_n) { got = g_rh[best].heap; g_rh_bytes = g_rh_bytes >= g_rh[best].size ? g_rh_bytes - g_rh[best].size : 0; g_rh[best] = g_rh[--g_rh_n]; }
+         os_unfair_lock_unlock(&g_rh_lk);
+     }
+     if (got) { *reused = 1; atomic_fetch_add(&g_rh_reused, 1); return CFBridgingRelease(got); }
+-    MTLHeapDescriptor *hd = [MTLHeapDescriptor new]; hd.type = MTLHeapTypePlacement; hd.size = on ? size + MIN(size / 8, (uint64_t)RH_SLACK) : size;
++    MTLHeapDescriptor *hd = [MTLHeapDescriptor new]; hd.type = MTLHeapTypePlacement; hd.size = on ? rh_alloc_size(size, p.exact_alloc) : size;
+     hd.storageMode = sm; hd.cpuCacheMode = cm; hd.hazardTrackingMode = hm;
+     id<MTLHeap> h = [g_dev newHeapWithDescriptor:hd];
+     if (h && on) atomic_fetch_add(&g_rh_made, 1);
+@@ -775,27 +795,17 @@ static void tu_register(id<MTLTexture> t, uint64_t serial) {
+     if (g_tu_gone.n && nvn_hm_del(&g_tu_gone, &serial)) g_tu_remade++;
+     os_unfair_lock_unlock(&g_tu_lk);
+ }
+-// When a submission begins: heaps that waited RH_IDLE_NS, and the oldest past RH_CAP bytes, leave the residency set and are freed; all of them when memory is short (mem_trim). → bytes freed
++// When a submission begins: heaps past the platform idle or budget policy leave the residency set and are freed, or all of them when memory is short (mem_trim). -> bytes freed
+ static uint64_t rh_trim_n(int all, unsigned *n_out) {
+-    if (!g_rh_n) { if (n_out) *n_out = 0; return 0; }
+-    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC), bytes = 0; unsigned n = 0;
+-    for (;;) {
+-        void *drop[64]; unsigned nd = 0;
+-        os_unfair_lock_lock(&g_rh_lk);
+-        while (g_rh_n && nd < 64) {
+-            unsigned old = 0; for (unsigned i = 1; i < g_rh_n; i++) if (g_rh[i].t < g_rh[old].t) old = i;
+-            if (!all && now - g_rh[old].t < RH_IDLE_NS && g_rh_bytes <= RH_CAP) break;
+-            drop[nd++] = g_rh[old].heap; bytes += g_rh[old].size; g_rh_bytes -= g_rh[old].size; g_rh[old] = g_rh[--g_rh_n];
+-        }
+-        int more = all && g_rh_n;
+-        os_unfair_lock_unlock(&g_rh_lk);
+-        for (unsigned i = 0; i < nd; i++) { id<MTLHeap> h = CFBridgingRelease(drop[i]); res_remove(h); }
+-        n += nd;
+-        if (!more || !nd) break;
++    if (atomic_load(&g_gfx_teardown)) { if (n_out) *n_out = 0; return 0; }
++    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
++    if (all || !sw_on(rh_mode())) {
++        rh_policy zero = {0, 0, 0, 1};
++        return rh_evict_to_budget(now, &zero, n_out);
+     }
+-    if (n) atomic_fetch_add(&g_rh_trimmed, n);
+-    if (n_out) *n_out = n;
+-    return bytes;
++    rh_policy p;
++    rh_cur_policy(&p);
++    return rh_evict_to_budget(now, &p, n_out);
+ }
+ static void rh_trim(void) { rh_trim_n(0, NULL); }
+ // The whole system's memory (host_statistics64), in MB: what the per-app headroom misses. An iPhone 17 ended the app for proc-thrashing in Ocarina of Time with 67 MB free and 5.56 GB of its
+@@ -830,6 +840,7 @@ static void mem_pressure_said(char *b, size_t n) {
+              (unsigned long long)atomic_load(&g_sweep_n), (unsigned long long)(atomic_load(&g_sweep_bytes) >> 20));
+ }
+ static void mem_pressure_event(int lv) {   // lv: 0 normal, 1 warn, 2 critical (the source's handler; a test calls it directly)
++    atomic_store_explicit(&g_rh_pressure, lv > 0 ? 1 : 0, memory_order_release);
+     atomic_fetch_add(&g_mp_n[lv], 1);
+     atomic_store_explicit(&g_mp_cur, lv, memory_order_relaxed);
+     sys_mem_t m = sys_mem(); char room[32] = "none";
+@@ -857,7 +868,14 @@ static void mem_pressure_start(void) {
+     dispatch_source_set_event_handler(src, ^{ @autoreleasepool {
+         if (g_mp_src != src || atomic_load(&g_gfx_teardown)) return;
+         unsigned long d = dispatch_source_get_data(src);
+-        mem_pressure_event(d & DISPATCH_MEMORYPRESSURE_CRITICAL ? 2 : d & DISPATCH_MEMORYPRESSURE_WARN ? 1 : 0);
++        int lv = d & DISPATCH_MEMORYPRESSURE_CRITICAL ? 2 : d & DISPATCH_MEMORYPRESSURE_WARN ? 1 : 0;
++        mem_pressure_event(lv);
++#if TARGET_OS_IPHONE
++        if (lv >= 1) {
++            rh_mem_pressure_request(lv);
++            rh_trim();
++        }
++#endif
+     } });
+     dispatch_resume(src);
+ }
+@@ -2308,6 +2326,7 @@ void mtl_sub_begin(void) {
+     spare_trim(0, NULL);   // packaged textures' spares no re-upload took
+     movie_trim(0);   // idle direct-upload movie staging buffers
+     mem_trim();   // memory pressure asked for one (mem_pressure_event)
++    rh_mem_trim_sub_begin();
+     pkg_sweep();   // small devices, or while OS memory pressure stays elevated: uploaded textures idle for PKG_IDLE_DS
+     mtl_prepare();   // done by then in the submit entry; the replay tool (nvn_replay) reaches it here
+     warm_claim();
+@@ -28610,5 +28629,6 @@ void mem_census(const char *why) { @autoreleasepool {
+ #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
+ #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
+ #include "nvn_msl_trailer.inc"
++#include "nvn_rt_recycle.inc"
+ #include "nvn_teardown.inc"
+ #pragma clang attribute pop
+diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
+index ce3c145..473649a 100644
+--- a/dm/gfx/nvn/nvn_owner.h
++++ b/dm/gfx/nvn/nvn_owner.h
+@@ -116,6 +116,9 @@ void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
+ typedef struct { uint32_t n, cap, cells; uint64_t evicted, taken, pool_entries, looks; } own_alias_stats;   // entries, capacity, index cells, evicted with pools / on takeover in total, serial entries that went with their pools, entries takeovers looked at
+ uint64_t own_alias_takeover_gen(void);   // incremented whenever alias_take_over evicts a shared texture (unnoted own_note(0) change)
+ own_alias_stats own_alias_stats_locked(void);
++uint32_t own_alias_evict_idle_locked(uint64_t idle_subs, uint64_t *bytes);   // memory pressure trim: retire unreferenced shared textures with own memory idle for idle_subs submissions
++void own_ghost_limit_set_locked(unsigned limit);                             // memory pressure trim: cap idle ghost entries (NGHOST normal)
++unsigned own_ghost_enforce_locked(void (^each)(id o));                       // drop idle least recently used ghost entries down to the limit, sparing in-use entries; each sees them before removal
+ // The entries only the sharing table keeps: no live or finalized serial, view or pin holds their texture (entry_holds, tex_object_pinned). Bytes count each texture once
+ // (allocatedSize, several keys can name one); writable_bytes is the part made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the
+ // longest any of them has gone without a lookup, in submissions (issue #2629: how much of a long session's memory growth they are). A walk: the memory report
+diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
+index 293ce41..c28f10e 100644
+--- a/dm/gfx/nvn/nvn_owner.m
++++ b/dm/gfx/nvn/nvn_owner.m
+@@ -63,6 +63,7 @@ static void pool_tex_del(uint64_t serial) {
+     if (!CFSetGetCount(set)) { nvn_hm_del(&g_pool_tex, &pk); CFRelease(set); }
+ }
+ static nvn_hmap g_ghost = {.klen = 8}; static uint64_t g_ghost_puts;
++static unsigned g_ghost_limit = NGHOST;   // memory pressure trim: NGHOST normally, lowered under pressure so entries drop down to the cap (own_ghost_enforce_locked)
+ typedef struct ghost_use { struct ghost_use *prev, *next; uint64_t serial, frame, sub; } ghost_use;   // a ghost entry's last use
+ static nvn_hmap g_ghost_use = {.klen = 8};    // serial → its ghost_use: the same serials as g_ghost
+ static ghost_use *g_ghost_lru, *g_ghost_mru;  // the list, least recently used first
+@@ -340,12 +341,15 @@ static void ghost_used(uint64_t k) {   // a lookup or a put of k's ghost entry:
+     id old = hm_get_id(&g_ghost, &k); if (!old) return;
+     ghost_held_add((__bridge void *)old, -1); obj_drop(old); hm_del_id(&g_ghost, &k); own_note(k);
+ }
+-// Idle entries past NGHOST go, least recently used first, at most `budget` of them; the first entry in use ends the walk (every one after it was used later)
++static int ghost_is_idle(const ghost_use *u, uint64_t frame, uint64_t sub) {
++    return (frame >= u->frame && frame - u->frame >= GHOST_IDLE) || (sub >= u->sub && sub - u->sub >= GHOST_IDLE_SUBS);
++}
++// Idle entries past g_ghost_limit (NGHOST normally, lowered under memory pressure) go, least recently used first, at most `budget` of them; the first entry in use ends the walk (every one after it was used later)
+ static void ghost_trim(unsigned budget) {
+     uint64_t frame = own_hook_frame(), sub = own_hook_submission();
+-    for (; budget && g_ghost.n > NGHOST && g_ghost_lru; budget--) {
++    for (; budget && g_ghost.n > g_ghost_limit && g_ghost_lru; budget--) {
+         const ghost_use *u = g_ghost_lru;
+-        if (frame - u->frame < GHOST_IDLE && sub - u->sub < GHOST_IDLE_SUBS) break;
++        if (!ghost_is_idle(u, frame, sub)) break;
+         ghost_del_locked(u->serial);
+     }
+ }
+@@ -358,6 +362,19 @@ void own_ghost_each_locked(void (^fn)(uint64_t serial, id o)) {
+         uint64_t k; memcpy(&k, g_ghost.keys + (size_t)i * 8, 8); fn(k, (__bridge id)g_ghost.vals[i]);
+     }
+ }
++void own_ghost_limit_set_locked(unsigned limit) { g_ghost_limit = limit > NGHOST ? NGHOST : limit; }
++unsigned own_ghost_enforce_locked(void (^each)(id o)) {
++    unsigned dropped = 0;
++    uint64_t frame = own_hook_frame(), sub = own_hook_submission();
++    while (g_ghost.n > g_ghost_limit && g_ghost_lru) {
++        const ghost_use *u = g_ghost_lru;
++        if (!ghost_is_idle(u, frame, sub)) break;
++        uint64_t k = u->serial;
++        if (each) { id ev = hm_get_id(&g_ghost, &k); if (ev) each(ev); }
++        ghost_del_locked(k); dropped++;
++    }
++    return dropped;
++}
+ const void *own_resolve_ref(uint64_t k) {
+     pthread_mutex_lock(&g_smu); const void *o = nvn_hm_get(&g_by_serial, &k);
+     if (!o && g_ghost.n && (o = nvn_hm_get(&g_ghost, &k))) ghost_used(k);
+@@ -372,7 +389,7 @@ static void tex_put_locked(uint64_t k, id o) {   // serials from 2^62 up are ext
+     else if (m == &g_ghost) g_ghost_puts++;
+     hm_put_id(m, &k, o); tex_pin *pin = nvn_hm_get(&g_tex_pins, &k); if (pin) tex_pin_set(pin, o); own_note(k);
+     count_add(m == &g_by_serial ? &g_by_serial_held : &g_ghost_held, (__bridge void *)o, 1);
+-    if (m == &g_ghost) { ghost_used(k); ghost_trim(2); }   // two per put: idle entries drain faster than new ones come
++    if (m == &g_ghost) { ghost_used(k); ghost_trim(2); }   // two per put: idle entries drain faster than new ones come (down to g_ghost_limit); in-use entries always stay
+ }
+ void tex_put(uint64_t k, id o) { pthread_mutex_lock(&g_smu); tex_put_locked(k, o); pthread_mutex_unlock(&g_smu); }
+ 
+@@ -710,6 +727,28 @@ own_alias_unheld own_alias_unheld_locked(void) {
+     }
+     CFRelease(sized); return s;
+ }
++uint32_t own_alias_evict_idle_locked(uint64_t idle_subs, uint64_t *bytes) {
++    CFMutableSetRef held = CFSetCreateMutable(NULL, 0, NULL); uint32_t n = 0; alias_key *ks = NULL; uint64_t now = own_hook_submission(), b = 0;
++    own_each_locked(^(uint64_t serial, id o, int ghost) { (void)serial; (void)ghost; CFSetAddValue(held, (__bridge const void *)o); });
++    for (uint32_t i = 0; i < g_alias.cap; i++) {
++        void *v = g_alias.vals[i];
++        if (!v || CFSetContainsValue(held, v) || entry_holds(v) || tex_object_pinned((__bridge id)v)) continue;
++        alias_key k; memcpy(&k, g_alias.keys + (size_t)i * g_alias.klen, sizeof k);
++        uint64_t seen = (uint64_t)(uintptr_t)nvn_hm_get(&g_alias_seen, &k);
++        if (seen && now >= seen && now - seen < idle_subs) continue;
++        id ot = (__bridge id)v;
++        if ([ot conformsToProtocol:@protocol(MTLTexture)] && ((id<MTLTexture>)ot).buffer) continue;   // over a pool buffer: no memory of its own
++        alias_key *nk = realloc(ks, (n + 1) * sizeof *ks); if (!nk) break;
++        ks = nk; ks[n++] = k;
++    }
++    for (uint32_t j = 0; j < n; j++) {
++        id ob = hm_get_id(&g_alias, &ks[j]);
++        if (ob && [ob respondsToSelector:@selector(allocatedSize)]) b += ((id<MTLResource>)ob).allocatedSize;
++        alias_del(&ks[j]);
++    }
++    if (n) { own_epoch(); g_alias_evicted += n; }
++    CFRelease(held); free(ks); if (bytes) *bytes = b; return n;
++}
+ own_stats own_stats_locked(void) { return (own_stats){.live = g_by_serial.n, .live_cap = g_by_serial.cap, .ghost = g_ghost.n, .retire_wait = g_retire_wait.n, .ghost_puts = g_ghost_puts}; }
+ void own_each_locked(void (^fn)(uint64_t serial, id o, int ghost)) {
+     const nvn_hmap *tables[] = {&g_by_serial, &g_ghost};
+@@ -849,6 +888,7 @@ void own_teardown(void) {
+     nvn_hm_clear(&g_ghost_use, free);
+     g_ghost_lru = g_ghost_mru = NULL;
+     g_ghost_puts = 0;
++    g_ghost_limit = NGHOST;
+     nvn_hm_clear(&g_tex_live, NULL);
+     nvn_hm_clear(&g_tex_pool, NULL);
+     nvn_hm_clear(&g_pool_tex, hm_rel_own);
+diff --git a/dm/gfx/nvn/nvn_rt_recycle.h b/dm/gfx/nvn/nvn_rt_recycle.h
+new file mode 100644
+index 0000000..3691763
+--- /dev/null
++++ b/dm/gfx/nvn/nvn_rt_recycle.h
+@@ -0,0 +1,60 @@
++// Pure-C policy helpers for recycled render-target placement heaps (nvn_mtl.m).
++#ifndef NVN_RT_RECYCLE_H
++#define NVN_RT_RECYCLE_H
++
++#include <stdint.h>
++
++enum { RH_CAP = 256u << 20, RH_SLACK = 4u << 20 };
++#define RH_IDLE_NS 3000000000ull
++
++typedef struct {
++    uint64_t cap_bytes;
++    uint64_t max_entry_bytes;
++    uint64_t idle_ns;
++    int exact_alloc;
++} rh_policy;
++
++static inline rh_policy rh_policy_for_platform(int is_ios, uint64_t avail_bytes, int pressure) {
++    if (!is_ios) {
++        return (rh_policy){(uint64_t)RH_CAP, (uint64_t)RH_CAP, RH_IDLE_NS, 0};
++    }
++    if (pressure != 0 || avail_bytes < (768ull << 20)) {
++        return (rh_policy){0, 0, 0, 1};
++    }
++    if (avail_bytes < (1024ull << 20)) {
++        return (rh_policy){16ull << 20, 8ull << 20, 500000000ull, 1};
++    }
++    if (avail_bytes < (1536ull << 20)) {
++        return (rh_policy){48ull << 20, 16ull << 20, 1500000000ull, 1};
++    }
++    return (rh_policy){96ull << 20, 32ull << 20, 2000000000ull, 1};
++}
++
++static inline int rh_entry_expired(uint64_t now, uint64_t entry_t, uint64_t idle_ns) {
++    return idle_ns == 0 || (now >= entry_t && (now - entry_t) >= idle_ns);
++}
++
++static inline uint64_t rh_alloc_size(uint64_t size, int exact_alloc) {
++    if (exact_alloc) return size;
++    uint64_t extra = size / 8;
++    if (extra > (uint64_t)RH_SLACK) extra = (uint64_t)RH_SLACK;
++    return size > UINT64_MAX - extra ? UINT64_MAX : size + extra;
++}
++
++static inline uint64_t rh_reuse_max(uint64_t size) {
++    uint64_t half = size / 2;
++    return size > UINT64_MAX - half ? UINT64_MAX : size + half;
++}
++
++static inline int rh_should_pool_entry(const rh_policy *p, uint64_t size) {
++    if (!p || p->cap_bytes == 0 || size == 0 || size > p->cap_bytes) return 0;
++    if (p->max_entry_bytes > 0 && size > p->max_entry_bytes) return 0;
++    return 1;
++}
++
++static inline int rh_needs_evict(uint64_t total_bytes, uint64_t now, uint64_t oldest_t, const rh_policy *p) {
++    if (!p) return 0;
++    return total_bytes > p->cap_bytes || rh_entry_expired(now, oldest_t, p->idle_ns);
++}
++
++#endif
+diff --git a/dm/gfx/nvn/nvn_rt_recycle.inc b/dm/gfx/nvn/nvn_rt_recycle.inc
+new file mode 100644
+index 0000000..130e464
+--- /dev/null
++++ b/dm/gfx/nvn/nvn_rt_recycle.inc
+@@ -0,0 +1,162 @@
++// Adaptive iOS render-target heap recycle and joint memory-pressure convergence helpers (nvn_mtl.m).
++#ifdef RH_RECYCLE_DECL
++
++static int g_rh_mode = -1;
++static _Atomic int g_rh_pressure;
++static _Atomic int g_rh_tex_trim_req;   // pending texture-cache trim tier (1 = warn, 2 = critical), consumed in mtl_sub_begin
++static int g_rh_tex_pressured;          // ghost table is currently capped at RH_MEM_GHOST_CAP under memory pressure
++enum { RH_MEM_GHOST_CAP = 64 };
++static _Atomic int g_rh_test_override, g_rh_test_is_ios, g_rh_test_pressure;
++static _Atomic uint64_t g_rh_test_avail_bytes;
++static void rh_mem_pressure_request(int tier) __attribute__((unused));
++static void rh_mem_trim_sub_begin(void);
++static void rh_test_set(int enable, int is_ios, uint64_t avail_bytes, int pressure);
++static void rh_cur_policy(rh_policy *out);
++static uint64_t rh_evict_to_budget(uint64_t now, const rh_policy *p, unsigned *n_out);
++
++#else
++
++static void rh_mem_pressure_request(int tier) {
++    if (tier <= 0) return;
++    int cur = atomic_load_explicit(&g_rh_tex_trim_req, memory_order_relaxed);
++    while (tier > cur && !atomic_compare_exchange_weak_explicit(&g_rh_tex_trim_req, &cur, tier, memory_order_release, memory_order_relaxed)) {}
++}
++
++static void rh_test_set(int enable, int is_ios, uint64_t avail_bytes, int pressure) {
++    atomic_store_explicit(&g_rh_test_is_ios, is_ios, memory_order_relaxed);
++    atomic_store_explicit(&g_rh_test_avail_bytes, avail_bytes, memory_order_relaxed);
++    atomic_store_explicit(&g_rh_test_pressure, pressure, memory_order_relaxed);
++    atomic_store_explicit(&g_rh_test_override, enable, memory_order_release);
++}
++
++static void rh_cur_policy(rh_policy *out) {
++    int is_ios = TARGET_OS_IPHONE;
++    uint64_t avail = 0;
++    int pressure = atomic_load_explicit(&g_rh_pressure, memory_order_relaxed);
++#if TARGET_OS_IPHONE
++    avail = (uint64_t)os_proc_available_memory();
++#endif
++    if (atomic_load_explicit(&g_rh_test_override, memory_order_acquire)) {
++        is_ios = atomic_load_explicit(&g_rh_test_is_ios, memory_order_relaxed);
++        avail = atomic_load_explicit(&g_rh_test_avail_bytes, memory_order_relaxed);
++        pressure = atomic_load_explicit(&g_rh_test_pressure, memory_order_relaxed);
++    }
++    *out = rh_policy_for_platform(is_ios, avail, pressure);
++}
++
++// Evict expired or over-budget entries in 64-entry batches, releasing and calling res_remove outside g_rh_lk. -> bytes freed
++static uint64_t rh_evict_to_budget(uint64_t now, const rh_policy *p, unsigned *n_out) {
++    uint64_t bytes = 0;
++    unsigned total = 0;
++    if (!p) { if (n_out) *n_out = 0; return 0; }
++    for (;;) {
++        void *drop[64];
++        unsigned nd = 0;
++        os_unfair_lock_lock(&g_rh_lk);
++        while (g_rh_n && nd < 64) {
++            unsigned old = 0;
++            for (unsigned i = 1; i < g_rh_n; i++) {
++                if (g_rh[i].t < g_rh[old].t) old = i;
++            }
++            if (!rh_needs_evict(g_rh_bytes, now, g_rh[old].t, p)) break;
++            drop[nd++] = g_rh[old].heap;
++            bytes += g_rh[old].size;
++            g_rh_bytes = g_rh_bytes >= g_rh[old].size ? g_rh_bytes - g_rh[old].size : 0;
++            g_rh[old] = g_rh[--g_rh_n];
++        }
++        int more = g_rh_n != 0 && nd == 64;
++        os_unfair_lock_unlock(&g_rh_lk);
++        if (!nd) break;
++        for (unsigned i = 0; i < nd; i++) {
++            id<MTLHeap> h = CFBridgingRelease(drop[i]);
++            res_remove(h);
++        }
++        total += nd;
++        atomic_fetch_add(&g_rh_trimmed, nd);
++        if (!more) break;
++    }
++    if (n_out) *n_out = total;
++    return bytes;
++}
++
++// Joint memory-pressure trim on the submit thread (mtl_sub_begin, before a command buffer opens): converges RT heaps together with idle
++// texture ghost entries (down to RH_MEM_GHOST_CAP while sparing in-use entries), packaged texture spare copies, view cache, idle unreferenced
++// shared textures, idle upload staging slot blocks, and malloc pages. Driven by the single g_mp_src memory-pressure source (never a second listener).
++static void rh_mem_trim_sub_begin(void) { @autoreleasepool {
++    if (atomic_load(&g_gfx_teardown)) return;
++    int tier = atomic_exchange_explicit(&g_rh_tex_trim_req, 0, memory_order_acq_rel);
++    if (!tier) {
++        if (g_rh_tex_pressured && !atomic_load_explicit(&g_rh_pressure, memory_order_acquire)) {
++            pthread_mutex_lock(&g_smu);
++            own_ghost_limit_set_locked(NGHOST);
++            pthread_mutex_unlock(&g_smu);
++            g_rh_tex_pressured = 0;
++        }
++        return;
++    }
++    rh_trim();
++    int still_pressured = atomic_load_explicit(&g_rh_pressure, memory_order_acquire) != 0;
++    __block unsigned gn = 0, spn = 0;
++    __block uint64_t spb = 0;
++    uint32_t orn = 0; uint64_t orb = 0;
++    NSMutableArray *spares = [NSMutableArray array];
++    pthread_mutex_lock(&g_smu);
++    own_ghost_limit_set_locked(RH_MEM_GHOST_CAP);
++    gn = own_ghost_enforce_locked(NULL);
++    if (!still_pressured) own_ghost_limit_set_locked(NGHOST);
++    own_each_locked(^(uint64_t serial, id ob, int ghost) {
++        (void)serial;
++        if (ghost || ![ob isKindOfClass:NvPkg.class]) return;
++        NvPkg *pk = ob;
++        if (pk->spare) {
++            spb += pk->spare.heap ? 0 : pk->spare.allocatedSize;
++            spn++;
++            [spares addObject:pk->spare];
++            pk->spare = nil;
++        }
++    });
++    orn = own_alias_evict_idle_locked(tier >= 2 ? 16 : 64, &orb);
++    pthread_mutex_unlock(&g_smu);
++    for (id sp in spares) defer_obj_release(sp);
++    [spares removeAllObjects];
++    spares = nil;
++    unsigned ovn = 0;
++    os_unfair_lock_lock(&g_rmu);
++    ovn = g_vc.n;
++    nvn_hm_clear(&g_vc, vc_set_free);
++    os_unfair_lock_unlock(&g_rmu);
++    unsigned blk_n = 0; uint64_t blkb = 0;
++    int dropped_res = 0;
++    if (!g_up_cb && !g_up_block) {
++        for (unsigned s = 0; s < 3; s++) {
++            int busy = atomic_load(&g_up_alloc_busy[s]);
++            if (!busy) {
++                if (g_up_slot_blk[s]) { blkb += g_up_slot_blk[s].length; blk_n++; up_idle_drop(&g_up_slot_blk[s]); dropped_res = 1; }
++                if (g_up_slot_over[s]) { blkb += g_up_slot_over[s].length; blk_n++; up_idle_drop(&g_up_slot_over[s]); dropped_res = 1; }
++                g_up_slot_want[s] = 0;
++                g_up_idle_slot[s] = (up_idle_slot){0};
++            } else if (tier >= 2) {
++                if (g_up_slot_blk[s]) { blkb += g_up_slot_blk[s].length; blk_n++; id b = g_up_slot_blk[s]; g_up_slot_blk[s] = nil; defer_obj_release(b); }
++                if (g_up_slot_over[s]) { blkb += g_up_slot_over[s].length; blk_n++; id b = g_up_slot_over[s]; g_up_slot_over[s] = nil; defer_obj_release(b); }
++                g_up_slot_want[s] = 0;
++                g_up_idle_slot[s] = (up_idle_slot){0};
++            }
++        }
++    }
++    if (g_dev && g_q4 && !g_up_cb && (tier >= 2 || gn || spn || orn || blk_n)) {
++        mtl_finish_gpu();
++        pthread_mutex_lock(&g_deferred_mu);
++        for (NvDeferredRelease *d in g_deferred) if (d->fence > g_done) d->fence = g_done;
++        pthread_mutex_unlock(&g_deferred_mu);
++        defer_drain();
++        res_commit();
++    } else if (dropped_res) {
++        res_commit();
++    }
++    malloc_zone_pressure_relief(NULL, 0);
++    g_rh_tex_pressured = still_pressured;
++    MLOG("memory pressure trim (tier %d): idle ghost dropped %u (cap %d), spares %u (%llu MB), view cache %u, idle shared %u (%llu MB), staging blocks %u (%llu MB)",
++         tier, gn, still_pressured ? (int)RH_MEM_GHOST_CAP : (int)NGHOST, spn, (unsigned long long)(spb >> 20), ovn, orn, (unsigned long long)(orb >> 20), blk_n, (unsigned long long)(blkb >> 20));
++} }
++
++#endif
+diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
+index 0ec47be..5ed1f0c 100644
+--- a/dm/gfx/nvn/nvn_teardown.inc
++++ b/dm/gfx/nvn/nvn_teardown.inc
+@@ -447,6 +447,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+     for (unsigned i = 0; i < g_rh_n; i++) if (g_rh[i].heap) CFRelease(g_rh[i].heap);
+     free(g_rh); g_rh = NULL; g_rh_n = g_rh_cap = 0; g_rh_bytes = 0;
+     os_unfair_lock_unlock(&g_rh_lk);
++    g_rh_mode = -1;
++    atomic_store(&g_rh_made, 0);
++    atomic_store(&g_rh_reused, 0);
++    atomic_store(&g_rh_trimmed, 0);
++    atomic_store(&g_rh_pressure, 0);
++    atomic_store(&g_rh_tex_trim_req, 0);
++    g_rh_tex_pressured = 0;
++    rh_test_set(0, 0, 0, 0);
+ 
+     pthread_mutex_lock(&g_res_commit_mu);
+     pthread_mutex_lock(&g_res_mu);
+diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
+index fcbc10b..e58d04d 100644
+--- a/dm/gfx/tests/Makefile
++++ b/dm/gfx/tests/Makefile
+@@ -829,6 +829,8 @@ t_image_alias: t_image_alias.m $(MTL_T_DEP)
+ check_t_image_alias: t_image_alias
+ 	DM_NVN_ENC_THREAD=0 MTL_DEBUG_LAYER=1 ./t_image_alias
+ 	DM_NVN_ENC_THREAD=1 MTL_DEBUG_LAYER=1 ./t_image_alias
++t_rt_recycle_policy: t_rt_recycle_policy.c ../nvn/nvn_rt_recycle.h
++	clang -O1 -Wall -Wextra -Werror -o $@ t_rt_recycle_policy.c
+ t_rt_recycle: t_rt_recycle.m $(MTL_T_DEP)
+ 	clang $(CFLAGS) -fobjc-arc -o $@ t_rt_recycle.m $(MTL_T_SRC) $(FW)
+ .PHONY: check_t_rt_recycle
+diff --git a/dm/gfx/tests/t_rt_recycle.m b/dm/gfx/tests/t_rt_recycle.m
+index 43a6cc3..d4ee322 100644
+--- a/dm/gfx/tests/t_rt_recycle.m
++++ b/dm/gfx/tests/t_rt_recycle.m
+@@ -200,6 +200,160 @@ int main(void) { @autoreleasepool {
+         CHECK(tbig && tbig.heap && tbig.heap.size >= nb.size && tbig.heap.size <= nb.size + RH_SLACK + 65536, "a large target's new heap is at most RH_SLACK larger than it");
+         tbig = nil; mtl_tex_release(&big); mtl_alias_drop_pool(&pool); settle();
+     }
++    {   // iOS adaptive policy: drain on <768 MiB, exact allocation, max_entry rejection, >64 batch drain, and pressure trim
++        rh_test_set(1, 1, 512ull << 20, 0);
++        rh_trim();
++        CHECK(waiting() == 0 && g_rh_bytes == 0, "switching to <768 MiB on iOS drains waiting heaps at once");
++
++        rh_test_set(1, 1, 2048ull << 20, 0);
++        tex_t ios_a = target(&pool, 95100, 0, 640, 360); mtl_tex_init(&ios_a);
++        id<MTLTexture> tia = tex_mtl(&ios_a);
++        MTLSizeAndAlign need_a = [g_dev heapTextureSizeAndAlignWithDescriptor:tex_desc(&ios_a, 0)];
++        CHECK(tia && tia.heap && tia.heap.size >= need_a.size && tia.heap.size < need_a.size + need_a.size / 8, "iOS allocates exact placement heap without +12.5 percent headroom");
++        id<MTLHeap> ios_heap = tia.heap;
++        tia = nil; mtl_tex_release(&ios_a); mtl_alias_drop_pool(&pool); settle();
++        CHECK(waiting() == 1, "iOS heap within budget pools after release");
++
++        tex_t ios_b = target(&pool, 95101, 8 << 20, 632, 356); mtl_tex_init(&ios_b);
++        id<MTLTexture> tib = tex_mtl(&ios_b);
++        CHECK(tib && tib.heap == ios_heap && waiting() == 0, "smaller iOS target reuses the pooled exact heap");
++        tib = nil; mtl_tex_release(&ios_b); mtl_alias_drop_pool(&pool); settle();
++        rh_test_set(1, 1, 512ull << 20, 0);
++        rh_trim();
++        CHECK(waiting() == 0, "pooled iOS heap drains before entry-cap test");
++
++        // Single-entry cap rejection under [768 MiB, 1024 MiB) where max_entry_bytes is 8 MiB
++        rh_test_set(1, 1, 800ull << 20, 0);
++        tex_t big = target(&pool, 95102, 0, 2048, 1024); mtl_tex_init(&big);
++        id<MTLTexture> tbig = tex_mtl(&big);
++        __weak id<MTLHeap> big_heap = tbig.heap;
++        CHECK(tbig && big_heap && resident(big_heap), "oversized iOS target gets a live placement heap");
++        tbig = nil; mtl_tex_release(&big); mtl_alias_drop_pool(&pool); settle();
++        CHECK(waiting() == 0 && g_rh_bytes == 0, "heap exceeding iOS max_entry_bytes bypasses the pool");
++        CHECK(!big_heap || !resident(big_heap), "bypassed oversized heap leaves residency at once");
++
++        // >64 heaps drained to 0 via rh_wait when avail drops below 768 MiB
++        rh_test_set(1, 1, 2048ull << 20, 0);
++        __weak id<MTLHeap> batch_heaps[72];
++        tex_t batch[72];
++        for (unsigned i = 0; i < 72; i++) {
++            batch[i] = target(&pool, 95200 + i, (uint64_t)i * (256ull << 10), 128, 128);
++            mtl_tex_init(&batch[i]);
++            batch_heaps[i] = tex_mtl(&batch[i]).heap;
++        }
++        for (unsigned i = 0; i < 72; i++) mtl_tex_release(&batch[i]);
++        mtl_alias_drop_pool(&pool); settle(); usleep(100000); settle();   // the deferred releases of this many heaps finish on their own thread
++        CHECK(waiting() == 72, "72 small iOS heaps pool under the 96 MiB high-memory budget");
++
++        MTLHeapDescriptor *thd = [MTLHeapDescriptor new];
++        thd.type = MTLHeapTypePlacement; thd.size = 256 << 10; thd.storageMode = MTLStorageModePrivate;
++        id<MTLHeap> trig_h = [g_dev newHeapWithDescriptor:thd];
++        res_add(trig_h);
++        rh_test_set(1, 1, 512ull << 20, 0);
++        uint64_t trimmed_before = g_rh_trimmed;
++        rh_wait(trig_h);
++        int all_unres = !resident(trig_h);
++        trig_h = nil;
++        for (unsigned i = 0; i < 72; i++) {
++            if (batch_heaps[i] && resident(batch_heaps[i])) { all_unres = 0; break; }
++        }
++        CHECK(waiting() == 0 && g_rh_bytes == 0 && g_rh_trimmed == trimmed_before + 72, "rh_wait drains all 72 heaps across batches when iOS avail drops below 768 MiB");
++        CHECK(all_unres, "all 72 drained heaps leave the residency set outside g_rh_lk");
++
++        // >64 heaps drained to 0 under pressure != 0 via rh_trim
++        rh_test_set(1, 1, 2048ull << 20, 0);
++        for (unsigned i = 0; i < 70; i++) {
++            batch[i] = target(&pool, 95300 + i, (uint64_t)i * (256ull << 10), 128, 128);
++            mtl_tex_init(&batch[i]);
++            (void)tex_mtl(&batch[i]);
++        }
++        for (unsigned i = 0; i < 70; i++) mtl_tex_release(&batch[i]);
++        mtl_alias_drop_pool(&pool); settle(); usleep(100000); settle();   // the deferred releases of this many heaps finish on their own thread
++        CHECK(waiting() == 70, "70 small iOS heaps pool before memory pressure signal");
++        rh_test_set(1, 1, 2048ull << 20, 1);
++        rh_trim();
++        CHECK(waiting() == 0 && g_rh_bytes == 0, "iOS memory pressure drains all 70 heaps via rh_trim");
++
++        // macOS keeps +12.5 percent headroom and 256 MiB budget even if avail is low and pressure is set
++        rh_test_set(1, 0, 512ull << 20, 1);
++        tex_t mac_t = target(&pool, 95400, 0, 640, 360); mtl_tex_init(&mac_t);
++        id<MTLTexture> tmac = tex_mtl(&mac_t);
++        MTLSizeAndAlign need_m = [g_dev heapTextureSizeAndAlignWithDescriptor:tex_desc(&mac_t, 0)];
++        CHECK(tmac && tmac.heap && tmac.heap.size >= need_m.size + need_m.size / 8, "macOS keeps +12.5 percent headroom unchanged");
++        tmac = nil; mtl_tex_release(&mac_t); mtl_alias_drop_pool(&pool); settle();
++        CHECK(waiting() == 1, "macOS keeps pooling regardless of low avail or pressure");
++        os_unfair_lock_lock(&g_rh_lk); for (unsigned i = 0; i < g_rh_n; i++) g_rh[i].t -= RH_IDLE_NS; os_unfair_lock_unlock(&g_rh_lk);
++        rh_trim();
++        CHECK(waiting() == 0, "aged macOS heap drains cleanly");
++        rh_test_set(0, 0, 0, 0);
++    }
++    {   // Joint memory-pressure trim on mtl_sub_begin: RT heaps + idle ghost entries (sparing in-use) + NvPkg spare + view cache + idle staging slot blocks,
++        // and unconditional NGHOST restoration on 4-6 GB iOS devices where avail < 768 MiB keeps rh_cur_policy cap_bytes == 0
++        mtl_sub_commit(); mtl_drain();
++        rh_test_set(1, 1, 512ull << 20, 0);   // iOS with 512 MiB available -> rh_cur_policy has cap_bytes == 0
++        atomic_fetch_add(&g_cur_frame, GHOST_IDLE + 1);   // age out any earlier ghost entries
++        pthread_mutex_lock(&g_smu); own_ghost_limit_set_locked(0); own_ghost_enforce_locked(NULL); own_ghost_limit_set_locked(NGHOST); pthread_mutex_unlock(&g_smu);
++        for (unsigned i = 0; i < 60; i++) tex_put(960000 + i, [NSObject new]);
++        atomic_fetch_add(&g_cur_frame, GHOST_IDLE);       // make those 60 entries idle
++        for (unsigned i = 0; i < 80; i++) tex_put(960200 + i, [NSObject new]);   // 80 in-use entries in the current frame
++        MTLTextureDescriptor *ptd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:32 height:32 mipmapped:NO];
++        ptd.usage = MTLTextureUsageShaderRead | MTLTextureUsagePixelFormatView; ptd.storageMode = MTLStorageModePrivate;
++        id<MTLTexture> base_tex = [g_dev newTextureWithDescriptor:ptd];
++        id<MTLTexture> spare_tex = [g_dev newTextureWithDescriptor:ptd];
++        res_add(base_tex); res_add(spare_tex);
++        NvPkg *pkg = [NvPkg new]; pkg->tex = base_tex; pkg->spare = spare_tex;
++        __weak id weak_spare = spare_tex;
++        spare_tex = nil;
++        tex_t dummy_pkg = {.serial = 961000, .pool = &pool};
++        tex_t dummy_base = {.serial = 961001, .pool = &pool};
++        mtl_tex_init(&dummy_pkg);
++        mtl_tex_init(&dummy_base);
++        tex_put(961000, pkg);
++        tex_put(961001, base_tex);
++        vc_key vk = {.pf = MTLPixelFormatRGBA8Unorm_sRGB, .tt = MTLTextureType2D, .l0 = 0, .nl = 1, .s0 = 0, .ns = 1};
++        id<MTLTexture> cached_view = [base_tex newTextureViewWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB];
++        os_unfair_lock_lock(&g_rmu); vc_put(base_tex, &pool, &vk, cached_view); unsigned vc_before = g_vc.n; os_unfair_lock_unlock(&g_rmu);
++        id<MTLBuffer> idle_blk = [g_dev newBufferWithLength:UP_SLOT_BLOCK options:MTLResourceStorageModePrivate];
++        res_add(idle_blk); res_commit();
++        g_up_slot_blk[0] = idle_blk; atomic_store(&g_up_alloc_busy[0], 0);
++        g_up_idle_slot[0].used_ns = 12345;
++        idle_blk = nil;
++
++        pthread_mutex_lock(&g_smu); unsigned ghost_before = own_stats_locked().ghost; pthread_mutex_unlock(&g_smu);
++        CHECK(ghost_before == 140 && pkg->spare != nil && weak_spare != nil && vc_before >= 1 && g_up_slot_blk[0] != nil, "joint pressure trim preconditions populated (60 idle + 80 in-use ghost entries)");
++
++        atomic_store_explicit(&g_rh_pressure, 1, memory_order_release);
++        rh_test_set(1, 1, 512ull << 20, 1);
++        rh_mem_pressure_request(2);
++        mtl_sub_begin();
++        pthread_mutex_lock(&g_smu); unsigned ghost_after = own_stats_locked().ghost; pthread_mutex_unlock(&g_smu);
++        os_unfair_lock_lock(&g_rmu); unsigned vc_after = g_vc.n; os_unfair_lock_unlock(&g_rmu);
++        int all_inuse_kept = 1, any_idle_kept = 0;
++        for (unsigned i = 0; i < 60; i++) if (is_ghost(960000 + i)) any_idle_kept = 1;
++        for (unsigned i = 0; i < 80; i++) if (!is_ghost(960200 + i)) all_inuse_kept = 0;
++        CHECK(ghost_after == 80 && !any_idle_kept && all_inuse_kept, "joint memory pressure drops all 60 idle ghost entries while keeping all 80 in-use entries past cap 64");
++        CHECK(pkg->spare == nil && weak_spare == nil, "joint memory pressure releases packaged texture spare copy immediately under autoreleasepool");
++        CHECK(vc_after == 0, "joint memory pressure clears view cache");
++        CHECK(g_up_slot_blk[0] == nil && g_up_idle_slot[0].used_ns == 0, "joint memory pressure releases idle upload staging slot block and resets idle state");
++        CHECK(g_rh_tex_pressured == 1, "joint memory pressure records active pressure state");
++
++        // Clearing g_rh_pressure must restore NGHOST immediately even when iOS avail < 768 MiB (rh_cur_policy cap_bytes == 0)
++        mtl_sub_commit(); mtl_drain();
++        atomic_store_explicit(&g_rh_pressure, 0, memory_order_release);
++        rh_test_set(1, 1, 512ull << 20, 0);
++        rh_policy check_pol; rh_cur_policy(&check_pol);
++        CHECK(check_pol.cap_bytes == 0, "4-6 GB iOS post-pressure state still has rh_cur_policy cap_bytes == 0 (<768 MiB available)");
++        mtl_sub_begin();
++        CHECK(g_rh_tex_pressured == 0, "clearing g_rh_pressure restores normal ghost cap even when rh_cur_policy cap_bytes == 0");
++        atomic_fetch_add(&g_cur_frame, GHOST_IDLE);
++        for (unsigned i = 0; i < 60; i++) tex_put(960400 + i, [NSObject new]);
++        pthread_mutex_lock(&g_smu); unsigned ghost_restored = own_stats_locked().ghost; pthread_mutex_unlock(&g_smu);
++        CHECK(ghost_restored == 140, "ghost table retains >64 idle entries up to NGHOST once g_rh_pressure clears");
++        rh_test_set(0, 0, 0, 0);
++        mtl_tex_release(&dummy_pkg);
++        mtl_tex_release(&dummy_base);
++        base_tex = nil; spare_tex = nil; cached_view = nil; pkg = nil;
++    }
+     {
+         unsigned w0 = waiting();
+         tex_t g = target(&pool, 95009, 0, 1024, 576); mtl_tex_init(&g);
+@@ -213,6 +367,8 @@ int main(void) { @autoreleasepool {
+     mtl_sub_commit(); mtl_drain();
+     dm_gfx_teardown();
+     CHECK(waiting() == 0 && g_rh == NULL && g_rh_bytes == 0, "dm_gfx_teardown frees waiting and live recycled heaps");
++    CHECK(g_rh_mode == -1 && atomic_load(&g_rh_made) == 0 && atomic_load(&g_rh_reused) == 0 && atomic_load(&g_rh_trimmed) == 0, "dm_gfx_teardown resets g_rh_mode and recycled heap counters");
++    CHECK(atomic_load(&g_rh_pressure) == 0 && atomic_load(&g_rh_tex_trim_req) == 0 && g_rh_tex_pressured == 0 && atomic_load(&g_rh_test_override) == 0, "dm_gfx_teardown resets pressure, texture trim, and test override state");
+     free(mem);
+     printf("t_rt_recycle: %d checks, %d failed\n", checks, failed); return failed != 0;
+ } }
+diff --git a/dm/gfx/tests/t_rt_recycle_policy.c b/dm/gfx/tests/t_rt_recycle_policy.c
+new file mode 100644
+index 0000000..29ea626
+--- /dev/null
++++ b/dm/gfx/tests/t_rt_recycle_policy.c
+@@ -0,0 +1,169 @@
++// Pure-C CPU-only tests for recycled render-target heap policy (nvn_rt_recycle.h).
++#include "../nvn/nvn_rt_recycle.h"
++#include <inttypes.h>
++#include <stdio.h>
++
++static int checks, failed;
++#define CHECK(c, label) do { checks++; if (!(c)) { failed++; fprintf(stderr, "FAIL: %s (line %d)\n", label, __LINE__); } } while (0)
++
++typedef struct {
++    uint64_t size;
++    uint64_t t;
++} sim_ent;
++
++static unsigned sim_drain(sim_ent *pool, unsigned *n, uint64_t *bytes, uint64_t now, const rh_policy *p, unsigned *batches) {
++    unsigned evicted = 0;
++    *batches = 0;
++    for (;;) {
++        unsigned nd = 0;
++        while (*n && nd < 64) {
++            unsigned old = 0;
++            for (unsigned i = 1; i < *n; i++) {
++                if (pool[i].t < pool[old].t) old = i;
++            }
++            if (!rh_needs_evict(*bytes, now, pool[old].t, p)) break;
++            *bytes -= pool[old].size;
++            pool[old] = pool[--(*n)];
++            nd++;
++            evicted++;
++        }
++        if (!nd) break;
++        (*batches)++;
++        if (nd < 64 || *n == 0) break;
++    }
++    return evicted;
++}
++
++int main(void) {
++    // macOS defaults remain unchanged regardless of available memory or pressure
++    for (int pressure = 0; pressure <= 1; pressure++) {
++        uint64_t avails[3] = {0, 512ull << 20, 4096ull << 20};
++        for (int i = 0; i < 3; i++) {
++            rh_policy p = rh_policy_for_platform(0, avails[i], pressure);
++            CHECK(p.cap_bytes == (256ull << 20), "macOS cap_bytes is 256 MiB");
++            CHECK(p.max_entry_bytes == (256ull << 20), "macOS max_entry_bytes is 256 MiB");
++            CHECK(p.idle_ns == 3000000000ull, "macOS idle_ns is 3s");
++            CHECK(p.exact_alloc == 0, "macOS keeps +12.5 percent headroom");
++        }
++    }
++
++    // iOS tier 0: pressure != 0 or avail < 768 MiB -> immediate bypass and full drain
++    {
++        rh_policy p0 = rh_policy_for_platform(1, 0, 0);
++        rh_policy p1 = rh_policy_for_platform(1, (768ull << 20) - 1, 0);
++        rh_policy p2 = rh_policy_for_platform(1, 4096ull << 20, 1);
++        CHECK(p0.cap_bytes == 0 && p0.max_entry_bytes == 0 && p0.idle_ns == 0 && p0.exact_alloc == 1, "iOS 0 avail enters critical bypass tier");
++        CHECK(p1.cap_bytes == 0 && p1.max_entry_bytes == 0 && p1.idle_ns == 0 && p1.exact_alloc == 1, "iOS <768 MiB enters critical bypass tier");
++        CHECK(p2.cap_bytes == 0 && p2.max_entry_bytes == 0 && p2.idle_ns == 0 && p2.exact_alloc == 1, "iOS pressure overrides high avail into critical tier");
++    }
++
++    // iOS tier 1: [768 MiB, 1024 MiB) -> 16 MiB cap, 8 MiB entry, 500ms idle
++    {
++        rh_policy lo = rh_policy_for_platform(1, 768ull << 20, 0);
++        rh_policy hi = rh_policy_for_platform(1, (1024ull << 20) - 1, 0);
++        CHECK(lo.cap_bytes == (16ull << 20) && lo.max_entry_bytes == (8ull << 20) && lo.idle_ns == 500000000ull && lo.exact_alloc == 1, "iOS 768 MiB lower bound");
++        CHECK(hi.cap_bytes == (16ull << 20) && hi.max_entry_bytes == (8ull << 20) && hi.idle_ns == 500000000ull && hi.exact_alloc == 1, "iOS <1024 MiB upper bound");
++    }
++
++    // iOS tier 2: [1024 MiB, 1536 MiB) -> 48 MiB cap, 16 MiB entry, 1.5s idle
++    {
++        rh_policy lo = rh_policy_for_platform(1, 1024ull << 20, 0);
++        rh_policy hi = rh_policy_for_platform(1, (1536ull << 20) - 1, 0);
++        CHECK(lo.cap_bytes == (48ull << 20) && lo.max_entry_bytes == (16ull << 20) && lo.idle_ns == 1500000000ull && lo.exact_alloc == 1, "iOS 1024 MiB lower bound");
++        CHECK(hi.cap_bytes == (48ull << 20) && hi.max_entry_bytes == (16ull << 20) && hi.idle_ns == 1500000000ull && hi.exact_alloc == 1, "iOS <1536 MiB upper bound");
++    }
++
++    // iOS tier 3: >= 1536 MiB -> 96 MiB cap, 32 MiB entry, 2s idle
++    {
++        rh_policy lo = rh_policy_for_platform(1, 1536ull << 20, 0);
++        rh_policy hi = rh_policy_for_platform(1, 4096ull << 20, 0);
++        CHECK(lo.cap_bytes == (96ull << 20) && lo.max_entry_bytes == (32ull << 20) && lo.idle_ns == 2000000000ull && lo.exact_alloc == 1, "iOS 1536 MiB lower bound");
++        CHECK(hi.cap_bytes == (96ull << 20) && hi.max_entry_bytes == (32ull << 20) && hi.idle_ns == 2000000000ull && hi.exact_alloc == 1, "iOS high memory tier");
++    }
++
++    // Single-entry cap rejection
++    {
++        rh_policy crit = rh_policy_for_platform(1, 512ull << 20, 0);
++        rh_policy low = rh_policy_for_platform(1, 800ull << 20, 0);
++        rh_policy cap_only = {10ull << 20, 0, 1000ull, 1};
++        CHECK(!rh_should_pool_entry(NULL, 4096), "null policy rejects entry");
++        CHECK(!rh_should_pool_entry(&low, 0), "zero-size entry is rejected");
++        CHECK(!rh_should_pool_entry(&crit, 4096), "zero-cap policy rejects any entry");
++        CHECK(rh_should_pool_entry(&low, 8ull << 20), "entry equal to max_entry_bytes is accepted");
++        CHECK(!rh_should_pool_entry(&low, (8ull << 20) + 1), "entry above max_entry_bytes is rejected");
++        CHECK(rh_should_pool_entry(&cap_only, 10ull << 20), "entry equal to cap_bytes when max_entry_bytes is 0 is accepted");
++        CHECK(!rh_should_pool_entry(&cap_only, (10ull << 20) + 1), "entry above cap_bytes is rejected");
++    }
++
++    // Underflow protection when now < entry_t
++    {
++        CHECK(!rh_entry_expired(100, 200, 500000000ull), "now < entry_t does not underflow or expire when idle_ns > 0");
++        CHECK(rh_entry_expired(100, 200, 0), "idle_ns == 0 expires immediately even when now < entry_t");
++        CHECK(!rh_entry_expired(1000, 500, 501), "entry before idle_ns boundary is not expired");
++        CHECK(rh_entry_expired(1000, 500, 500), "entry at idle_ns boundary is expired");
++    }
++
++    // Overflow-safe headroom and reuse sizing
++    {
++        CHECK(rh_alloc_size(800, 0) == 900, "macOS alloc adds +12.5 percent headroom");
++        CHECK(rh_alloc_size(800, 1) == 800, "iOS alloc keeps exact size");
++        CHECK(rh_alloc_size(UINT64_MAX, 0) == UINT64_MAX, "alloc headroom clamps UINT64_MAX safely");
++        CHECK(rh_alloc_size(UINT64_MAX - 10, 0) == UINT64_MAX, "alloc headroom clamps near UINT64_MAX without wrap");
++        CHECK(rh_alloc_size(UINT64_MAX, 1) == UINT64_MAX, "exact alloc preserves UINT64_MAX");
++        CHECK(rh_reuse_max(800) == 1200, "reuse max adds +50 percent");
++        CHECK(rh_reuse_max(UINT64_MAX) == UINT64_MAX, "reuse max clamps UINT64_MAX safely");
++        CHECK(rh_reuse_max(UINT64_MAX - 10) == UINT64_MAX, "reuse max clamps near UINT64_MAX without wrap");
++    }
++
++    // Batch-drain (>64 entries) simulation: full drain on critical drop
++    {
++        sim_ent pool[150];
++        unsigned n = 150;
++        uint64_t bytes = 0;
++        for (unsigned i = 0; i < n; i++) {
++            pool[i].size = 512ull << 10;
++            pool[i].t = 1000000000ull + (uint64_t)i * 1000ull;
++            bytes += pool[i].size;
++        }
++        rh_policy crit = rh_policy_for_platform(1, 500ull << 20, 0);
++        unsigned batches = 0;
++        unsigned evicted = sim_drain(pool, &n, &bytes, 1000000000ull, &crit, &batches);
++        CHECK(evicted == 150 && n == 0 && bytes == 0 && batches == 3, "critical tier drains >64 heaps completely across 3 batches");
++    }
++
++    // Batch-drain (>64 entries) simulation: partial convergence to 16 MiB cap
++    {
++        sim_ent pool[150];
++        unsigned n = 150;
++        uint64_t bytes = 0;
++        for (unsigned i = 0; i < n; i++) {
++            pool[i].size = 512ull << 10;
++            pool[i].t = 2000000000ull + (uint64_t)i * 1000ull;
++            bytes += pool[i].size;
++        }
++        rh_policy low = rh_policy_for_platform(1, 800ull << 20, 0);
++        unsigned batches = 0;
++        unsigned evicted = sim_drain(pool, &n, &bytes, 2000200000ull, &low, &batches);
++        CHECK(evicted == 118 && n == 32 && bytes == (16ull << 20) && batches == 2, "low tier trims oldest >64 entries down to exact 16 MiB cap");
++    }
++
++    // Batch-drain (>64 entries) simulation: mixed expired entries and future timestamps (underflow guard)
++    {
++        sim_ent pool[150];
++        unsigned n = 150;
++        uint64_t bytes = 0;
++        uint64_t now = 5000000000ull;
++        for (unsigned i = 0; i < n; i++) {
++            pool[i].size = 64ull << 10;
++            pool[i].t = i < 80 ? (now - 3000000000ull + i) : (now + 1000000ull + i);
++            bytes += pool[i].size;
++        }
++        rh_policy high = rh_policy_for_platform(1, 2048ull << 20, 0);
++        unsigned batches = 0;
++        unsigned evicted = sim_drain(pool, &n, &bytes, now, &high, &batches);
++        CHECK(evicted == 80 && n == 70 && batches == 2, "batch drain evicts 80 expired heaps and keeps 70 newer heaps without underflow");
++    }
++
++    printf("t_rt_recycle_policy: %d checks, %d failed\n", checks, failed);
++    return failed != 0;
++}
+diff --git a/dm/gfx/tests/t_serial_owner.m b/dm/gfx/tests/t_serial_owner.m
+index 5461fc5..c158eb0 100644
+--- a/dm/gfx/tests/t_serial_owner.m
++++ b/dm/gfx/tests/t_serial_owner.m
+@@ -156,6 +156,36 @@ int main(void) { @autoreleasepool {
+         CHECK(ghost_n() == NGHOST, "a commit evicts nothing at NGHOST");
+         step("ghost eviction");
+     }
++    {   // memory-pressure trim: lowering the ghost limit drops only idle entries down to the cap while sparing every in-use entry (#2213), and restoring NGHOST lifts the cap
++        enum { BASE = 942000, LIM = 64 };
++        idle(); trim_all();
++        uint32_t baseline = ghost_n();   // clear any prior idle entries down to 0 first
++        if (baseline) { pthread_mutex_lock(&g_smu); own_ghost_limit_set_locked(0); own_ghost_enforce_locked(NULL); own_ghost_limit_set_locked(NGHOST); pthread_mutex_unlock(&g_smu); }
++        NSMutableArray *idle_objs = [NSMutableArray array];
++        for (int i = 0; i < 80; i++) { id o = [NSObject new]; [idle_objs addObject:o]; tex_put(BASE + (uint64_t)i, o); }
++        idle();   // those 80 entries are now idle
++        tex_get(BASE);   // touch BASE in the current frame: now 79 idle (BASE+1..BASE+79) and 1 in-use (BASE)
++        for (int i = 0; i < 80; i++) tex_put(BASE + 200 + (uint64_t)i, [NSObject new]);   // 80 more in-use entries -> 81 in-use + 79 idle = 160 total
++        CHECK(ghost_n() == 160, "pressure case starts with 79 idle + 81 in-use entries");
++        __block unsigned seen = 0; unsigned n;
++        pthread_mutex_lock(&g_smu); own_ghost_limit_set_locked(LIM);
++        n = own_ghost_enforce_locked(^(id o) { (void)o; seen++; }); pthread_mutex_unlock(&g_smu);
++        CHECK(n == 79 && seen == 79 && ghost_n() == 81, "enforcing the lowered ghost cap drops all 79 idle entries and spares all 81 in-use entries past the cap");
++        CHECK(ghost(BASE) && ghost(BASE + 200) && !ghost(BASE + 1) && !holds(idle_objs[1]) && dropped(idle_objs[1], 0), "idle entries go while touched and current-frame entries stay");
++        step("ghost limit spares in-use");
++        for (int i = 0; i < 20; i++) tex_put(BASE + 500 + (uint64_t)i, [NSObject new]);
++        CHECK(ghost_n() == 101, "puts under pressure do not evict in-use entries past the lowered cap");
++        idle();
++        pthread_mutex_lock(&g_smu); n = own_ghost_enforce_locked(NULL); pthread_mutex_unlock(&g_smu);
++        CHECK(ghost_n() == LIM && n == 101 - LIM, "once entries become idle under pressure they drain down to the lowered cap");
++        step("ghost limit drains idle");
++        pthread_mutex_lock(&g_smu); own_ghost_limit_set_locked(NGHOST); pthread_mutex_unlock(&g_smu);
++        for (int i = 0; i < 100; i++) tex_put(BASE + 600 + (uint64_t)i, [NSObject new]);
++        idle(); trim_all();
++        CHECK(ghost_n() == LIM + 100, "restoring NGHOST keeps idle entries below NGHOST instead of capping at 64");
++        step("ghost limit restored");
++        idle(); trim_all();
++    }
+     {   // more finalized serials than NGHOST resolved every frame (Ocarina of Time streaming an area in): none goes while in use and none is put again; once idle they go,
+         // GHOST_TRIM a commit at most, until the table is back at NGHOST
+         enum { BASE = 941000, N = 4 * NGHOST };
