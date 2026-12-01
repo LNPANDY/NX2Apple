@@ -33,9 +33,26 @@ CHECKS = (
 )
 
 
+def _is_frontend_doc(path):
+    """True for standalone top-level docs under frontend/ (matches tests.yml changes filter)."""
+    if not path.startswith('frontend/'):
+        return False
+    rel = path[len('frontend/'):]
+    if '/' in rel:
+        return False
+    return rel.lower().endswith('.md') or rel.startswith('README')
+
+
 def checks_for(paths):
     """The checks a change to these paths needs, cheapest first."""
-    return [c for c in CHECKS if any(p.startswith(c.prefixes) for p in paths if not (c.cwd == 'frontend' and p.startswith('frontend/l10n/')))]
+    return [
+        c for c in CHECKS
+        if any(
+            p.startswith(c.prefixes)
+            for p in paths
+            if not (c.cwd == 'frontend' and (p.startswith('frontend/l10n/') or _is_frontend_doc(p)))
+        )
+    ]
 
 
 def git(*a, env=None):
