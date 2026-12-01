@@ -3,10 +3,75 @@ import Foundation
 import NXCore
 import NXModel
 
+/// Decision describing which active CheatSlips guidance alert (if any) should follow a failed online fetch.
+enum CheatFetchFailurePrompt: Equatable {
+    case cheatSlipsFound(count: Int, webURL: URL?)
+    case suggestCheatSlips
+    case tokenInvalid
+}
+
 extension CheatsView {
     func openSafeCheatSlipsURL(_ url: URL) {
         guard CheatSlipsClient.isAllowedWebURL(url) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    func openCheatSlipsConfig(autoFetchOnSave: Bool) {
+        autoFetchAfterTokenSave = autoFetchOnSave
+        pendingAutoFetchOnSheetDismiss = false
+        showingCheatSlipsSheet = true
+    }
+
+    func acceptFailurePromptConfigure() {
+        fetchFailurePrompt = nil
+        guard let targetID = game?.id else { return }
+        let gen = actionGeneration
+        DispatchQueue.main.async {
+            guard actionGeneration == gen, self.game?.id == targetID, !busy, !fetchingOnline else { return }
+            openCheatSlipsConfig(autoFetchOnSave: true)
+        }
+    }
+
+    func acceptFailurePromptOpen(_ url: URL) {
+        fetchFailurePrompt = nil
+        openSafeCheatSlipsURL(url)
+    }
+
+    static func failurePrompt(
+        for outcome: CheatFetchResult,
+        showingPreview: Bool,
+        hasConfiguredToken: Bool
+    ) -> CheatFetchFailurePrompt? {
+        guard !outcome.wroteFile, !showingPreview else { return nil }
+        if outcome.cheatSlipsStatus == .availableNeedsToken, outcome.cheatSlipsCount > 0 {
+            return .cheatSlipsFound(count: outcome.cheatSlipsCount, webURL: outcome.receipt.safeCheatSlipsURL)
+        }
+        if outcome.cheatSlipsStatus == .tokenInvalid {
+            return .tokenInvalid
+        }
+        guard !hasConfiguredToken else { return nil }
+        switch outcome.receipt.statusKind {
+        case .notFound, .offline:
+            return .suggestCheatSlips
+        case .preservedUser:
+            if outcome.onlineLookupStatus == .notFound || outcome.onlineLookupStatus == .offline {
+                return .suggestCheatSlips
+            }
+            return nil
+        case .fetched, .none:
+            return nil
+        }
+    }
+
+    func failurePromptMessage(_ prompt: CheatFetchFailurePrompt) -> String {
+        switch prompt {
+        case .cheatSlipsFound(let count, _):
+            return String(format: loc.t("cheats.fetch.failedAlertCheatSlipsFound"), count)
+        case .suggestCheatSlips:
+            return loc.t("cheats.fetch.failedAlertSuggestCheatSlips")
+        case .tokenInvalid:
+            return loc.t("cheats.fetch.failedAlertTokenInvalid")
+        }
     }
 
     func fetchOnlineCheats() {
@@ -21,6 +86,7 @@ extension CheatsView {
         let rxEnd = fixupsMetadata.mainRxEnd
         let trampolines = trampolinesMetadata
         fetchingOnline = true
+        fetchFailurePrompt = nil
         result = nil
         Task.detached(priority: .userInitiated) {
             let outcome = await CheatFetcher.fetch(
@@ -30,6 +96,7 @@ extension CheatsView {
                 transport: transport,
                 cheatSlipsTokenStore: tokenStore
             )
+            let tokenConfigured = tokenStore.hasToken
             let preview: CheatOnlinePreview? = {
                 guard !outcome.wroteFile,
                       outcome.receipt.statusKind == .preservedUser,
@@ -50,6 +117,7 @@ extension CheatsView {
             await MainActor.run {
                 guard actionGeneration == gen, self.game?.id == targetID else { return }
                 fetchingOnline = false
+                hasCheatSlipsToken = tokenConfigured
                 fetchReceipt = outcome.receipt
                 refresh()
                 if outcome.wroteFile {
@@ -118,6 +186,11 @@ extension CheatsView {
                         result = (loc.t("cheats.fetch.statusOffline"), false)
                     }
                 }
+                fetchFailurePrompt = Self.failurePrompt(
+                    for: outcome,
+                    showingPreview: preview != nil,
+                    hasConfiguredToken: tokenConfigured
+                )
             }
         }
     }

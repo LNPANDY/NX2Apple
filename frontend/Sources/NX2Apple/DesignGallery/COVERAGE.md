@@ -264,7 +264,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 36 of 42 in a scene
+## Presentations: 36 of 43 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -275,6 +275,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `BuildPage.swift .sheet LauncherConfirmSheet 2` | `confirmCancelQueue` |
 | `CheatsView.swift .sheet CheatsFetchPreviewSheet` | `cheatsFetchPreview` |
 | `CheatsView.swift .sheet CheatSlipsTokenSheet` | `cheatSlipsToken` |
+| `CheatsView.swift .alert Text` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `CloudSavesCard.swift .sheet CloudSyncConflictSheet` | `cloudSyncConflict` |
 | `Controls.swift .sheet LauncherConfirmSheet` | `controlsDiscard` |
 | `EngineSwitcherCard.swift .popover EngineDropdownPanel` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
@@ -619,6 +620,6 @@ popover and alert, every notice and every case of the state enums the views swit
 ## Reasons
 
 - Not used by the launcher: no view creates it, only tests host it. `EngineFootnote`, `MacNativeGamesNotice`, `build.mngRecommend`, `BuildFooterReveal`, `ConsoleChoiceRow`, `ManageButtonLabel`
-- A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `Popped`
+- A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `CheatsView.swift .alert Text`, `Popped`
 - A context menu: macOS draws its items as a menu. `LibraryCardContextMenuContent`
 - The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. `RootView`, `ConsoleInLanguage`, `ConsoleDemoView`

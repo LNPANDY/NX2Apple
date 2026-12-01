@@ -1000,6 +1000,264 @@ import NXModel
         XCTAssertEqual(seen, ["atmosphere"])
     }
 
+    // ---- layout & CheatSlips guidance regressions ----
+
+    private func collectScrollViews(in root: NSView) -> [NSScrollView] {
+        var found: [NSScrollView] = []
+        if let scroll = root as? NSScrollView {
+            found.append(scroll)
+        }
+        for sub in root.subviews {
+            found.append(contentsOf: collectScrollViews(in: sub))
+        }
+        return found
+    }
+
+    @MainActor func testMultiFileCheatsLayoutPreservesSwitchScrollViewHeightInStardewScenario() throws {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let gameTID = "0100E65002BB8000"
+        let currentBID = "CD57B23FA4BBAD65"
+        let app = temporary.appendingPathComponent("Stardew.app")
+        for name in ["nxnative", "dmhost"] {
+            try fm.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: app.appendingPathComponent("Contents/MacOS/" + name), withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+        }
+        let info: [String: Any] = ["DMTitleID": gameTID, "CFBundleDisplayName": "Stardew Valley", "CFBundleExecutable": "nxnative"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        try write("# BUILD_ID\t\(currentBID.lowercased())803d9788c01821ee\n# MAIN_RX_END\t0x100000\n", "Contents/Resources/dm/main.fixups.tsv", under: app)
+
+        let ios = temporary.appendingPathComponent("DmIOS.app")
+        try fm.createDirectory(at: ios, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.stardew"], format: .xml, options: 0).write(to: ios.appendingPathComponent("Info.plist"))
+        try write("# BUILD_ID\t\(currentBID.lowercased())803d9788c01821ee\n# MAIN_RX_END\t0x100000\n", "dm/main.fixups.tsv", under: ios)
+
+        let stores = LauncherStores(defaults: testDefaults)
+        stores.build.lang = .zh
+        let library = GameLibrary(file: temporary.appendingPathComponent("stardew-lib.json"))
+        let id = try library.addApp(app)
+        library.recordCompletedIOS(archive: "", app: ios.path, device: "00008150-AAAA", for: id)
+
+        let support = temporary.appendingPathComponent("SupportStardew")
+        let folder = CheatFiles.macFolder(titleID: gameTID, support: support)
+        var lines: [String] = []
+        for idx in 1...35 {
+            let offset = String(format: "%08X", 0x180000 + idx * 4)
+            lines.append("[Data Cheat \(idx)]\n04000000 \(offset) 000003E7\n")
+        }
+        for idx in 1...4 {
+            let offset = String(format: "%08X", 0x000400 + idx * 4)
+            lines.append("[Code Cheat \(idx)]\n04000000 \(offset) D503201F\n")
+        }
+        try write(lines.joined(separator: "\n"), "\(currentBID).txt", under: folder)
+        for oldBID in ["1111111111111111", "2222222222222222", "3333333333333333", "4444444444444444"] {
+            try write("[Old \(oldBID)]\n04000000 00180020 00000001\n", "\(oldBID).txt", under: folder)
+        }
+        let receipt = CheatFetchReceipt(
+            titleID: gameTID,
+            buildID: currentBID,
+            status: CheatFetchStatus.notFound.rawValue,
+            fetchedAt: CheatFetchReceipt.formatDate(Date())
+        )
+        try CheatFetcher.writeReceipt(receipt, in: folder)
+
+        let tokenStore = InMemoryCheatSlipsTokenStore()
+
+        func measureScrollHeights(expanded: Bool, expectedNestedCount: Int) throws -> [CGFloat] {
+            let view = CheatsView(
+                m: stores.build,
+                library: library,
+                gameID: id,
+                devicectl: DeviceControl { _ in (true, "") },
+                support: support,
+                cheatSlipsTokenStore: tokenStore,
+                initialOtherFilesExpanded: expanded
+            )
+            .environmentObject(stores.localizer)
+            .environmentObject(PadFocus())
+
+            let host = NSHostingView(rootView: view)
+            let window = OffscreenWindow(size: NSSize(width: 640, height: 800))
+            window.contentView = host
+            host.frame = NSRect(x: 0, y: 0, width: 640, height: 800)
+            window.orderFront(nil)
+            defer { window.orderOut(nil) }
+
+            let deadline = Date().addingTimeInterval(2.0)
+            var nestedHeights: [CGFloat] = []
+            while Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                host.layoutSubtreeIfNeeded()
+                let scrolls = collectScrollViews(in: host)
+                // The first outer ScrollView hosts the whole body (~600+ pt); nested ones belong to listCard.
+                if scrolls.count >= 1 + expectedNestedCount {
+                    nestedHeights = scrolls.dropFirst().map(\.bounds.height).sorted(by: >)
+                    if let switchH = nestedHeights.first, switchH >= CheatsView.switchListMinHeight - 1 {
+                        break
+                    }
+                }
+            }
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return nestedHeights
+        }
+
+        // Default collapsed state: only current build file row + switch ScrollView + compact collapsed bar.
+        let collapsedHeights = try measureScrollHeights(expanded: false, expectedNestedCount: 1)
+        XCTAssertEqual(collapsedHeights.count, 1, "collapsed other files must not create a second nested ScrollView")
+        XCTAssertGreaterThanOrEqual(
+            collapsedHeights[0],
+            CheatsView.switchListMinHeight - 1,
+            "current build switch ScrollView must stay visible and never collapse to 0 height with 5 cheat files"
+        )
+
+        // Expanded state with 4 other build files: switch list remains >= 190 pt and other-files list is capped at 110 pt.
+        let expandedHeights = try measureScrollHeights(expanded: true, expectedNestedCount: 2)
+        XCTAssertEqual(expandedHeights.count, 2, "expanded other files must render inside its own bounded ScrollView")
+        XCTAssertGreaterThanOrEqual(expandedHeights[0], CheatsView.switchListMinHeight - 1)
+        XCTAssertGreaterThan(expandedHeights[1], 0)
+        XCTAssertLessThanOrEqual(expandedHeights[1], CheatsView.otherFilesMaxHeight + 2)
+
+        // Extreme stacked state: add tripped fuse banner on top of overview card + inline suggestion + expanded drawer.
+        let fuseFiles = CheatFiles(titleID: gameTID, support: support)
+        try write("Data Cheat 1\n", "\(currentBID).enabled", under: folder)
+        _ = fuseFiles.armBeforeLaunch(buildID: currentBID)
+        _ = fuseFiles.handleProcessExit(elapsed: 5.0, threshold: 30.0)
+        let extremeHeights = try measureScrollHeights(expanded: true, expectedNestedCount: 2)
+        XCTAssertEqual(extremeHeights.count, 2)
+        XCTAssertGreaterThanOrEqual(
+            extremeHeights[0],
+            CheatsView.switchListMinHeight - 1,
+            "switch ScrollView must remain >= 190 pt even with fuse banner, fetch card, overview card, and expanded drawer"
+        )
+    }
+
+    func testFailurePromptDecisionMatrixCoversAllCheatSlipsGuidanceBranches() {
+        func makeOutcome(
+            status: CheatFetchStatus,
+            wroteFile: Bool = false,
+            lookupStatus: CheatOnlineLookupStatus = .notFound,
+            csStatus: CheatSlipsStatus = .none,
+            csCount: Int = 0,
+            csURL: String = ""
+        ) -> CheatFetchResult {
+            let receipt = CheatFetchReceipt(
+                titleID: titleID,
+                buildID: build,
+                status: status.rawValue,
+                fetchedAt: CheatFetchReceipt.formatDate(Date()),
+                cheatSlipsCount: csCount,
+                cheatSlipsURL: csURL,
+                cheatSlipsStatus: csStatus.rawValue
+            )
+            return CheatFetchResult(
+                receipt: receipt,
+                wroteFile: wroteFile,
+                onlineLookupStatus: lookupStatus,
+                cheatSlipsStatus: csStatus,
+                cheatSlipsCount: csCount,
+                cheatSlipsURL: csURL
+            )
+        }
+
+        // Case A: CheatSlips probe found cheats needing token -> prompt with count and validated URL.
+        let foundURL = "https://www.cheatslips.com/game/stardew-valley"
+        let promptFound = CheatsView.failurePrompt(
+            for: makeOutcome(status: .notFound, csStatus: .availableNeedsToken, csCount: 7, csURL: foundURL),
+            showingPreview: false,
+            hasConfiguredToken: false
+        )
+        XCTAssertEqual(promptFound, .cheatSlipsFound(count: 7, webURL: URL(string: foundURL)))
+
+        // Unsafe URL is dropped while keeping the prompt.
+        let promptUnsafeURL = CheatsView.failurePrompt(
+            for: makeOutcome(status: .notFound, csStatus: .availableNeedsToken, csCount: 3, csURL: "https://evil.example/x"),
+            showingPreview: false,
+            hasConfiguredToken: false
+        )
+        XCTAssertEqual(promptUnsafeURL, .cheatSlipsFound(count: 3, webURL: nil))
+
+        // Case B: No token + notFound / offline / preservedUser(notFound|offline) -> suggest configuring CheatSlips.
+        XCTAssertEqual(
+            CheatsView.failurePrompt(for: makeOutcome(status: .notFound), showingPreview: false, hasConfiguredToken: false),
+            .suggestCheatSlips
+        )
+        XCTAssertEqual(
+            CheatsView.failurePrompt(for: makeOutcome(status: .offline, lookupStatus: .offline), showingPreview: false, hasConfiguredToken: false),
+            .suggestCheatSlips
+        )
+        XCTAssertEqual(
+            CheatsView.failurePrompt(for: makeOutcome(status: .preservedUser, lookupStatus: .notFound), showingPreview: false, hasConfiguredToken: false),
+            .suggestCheatSlips
+        )
+        XCTAssertEqual(
+            CheatsView.failurePrompt(for: makeOutcome(status: .preservedUser, lookupStatus: .offline), showingPreview: false, hasConfiguredToken: false),
+            .suggestCheatSlips
+        )
+
+        // Case C: Configured token rejected as invalid -> prompt tokenInvalid.
+        XCTAssertEqual(
+            CheatsView.failurePrompt(for: makeOutcome(status: .notFound, csStatus: .tokenInvalid), showingPreview: false, hasConfiguredToken: true),
+            .tokenInvalid
+        )
+
+        // Case D: Configured valid token with notFound / offline / rateLimited -> no alert.
+        XCTAssertNil(
+            CheatsView.failurePrompt(for: makeOutcome(status: .notFound, csStatus: .notFound), showingPreview: false, hasConfiguredToken: true)
+        )
+        XCTAssertNil(
+            CheatsView.failurePrompt(for: makeOutcome(status: .offline, lookupStatus: .offline), showingPreview: false, hasConfiguredToken: true)
+        )
+        XCTAssertNil(
+            CheatsView.failurePrompt(for: makeOutcome(status: .notFound, csStatus: .rateLimited), showingPreview: false, hasConfiguredToken: true)
+        )
+
+        // Successful write or active preview sheet -> never show failure alert.
+        XCTAssertNil(
+            CheatsView.failurePrompt(for: makeOutcome(status: .fetched, wroteFile: true, lookupStatus: .found), showingPreview: false, hasConfiguredToken: false)
+        )
+        XCTAssertNil(
+            CheatsView.failurePrompt(for: makeOutcome(status: .preservedUser, lookupStatus: .found), showingPreview: true, hasConfiguredToken: false)
+        )
+    }
+
+    func testCheatSlipsTokenSheetPersistAndRemoveCallbacks() throws {
+        let store = InMemoryCheatSlipsTokenStore()
+        var changedCount = 0
+        var savedCount = 0
+
+        // Blank token is rejected and fires neither callback.
+        XCTAssertThrowsError(
+            try CheatSlipsTokenSheet.persistToken(
+                "   \n\t  ",
+                to: store,
+                onChanged: { changedCount += 1 },
+                onTokenSaved: { savedCount += 1 }
+            )
+        ) { error in
+            XCTAssertEqual(error as? CheatSlipsTokenStoreError, .emptyToken)
+        }
+        XCTAssertEqual(changedCount, 0)
+        XCTAssertEqual(savedCount, 0)
+        XCTAssertNil(store.loadToken())
+
+        // Saving a valid non-empty token persists trimmed value and fires both onChanged and onTokenSaved.
+        try CheatSlipsTokenSheet.persistToken(
+            "  cs-token-abc123  ",
+            to: store,
+            onChanged: { changedCount += 1 },
+            onTokenSaved: { savedCount += 1 }
+        )
+        XCTAssertEqual(store.loadToken(), "cs-token-abc123")
+        XCTAssertEqual(changedCount, 1)
+        XCTAssertEqual(savedCount, 1)
+
+        // Clearing token fires onChanged only and never triggers onTokenSaved auto-refetch callback.
+        try CheatSlipsTokenSheet.removeToken(from: store, onChanged: { changedCount += 1 })
+        XCTAssertNil(store.loadToken())
+        XCTAssertEqual(changedCount, 2)
+        XCTAssertEqual(savedCount, 1)
+    }
+
     // ---- the strings ----
 
     func testEveryCheatsStringHasAllThreeLanguagesNoSemicolonAndTheSameFormats() throws {

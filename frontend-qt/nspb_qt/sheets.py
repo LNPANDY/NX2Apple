@@ -478,13 +478,21 @@ class CheatSlipsTokenDialog(QDialog):
 
     _loginDone = Signal(int, str, str)  # (generation, token_or_empty, error_message_or_empty)
 
-    def __init__(self, model: 'Model', parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        model: 'Model',
+        parent: QWidget | None = None,
+        *,
+        dismiss_on_save: bool = False,
+    ) -> None:
         super().__init__(parent)
         self.m = model
+        self._dismiss_on_save = dismiss_on_save
         self._login_gen = 0
         self._logging_in = False
         self._closed = False
         self.token_changed = False
+        self.token_saved = False
 
         self.setWindowTitle(self.m.t('cheats.cheatslips.title'))
         self.setMinimumSize(500, 400)
@@ -637,14 +645,18 @@ class CheatSlipsTokenDialog(QDialog):
             return
         self.token_edit.clear()
         self.token_changed = True
+        self.token_saved = True
         self.feedback_lbl.setStyleSheet(f'color: {style.GREEN};')
         self.feedback_lbl.setText(self.m.t('cheats.cheatslips.saved'))
         self._refresh_status()
+        if self._dismiss_on_save:
+            self.accept()
 
     def _on_clear_token(self) -> None:
         cheatslips.clear_token()
         self.token_edit.clear()
         self.token_changed = True
+        self.token_saved = False
         self.feedback_lbl.setStyleSheet('')
         self.feedback_lbl.setObjectName('muted')
         self.feedback_lbl.setText(self.m.t('cheats.cheatslips.cleared'))
@@ -702,9 +714,12 @@ class CheatSlipsTokenDialog(QDialog):
             return
         self.token_edit.clear()
         self.token_changed = True
+        self.token_saved = True
         self.feedback_lbl.setStyleSheet(f'color: {style.GREEN};')
         self.feedback_lbl.setText(self.m.t('cheats.cheatslips.saved'))
         self._refresh_status()
+        if self._dismiss_on_save:
+            self.accept()
 
     def _open_register(self) -> None:
         url = cheatslips.CHEATSLIPS_REGISTER_URL
@@ -726,6 +741,8 @@ class CheatsDialog(QDialog):
         self._closed = False
         self._online_candidate: cheats_mod.CheatOnlineCandidate | None = None
         self._cheatslips_url: str = ''
+        self._show_other_files = False
+        self._cfg_btn_emphasized = False
         self.fast_bake_started = False
 
         self.setWindowTitle(f"{self.m.t('cheats.title')} · {game.name}")
@@ -860,7 +877,9 @@ class CheatsDialog(QDialog):
         frl.addWidget(self.open_cheatslips_btn)
 
         self.cheatslips_cfg_btn = QPushButton(self.m.t('cheats.fetch.configureCheatSlips'))
-        self.cheatslips_cfg_btn.clicked.connect(self._open_cheatslips_config)
+        self.cheatslips_cfg_btn.clicked.connect(
+            lambda _checked=False: self._open_cheatslips_config(auto_refetch=self._cfg_btn_emphasized)
+        )
         frl.addWidget(self.cheatslips_cfg_btn)
         top_group.add_row(frow)
 
@@ -954,11 +973,25 @@ class CheatsDialog(QDialog):
         }.get(kind, 'cheats.fastBakeWinHint.shared')
         return self.m.t(key)
 
+    def _set_cfg_btn_emphasis(self, emphasize: bool) -> None:
+        self._cfg_btn_emphasized = emphasize
+        self.cheatslips_cfg_btn.setText(
+            self.m.t('cheats.fetch.configureNow' if emphasize else 'cheats.fetch.configureCheatSlips')
+        )
+        want_name = 'primary' if emphasize else ''
+        if self.cheatslips_cfg_btn.objectName() != want_name:
+            self.cheatslips_cfg_btn.setObjectName(want_name)
+            st = self.cheatslips_cfg_btn.style()
+            if st is not None:
+                st.unpolish(self.cheatslips_cfg_btn)
+                st.polish(self.cheatslips_cfg_btn)
+
     def _refresh_fetch_card(self) -> None:
         can_fetch = (not self._fetching) and bool(cheats_mod.normalize_hex16(self.game.title_id) and self.build_id)
         self.fetch_btn.setEnabled(can_fetch)
         self._cheatslips_url = ''
         self.open_cheatslips_btn.hide()
+        self._set_cfg_btn_emphasis(False)
         if self._fetching:
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.fetching'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.fetchingDetail'))
@@ -975,6 +1008,7 @@ class CheatsDialog(QDialog):
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailIdle'))
             self.compare_btn.hide()
             return
+        has_tok = cheatslips.has_token()
         if rec.status == 'found':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusFetched', rec.entry_count))
             if rec.sources:
@@ -984,9 +1018,10 @@ class CheatsDialog(QDialog):
         elif rec.status == 'preserved':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusPreserved'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
-        elif rec.cheatslips_status == 'available_needs_token':
+        elif rec.cheatslips_status == 'available_needs_token' and rec.cheatslips_count > 0:
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.cheatSlipsAvailableTitle', rec.cheatslips_count))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.cheatSlipsAvailableDetail'))
+            self._set_cfg_btn_emphasis(True)
             if cheatslips.is_safe_cheatslips_url(rec.cheatslips_url):
                 self._cheatslips_url = rec.cheatslips_url
                 self.open_cheatslips_btn.show()
@@ -995,6 +1030,7 @@ class CheatsDialog(QDialog):
                 self.m.t('cheats.fetch.statusNetworkError' if rec.status == 'network_error' else 'cheats.fetch.statusNotFound')
             )
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.cheatSlipsTokenInvalid'))
+            self._set_cfg_btn_emphasis(True)
         elif rec.cheatslips_status == 'rate_limited':
             self.fetch_title_lbl.setText(
                 self.m.t('cheats.fetch.statusNetworkError' if rec.status == 'network_error' else 'cheats.fetch.statusNotFound')
@@ -1006,17 +1042,27 @@ class CheatsDialog(QDialog):
         elif rec.status == 'not_found':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNotFound'))
             if rec.other_available_build_count > 0:
-                self.fetch_detail_lbl.setText(
-                    self.m.t('cheats.fetch.detailNotFoundOtherBuilds', rec.other_available_build_count)
-                )
+                detail = self.m.t('cheats.fetch.detailNotFoundOtherBuilds', rec.other_available_build_count)
             else:
-                self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+                detail = self.m.t('cheats.fetch.detailNotFound')
+            if not has_tok:
+                detail = f"{detail}\n{self.m.t('cheats.fetch.suggestCheatSlipsInline')}"
+                self._set_cfg_btn_emphasis(True)
+            self.fetch_detail_lbl.setText(detail)
         elif rec.status == 'network_error':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNetworkError'))
-            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNetworkError'))
+            detail = self.m.t('cheats.fetch.detailNetworkError')
+            if not has_tok:
+                detail = f"{detail}\n{self.m.t('cheats.fetch.suggestCheatSlipsInline')}"
+                self._set_cfg_btn_emphasis(True)
+            self.fetch_detail_lbl.setText(detail)
         elif rec.status == 'offline':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusOffline'))
-            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
+            detail = self.m.t('cheats.fetch.detailOffline')
+            if not has_tok:
+                detail = f"{detail}\n{self.m.t('cheats.fetch.suggestCheatSlipsInline')}"
+                self._set_cfg_btn_emphasis(True)
+            self.fetch_detail_lbl.setText(detail)
         else:
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusIdle'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailIdle'))
@@ -1041,7 +1087,8 @@ class CheatsDialog(QDialog):
             self.fuse_card.hide()
 
         self._refresh_fetch_card()
-        master_on, files = feat.CheatFiles.load_folder(self.folder, self.game.title_id)
+        master_on, raw_files = feat.CheatFiles.load_folder(self.folder, self.game.title_id)
+        files = cheats_mod.sort_cheat_build_files(raw_files, self.build_id)
         self.master_sw.blockSignals(True)
         self.master_sw.setChecked(master_on)
         self.master_sw.blockSignals(False)
@@ -1080,8 +1127,8 @@ class CheatsDialog(QDialog):
         active_summary = cheats_mod.CheatCapabilitySummary()
         selected_set = set(sel.selected_names)
 
-        for bf in files:
-            is_curr = (self.build_id is None) or (bf.build_id.upper() == self.build_id.upper())
+        def _render_build_group(bf: cheats_mod.CheatBuildFile, is_curr: bool) -> None:
+            nonlocal active_summary
             badge = self.m.t('cheats.thisBuild') if is_curr else self.m.t('cheats.otherBuild')
             grp = CardGroup(title=f'{bf.build_id} · {badge}')
             analyses = [
@@ -1164,6 +1211,35 @@ class CheatsDialog(QDialog):
                     rl.addWidget(sw)
                 grp.add_row(row)
             self.list_layout.addWidget(grp)
+
+        if self.build_id is None:
+            curr_files = list(files)
+            other_files: list[cheats_mod.CheatBuildFile] = []
+        else:
+            target_bid = self.build_id.upper()
+            curr_files = [bf for bf in files if bf.build_id.upper() == target_bid]
+            other_files = [bf for bf in files if bf.build_id.upper() != target_bid]
+
+        for bf in curr_files:
+            _render_build_group(bf, is_curr=True)
+
+        if other_files:
+            if curr_files:
+                toggle_host = QWidget()
+                thl = QHBoxLayout(toggle_host)
+                thl.setContentsMargins(0, 4, 0, 0)
+                arrow = '▾' if self._show_other_files else '▸'
+                toggle_btn = QPushButton(f"{arrow} {self.m.t('cheats.otherFilesToggle', len(other_files))}")
+                toggle_btn.clicked.connect(self._toggle_other_files)
+                thl.addWidget(toggle_btn)
+                thl.addStretch(1)
+                self.list_layout.addWidget(toggle_host)
+                if self._show_other_files:
+                    for bf in other_files:
+                        _render_build_group(bf, is_curr=False)
+            else:
+                for bf in other_files:
+                    _render_build_group(bf, is_curr=False)
         self.list_layout.addStretch(1)
 
         stat_parts: list[str] = []
@@ -1259,6 +1335,13 @@ class CheatsDialog(QDialog):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _toggle_other_files(self) -> None:
+        self._show_other_files = not self._show_other_files
+        self._reload()
+
+    def _fetch_online(self) -> None:
+        self._start_online_fetch()
+
     def _on_fetch_done(self, gen: int, outcome: object) -> None:
         if self._closed or gen != self._fetch_gen or not _is_qt_valid(self):
             return
@@ -1287,16 +1370,56 @@ class CheatsDialog(QDialog):
             elif outcome.status == 'offline':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
         self._reload()
+        if isinstance(outcome, cheats_mod.CheatFetchOutcome) and not self._closed and _is_qt_valid(self):
+            guidance = cheats_mod.decide_cheatslips_guidance(outcome, has_token=cheatslips.has_token())
+            if guidance is not None:
+                self._show_cheatslips_guidance_alert(guidance, outcome)
+
+    def _show_cheatslips_guidance_alert(self, guidance: str, outcome: cheats_mod.CheatFetchOutcome) -> None:
+        if self._closed or not _is_qt_valid(self):
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle(self.m.t('cheats.fetch.failedAlertTitle'))
+        box.setIcon(QMessageBox.Warning if guidance == 'token_invalid' else QMessageBox.Information)
+        if guidance == 'available_needs_token':
+            body = self.m.t('cheats.fetch.failedAlertCheatSlipsFound', outcome.cheatslips_count)
+        elif guidance == 'token_invalid':
+            body = self.m.t('cheats.fetch.failedAlertTokenInvalid')
+        else:
+            body = self.m.t('cheats.fetch.failedAlertSuggestCheatSlips')
+        box.setText(body)
+
+        configure_btn = box.addButton(self.m.t('cheats.fetch.configureNow'), QMessageBox.AcceptRole)
+        open_page_btn = None
+        safe_url = outcome.cheatslips_url if cheatslips.is_safe_cheatslips_url(outcome.cheatslips_url) else ''
+        if safe_url:
+            open_page_btn = box.addButton(self.m.t('cheats.fetch.openCheatSlips'), QMessageBox.ActionRole)
+        later_btn = box.addButton(self.m.t('cheats.fetch.later'), QMessageBox.RejectRole)
+        box.setDefaultButton(configure_btn)
+        box.setEscapeButton(later_btn)
+
+        box.exec()
+        if self._closed or not _is_qt_valid(self):
+            return
+        clicked = box.clickedButton()
+        if clicked is configure_btn:
+            self._open_cheatslips_config(auto_refetch=True)
+        elif open_page_btn is not None and clicked is open_page_btn and safe_url:
+            QDesktopServices.openUrl(QUrl(safe_url))
 
     def _open_cheatslips_page(self) -> None:
         if cheatslips.is_safe_cheatslips_url(self._cheatslips_url):
             QDesktopServices.openUrl(QUrl(self._cheatslips_url))
 
-    def _open_cheatslips_config(self) -> None:
-        dlg = CheatSlipsTokenDialog(self.m, self)
+    def _open_cheatslips_config(self, *, auto_refetch: bool = False) -> None:
+        dlg = CheatSlipsTokenDialog(self.m, self, dismiss_on_save=auto_refetch)
         dlg.exec()
+        if self._closed or not _is_qt_valid(self):
+            return
         if dlg.token_changed:
             self._refresh_fetch_card()
+        if auto_refetch and dlg.token_saved and cheatslips.has_token():
+            self._fetch_online()
 
     def _open_online_preview(self) -> None:
         cand = self._online_candidate

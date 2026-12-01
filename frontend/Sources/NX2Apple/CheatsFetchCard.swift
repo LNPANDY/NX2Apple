@@ -11,6 +11,7 @@ struct CheatsFetchCard: View {
     let hasBuildID: Bool
     var buildID: String? = nil
     let fetching: Bool
+    var hasCheatSlipsToken: Bool = false
     var onlineLookupOverride: CheatOnlineLookupStatus? = nil
     var hasOnlineCandidate: Bool = false
     var onViewOnlineCandidate: (() -> Void)? = nil
@@ -50,6 +51,19 @@ struct CheatsFetchCard: View {
 
     private var showsCheatSlipsRateLimited: Bool {
         !fetching && receipt?.statusKind != .fetched && csStatus == .rateLimited
+    }
+
+    private var showsInlineCheatSlipsSuggestion: Bool {
+        guard !fetching, !hasCheatSlipsToken else { return false }
+        guard !showsCheatSlipsAvailable, !showsCheatSlipsTokenInvalid, !showsCheatSlipsRateLimited else { return false }
+        switch receipt?.statusKind {
+        case .notFound, .offline:
+            return true
+        case .preservedUser:
+            return onlineLookupOverride == .notFound || onlineLookupOverride == .offline
+        case .fetched, .none:
+            return false
+        }
     }
 
     var body: some View {
@@ -116,6 +130,20 @@ struct CheatsFetchCard: View {
                     }
                     if showsCheatSlipsAvailable || showsCheatSlipsTokenInvalid, let onConfigureCheatSlips {
                         Button(loc.t("cheats.fetch.configureCheatSlips"), action: onConfigureCheatSlips)
+                            .buttonStyle(LauncherSecondaryButtonStyle())
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .padding(.leading, 24 + DS.Space.s)
+            } else if showsInlineCheatSlipsSuggestion {
+                HStack(alignment: .center, spacing: DS.Space.s) {
+                    Text(loc.t("cheats.fetch.suggestCheatSlipsInline"))
+                        .font(DS.Font.footnote)
+                        .foregroundStyle(DS.Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: DS.Space.xs)
+                    if let onConfigureCheatSlips {
+                        Button(loc.t("cheats.fetch.configureNow"), action: onConfigureCheatSlips)
                             .buttonStyle(LauncherSecondaryButtonStyle())
                             .fixedSize(horizontal: true, vertical: false)
                     }

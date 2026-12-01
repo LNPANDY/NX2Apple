@@ -483,6 +483,121 @@ class CheatSlipsClientAndTokenTests(unittest.TestCase):
         self.assertLessEqual(len(written_bytes), ch.FILE_MAX)
 
 
+class CheatGuidanceAndSortingTests(unittest.TestCase):
+    def test_decide_cheatslips_guidance_all_branches(self) -> None:
+        dummy_cand = ch.CheatOnlineCandidate(
+            title_id='01007EF00011E000',
+            build_id='0123456789ABCDEF',
+            sources=['ibnux/switch-cheat'],
+            raw_text='[Inf]\n04000000 00001000 00000001\n',
+            entries=[],
+        )
+        # 1. Found -> never prompt
+        self.assertIsNone(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(status='found', entry_count=3),
+                has_token=False,
+            )
+        )
+        # 2. Preserved with candidate -> never prompt
+        self.assertIsNone(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(
+                    status='preserved',
+                    candidate=dummy_cand,
+                    cheatslips_status='available_needs_token',
+                    cheatslips_count=4,
+                ),
+                has_token=False,
+            )
+        )
+        # 3. CheatSlips available_needs_token with count > 0 -> available_needs_token
+        self.assertEqual(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(
+                    status='not_found',
+                    cheatslips_status='available_needs_token',
+                    cheatslips_count=5,
+                ),
+                has_token=False,
+            ),
+            'available_needs_token',
+        )
+        # Preserved without candidate + CheatSlips available -> available_needs_token
+        self.assertEqual(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(
+                    status='preserved',
+                    candidate=None,
+                    cheatslips_status='available_needs_token',
+                    cheatslips_count=2,
+                ),
+                has_token=False,
+            ),
+            'available_needs_token',
+        )
+        # Preserved without candidate and without CheatSlips match -> None
+        self.assertIsNone(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(status='preserved', candidate=None),
+                has_token=False,
+            )
+        )
+        # 4. Token invalid -> token_invalid
+        self.assertEqual(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(status='not_found', cheatslips_status='token_invalid'),
+                has_token=True,
+            ),
+            'token_invalid',
+        )
+        self.assertEqual(
+            ch.decide_cheatslips_guidance(
+                ch.CheatFetchOutcome(status='network_error', cheatslips_status='token_invalid'),
+                has_token=False,
+            ),
+            'token_invalid',
+        )
+        # 5. No token + not_found / network_error / offline -> suggest_token
+        for st in ('not_found', 'network_error', 'offline'):
+            self.assertEqual(
+                ch.decide_cheatslips_guidance(ch.CheatFetchOutcome(status=st), has_token=False),
+                'suggest_token',
+                f'Expected suggest_token for status={st}',
+            )
+        # 6. Configured valid token + truly not_found / network_error / rate_limited -> None
+        for st, cs_st in (
+            ('not_found', ''),
+            ('not_found', 'not_found'),
+            ('not_found', 'rate_limited'),
+            ('network_error', ''),
+            ('offline', ''),
+        ):
+            self.assertIsNone(
+                ch.decide_cheatslips_guidance(
+                    ch.CheatFetchOutcome(status=st, cheatslips_status=cs_st),
+                    has_token=True,
+                ),
+                f'Expected None for has_token=True status={st} cheatslips_status={cs_st}',
+            )
+
+    def test_sort_cheat_build_files_puts_current_first_and_sorts_others(self) -> None:
+        def _bf(bid: str) -> ch.CheatBuildFile:
+            return ch.CheatBuildFile(build_id=bid, path=f'/tmp/{bid}.txt', cheats=[], enabled=set())
+
+        files = [_bf('CCCC000000000003'), _bf('AAAA000000000001'), _bf('BBBB000000000002')]
+        ordered = ch.sort_cheat_build_files(files, 'bbbb000000000002')
+        self.assertEqual(
+            [bf.build_id for bf in ordered],
+            ['BBBB000000000002', 'AAAA000000000001', 'CCCC000000000003'],
+        )
+        ordered_none = ch.sort_cheat_build_files(files, None)
+        self.assertEqual(
+            [bf.build_id for bf in ordered_none],
+            ['AAAA000000000001', 'BBBB000000000002', 'CCCC000000000003'],
+        )
+
+
 class OnlineCheatsL10nAndNoPySide6Tests(unittest.TestCase):
     def test_all_10_locales_have_26_keys_matching_placeholders_and_no_forbidden_punct(self) -> None:
         l10n_dir = ROOT / 'frontend/l10n'
@@ -534,6 +649,38 @@ class OnlineCheatsL10nAndNoPySide6Tests(unittest.TestCase):
                 self.assertNotIn('—', val, f'{p.name}:{k} has em-dash')
                 self.assertEqual(ph_re.findall(val), want_ph, f'{p.name}:{k} placeholder mismatch')
 
+    def test_all_10_locales_have_8_guidance_and_layout_keys_with_valid_placeholders_and_punct(self) -> None:
+        l10n_dir = ROOT / 'frontend/l10n'
+        files = sorted(l10n_dir.glob('*.json'))
+        self.assertEqual(len(files), 10)
+
+        expected = {
+            'cheats.otherFilesToggle': ['%d'],
+            'cheats.fetch.failedAlertTitle': [],
+            'cheats.fetch.failedAlertCheatSlipsFound': ['%d'],
+            'cheats.fetch.failedAlertSuggestCheatSlips': [],
+            'cheats.fetch.failedAlertTokenInvalid': [],
+            'cheats.fetch.configureNow': [],
+            'cheats.fetch.later': [],
+            'cheats.fetch.suggestCheatSlipsInline': [],
+        }
+        self.assertEqual(len(expected), 8)
+        ph_re = re.compile(r'%[@ds]')
+
+        for p in files:
+            data = json.loads(p.read_text(encoding='utf-8'))
+            keys = list(data.keys())
+            self.assertEqual(keys, sorted(keys), f'{p.name} keys are not alphabetically sorted')
+            for k, want_ph in expected.items():
+                self.assertIn(k, data, f'{p.name} missing key {k}')
+                val = data[k]
+                self.assertIsInstance(val, str)
+                self.assertTrue(val.strip(), f'{p.name}:{k} is empty')
+                self.assertNotIn(';', val, f'{p.name}:{k} has semicolon')
+                self.assertNotIn('；', val, f'{p.name}:{k} has full-width semicolon')
+                self.assertNotIn('—', val, f'{p.name}:{k} has em-dash')
+                self.assertEqual(ph_re.findall(val), want_ph, f'{p.name}:{k} placeholder mismatch')
+
     def test_headless_imports_work_with_pyside6_hard_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             probe = Path(td) / 'probe_no_pyside6.py'
@@ -565,6 +712,16 @@ assert importlib.util.find_spec('PySide6') is None, 'PySide6 was not blocked'
 sys.path.insert(0, {str(ROOT / 'frontend-qt')!r})
 from nspb_qt import cheats, cheatslips, features
 assert cheats.DEFAULT_FETCH_TIMEOUT == 12.0
+assert cheats.decide_cheatslips_guidance(
+    cheats.CheatFetchOutcome(status='not_found'), has_token=False
+) == 'suggest_token'
+assert [bf.build_id for bf in cheats.sort_cheat_build_files(
+    [
+        cheats.CheatBuildFile('BBBB000000000002', '/tmp/b.txt', [], set()),
+        cheats.CheatBuildFile('AAAA000000000001', '/tmp/a.txt', [], set()),
+    ],
+    'AAAA000000000001',
+)] == ['AAAA000000000001', 'BBBB000000000002']
 assert cheatslips.safe_game_url('zelda') == 'https://www.cheatslips.com/game/zelda'
 assert 'X-API-TOKEN: <redacted>' in features.Diagnostics.redact('X-API-TOKEN: abc123')
 print('NO_PYSIDE6_OK')

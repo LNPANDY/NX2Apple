@@ -14,17 +14,18 @@ struct CheatsView: View {
     @ObservedObject var library: GameLibrary
     let gameID: UUID
     var devicectl: DeviceControl? = nil   // tests and the visual QA hand in a stand-in
-    var support: URL? = nil               // the Application Support folder; tests use a temporary one
+    var support: URL? = nil               // the Application Support folder, tests use a temporary one
     var cheatFetchTransport: CheatFetchTransport = URLSessionCheatFetchTransport()
     var cheatSlipsTokenStore: CheatSlipsTokenStore = KeychainCheatSlipsTokenStore.shared
     var dropped = false                   // the drop highlight drawn from the start (visual QA)
+    var initialOtherFilesExpanded = false
     var onStartedFastBake: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var focus: PadFocus
 
-    @State private var files: [CheatFiles.Found] = []
+    @State var files: [CheatFiles.Found] = []
     @State private var cheats: [CheatFiles.Cheat] = []
-    @State private var on: Set<String> = []
+    @State var on: Set<String> = []
     @State private var master = true
     @State private var safeMode = false
     @State private var tripped: CheatFiles.TrippedReceipt?
@@ -34,6 +35,11 @@ struct CheatsView: View {
     @State var cachedOnlineCandidate: CheatOnlinePreview?
     @State var activePreview: CheatOnlinePreview?
     @State var showingCheatSlipsSheet = false
+    @State var hasCheatSlipsToken = false
+    @State var autoFetchAfterTokenSave = false
+    @State var pendingAutoFetchOnSheetDismiss = false
+    @State var fetchFailurePrompt: CheatFetchFailurePrompt?
+    @State var otherFilesExpanded = false
     @State var onlineLookupOverride: CheatOnlineLookupStatus?
     @State var result: (text: String, ok: Bool)?
     @State var fixupsMetadata = CheatMainFixupsMetadata()
@@ -43,6 +49,7 @@ struct CheatsView: View {
     @State private var hasUsableSeed = false
     @State private var supportsFastBakeTools = false
     @State private var loadGeneration: UInt64 = 0
+    @State private var tokenLoadGeneration: UInt64 = 0
     @State var actionGeneration: UInt64 = 0
 
     private struct RefreshPayload: Sendable {
@@ -51,6 +58,7 @@ struct CheatsView: View {
         var safeMode: Bool
         var tripped: CheatFiles.TrippedReceipt?
         var fetchReceipt: CheatFetchReceipt?
+        var hasCheatSlipsToken: Bool
         var fixups: CheatMainFixupsMetadata
         var trampolines: CheatTrampolineMetadata?
         var seedBuildID: String?
@@ -75,7 +83,7 @@ struct CheatsView: View {
             ?? seedBuildID
             ?? CheatFiles.normalizedBuildID(game?.lastBuildID)
     }
-    private var current: CheatFiles.Found? { buildID.flatMap { id in files.first { $0.buildID == id } } }
+    var current: CheatFiles.Found? { buildID.flatMap { id in files.first { $0.buildID == id } } }
     private var canCopy: Bool { !busy && (game?.onDevice ?? false) && !bundle.isEmpty && !files.isEmpty }
     var canFetchOnline: Bool {
         guard !busy, !fetchingOnline, let game else { return false }
@@ -97,57 +105,61 @@ struct CheatsView: View {
         if !hasUsableSeed { return loc.t("cheats.fastBakeNoSeed") }
         return nil
     }
-    private var shown: [CheatFiles.Cheat] {
+    var shown: [CheatFiles.Cheat] {
         cheats.filter { !$0.pairOff && !($0.kind == .label && ($0.name.isEmpty || $0.isSectionMarker)) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             DSSheetHeader(title: loc.t("cheats.title"), message: game?.displayName(loc.lang) ?? "")
-                .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DSSheetInsets.vertical).padding(.bottom, DSSheetInsets.gap)
-            VStack(alignment: .leading, spacing: DSSheetInsets.gap) {
-                if let tripped { fuseTrippedBanner(tripped) }
-                buildCard
-                CheatsFetchCard(
-                    receipt: fetchReceipt,
-                    hasBuildID: buildID != nil,
-                    buildID: buildID,
-                    fetching: fetchingOnline,
-                    onlineLookupOverride: onlineLookupOverride,
-                    hasOnlineCandidate: cachedOnlineCandidate != nil && cachedOnlineCandidate?.buildID == buildID,
-                    onViewOnlineCandidate: { activePreview = cachedOnlineCandidate },
-                    onOpenCheatSlips: { openSafeCheatSlipsURL($0) },
-                    onConfigureCheatSlips: { showingCheatSlipsSheet = true }
-                )
-                if current != nil, capabilitySummary.totalActive > 0 {
-                    CheatsOverviewCard(
-                        summary: capabilitySummary,
-                        showsIOSGuidance: showsIOSGuidance,
-                        canFastBake: canFastBake,
-                        fastBakeDisabledReason: fastBakeDisabledReason,
-                        onFastBake: startFastBakeCheats
-                    )
-                } else if showsIOSGuidance {
-                    iosNoteCard
-                }
-                if files.isEmpty { emptyCard } else { listCard }
-                actions
-                if busy {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text(loc.t("cheats.copying")).font(DS.Font.body).foregroundStyle(DS.Color.textSecondary)
+                .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DSSheetInsets.vertical).padding(.bottom, DS.Space.s)
+            GeometryReader { geo in
+                ScrollView(.vertical) {
+                    CheatsContentLayout(minHeight: geo.size.height, spacing: DS.Space.s) {
+                        if let tripped { fuseTrippedBanner(tripped) }
+                        buildCard
+                        CheatsFetchCard(
+                            receipt: fetchReceipt,
+                            hasBuildID: buildID != nil,
+                            buildID: buildID,
+                            fetching: fetchingOnline,
+                            hasCheatSlipsToken: hasCheatSlipsToken,
+                            onlineLookupOverride: onlineLookupOverride,
+                            hasOnlineCandidate: cachedOnlineCandidate != nil && cachedOnlineCandidate?.buildID == buildID,
+                            onViewOnlineCandidate: { activePreview = cachedOnlineCandidate },
+                            onOpenCheatSlips: { openSafeCheatSlipsURL($0) },
+                            onConfigureCheatSlips: { openCheatSlipsConfig(autoFetchOnSave: true) }
+                        )
+                        if current != nil, capabilitySummary.totalActive > 0 {
+                            CheatsOverviewCard(
+                                summary: capabilitySummary,
+                                showsIOSGuidance: showsIOSGuidance,
+                                canFastBake: canFastBake,
+                                fastBakeDisabledReason: fastBakeDisabledReason,
+                                onFastBake: startFastBakeCheats
+                            )
+                        } else if showsIOSGuidance {
+                            iosNoteCard
+                        }
+                        if files.isEmpty { emptyCard } else { listCard }
+                        actions
+                        if busy {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small)
+                                Text(loc.t("cheats.copying")).font(DS.Font.body).foregroundStyle(DS.Color.textSecondary)
+                            }
+                        } else if let result {
+                            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
+                                Image(systemName: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(result.ok ? DS.Color.statusSuccess : DS.Color.statusWarning).accessibilityHidden(true)
+                                Text(result.text).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
                     }
-                } else if let result {
-                    HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) {
-                        Image(systemName: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(result.ok ? DS.Color.statusSuccess : DS.Color.statusWarning).accessibilityHidden(true)
-                        Text(result.text).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
+                    .padding(.horizontal, DSSheetInsets.horizontal)
                 }
             }
-            .padding(.horizontal, DSSheetInsets.horizontal)
-            Spacer(minLength: 0)
             HStack(spacing: DS.Space.s) {
                 Text(loc.t("cheats.note") + ((game?.onDevice ?? false) ? " " + String(format: loc.t("cheats.noteDevice"), deviceName) : "")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -155,16 +167,22 @@ struct CheatsView: View {
                 DSSheetPrimaryButton(loc.t("launch.done")) { dismiss() }.disabled(busy)
                 .padTarget("cheats.done", scope: "cheats", focusColor: DS.Color.accentOn, enabled: !busy) { if !busy { dismiss() } }
             }
-            .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DSSheetInsets.gap).padding(.bottom, DSSheetInsets.vertical)
+            .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DS.Space.s).padding(.bottom, DSSheetInsets.vertical)
         }
         .padScope("cheats", focus)
         .frame(width: 640, height: 800)
         .dsSheetSurface()
         .modifier(GameFilesDrop(enabled: !busy && !fetchingOnline, label: loc.t("cheats.dropHint"), targeted: dropped) { importPaths($0) })
-        .onAppear(perform: refresh)
+        .onAppear {
+            otherFilesExpanded = initialOtherFilesExpanded
+            refresh()
+        }
         .onDisappear {
             loadGeneration &+= 1
+            tokenLoadGeneration &+= 1
             actionGeneration &+= 1
+            autoFetchAfterTokenSave = false
+            pendingAutoFetchOnSheetDismiss = false
         }
         .sheet(item: $activePreview) { preview in
             CheatsFetchPreviewSheet(
@@ -185,19 +203,52 @@ struct CheatsView: View {
         .sheet(isPresented: $showingCheatSlipsSheet) {
             CheatSlipsTokenSheet(
                 tokenStore: cheatSlipsTokenStore,
-                transport: cheatFetchTransport
+                transport: cheatFetchTransport,
+                dismissOnSave: autoFetchAfterTokenSave,
+                onChanged: {
+                    refreshTokenState()
+                },
+                onTokenSaved: {
+                    hasCheatSlipsToken = true
+                    if autoFetchAfterTokenSave {
+                        autoFetchAfterTokenSave = false
+                        pendingAutoFetchOnSheetDismiss = true
+                    }
+                }
             )
             .environmentObject(loc)
             .environmentObject(focus)
         }
         .onChange(of: showingCheatSlipsSheet) { open in
             focus.scope = open ? "cheatsSlips" : (activePreview != nil ? "cheatsPreview" : "cheats")
+            if !open {
+                autoFetchAfterTokenSave = false
+                if pendingAutoFetchOnSheetDismiss {
+                    pendingAutoFetchOnSheetDismiss = false
+                    if canFetchOnline {
+                        fetchOnlineCheats()
+                    }
+                }
+            }
+        }
+        .alert(
+            loc.t("cheats.fetch.failedAlertTitle"),
+            isPresented: Binding(get: { fetchFailurePrompt != nil }, set: { if !$0 { fetchFailurePrompt = nil } }),
+            presenting: fetchFailurePrompt
+        ) { prompt in
+            Button(loc.t("cheats.fetch.configureNow")) { acceptFailurePromptConfigure() }
+            if case .cheatSlipsFound(_, let webURL) = prompt, let webURL {
+                Button(loc.t("cheats.fetch.openCheatSlips")) { acceptFailurePromptOpen(webURL) }
+            }
+            Button(loc.t("cheats.fetch.later"), role: .cancel) { fetchFailurePrompt = nil }
+        } message: { prompt in
+            Text(failurePromptMessage(prompt))
         }
     }
 
     // ---- the cards ----
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         DSSection("", content)
     }
 
@@ -247,7 +298,7 @@ struct CheatsView: View {
                 }
                 Spacer(minLength: 12)
             }
-            .padding(.horizontal, 18).padding(.vertical, 11)
+            .padding(.horizontal, 18).padding(.vertical, 9)
             DS.Color.separator.frame(height: 1).padding(.leading, DS.Space.m)
             HStack(spacing: 14) {
                 Image(systemName: "power").font(.system(size: 16, weight: .light)).foregroundStyle(DS.Color.symbolDefault).frame(width: 26)
@@ -260,7 +311,7 @@ struct CheatsView: View {
                     .accessibilityLabel(loc.t("cheats.master"))
                     .padTarget("cheats.master", scope: "cheats") { setMaster(!master) }
             }
-            .padding(.horizontal, 18).padding(.vertical, 11)
+            .padding(.horizontal, 18).padding(.vertical, 9)
         }
     }
 
@@ -285,138 +336,6 @@ struct CheatsView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 150).padding(18)
         }
-    }
-
-    /// The files by build, the ones for another build marked, and the cheats of the build the game is.
-    private var listCard: some View {
-        card {
-            ForEach(files) { file in
-                fileRow(file)
-                DS.Color.separator.frame(height: 1).padding(.leading, DS.Space.m)
-            }
-            if current == nil {
-                Text(buildID == nil ? loc.t("cheats.noBuildFile") : String(format: loc.t("cheats.noFileForBuild"), buildID ?? ""))
-                    .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 18).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) { ForEach(Array(shown.enumerated()), id: \.element.id) { cheatRow($0.element, index: $0.offset) } }
-                        .padding(.vertical, 4)
-                }
-                .frame(maxHeight: .infinity)
-            }
-        }
-    }
-
-    private func fileRow(_ file: CheatFiles.Found) -> some View {
-        let isCurrent = file.buildID == buildID
-        return HStack(spacing: 12) {
-            Image(systemName: "doc.text").font(.system(size: 15, weight: .light)).foregroundStyle(DS.Color.symbolDefault).frame(width: 26)
-            Text(file.buildID + ".txt").font(DS.Font.mono)
-            Spacer(minLength: 8)
-            DSTag(isCurrent ? loc.t("cheats.thisBuild") : loc.t("cheats.otherBuild"), emphasized: isCurrent)
-        }
-        .padding(.horizontal, 18).padding(.vertical, 9)
-        .opacity(isCurrent ? 1 : 0.6)
-        .help(isCurrent ? "" : loc.t("cheats.otherHint"))
-    }
-
-    @ViewBuilder private func cheatRow(_ cheat: CheatFiles.Cheat, index: Int) -> some View {
-        let first = index == 0 || shown[index - 1].section != cheat.section
-        if first && !cheat.section.isEmpty {
-            Text(cheat.section).font(DS.Font.footnote).foregroundStyle(DS.Color.textSecondary)
-                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 4)
-        }
-        switch cheat.kind {
-        case .label where cheat.isSectionMarker || cheat.name.hasPrefix("--Section"):
-            EmptyView()
-        case .label:
-            Text(cheat.name).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).padding(.horizontal, 18).padding(.vertical, 5)
-        case .master:
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: DS.Space.xs) {
-                        Text(cheat.name).font(DS.Font.body).lineLimit(2)
-                        if !cheat.broken, let combo = cheat.triggerCombo {
-                            CheatTriggerKeyPill(combo: combo)
-                        }
-                    }
-                    if cheat.broken {
-                        brokenCheatLabel
-                    } else if cheat.capability == .unsafeCode {
-                        CheatSafetyBlockedBadge(detail: cheat.safetyDetail)
-                    } else {
-                        HStack(spacing: DS.Space.xs) {
-                            if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {
-                                CheatFixedAddressPill()
-                            }
-                            if cheat.capability != .fixedHeapWarning {
-                                CheatCapabilityTag(capability: cheat.capability)
-                            }
-                        }
-                        if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {
-                            fixedAddressHintLabel
-                        }
-                    }
-                }
-                Spacer(minLength: 8)
-                if !cheat.broken {
-                    Text(loc.t("cheats.alwaysOn")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 6)
-        case .cheat:
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: DS.Space.xs) {
-                        Text(cheat.name).font(DS.Font.body).lineLimit(2)
-                        if !cheat.broken, let combo = cheat.triggerCombo {
-                            CheatTriggerKeyPill(combo: combo)
-                        }
-                    }
-                    if cheat.broken {
-                        brokenCheatLabel
-                    } else if cheat.once {
-                        Text(loc.t("cheats.once")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                    } else if cheat.capability == .unsafeCode {
-                        CheatSafetyBlockedBadge(detail: cheat.safetyDetail)
-                    } else {
-                        HStack(spacing: DS.Space.xs) {
-                            if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {
-                                CheatFixedAddressPill()
-                            }
-                            if cheat.capability != .fixedHeapWarning {
-                                CheatCapabilityTag(capability: cheat.capability)
-                            }
-                        }
-                        if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {
-                            fixedAddressHintLabel
-                        }
-                    }
-                }
-                Spacer(minLength: 8)
-                if cheat.switchable {
-                    Toggle("", isOn: Binding(get: { on.contains(cheat.key) }, set: { set(cheat, $0) })).toggleStyle(CheatSwitchStyle()).labelsHidden()
-                        .accessibilityLabel(cheat.name)
-                        .padTarget("cheats.row.\(cheat.key)", scope: "cheats") { set(cheat, !on.contains(cheat.key)) }
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 5)
-        }
-    }
-
-    private var brokenCheatLabel: some View {
-        Label(loc.t("cheats.broken"), systemImage: "exclamationmark.triangle.fill")
-            .font(DS.Font.callout)
-            .foregroundStyle(DS.Color.textSecondary)
-            .labelStyle(CheatWarningLabel())
-    }
-
-    private var fixedAddressHintLabel: some View {
-        Text(loc.t("cheats.fixedAddressHint"))
-            .font(DS.Font.footnote)
-            .foregroundStyle(DS.Color.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Fetch online, CheatSlips configuration, import, the folder, and the copy to the device.
@@ -454,10 +373,10 @@ struct CheatsView: View {
     }
 
     private var cheatSlipsButton: some View {
-        Button(loc.t("cheats.fetch.configureCheatSlips")) { showingCheatSlipsSheet = true }.disabled(busy || fetchingOnline)
+        Button(loc.t("cheats.fetch.configureCheatSlips")) { openCheatSlipsConfig(autoFetchOnSave: false) }.disabled(busy || fetchingOnline)
             .fixedSize(horizontal: true, vertical: false)
             .padTarget("cheats.cheatslips", scope: "cheats", enabled: !busy && !fetchingOnline) {
-                if !busy && !fetchingOnline { showingCheatSlipsSheet = true }
+                if !busy && !fetchingOnline { openCheatSlipsConfig(autoFetchOnSave: false) }
             }
     }
 
@@ -496,6 +415,7 @@ struct CheatsView: View {
         let repoPath = m.repo.path
         let persistedBuildID = game.lastBuildID
         let isRunning = CheatsView.running(game: game)
+        let tokenStore = cheatSlipsTokenStore
 
         Task.detached(priority: .userInitiated) {
             if !isRunning {
@@ -506,6 +426,7 @@ struct CheatsView: View {
             let isSafeMode = cheatFiles.safeMode
             let trippedReceipt = cheatFiles.readTripped()
             let savedFetchReceipt = cheatFiles.readFetchReceipt()
+            let tokenConfigured = tokenStore.hasToken
             let fixups = CheatFiles.mainFixupsMetadata(
                 appPath: appPath,
                 iosAppPath: iosAppPath,
@@ -544,6 +465,7 @@ struct CheatsView: View {
                 safeMode: isSafeMode,
                 tripped: trippedReceipt,
                 fetchReceipt: savedFetchReceipt,
+                hasCheatSlipsToken: tokenConfigured,
                 fixups: fixups,
                 trampolines: trampolines,
                 seedBuildID: seedID,
@@ -560,6 +482,7 @@ struct CheatsView: View {
                 safeMode = payload.safeMode
                 tripped = payload.tripped
                 fetchReceipt = payload.fetchReceipt
+                hasCheatSlipsToken = payload.hasCheatSlipsToken
                 fixupsMetadata = payload.fixups
                 trampolinesMetadata = payload.trampolines
                 seedBuildID = payload.seedBuildID
@@ -571,6 +494,21 @@ struct CheatsView: View {
                 if let liveBuildID = payload.fixups.buildID ?? payload.trampolines?.buildID ?? payload.seedBuildID {
                     library.recordBuildID(liveBuildID, for: targetID)
                 }
+            }
+        }
+    }
+
+    func refreshTokenState() {
+        guard let game else { return }
+        tokenLoadGeneration &+= 1
+        let gen = tokenLoadGeneration
+        let targetID = game.id
+        let tokenStore = cheatSlipsTokenStore
+        Task.detached(priority: .userInitiated) {
+            let configured = tokenStore.hasToken
+            await MainActor.run {
+                guard tokenLoadGeneration == gen, self.game?.id == targetID else { return }
+                hasCheatSlipsToken = configured
             }
         }
     }
@@ -593,7 +531,7 @@ struct CheatsView: View {
         tripped = nil
     }
 
-    private func set(_ cheat: CheatFiles.Cheat, _ value: Bool) {
+    func set(_ cheat: CheatFiles.Cheat, _ value: Bool) {
         guard let cheatFiles, let file = current else { return }
         var next = on
         if value { next.insert(cheat.key) } else { next.remove(cheat.key) }
@@ -606,7 +544,12 @@ struct CheatsView: View {
 
     private func setMaster(_ value: Bool) {
         guard let cheatFiles else { return }
-        do { try cheatFiles.setMaster(value); master = value } catch { result = (String(format: loc.t("cheats.writeFailed"), error.localizedDescription), false) }
+        do {
+            try cheatFiles.setMaster(value)
+            master = value
+        } catch {
+            result = (String(format: loc.t("cheats.writeFailed"), error.localizedDescription), false)
+        }
     }
 
     private func pick() {
@@ -672,16 +615,22 @@ struct CheatsView: View {
         let targetID = game.id
         let targetDeviceName = deviceName
         let transfer = CheatTransfer(files: cheatFiles, device: game.installedDevice, bundle: bundle, devicectl: devicectl ?? .xcrun(m.devices.xcrun))
-        busy = true; result = nil
+        busy = true
+        result = nil
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome: (String, Bool)
-            do { try transfer.toDevice(); outcome = (String(format: loc.t("cheats.copied"), targetDeviceName), true) }
+            do {
+                try transfer.toDevice()
+                outcome = (String(format: loc.t("cheats.copied"), targetDeviceName), true)
+            }
             catch CheatTransfer.Failure.noFiles { outcome = (loc.t("cheats.empty"), false) }
             catch CheatTransfer.Failure.device(let line) { outcome = (String(format: loc.t("cheats.copyFailed"), line), false) }
             catch { outcome = (String(format: loc.t("cheats.copyFailed"), error.localizedDescription), false) }
             DispatchQueue.main.async {
                 guard actionGeneration == gen, self.game?.id == targetID else { return }
-                busy = false; result = outcome; focus.focused = "cheats.done"
+                busy = false
+                result = outcome
+                focus.focused = "cheats.done"
             }
         }
     }
@@ -722,15 +671,5 @@ struct CheatSwitchStyle: ToggleStyle {
         }
         .buttonStyle(.plain)
         .accessibilityValue(configuration.isOn ? "1" : "0")
-    }
-}
-
-/// A cheat that may not work: the warning symbol in its colour, the text in the row's secondary style.
-private struct CheatWarningLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: DS.Space.xxs) {
-            configuration.icon.font(.system(size: 10, weight: .semibold)).foregroundStyle(DS.Color.statusWarning).accessibilityHidden(true)
-            configuration.title
-        }
     }
 }
