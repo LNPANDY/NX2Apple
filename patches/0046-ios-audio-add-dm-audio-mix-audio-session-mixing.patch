@@ -13,19 +13,21 @@ Reason: Let iOS players mix game audio with other apps without large-callback un
 
 Issue: LNPANDY/NX2Apple#1269
 ---
- dm/games/settings.tsv                      |   1 +
- dm/host/hle_audio.c                        | 240 +++++++++++++++++++--
- dm/host/tests/t_audio_stats.c              | 216 +++++++++++++++++++
- dm/ios/Sources/audio_session_policy.h      |  41 ++++
- dm/ios/Sources/front_ios.m                 |  22 +-
- dm/ios/tests/duo/Sources/DuoRuntimeStubs.m |   1 +
- dm/ios/tests/duo/Tests/DuoHarnessTests.m   |  41 +++-
- dm/ios/tests/test_audio_session_policy.py  | 108 ++++++++++
- dm/tools/tests/test_launcher_settings.py   |   2 +-
- dm/tools/tests/test_player_env.py          |   2 +-
- docs/settings.md                           |  11 +-
- 11 files changed, 654 insertions(+), 31 deletions(-)
+ dm/games/settings.tsv                       |   1 +
+ dm/host/hle_audio.c                         | 239 ++++++++++++++++++--
+ dm/host/hle_audio_teardown.inc              |   1 +
+ dm/host/tests/t_audio_stats.c               | 216 ++++++++++++++++++
+ dm/ios/Sources/audio_session_policy.h       |  41 ++++
+ dm/ios/Sources/front_ios.m                  |  22 +-
+ dm/ios/tests/duo/Sources/DuoStubsAudioMix.m |   3 +
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m    |  41 +++-
+ dm/ios/tests/test_audio_session_policy.py   | 108 +++++++++
+ dm/tools/tests/test_launcher_settings.py    |   2 +-
+ dm/tools/tests/test_player_env.py           |   2 +-
+ docs/settings.md                            |  11 +-
+ 12 files changed, 656 insertions(+), 31 deletions(-)
  create mode 100644 dm/ios/Sources/audio_session_policy.h
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
  create mode 100644 dm/ios/tests/test_audio_session_policy.py
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
@@ -41,10 +43,10 @@ index de9ebe0..f1f0bce 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 45ea367..026e90c 100644
+index b0b54eb..23205b6 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
-@@ -18,6 +18,8 @@ enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, STAGED
+@@ -19,6 +19,8 @@ enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, STAGED
  enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
  enum { AU_IDLE, AU_STARTING, AU_CANCELED, AU_WAIT_CALLBACK, AU_STOPPING };
  enum { AU_GUEST_AUDIO_OUT, AU_OUTPUT_STREAM, AU_PCM_OUT, AU_DEVICE_SINK };
@@ -53,7 +55,7 @@ index 45ea367..026e90c 100644
  
  #define QMAX 64
  #define RELMAX QMAX                    // Released max = number of in-flight buffers (the game must take a buffer back before it can append again), same limit as pending
-@@ -34,6 +36,15 @@ typedef struct {
+@@ -35,6 +37,15 @@ typedef struct {
      aout_buf *q[QMAX]; _Atomic uint32_t q_head, q_tail;       // Pending: written by the game side, read by the output side
      _Atomic uint32_t q_played;         // Playback head; trails q_head by one while a guest block's tail is staged
      aout_buf *rel[RELMAX]; _Atomic uint32_t rel_head, rel_tail; // Released: written by the output side, read by the game side; q_head == rel_tail once release publication completes
@@ -69,7 +71,7 @@ index 45ea367..026e90c 100644
      uint64_t pos;                      // Bytes already played of the current block
      uint8_t staged[STAGED_FRAMES * sizeof(int16_t) * 8]; // Up to 10 ms of PCM for at most eight channels
      size_t staged_pos, staged_size;    // Owned by the active consumer, like pos
-@@ -70,6 +81,45 @@ static pthread_cond_t g_aos_cv __attribute__((section("__DATA,__dm_keep"))) = PT
+@@ -71,6 +82,45 @@ static pthread_cond_t g_aos_cv __attribute__((section("__DATA,__dm_keep"))) = PT
  static pthread_t g_wd_th;
  static int g_wd_on;
  static int g_suspended;
@@ -115,7 +117,7 @@ index 45ea367..026e90c 100644
  static aout *ao(const void *g) { aout *a = objmap_get(g); if (!a) die("AudioOut %p was not created by the host", g); return a; }
  // the call site as "module+offset"; "host" when the host itself calls (in-process audio renderer)
  static const char *site(void *lr, char *buf, size_t n) {
-@@ -108,6 +158,40 @@ static void *event_notify(void *p) {
+@@ -109,6 +159,40 @@ static void *event_notify(void *p) {
      return NULL;
  }
  
@@ -156,7 +158,7 @@ index 45ea367..026e90c 100644
  // Copy PCM to the active consumer and return buffers once the host no longer needs their memory.
  static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
      int released = 0;
-@@ -128,29 +212,39 @@ static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
+@@ -129,29 +213,39 @@ static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
              if (qh == qt && atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED) { atomic_fetch_add(&a->under_n, 1); atomic_fetch_add(&a->under_b, n); }
              memset(dst, 0, n); break; }
          aout_buf *b = a->q[qh & (QMAX - 1)];
@@ -204,7 +206,7 @@ index 45ea367..026e90c 100644
          }
      }
      uint32_t vb = atomic_load_explicit(&a->vol, memory_order_relaxed);
-@@ -243,9 +337,50 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
+@@ -244,9 +338,50 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
          atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
          memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
      } else {
@@ -258,7 +260,7 @@ index 45ea367..026e90c 100644
      }
      return noErr;
  }
-@@ -573,6 +708,7 @@ static void aout_free(aout *a) {
+@@ -541,6 +676,7 @@ static void aout_free(aout *a) {
      if (a->notify_sem) dispatch_release(a->notify_sem);
      if (a->rel_sem) dispatch_release(a->rel_sem);
      if (a->dump) fclose(a->dump);
@@ -266,7 +268,7 @@ index 45ea367..026e90c 100644
      pthread_mutex_destroy(&a->m); free(a);
  }
  static void au_request_start(aout *a);
-@@ -761,22 +897,27 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
+@@ -729,22 +865,27 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
      pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch; a->dev_ch = ch;
      a->sink_pcm = source == AU_DEVICE_SINK;
      a->allow_early_release = source == AU_GUEST_AUDIO_OUT;
@@ -296,7 +298,7 @@ index 45ea367..026e90c 100644
              return RES_FAIL;
          }
          hle_bind_system_event(ev, 1);   // Buffer release event: bind a kernel event on the guest thread (auto-clear), afterwards signaled by the audio thread
-@@ -816,6 +957,7 @@ static Result au_start_at(void *g, void *lr) {
+@@ -784,6 +925,7 @@ static Result au_start_at(void *g, void *lr) {
      aout *a = ao(g);
      pthread_mutex_lock(&g_aos_lock);
      int was = atomic_exchange_explicit(&a->state, STATE_STARTED, memory_order_acq_rel);
@@ -304,7 +306,7 @@ index 45ea367..026e90c 100644
      au_note(a, was == STATE_STARTED ? "Start (already playing)" : g_suspended ? "Start (app in the background: the silent sink takes over for now)" : "Start", lr);
      if (was != STATE_STARTED) {
          null_start(a); au_request_start(a);
-@@ -836,16 +978,26 @@ static bool au_release_pending(aout *a) {
+@@ -804,16 +946,26 @@ static bool au_release_pending(aout *a) {
      pthread_mutex_lock(&a->m);
      uint32_t qh = atomic_load_explicit(&a->q_head, memory_order_relaxed), qt = atomic_load_explicit(&a->q_tail, memory_order_acquire);
      uint32_t rr = atomic_load_explicit(&a->rel_head, memory_order_acquire), rw = atomic_load_explicit(&a->rel_tail, memory_order_relaxed);
@@ -336,7 +338,7 @@ index 45ea367..026e90c 100644
      pthread_mutex_unlock(&a->m);
      if (released) { if (a->event) notify_release(a); if (a->rel_sem) dispatch_semaphore_signal(a->rel_sem); }
      return flushed;
-@@ -902,7 +1054,12 @@ HLE_FORCE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output
+@@ -870,7 +1022,12 @@ HLE_FORCE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output
  HLE_FORCE("_ZN2nn5audio16GetAudioOutStateEPKNS0_8AudioOutE", "playback state", int, h_au_State, const void *g) { return atomic_load_explicit(&ao(g)->state, memory_order_acquire); }
  // Pokémon Legends: Z-A (SDK 19): Wwise's sink wakeup thread (main+0x30faae8) asks after every release event and marks the sink starved at 0; the SDK's own version read the audout session the host never made
  HLE_FORCE("_ZN2nn5audio22GetAudioOutBufferCountEPKNS0_8AudioOutE", "buffers appended and not yet played to the end (the one playing included)", unsigned, h_au_BufCount, const void *g) {
@@ -350,7 +352,7 @@ index 45ea367..026e90c 100644
  }
  HLE_FORCE("_ZN2nn5audio21GetAudioOutSampleRateEPKNS0_8AudioOutE", "sample rate", int, h_au_Rate, const void *g) { (void)ao(g); return RATE; }
  HLE_FORCE("_ZN2nn5audio23GetAudioOutChannelCountEPKNS0_8AudioOutE", "channel count", int, h_au_Ch, const void *g) { return ao(g)->ch; }
-@@ -953,12 +1110,45 @@ static void audio_dump(aout *a, const aout_buf *b) {
+@@ -921,12 +1078,45 @@ static void audio_dump(aout *a, const aout_buf *b) {
  }
  HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBufferE", "append a buffer to play", unsigned, h_au_Append, void *g, aout_buf *b) {
      aout *a = ao(g);
@@ -398,7 +400,7 @@ index 45ea367..026e90c 100644
      return ok;      // bool: false when QMAX descriptors are already in flight (pending + unreleased)
  }
  HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a played buffer; NULL if none", aout_buf *, h_au_Released, void *g) {
-@@ -966,7 +1156,12 @@ HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a play
+@@ -934,7 +1124,12 @@ HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a play
      pthread_mutex_lock(&a->m);
      uint32_t rr = atomic_load_explicit(&a->rel_head, memory_order_relaxed);
      uint32_t rw = atomic_load_explicit(&a->rel_tail, memory_order_acquire);
@@ -412,7 +414,11 @@ index 45ea367..026e90c 100644
      pthread_mutex_unlock(&a->m);
      return b;
  }
-@@ -1544,6 +1739,7 @@ void dm_audio_stop_all(void) {
+diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
+index 7647fd5..d1f8745 100644
+--- a/dm/host/hle_audio_teardown.inc
++++ b/dm/host/hle_audio_teardown.inc
+@@ -28,6 +28,7 @@ void dm_audio_stop_all(void) {
      atomic_store_explicit(&g_audio_stopping, 1, memory_order_release);
      pthread_mutex_lock(&g_aos_lock);
      g_suspended = 2;
@@ -767,18 +773,15 @@ index 349d1cc..0a487d0 100644
      front_ios_audio_channels(s);
  }
  // The channels the route takes now (hle_audio.c decides the output from it: six only when the session has six)
-diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 3ac34ff..4a5564f 100644
---- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-+++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -252,6 +252,7 @@ void dm_fstep_settle(void) {}
- void dm_audio_suspend(int on) { (void)on; }
- void dm_audio_reset(void) {}
- void dm_audio_route_changed(void) {}
+diff --git a/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
+new file mode 100644
+index 0000000..8ead553
+--- /dev/null
++++ b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
+@@ -0,0 +1,3 @@
++#include "dm.h"
++
 +void dm_audio_io_buffer_hint(unsigned frames) { (void)frames; }
- int dm_audio_route(void) { return 2; }
- void dm_movie_active(int active) { (void)active; }
- void dm_focus_set(int state) { (void)state; }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 index f884405..a6ed72f 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m

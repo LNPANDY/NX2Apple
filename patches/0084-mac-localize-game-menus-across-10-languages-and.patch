@@ -13,7 +13,8 @@ Issue: none
  dm/host/front_mac.m                |  671 ++++++++----
  dm/host/front_mac_settings.h       |   86 ++
  dm/host/hle.h                      |    2 +
- dm/host/hle_audio.c                |    8 +-
+ dm/host/hle_audio.c                |    7 +-
+ dm/host/hle_audio_teardown.inc     |    1 +
  dm/host/mac_menu_l10n.h            |  229 +++++
  dm/host/tests/Makefile             |    7 +-
  dm/host/tests/t_audio_spsc.c       |   41 +-
@@ -22,17 +23,17 @@ Issue: none
  dm/mac/mac_menu_l10n.json          | 1512 ++++++++++++++++++++++++++++
  dm/mac/pack_app.py                 |    3 +-
  dm/tools/tests/test_nsp_mac_app.py |   15 +-
- 14 files changed, 2641 insertions(+), 207 deletions(-)
+ 15 files changed, 2641 insertions(+), 207 deletions(-)
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
  create mode 100644 dm/host/tests/t_mac_menu_l10n.m
  create mode 100644 dm/mac/mac_menu_l10n.json
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index f66c940..acae7f7 100644
+index 1200c55..95c10b2 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -27225,17 +27225,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
+@@ -27183,17 +27183,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
  // Picture Fill on the Mac (DM_PICTURE_FIT=fill; on iOS front_ios.m sizes the view larger than the screen instead):
  // the picture covers the whole drawable and its edges are cropped, narrowing the source rectangle r to the drawable's
  // shape about its centre. A 16:9 game on a 16:10 screen loses about 5.5 % at each side and keeps its proportions.
@@ -1359,10 +1360,10 @@ index b59b257..38e0ad3 100644
  void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnits (hle_audio.c)
  // nn::audio::AudioOutBuffer in the SDK's own layout, the audout service's buffer format (the same from SDK 8 to Switch 2's). The game fills and reads it through the SDK's own
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 0067965..25d2c7a 100644
+index 55c7f1a..8c85e3c 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
-@@ -85,8 +85,12 @@ static pthread_t g_wd_th;
+@@ -86,8 +86,12 @@ static pthread_t g_wd_th;
  static int g_wd_on;
  static int g_wd_stop;
  static int g_suspended;
@@ -1375,7 +1376,7 @@ index 0067965..25d2c7a 100644
  static int owned_slot(const aout *a, const aout_buf *b) {
      return (b >= a->owned_buf && b < a->owned_buf + OWNED_N) ? (int)(b - a->owned_buf) : -1;
  }
-@@ -393,7 +397,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
+@@ -394,7 +398,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
                  au_promote_pending(a);
              }
              atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
@@ -1385,7 +1386,11 @@ index 0067965..25d2c7a 100644
          }
      }
      return noErr;
-@@ -2039,5 +2044,6 @@ void dm_audio_stop_all(void) {
+diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
+index 1a98ca8..448c119 100644
+--- a/dm/host/hle_audio_teardown.inc
++++ b/dm/host/hle_audio_teardown.inc
+@@ -95,5 +95,6 @@ void dm_audio_stop_all(void) {
      dm_audio_input_teardown();
      dispatch_sync_f(route_queue_get(), NULL, route_drain_noop);
      atomic_store_explicit(&g_route_queued, 0, memory_order_release);

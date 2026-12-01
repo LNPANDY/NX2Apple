@@ -1,0 +1,2 @@
+patches/series text eol=lf
+patches/*.patch -text -whitespace
