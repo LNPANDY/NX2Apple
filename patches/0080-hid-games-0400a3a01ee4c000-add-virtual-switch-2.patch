@@ -36,8 +36,8 @@ Issue: none
  dm/tools/tests/test_launcher_settings.py   |   6 +-
  dm/tools/tests/test_nsp_mac_app.py         |  42 ++-
  docs/launcher.schema.json                  |   4 +-
- scripts/build_ipa_from_nsp.py              |  69 ++--
- 25 files changed, 876 insertions(+), 114 deletions(-)
+ scripts/build_ipa_from_nsp.py              |  65 ++--
+ 25 files changed, 874 insertions(+), 112 deletions(-)
  create mode 100644 dm/games/0400A3A01EE4C000/app.entitlements
  create mode 100644 dm/games/0400A3A01EE4C000/patches.py
  create mode 100644 dm/host/tests/t_hid_nmouse.c
@@ -1234,10 +1234,10 @@ index 7f6bc2a..514f463 100644
      }
  
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 4a5564f..270394b 100644
+index 59d86b1..89e34ad 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -269,4 +269,9 @@ void dm_session_events_end_boot_failed(void) {}
+@@ -268,4 +268,9 @@ void dm_session_events_end_boot_failed(void) {}
      static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
      return &profile;
  }
@@ -1505,10 +1505,10 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 43cb2b7..c90383a 100755
+index 10f2699..74b6cd9 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3344,6 +3344,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
+@@ -3282,6 +3282,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
      return work / 'run/shader_missing.txt', Path(os.path.expanduser('~/Library/Application Support/nxnative')) / f'{app:016X}' / 'shader_missing.txt'
  
  
@@ -1522,7 +1522,7 @@ index 43cb2b7..c90383a 100755
  def seen_keys(g, sh, logs, lists=()):
      """The keys of a partial Mac library: the profile's shader_seen.tsv, those of the last partial build (sh/partial-keys.txt), those the logs report missing and those the hosts kept (lists, seen_lists). The file keeps what earlier runs added, as a
      shader that loads no longer shows in the next log. Imported play captures also go in on the first rebuild. Only keys of the shader map go in: a list or a log of another game version may name others, and the builder knows only the map's. No key at all stops
-@@ -3542,14 +3549,16 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3475,18 +3482,20 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
      if misplaced.is_file():
          misplaced.rename(cache / shader_cache.LEGACY)
      shader_cache.adopt(cache / 'cas', shader_cache.chain_file(cache, chain), say)
@@ -1541,18 +1541,14 @@ index 43cb2b7..c90383a 100755
 +                          {k: env.get(k) for k in ('XLATE_DEBUG', 'XLATE_REDUCED')}, *(('ios_pull', pull),) if (seen and not mac) else (), *((seen,) if seen else ()), env=env)
 +        note = next((n for k in (((kmac if mac else kf),) if seen else (kmac, kf) if mac else (kf,)) if (n := reused(k, key)) is not None), None)
          if not seen and shader_lib.has_library(libs):
-             stamp = shader_lib.read_stamp(libs)
-             if not stamp or (note is None and from_seed):
-@@ -3572,7 +3581,7 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
-                     if note is None and from_seed and stamp.get('game') == g.id and stamp.get('inputs') == cur_in:
-                         note = 'seeded'
+             note = _seed_hooks.seed_shader_reuse_note(py, repo, sh, env, g, chain, libs, mac, note, seed_dir, from_seed)
          # the libraries are the last build's, so are tables that name their stamp; a missing or stale one is made from that build's Mac outputs, and without them the step runs again
 -        lost_pull = pull and not mac and not seen and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
 +        lost_pull = pull and not mac and shader_lib.left_out_pulling(libs)   # includes an image built before pulling libraries were kept by default
          if lost_pull: say('the app now needs the pulling vertex libraries, which this image left out: building them')
          if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, *((seed_dir,) if seed_dir is not None else ()))):
              if key and not (kmac if mac else kf).is_file():
-@@ -3581,9 +3590,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3495,9 +3504,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
              if not seen: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain); pack_libraries(sh, chain, None if mac else pull)   # folders from before this become the one file here
              PROG.end(f'{note}, reused (inputs unchanged)'); return out
      else: key = None
@@ -1567,7 +1563,7 @@ index 43cb2b7..c90383a 100755
      # The Metal work follows from what the build produces: an iPhone build needs only the iOS libraries (the macOS
      # metallibs are about half of the compile and never enter the IPA), a Mac build only the Mac's, and a build that
      # wants both compiles both. The Mac sources and reflection are written either way (c1_full / cb_extent come from them).
-@@ -3591,8 +3602,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3505,8 +3516,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
      # them from there) builds them again too: a full dmsh_build.py run removes every output of the folder first, so that
      # a stale key keeps no old library, and restores only the targets it builds. The Metal compile cache gives back every
      # library whose MSL was compiled before.
@@ -1578,7 +1574,7 @@ index 43cb2b7..c90383a 100755
      if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'
      if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT
      elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them
-@@ -3608,7 +3619,7 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3522,7 +3533,7 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          PROG.event('shaders_stale', reason=reason, old=old, new=new, count=n)
          say(f'[NOTE] cached shader libraries cannot be reused ({old} -> {new}): ' + ('the translation chain changed' if reason == 'chain' else 'the game profile\'s shader inputs changed')
              + f'; {n:,} base libraries scheduled (including cache restores; later builds reuse as before)')
@@ -1587,7 +1583,7 @@ index 43cb2b7..c90383a 100755
          say(f'building the whole shader map, {len(shader_keys(g)):,} shaders: hours for a large one the first time. --seen-shaders builds only the {len(seen_listed(g)):,} the profile\'s playtests used, in minutes; areas they do not cover then draw incomplete')
      prefill_tmp = None
      try:
-@@ -3653,7 +3664,10 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3530,7 +3541,10 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          if not seen:   # the run's folder replaces the library: a stopped build keeps no old shaders under the same chain, as dmsh_build.py removes a folder's
              shader_lib.remove_image(sh / 'cache' / f'b-{chain}')
              if not mac: shader_lib.remove_image(ios / f'b-{chain}')
@@ -1599,7 +1595,7 @@ index 43cb2b7..c90383a 100755
      finally:
          PROG.watch(None)
          if prefill_tmp is not None: rmtree(prefill_tmp)
-@@ -3677,11 +3691,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3554,11 +3568,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          PROG.set(step='checking for regressions')
          shader_regressions(py, repo, sh / 'cache', chain, logs)   # before the key: a stopped build is checked again on the next run
      if key:
@@ -1613,7 +1609,7 @@ index 43cb2b7..c90383a 100755
      PROG.end(summary)
      return out
  
-@@ -4392,7 +4406,7 @@ def parse_args(argv):
+@@ -4261,7 +4275,7 @@ def parse_args(argv):
                      'and bundle them with the app after the pipeline archive, so its first start builds none (Ocarina of Time: about 6,400 bases, 450-475 s on an M5 Max at the first start); minutes to hours when its inputs changed and '
                      'about 1.3 GB more app for such a list, made again only when its inputs change; needs the pipeline archive for this Mac\'s GPU; the other GPUs --gpu names get theirs from the host\'s pipelines scripts through metal-tt; '
                      '--no-prebake: the app builds them on its first start (default: the PREBAKE setting, on)')
@@ -1622,7 +1618,7 @@ index 43cb2b7..c90383a 100755
                      'minutes instead of hours, but areas the list does not cover draw without the rest until this runs again (default: the SEEN_SHADERS setting, off)')
      ap.add_argument('--glslc-play', action='append', metavar='DIR', help='NVN games: add outputs saved with DM_GLSLC_CAPTURE while playing this version of the game. May be repeated.')
      ap.add_argument('--nvn-runtime', action='store_true', help='With --platform mac, translate NVN1 vertex and pixel shaders missing from the shader map on first use.')
-@@ -5181,7 +5195,6 @@ def _main(args, cleanup):
+@@ -4575,7 +4589,6 @@ def _main(args, cleanup):
      mac = platform in ('mac', 'mac-app')   # the Mac's shaders and host only: no iOS shaders, Xcode project or IPA (mac_run prints the command; mac-app packs a Mac app, mac_app)
      mac_pack = platform == 'mac-app'
      seen_shaders = SEEN_SHADERS if args.seen_shaders is None else args.seen_shaders
@@ -1630,27 +1626,16 @@ index 43cb2b7..c90383a 100755
      if args.mac_sign and not mac_pack: raise BuildError('--mac-sign signs the Mac app: it needs --platform mac-app')
      if args.prebake and not mac_pack: raise BuildError('--prebake makes the Mac app\'s prewarm pipelines: it needs --platform mac-app')
      if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')
-@@ -5261,8 +5274,8 @@ def _main(args, cleanup):
-         if prep.get('kept_work_shader_pkg'):
-             say('build seed shader package uses legacy unkeyed records: kept existing keyed shader/pkg in work folder')
-         say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
--        if seen_shaders and not g.table('shader_seen.tsv').is_file():
--            raise BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
-+        if seen_shaders:
-+            check_seen_shaders_allowed(g, mac)
-         out_ipa = Path(os.path.expanduser(args.out or OUT_IPA)).resolve() if (args.out or OUT_IPA) else work.parent / g.get('ipa')
-         if shadowed and not (args.out or OUT_IPA):
-             out_ipa = out_ipa.with_name(out_ipa.stem + '-provisional.ipa')
-@@ -5500,7 +5513,7 @@ def _main(args, cleanup):
-             g, provisional = gamemod.load(f'{app:016X}'), True
-             say('[RED] provisional game profile: values guessed from the survey, the game may not boot; bring it up per docs/agents after packing')
-         say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
--        if seen_shaders and not g.table('shader_seen.tsv').is_file(): raise BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
-+        if seen_shaders: check_seen_shaders_allowed(g, mac)
-         builds, need = g.builds(), g.words('shader_versions')
-         have, derived = nsp_versions(fam), False
-         if provisional:   # Do not silently pin a cached survey to an older input version.
-@@ -5834,7 +5847,8 @@ def _main(args, cleanup):
+@@ -4691,7 +4704,7 @@ def _main(args, cleanup):
+         g, provisional = gamemod.load(f'{app:016X}'), True
+         say('[RED] provisional game profile: values guessed from the survey, the game may not boot; bring it up per docs/agents after packing')
+     say(f'game profile: {g.id}{" (provisional: " + str(g.dir) + ")" if provisional else ""}')
+-    if seen_shaders and not g.table('shader_seen.tsv').is_file(): raise BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
++    if seen_shaders: check_seen_shaders_allowed(g, mac)
+     builds, need = g.builds(), g.words('shader_versions')
+     have, derived = nsp_versions(fam), False
+     if provisional:   # Do not silently pin a cached survey to an older input version.
+@@ -4989,7 +5002,8 @@ def _run_build_pipeline(
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
@@ -1660,7 +1645,7 @@ index 43cb2b7..c90383a 100755
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
      programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0))
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5844,6 +5858,9 @@ def _main(args, cleanup):
+@@ -4999,6 +5013,9 @@ def _run_build_pipeline(
      say('preparing the Xcode project' if prepare_xcode else f'building the IPA → {out_ipa}')
      ipa_env = dict(env, GAME=g.id, W=str(work / 'ipa'), PATCHED=str(patched), ROMFS=str(romfs), MSL_IOS=str(ios), GFXAPI=gfx, DM_PYTHON=py, DM_DISPLAY_NAME=app_name, DM_BUNDLE_ID=bundle_id, AOC=str(aoc or ''), DM_XCODE_DERIVED_DATA=str(work / 'xcode-derived-data'), DM_TEAM_ID=team_id, DM_LANG=lang, CONTROL=str(control))
      ipa_env.pop('FONT_PY', None)
@@ -1670,7 +1655,7 @@ index 43cb2b7..c90383a 100755
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
-@@ -5889,12 +5906,14 @@ def _main(args, cleanup):
+@@ -5030,9 +5047,11 @@ def _run_build_pipeline(
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -1678,15 +1663,12 @@ index 43cb2b7..c90383a 100755
 +        if not seen_shaders:
 +            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, programs, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs)
          say(f'game framework: {fw}')
-         if has_local_romfs:
-             say(f'game files: {romfs}')
-         else:
-             say('game files: cached RomFS identity (no local extraction)')
+         say(f'game files: {romfs}' if has_local_romfs else 'game files: cached RomFS identity (no local extraction)')
 +        if seen_shaders: say('a partial iOS shader library: areas the playtest list does not cover draw incomplete. Build again without --seen-shaders for the whole shader map')
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -5905,12 +5924,14 @@ def _main(args, cleanup):
+@@ -5043,12 +5062,14 @@ def _run_build_pipeline(
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -1702,7 +1684,7 @@ index 43cb2b7..c90383a 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
          return
      watch = IpaWatch(repo, work / 'ipa', out_ipa)
-@@ -5925,11 +5946,13 @@ def _main(args, cleanup):
+@@ -5063,11 +5084,13 @@ def _run_build_pipeline(
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
