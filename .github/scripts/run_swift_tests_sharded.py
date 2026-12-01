@@ -19,15 +19,20 @@ import tempfile
 import time
 from pathlib import Path
 
-LIST_LINE_RE = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)/([A-Za-z_][A-Za-z0-9_]*)\s*$')
+# Swift allows Unicode characters (including zero-width joiners/spaces such as \u200b) inside
+# valid XCTest identifiers. Exclude whitespace, dots, slashes, parens, commas, colons, quotes,
+# and brackets so Swift Testing `@Test` entries (`foo()` / `foo(x:)`) and nested classes (`A.B.C/t`)
+# still fail closed in parse_list_tests.
+IDENT_PART = r'[^\s./(),:\'"\[\]]+'
+LIST_LINE_RE = re.compile(rf'^\s*({IDENT_PART}\.{IDENT_PART})/({IDENT_PART})\s*$')
 # Any line matching a Swift test identifier shape (including Swift Testing `@Test` with `()` or nested suites)
 # that is not matched by LIST_LINE_RE must fail closed rather than being silently skipped.
-SUSPECT_TEST_LINE_RE = re.compile(r'^\s*[A-Za-z_][A-Za-z0-9_.]*/\S+')
+SUSPECT_TEST_LINE_RE = re.compile(rf'^\s*{IDENT_PART}(?:\.{IDENT_PART})+/\S+')
 CASE_LINE_OBJC_RE = re.compile(
-    r"Test Case '-\[([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*) ([A-Za-z_][A-Za-z0-9_]*)\]'\s+(passed|failed|skipped)\b"
+    rf"Test Case '-\[({IDENT_PART}\.{IDENT_PART}) ({IDENT_PART})\]'\s+(passed|failed|skipped)\b"
 )
 CASE_LINE_DOT_RE = re.compile(
-    r"Test Case '([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)'\s+(passed|failed|skipped)\b"
+    rf"Test Case '({IDENT_PART}\.{IDENT_PART})\.({IDENT_PART})'\s+(passed|failed|skipped)\b"
 )
 SUITE_SUMMARY_RE = re.compile(
     r"Test Suite '(?:All|Selected) tests' (?:passed|failed) at [^\n]*\n\s*Executed (\d+) tests?,"

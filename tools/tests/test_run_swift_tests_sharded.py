@@ -144,11 +144,27 @@ class PlanAndVerifyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             S.parse_list_tests('Build complete!\n')
 
+    def test_parse_list_tests_and_verify_execution_support_unicode_xctest_identifiers(self):
+        zwsp_method = 'testDeviceControlReportsAFailureAndATool\u200bThatDoesNotStart'
+        cls = 'NXCoreTests.DeviceToolsRunnerTests'
+        parsed = S.parse_list_tests(f'Listing tests...\n{cls}/{zwsp_method}\n')
+        self.assertEqual(parsed, {cls: [zwsp_method]})
+
+        out = (
+            f"Test Case '-[{cls} {zwsp_method}]' passed (0.01 seconds).\n"
+            "Test Suite 'Selected tests' passed at 2026-12-01 00:00:00.000.\n"
+            "\t Executed 1 test, with 0 failures (0 unexpected) in 0.01 (0.01) seconds\n"
+        )
+        count, cases = S.verify_group_execution('shard-1', [cls], parsed, out)
+        self.assertEqual(count, 1)
+        self.assertEqual(cases, {f'{cls}/{zwsp_method}'})
+
     def test_negative_parse_list_tests_fails_closed_on_swift_testing_and_nested_suites(self):
         for bad_line in (
             'NXCoreTests.SwiftTestingSuite/myTest()',
             'NXCoreTests.SwiftTestingSuite/paramTest(value:)',
             'NXCoreTests.Outer.InnerTests/testNested',
+            'NXCoreTests.Unicode\u200bSuite/myTest()',
         ):
             with self.subTest(line=bad_line):
                 raw = f'NXCoreTests.AlphaTests/testOne\n{bad_line}\n'
@@ -317,6 +333,19 @@ class EndToEndRunnerTests(unittest.TestCase):
             rc = S.run_suite(root, num_shards=3, skip_build=True, swift_bin=str(fake), log_file=log_file)
             self.assertNotEqual(rc, 0)
             self.assertIn('Coverage assertion failed', log_file.read_text(encoding='utf-8'))
+
+    def test_unicode_zwsp_method_runs_end_to_end(self):
+        cases = [
+            'NXCoreTests.DeviceToolsRunnerTests/testDeviceControlReportsAFailureAndATool\u200bThatDoesNotStart',
+            'NXCoreTests.AlphaTests/testOne',
+        ]
+        with tempfile.TemporaryDirectory(prefix='test-swift-shard-unicode-') as tmp:
+            root = Path(tmp)
+            log_file = root / 'logs/launcher-tests.log'
+            fake = make_fake_swift(root, cases)
+            rc = S.run_suite(root, num_shards=2, skip_build=True, swift_bin=str(fake), log_file=log_file)
+            self.assertEqual(rc, 0)
+            self.assertIn('Total: 2/2 cases across 2 classes', log_file.read_text(encoding='utf-8'))
 
     def test_build_failure_propagates_exit_code(self):
         with tempfile.TemporaryDirectory(prefix='test-swift-shard-bfail-') as tmp:
