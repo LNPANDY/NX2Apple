@@ -6,7 +6,7 @@ Subject: [PATCH] host: read embedded sections from the image that holds the
 
 Define DM_HOST_IMAGE as &__dso_handle in dm/host/host_image.h and pass it to getsectiondata and loader image checks in hle.c, loader.c, hle_jit.c, hle_nvn.c, hle_vk.m and hle_gl.m. In the main executable __dso_handle aliases _mh_execute_header; in a dynamic framework it resolves to that framework's Mach-O header so the HLE registration tables (__DATA,swhle, __DATA,swforce, __DATA,swnvn, __DATA,swvk and __DATA,swgl) are found in the image that holds the host.
 
-Upstream-Status: pending
+Upstream-Status: forwarded seedds/nxnative#3605
 Reason: Let the host read its Mach-O sections when linked into a dynamic framework as well as the main executable
 Issue: LNPANDY/NX2Apple#451
 ---

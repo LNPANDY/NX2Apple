@@ -6,7 +6,7 @@ Subject: [PATCH] Metal: a newer compiler of the recorded generation builds
 
 Xcode's auto-update bumps the compiler (27.1's 32023.921 to 27.2's 32023.922) and a player cannot hold Xcode back, so every NVN build stopped at the shader step (reports on LNPANDY/NX2Apple#304 and the launcher's dependency row). The wrapper now lets a newer compiler of the same generation (the lock's leading version) go on with a note; an older one, another generation or an unreadable version still stops behind DM_ALLOW_OTHER_METAL. The strict maintainer check keeps matching the lock exactly.
 
-Upstream-Status: pending
+Upstream-Status: forwarded seedds/nxnative#3604
 Reason: Xcode 27.2 auto-updated its Metal compiler to 32023.922; the exact-match gate stopped every NVN build at the shader step. A newer compiler of the recorded generation now builds with a note
 Issue: seedds/nxnative#717
 ---
