@@ -448,6 +448,36 @@ def _lld_has_macho(exe: Path) -> bool:
     return b'MachO' in data and b'ld64.lld' in data
 
 
+def _is_wow64_process() -> bool:
+    """Return True only when running as a 32-bit process under Windows WOW64."""
+    if struct.calcsize('P') != 4:
+        return False
+    if os.environ.get('PROCESSOR_ARCHITEW6432'):
+        return True
+    if os.name != 'nt':
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        windll = getattr(ctypes, 'windll', None)
+        if windll is None:
+            return False
+        kernel32 = windll.kernel32
+        get_current_process = kernel32.GetCurrentProcess
+        get_current_process.argtypes = []
+        get_current_process.restype = wintypes.HANDLE
+        is_wow64_process = kernel32.IsWow64Process
+        is_wow64_process.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+        is_wow64_process.restype = wintypes.BOOL
+        is_wow64 = wintypes.BOOL(False)
+        if is_wow64_process(get_current_process(), ctypes.byref(is_wow64)):
+            return bool(is_wow64.value)
+    except (AttributeError, OSError):
+        return False
+    return False
+
+
 def win_system32_dir() -> Path | None:
     """Return the Windows 64-bit System32 directory when running on Windows or overridden."""
     if override := os.environ.get(ENV_SYSTEM32):
@@ -455,9 +485,10 @@ def win_system32_dir() -> Path | None:
     if os.name != 'nt':
         return None
     windir = Path(os.environ.get('SystemRoot') or os.environ.get('WINDIR') or r'C:\Windows')
-    sysnative = windir / 'Sysnative'
-    if sysnative.is_dir():
-        return sysnative
+    if _is_wow64_process():
+        sysnative = windir / 'Sysnative'
+        if sysnative.is_dir():
+            return sysnative
     return windir / 'System32'
 
 
