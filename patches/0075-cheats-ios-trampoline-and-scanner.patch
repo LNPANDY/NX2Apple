@@ -5389,10 +5389,10 @@ index c26c039..1fe3708 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index ff9f5f1..43cb2b7 100755
+index 64338b4..10f2699 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2219,12 +2219,78 @@ def provisional_modules(g, exe_dir, nros):
+@@ -2216,12 +2216,78 @@ def provisional_modules(g, exe_dir, nros):
      return set_keys(g, {'modules': (' '.join(mods), f'the NROs the game loads at run time import from {why}, which main does not')} if add else {}, 'After the NRO collection', edit=row)
  
  
@@ -5472,7 +5472,7 @@ index ff9f5f1..43cb2b7 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2237,14 +2303,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2234,14 +2300,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      src = {m: exe_dir / m for m in mods} | nros
      names = list(src)
      kf = out.with_name(out.name + '.key')
@@ -5497,7 +5497,7 @@ index ff9f5f1..43cb2b7 100755
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
      if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
      PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
-@@ -2254,7 +2326,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2251,7 +2323,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      try:
          proc_group.run_parallel(
              names, cores,
@@ -5506,7 +5506,7 @@ index ff9f5f1..43cb2b7 100755
              lambda m: logs / f'rewrite_{m}.log',
              env=rewrite_env, tool='patch_nso.py',
              on_done=lambda done: PROG.set(done=done),
-@@ -2271,14 +2343,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2268,14 +2340,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
          PROG.end(ok=False)
          raise BuildError(f'patch_nso.py finished without expected outputs: {", ".join(missing)}')
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
@@ -5525,7 +5525,7 @@ index ff9f5f1..43cb2b7 100755
      """An NRO its NRR registers and no file holds (nro_collect.py's missing.tsv): the game decodes it at run time, so boot the rewritten modules with DM_NRO_CAPTURE (dm/host/hle_ro.c), which writes the image
      of the first LoadModule the host has no rewritten copy of, by its SHA-256, and ends the run. That image joins the collected NROs, kept for the next build as they are, and the rewrite runs again with it.
      Mario Tennis Fever: main is a boot stub, and the game's code is one NRO in main's data segment. Returns the profile"""
-@@ -2314,7 +2388,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
+@@ -2311,7 +2385,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
      missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
      rmtree(cap); rmtree(rd)
      PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
@@ -5535,7 +5535,7 @@ index ff9f5f1..43cb2b7 100755
  
  
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -4301,6 +4376,10 @@ def parse_args(argv):
+@@ -4170,6 +4245,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5546,7 +5546,7 @@ index ff9f5f1..43cb2b7 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -5557,7 +5636,9 @@ def _main(args, cleanup):
+@@ -4759,7 +4838,9 @@ def _run_build_pipeline(
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
  
      patched = work / f'patched_{pkg_ver}'
