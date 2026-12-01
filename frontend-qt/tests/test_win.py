@@ -8397,6 +8397,92 @@ class WindowsMissingPrereqAndStrippedDefenderTest(unittest.TestCase):
                 assert ok_probe is not None
                 self.assertEqual(ok_probe.state, 'ok')
 
+    def test_win_system32_dir_ignores_sysnative_on_64bit_process(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            windir = Path(td) / 'Windows'
+            native_path_cls = type(windir)
+            sysnative = windir / 'Sysnative'
+            sys32 = windir / 'System32'
+            sysnative.mkdir(parents=True)
+            sys32.mkdir(parents=True)
+            for dll in tc.VCREDIST_DLLS:
+                (sys32 / dll).write_bytes(b'MZ')
+
+            override_dir = Path(td) / 'OverrideSys32'
+            override_dir.mkdir()
+
+            base_env = {
+                'SystemRoot': str(windir),
+                'WINDIR': str(windir),
+            }
+            with (
+                mock.patch.dict(os.environ, base_env, clear=False),
+                mock.patch.object(tc.os, 'name', 'nt'),
+                mock.patch.object(tc, 'Path', native_path_cls),
+            ):
+                os.environ.pop(tc.ENV_SYSTEM32, None)
+                os.environ.pop('PROCESSOR_ARCHITEW6432', None)
+
+                # 1. 64-bit native process: must always return System32 even if empty Sysnative dir exists
+                with (
+                    mock.patch.dict(os.environ, {'PROCESSOR_ARCHITEW6432': 'AMD64'}, clear=False),
+                    mock.patch.object(tc.struct, 'calcsize', return_value=8),
+                ):
+                    self.assertEqual(tc.win_system32_dir(), sys32)
+                    self.assertEqual(tc.missing_vc_runtime_dlls(), [])
+                    probe = tc.probe_vcredist()
+                    self.assertIsNotNone(probe)
+                    assert probe is not None
+                    self.assertTrue(probe.ok)
+                    self.assertEqual(probe.path, str(sys32))
+
+                # 2. 32-bit WOW64 process (via PROCESSOR_ARCHITEW6432): uses Sysnative when present, else System32
+                with (
+                    mock.patch.dict(os.environ, {'PROCESSOR_ARCHITEW6432': 'AMD64'}, clear=False),
+                    mock.patch.object(tc.struct, 'calcsize', return_value=4),
+                ):
+                    self.assertEqual(tc.win_system32_dir(), sysnative)
+                    sysnative.rmdir()
+                    self.assertEqual(tc.win_system32_dir(), sys32)
+                    sysnative.mkdir()
+
+                # 3. 32-bit WOW64 process without PROCESSOR_ARCHITEW6432: falls back to IsWow64Process
+                with mock.patch.object(tc.struct, 'calcsize', return_value=4):
+                    import ctypes
+
+                    def make_fake_kernel32(wow64: bool):
+                        def _get_current_process():
+                            return 1
+
+                        def _is_wow64_process(_proc, out_ptr) -> int:
+                            out_ptr._obj.value = 1 if wow64 else 0
+                            return 1
+
+                        k32 = mock.Mock()
+                        k32.GetCurrentProcess = _get_current_process
+                        k32.IsWow64Process = _is_wow64_process
+                        return k32
+
+                    fake_windll = mock.Mock()
+                    fake_k32_true = make_fake_kernel32(True)
+                    fake_windll.kernel32 = fake_k32_true
+                    with mock.patch.object(ctypes, 'windll', fake_windll, create=True):
+                        self.assertEqual(tc.win_system32_dir(), sysnative)
+                        self.assertEqual(fake_k32_true.GetCurrentProcess.argtypes, [])
+                        self.assertEqual(len(fake_k32_true.IsWow64Process.argtypes), 2)
+
+                    fake_k32_false = make_fake_kernel32(False)
+                    fake_windll.kernel32 = fake_k32_false
+                    with mock.patch.object(ctypes, 'windll', fake_windll, create=True):
+                        self.assertEqual(tc.win_system32_dir(), sys32)
+
+                # 4. ENV_SYSTEM32 override remains authoritative regardless of bitness
+                with (
+                    mock.patch.dict(os.environ, {tc.ENV_SYSTEM32: str(override_dir)}, clear=False),
+                    mock.patch.object(tc.struct, 'calcsize', return_value=8),
+                ):
+                    self.assertEqual(tc.win_system32_dir(), override_dir)
+
     def test_probe_metal_passes_relaxed_math_and_flags_old_metal_tools(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
