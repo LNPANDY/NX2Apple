@@ -16,6 +16,7 @@ struct CheatsView: View {
     var devicectl: DeviceControl? = nil   // tests and the visual QA hand in a stand-in
     var support: URL? = nil               // the Application Support folder; tests use a temporary one
     var cheatFetchTransport: CheatFetchTransport = URLSessionCheatFetchTransport()
+    var cheatSlipsTokenStore: CheatSlipsTokenStore = KeychainCheatSlipsTokenStore.shared
     var dropped = false                   // the drop highlight drawn from the start (visual QA)
     var onStartedFastBake: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
@@ -32,6 +33,7 @@ struct CheatsView: View {
     @State var fetchingOnline = false
     @State var cachedOnlineCandidate: CheatOnlinePreview?
     @State var activePreview: CheatOnlinePreview?
+    @State var showingCheatSlipsSheet = false
     @State var onlineLookupOverride: CheatOnlineLookupStatus?
     @State var result: (text: String, ok: Bool)?
     @State var fixupsMetadata = CheatMainFixupsMetadata()
@@ -113,7 +115,9 @@ struct CheatsView: View {
                     fetching: fetchingOnline,
                     onlineLookupOverride: onlineLookupOverride,
                     hasOnlineCandidate: cachedOnlineCandidate != nil && cachedOnlineCandidate?.buildID == buildID,
-                    onViewOnlineCandidate: { activePreview = cachedOnlineCandidate }
+                    onViewOnlineCandidate: { activePreview = cachedOnlineCandidate },
+                    onOpenCheatSlips: { openSafeCheatSlipsURL($0) },
+                    onConfigureCheatSlips: { showingCheatSlipsSheet = true }
                 )
                 if current != nil, capabilitySummary.totalActive > 0 {
                     CheatsOverviewCard(
@@ -156,7 +160,7 @@ struct CheatsView: View {
         .padScope("cheats", focus)
         .frame(width: 640, height: 800)
         .dsSheetSurface()
-        .modifier(GameFilesDrop(enabled: !busy, label: loc.t("cheats.dropHint"), targeted: dropped) { importPaths($0) })
+        .modifier(GameFilesDrop(enabled: !busy && !fetchingOnline, label: loc.t("cheats.dropHint"), targeted: dropped) { importPaths($0) })
         .onAppear(perform: refresh)
         .onDisappear {
             loadGeneration &+= 1
@@ -176,7 +180,18 @@ struct CheatsView: View {
             .environmentObject(focus)
         }
         .onChange(of: activePreview != nil) { open in
-            focus.scope = open ? "cheatsPreview" : "cheats"
+            focus.scope = open ? "cheatsPreview" : (showingCheatSlipsSheet ? "cheatsSlips" : "cheats")
+        }
+        .sheet(isPresented: $showingCheatSlipsSheet) {
+            CheatSlipsTokenSheet(
+                tokenStore: cheatSlipsTokenStore,
+                transport: cheatFetchTransport
+            )
+            .environmentObject(loc)
+            .environmentObject(focus)
+        }
+        .onChange(of: showingCheatSlipsSheet) { open in
+            focus.scope = open ? "cheatsSlips" : (activePreview != nil ? "cheatsPreview" : "cheats")
         }
     }
 
@@ -404,11 +419,12 @@ struct CheatsView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Fetch online, import, the folder, and the copy to the device.
+    /// Fetch online, CheatSlips configuration, import, the folder, and the copy to the device.
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 fetchButton
+                cheatSlipsButton
                 importButton
                 folderButton
                 Spacer(minLength: 8)
@@ -417,15 +433,14 @@ struct CheatsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     fetchButton
+                    cheatSlipsButton
                     importButton
-                    folderButton
                     Spacer(minLength: 0)
                 }
-                if game?.onDevice ?? false {
-                    HStack(spacing: 10) {
-                        Spacer(minLength: 0)
-                        copyDeviceButton
-                    }
+                HStack(spacing: 10) {
+                    folderButton
+                    Spacer(minLength: 0)
+                    copyDeviceButton
                 }
             }
         }
@@ -436,6 +451,14 @@ struct CheatsView: View {
         Button(loc.t("cheats.fetchOnline")) { fetchOnlineCheats() }.disabled(!canFetchOnline)
             .fixedSize(horizontal: true, vertical: false)
             .padTarget("cheats.fetch", scope: "cheats", enabled: canFetchOnline) { if canFetchOnline { fetchOnlineCheats() } }
+    }
+
+    private var cheatSlipsButton: some View {
+        Button(loc.t("cheats.fetch.configureCheatSlips")) { showingCheatSlipsSheet = true }.disabled(busy || fetchingOnline)
+            .fixedSize(horizontal: true, vertical: false)
+            .padTarget("cheats.cheatslips", scope: "cheats", enabled: !busy && !fetchingOnline) {
+                if !busy && !fetchingOnline { showingCheatSlipsSheet = true }
+            }
     }
 
     private var importButton: some View {
@@ -596,7 +619,7 @@ struct CheatsView: View {
     }
 
     private func importPaths(_ paths: [String]) {
-        guard let cheatFiles, let game else { return }
+        guard !busy, !fetchingOnline, let cheatFiles, let game else { return }
         actionGeneration &+= 1
         let gen = actionGeneration
         let targetID = game.id

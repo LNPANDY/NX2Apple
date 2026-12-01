@@ -722,34 +722,6 @@ struct CheatFiles: Sendable {
         }
         return out
     }
-
-    /// Copies the cheat files among the picked items into the folder as `<build ID>.txt` (upper case), replacing an older file of that
-    /// build, with the `.meta.tsv` of scripts/cheat_anchor.py beside it when the source has one (a meta file describes its own
-    /// `.txt`, so one left from the file just replaced goes). Switches in `.enabled` stay.
-    func importFiles(from urls: [URL]) throws -> ImportResult {
-        let fm = FileManager.default
-        var result = ImportResult()
-        for source in candidates(in: urls) {
-            guard let id = Self.buildID(ofFileNamed: source.lastPathComponent) else {
-                if !source.lastPathComponent.lowercased().hasSuffix(".meta.tsv") { result.skipped.append(source.lastPathComponent) }
-                continue
-            }
-            guard Self.isWithinSizeLimit(source) else {
-                result.tooLarge.append(source.lastPathComponent)
-                continue
-            }
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            let target = folder.appendingPathComponent(id + ".txt")
-            if source.standardizedFileURL != target.standardizedFileURL { try Data(contentsOf: source).write(to: target, options: .atomic) }
-            let sourceMeta = source.deletingPathExtension().appendingPathExtension("meta.tsv")
-            if fm.fileExists(atPath: sourceMeta.path), Self.isWithinSizeLimit(sourceMeta) {
-                if sourceMeta.standardizedFileURL != metaFile(id).standardizedFileURL { try Data(contentsOf: sourceMeta).write(to: metaFile(id), options: .atomic) }
-            } else { try? fm.removeItem(at: metaFile(id)) }
-            // the same build's file in the Atmosphere tree would win over a flat one only when the flat is missing: the flat one is picked first
-            if !result.imported.contains(id) { result.imported.append(id) }
-        }
-        return result
-    }
 }
 
 /// The folder copied to the iPhone or iPad the launcher installed the game on, the way the Saves sheet copies saves

@@ -389,8 +389,9 @@ class Diagnostics:
         if home:
             out = out.replace(home, '~')
             out = out.replace(home.replace('\\', '/'), '~')
-        # Redact --keys <path>
+        # Redact --keys <path> and any accidental API token headers or JSON/dict reprs
         out = re.sub(r'(--keys\s+)("[^"]+"|\'[^\']+\'|\S+)', r'\1<redacted>', out)
+        out = re.sub(r'(?i)(["\']?X-API-TOKEN["\']?\s*[:=]\s*["\']?)[^\s"\',}]+', r'\1<redacted>', out)
         return out
 
     @staticmethod

@@ -20,7 +20,7 @@ enum GallerySheet: String, CaseIterable {
     case batchRefresh, batchRefreshEmpty, imgGuide, imgGuideNoPackage, rebuildMode, refreshCompletion
     case saves, saveImport
     case skippedItems, appUpdate, playerName, playerRename, buildSteps, sendSelectedDevice, shellCopy
-    case cheats, cheatsFetchPreview, invalidXcode
+    case cheats, cheatsFetchPreview, cheatSlipsToken, invalidXcode
     case activityLog, activityLogEmpty
     case seedCompressionPrompt, seedCompressionProgress, seedCompressionDone, seedCompressionDonePartial, seedCompressionDoneStopped
     case mngSaveMigration
@@ -76,6 +76,7 @@ enum GallerySheet: String, CaseIterable {
         case .shellCopy: return "Copy game data: USB link speed"
         case .cheats: return "Cheats: no files yet"
         case .cheatsFetchPreview: return "Cheats: online comparison preview"
+        case .cheatSlipsToken: return "Cheats: CheatSlips API token"
         case .invalidXcode: return "Chosen app is not Xcode"
         case .activityLog: return "Activity Log: a game open"
         case .activityLogEmpty: return "Activity Log: no play history"
@@ -314,7 +315,7 @@ extension GalleryFixtures {
             )
             return AnyView(ShellCopySheet(devices: stores.deviceStore, previewPlan: plan))
         case .cheats:
-            return AnyView(CheatsView(m: stores.build, library: library, gameID: game.id))
+            return AnyView(CheatsView(m: stores.build, library: library, gameID: game.id, cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()))
         case .cheatsFetchPreview:
             let localSample = """
             [Infinite HP]
@@ -357,6 +358,8 @@ extension GalleryFixtures {
                     onReplaceWithOnline: {}
                 )
             )
+        case .cheatSlipsToken:
+            return AnyView(CheatSlipsTokenSheet(tokenStore: InMemoryCheatSlipsTokenStore()))
         case .invalidXcode:   // Settings › Tools, Choose… with an app that is not Xcode (ToolsCard)
             return AnyView(DSSheet(title: t("xcodeChoice.invalid")) { EmptyView() } buttons: { DSSheetPrimaryButton(t("library.ok")) {} })
         case .confirmTestedValues:

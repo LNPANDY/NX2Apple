@@ -4,35 +4,46 @@ import Foundation
 
 /// Pure-Swift ZIP Central Directory preflight, bounded streaming extractor, and standard ZIP writer.
 /// Pre-validates every entry path, symlink attribute, and quota before extracting any payload bytes.
-enum ZipCodec {
-    static let maxEntries = 10_000
-    static let maxTotalBytes: UInt64 = 512 * 1024 * 1024
+package enum ZipCodec {
+    package static let maxEntries = 10_000
+    package static let maxTotalBytes: UInt64 = 512 * 1024 * 1024
     private static let maxCentralDirectoryBytes = 16 * 1024 * 1024
     private static let chunkBytes = 1 << 16
 
-    struct CentralEntry: Equatable, Sendable {
-        let rawName: String
-        let method: UInt16
-        let crc32: UInt32
-        let compressedSize: UInt64
-        let uncompressedSize: UInt64
-        let localHeaderOffset: UInt64
-        let isDirectory: Bool
-        let isSymlink: Bool
-        let modDate: UInt16
-        let modTime: UInt16
+    package struct CentralEntry: Equatable, Sendable {
+        package let rawName: String
+        package let method: UInt16
+        package let crc32: UInt32
+        package let compressedSize: UInt64
+        package let uncompressedSize: UInt64
+        package let localHeaderOffset: UInt64
+        package let isDirectory: Bool
+        package let isSymlink: Bool
+        package let modDate: UInt16
+        package let modTime: UInt16
     }
 
-    struct WriteItem {
-        let archivePath: String
-        let fileURL: URL?
-        let data: Data?
-        let modDate: Date
+    package struct WriteItem {
+        package let archivePath: String
+        package let fileURL: URL?
+        package let data: Data?
+        package let modDate: Date
+
+        package init(archivePath: String, fileURL: URL? = nil, data: Data? = nil, modDate: Date = Date()) {
+            self.archivePath = archivePath
+            self.fileURL = fileURL
+            self.data = data
+            self.modDate = modDate
+        }
     }
 
     // MARK: - Central Directory Preflight
 
-    static func parseCentralDirectory(handle: FileHandle) throws -> [CentralEntry] {
+    package static func parseCentralDirectory(
+        handle: FileHandle,
+        maxEntries: Int = ZipCodec.maxEntries,
+        maxTotalBytes: UInt64 = ZipCodec.maxTotalBytes
+    ) throws -> [CentralEntry] {
         let fileSize = try handle.seekToEnd()
         guard fileSize >= 22 else {
             throw JKSVArchive.Failure.invalidArchive("File is too small to be a ZIP archive.")
@@ -168,7 +179,7 @@ enum ZipCodec {
         return entries
     }
 
-    static func isSafePath(_ path: String) -> Bool {
+    package static func isSafePath(_ path: String) -> Bool {
         if path.isEmpty || path.hasPrefix("/") || path.hasPrefix("\\") || path.contains("\\") || path.contains(":") {
             return false
         }
@@ -182,7 +193,7 @@ enum ZipCodec {
 
     // MARK: - Streaming Extractor
 
-    static func extractData(handle: FileHandle, entry: CentralEntry, remainingBudget: inout UInt64) throws -> Data {
+    package static func extractData(handle: FileHandle, entry: CentralEntry, remainingBudget: inout UInt64) throws -> Data {
         var out = Data()
         try streamDecompress(handle: handle, entry: entry, remainingBudget: &remainingBudget) { chunk in
             out.append(chunk)
@@ -357,7 +368,7 @@ enum ZipCodec {
         let localOffset: UInt32
     }
 
-    static func writeZip(items: [WriteItem], to destination: URL, fileManager fm: FileManager) throws {
+    package static func writeZip(items: [WriteItem], to destination: URL, fileManager fm: FileManager) throws {
         guard fm.createFile(atPath: destination.path, contents: nil),
               let out = try? FileHandle(forWritingTo: destination) else {
             throw JKSVArchive.Failure.invalidArchive("Cannot create output ZIP file.")

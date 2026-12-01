@@ -72,7 +72,7 @@ final class CheatFetcherTests: XCTestCase {
         """
 
         let transport = MockTransport { url, timeout, maxBytes in
-            XCTAssertEqual(timeout, 5.0)
+            XCTAssertEqual(timeout, 12.0)
             XCTAssertEqual(maxBytes, 4 * 1024 * 1024)
             let s = url.absoluteString
             if s.contains("/cheats/\(tidUpper).json") { return (200, Data(db1.utf8)) }
@@ -93,6 +93,8 @@ final class CheatFetcherTests: XCTestCase {
         XCTAssertEqual(result.onlineLookupStatus, .found)
         XCTAssertEqual(result.onlineSources, ["switch-cheats-db", "cheats_gbatemp"])
         XCTAssertEqual(result.onlineEntryCount, 4)
+        XCTAssertEqual(result.otherAvailableBuildCount, 1)
+        XCTAssertEqual(result.receipt.otherAvailableBuildCount, 1)
         XCTAssertNotNil(result.onlineText)
         XCTAssertEqual(result.receipt.sources, ["switch-cheats-db", "cheats_gbatemp"])
         XCTAssertEqual(result.receipt.entryCount, 4)
@@ -117,12 +119,13 @@ final class CheatFetcherTests: XCTestCase {
         // Never touches existing .enabled switches.
         XCTAssertEqual(try String(contentsOf: existingEnabled, encoding: .utf8), "Existing Cheat\n")
 
-        // Persisted receipt matches returned receipt.
+        // Persisted receipt matches returned receipt, and CheatSlips is never queried when public sources hit.
         XCTAssertEqual(CheatFetcher.readReceipt(in: temporary), result.receipt)
         XCTAssertEqual(transport.requests.map(\.url), [
             "https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats/\(tidUpper).json",
             "https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats_gbatemp/\(tidUpper).json",
             "https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats_gfx/\(tidUpper).json",
+            "https://raw.githubusercontent.com/ibnux/switch-cheat/master/atmosphere/titles/\(tidUpper)/cheats/\(buildID.lowercased()).txt",
         ])
     }
 
@@ -132,7 +135,8 @@ final class CheatFetcherTests: XCTestCase {
         let userContent = "[User Custom]\n04000000 00180020 00000001\n"
         try Data(userContent.utf8).write(to: fileURL)
 
-        let transport = MockTransport { _, _, _ in
+        let transport = MockTransport { url, _, _ in
+            if url.absoluteString.contains("ibnux") { return (404, Data()) }
             let body = """
             {"\(bidUpper)": {"[Online]": "04000000 00180020 00000002"}}
             """
@@ -145,7 +149,7 @@ final class CheatFetcherTests: XCTestCase {
         XCTAssertEqual(r1.receipt.status, "preserved_user")
         XCTAssertEqual(r1.receipt.origin, "user")
         XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), userContent)
-        XCTAssertEqual(transport.requests.count, 3, "must still query all 3 online sources so user can preview and compare")
+        XCTAssertEqual(transport.requests.count, 4, "must query all 4 public online sources so user can preview and compare")
         XCTAssertEqual(r1.onlineLookupStatus, .found)
         XCTAssertEqual(r1.onlineEntryCount, 1)
         XCTAssertEqual(r1.onlineSources, ["switch-cheats-db"])
@@ -406,5 +410,468 @@ final class CheatFetcherTests: XCTestCase {
         XCTAssertEqual(CheatFetchStatus.fetched.rawValue, "found")
         XCTAssertEqual(CheatFetchStatus(rawValue: "found"), .fetched)
         XCTAssertEqual(CheatFetchStatus(rawValue: "fetched"), .fetched)
+        XCTAssertEqual(decodedLegacy.otherAvailableBuildCount, 0)
+        XCTAssertEqual(decodedLegacy.cheatSlipsCount, 0)
+        XCTAssertEqual(decodedLegacy.cheatSlipsURL, "")
+        XCTAssertEqual(decodedLegacy.cheatSlipsStatusKind, .none)
+    }
+
+    // MARK: - Mirror Fallback, Error Aggregation, ibnux/switch-cheat, Other Builds & CheatSlips
+
+    private final class MockHTTPTransport: CheatFetchTransport, @unchecked Sendable {
+        struct RecordedRequest: Equatable {
+            var url: String
+            var method: String
+            var headers: [String: String]
+            var body: Data?
+            var timeout: TimeInterval
+            var maxBytes: Int
+        }
+
+        private let lock = NSLock()
+        private let handler: @Sendable (RecordedRequest) throws -> (Int, Data)
+        private(set) var recorded: [RecordedRequest] = []
+
+        init(_ handler: @escaping @Sendable (RecordedRequest) throws -> (Int, Data)) {
+            self.handler = handler
+        }
+
+        func fetch(url: URL, timeout: TimeInterval, maxBytes: Int) async throws -> (statusCode: Int, data: Data) {
+            try await send(url: url, method: "GET", headers: [:], body: nil, timeout: timeout, maxBytes: maxBytes)
+        }
+
+        func send(
+            url: URL,
+            method: String,
+            headers: [String: String],
+            body: Data?,
+            timeout: TimeInterval,
+            maxBytes: Int
+        ) async throws -> (statusCode: Int, data: Data) {
+            let req = RecordedRequest(
+                url: url.absoluteString,
+                method: method,
+                headers: headers,
+                body: body,
+                timeout: timeout,
+                maxBytes: maxBytes
+            )
+            lock.lock()
+            recorded.append(req)
+            lock.unlock()
+            return try handler(req)
+        }
+    }
+
+    func testGitHubMirrorFallbackAndPreferredMirrorReuse() async throws {
+        let tidUpper = titleID.uppercased()
+        let bidUpper = buildID.uppercased()
+
+        let transport = MockHTTPTransport { req in
+            // Direct GitHub times out; ghfast.top returns 502; gh-proxy.com succeeds.
+            if req.url.hasPrefix("https://raw.githubusercontent.com/") {
+                throw URLError(.timedOut)
+            }
+            if req.url.hasPrefix("https://ghfast.top/") {
+                return (502, Data())
+            }
+            if req.url.hasPrefix("https://gh-proxy.com/https://raw.githubusercontent.com/") {
+                if req.url.contains("/cheats/\(tidUpper).json") {
+                    let body = "{\"\(bidUpper)\": {\"[Mirror HP]\": \"04000000 00180020 000003E7\"}}"
+                    return (200, Data(body.utf8))
+                }
+                return (404, Data())
+            }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+
+        XCTAssertTrue(result.wroteFile)
+        XCTAssertEqual(result.receipt.status, "found")
+        XCTAssertEqual(result.onlineSources, ["switch-cheats-db"])
+        XCTAssertTrue(result.onlineText?.contains("[Mirror HP]") ?? false)
+
+        // First source tries direct -> ghfast.top -> gh-proxy.com; subsequent 3 sources start directly on gh-proxy.com.
+        let urls = transport.recorded.map(\.url)
+        XCTAssertEqual(urls.count, 6)
+        XCTAssertEqual(urls[0], "https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats/\(tidUpper).json")
+        XCTAssertEqual(urls[1], "https://ghfast.top/https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats/\(tidUpper).json")
+        XCTAssertEqual(urls[2], "https://gh-proxy.com/https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats/\(tidUpper).json")
+        XCTAssertTrue(urls[3].hasPrefix("https://gh-proxy.com/"), "second source must reuse preferred mirror")
+        XCTAssertTrue(urls[4].hasPrefix("https://gh-proxy.com/"), "third source must reuse preferred mirror")
+        XCTAssertTrue(urls[5].hasPrefix("https://gh-proxy.com/"), "fourth source must reuse preferred mirror")
+    }
+
+    func testErrorAggregationDoesNotMaskNetworkFailureWithSibling404() async throws {
+        let tidUpper = titleID.uppercased()
+        // Source 1 fails on direct + both mirrors; sources 2, 3, 4 and CheatSlips cleanly return 404.
+        let transport = MockHTTPTransport { req in
+            if req.url.contains("/cheats/\(tidUpper).json") {
+                throw URLError(.networkConnectionLost)
+            }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+
+        XCTAssertFalse(result.wroteFile)
+        XCTAssertEqual(result.onlineLookupStatus, .offline, "any failed public source with zero hits must report .offline, never .notFound")
+        XCTAssertEqual(result.receipt.status, "offline")
+        XCTAssertFalse(result.receipt.detail.isEmpty)
+    }
+
+    func testIbnuxSwitchCheatPlainTextMergesMastersFirstAndDeduplicates() async throws {
+        let tidUpper = titleID.uppercased()
+        let bidUpper = buildID.uppercased()
+        let bidLower = buildID.lowercased()
+
+        let jsonDB = """
+        {
+          "\(bidUpper)": {
+            "[Shared Cheat]": "04000000 00180020 00000111"
+          }
+        }
+        """
+        let ibnuxTxt = """
+        # Atmosphere cheats file
+        {Ibnux Master}
+        04000000 00000010 00000001
+
+        [Shared Cheat]
+        04000000 00180020 00000999
+
+        [Ibnux Exclusive]
+        80000040
+        04000000 00180040 000003E7
+        20000000
+
+        [Broken Entry]
+        04000000 ZZZZ
+
+        [Label Only]
+        just a comment
+        """
+
+        let transport = MockHTTPTransport { req in
+            if req.url.contains("/cheats/\(tidUpper).json") {
+                return (200, Data(jsonDB.utf8))
+            }
+            if req.url.contains("/ibnux/switch-cheat/master/atmosphere/titles/\(tidUpper)/cheats/\(bidLower).txt") {
+                return (200, Data(ibnuxTxt.utf8))
+            }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+
+        XCTAssertTrue(result.wroteFile)
+        XCTAssertEqual(result.receipt.sources, ["switch-cheats-db", "ibnux/switch-cheat"])
+        XCTAssertEqual(result.receipt.entryCount, 3)
+        let text = try XCTUnwrap(result.onlineText)
+        let masterIdx = try XCTUnwrap(text.range(of: "{Ibnux Master}")?.lowerBound)
+        let sharedIdx = try XCTUnwrap(text.range(of: "[Shared Cheat]")?.lowerBound)
+        let exclIdx = try XCTUnwrap(text.range(of: "[Ibnux Exclusive]")?.lowerBound)
+        XCTAssertLessThan(masterIdx, sharedIdx)
+        XCTAssertLessThan(masterIdx, exclIdx)
+        XCTAssertTrue(text.contains("00000111"), "earlier JSON source must win over ibnux on duplicate name")
+        XCTAssertFalse(text.contains("00000999"))
+        XCTAssertFalse(text.contains("[Broken Entry]"))
+        XCTAssertFalse(text.contains("[Label Only]"))
+
+        // UTF-8 BOM + CRLF must not drop the leading header.
+        let bomText = "\u{FEFF}{BOM Master}\r\n04000000 00000010 00000001\r\n\r\n[BOM Cheat]\r\n04000000 00180020 000003E7\r\n"
+        let bomParsed = CheatFetcher.parseAtmosphereText(bomText)
+        XCTAssertEqual(bomParsed.map(\.header), ["{BOM Master}", "[BOM Cheat]"])
+        XCTAssertTrue(bomParsed[0].isMaster)
+    }
+
+    func testOtherAvailableBuildCountDeduplicatesAcrossThreeJSONSources() async throws {
+        let tidUpper = titleID.uppercased()
+        let bidUpper = buildID.uppercased()
+
+        let db1 = """
+        {
+          "attribution": {"author": "x"},
+          "aaaaaaaaaaaaaaaa": {"[A]": "04000000 00000001 00000001"},
+          "BBBBBBBBBBBBBBBB0000000000000000": {"[B]": "04000000 00000002 00000002"},
+          "not-a-build-id": {"[X]": "04000000 00000003 00000003"}
+        }
+        """
+        let db2 = """
+        {
+          "AAAAAAAAAAAAAAAA": {"[A2]": "04000000 00000001 00000002"},
+          "cccccccccccccccc": {"[C]": "04000000 00000004 00000004"},
+          "dddddddddddddddd": {}
+        }
+        """
+        let db3 = """
+        {
+          "\(bidUpper)": {}
+        }
+        """
+
+        let transport = MockHTTPTransport { req in
+            if req.url.contains("/cheats/\(tidUpper).json") { return (200, Data(db1.utf8)) }
+            if req.url.contains("/cheats_gbatemp/\(tidUpper).json") { return (200, Data(db2.utf8)) }
+            if req.url.contains("/cheats_gfx/\(tidUpper).json") { return (200, Data(db3.utf8)) }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+
+        XCTAssertFalse(result.wroteFile)
+        XCTAssertEqual(result.receipt.status, "not_found")
+        // Unique non-empty other builds: AAAAAAAAAAAAAAAA, BBBBBBBBBBBBBBBB, CCCCCCCCCCCCCCCC (3 total).
+        XCTAssertEqual(result.otherAvailableBuildCount, 3)
+        XCTAssertEqual(result.receipt.otherAvailableBuildCount, 3)
+        XCTAssertEqual(CheatFetcher.readReceipt(in: temporary)?.otherAvailableBuildCount, 3)
+    }
+
+    func testCheatSlipsAnonymousProbeSlugValidationAndTitlesCount() async throws {
+        let tidUpper = titleID.uppercased()
+        let bidUpper = buildID.uppercased()
+
+        let probeJSON = """
+        {
+          "slug": "zelda-botw_v1.6",
+          "cheats": [
+            {"titles": ["Infinite HP", "Infinite Stamina"], "content": "Please register to view cheats"},
+            {"titles": ["Moon Jump"], "content": "Please register to view cheats"}
+          ]
+        }
+        """
+        let transport = MockHTTPTransport { req in
+            if req.url == "https://www.cheatslips.com/api/v1/cheats/\(tidUpper)/\(bidUpper)" {
+                XCTAssertNil(req.headers["X-API-TOKEN"])
+                return (200, Data(probeJSON.utf8))
+            }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+
+        XCTAssertFalse(result.wroteFile)
+        XCTAssertEqual(result.receipt.status, "not_found")
+        XCTAssertEqual(result.cheatSlipsStatus, .availableNeedsToken)
+        XCTAssertEqual(result.cheatSlipsCount, 3)
+        XCTAssertEqual(result.cheatSlipsURL, "https://www.cheatslips.com/game/zelda-botw_v1.6")
+        XCTAssertEqual(result.receipt.cheatSlipsStatusKind, .availableNeedsToken)
+        XCTAssertEqual(result.receipt.cheatSlipsCount, 3)
+        XCTAssertEqual(result.receipt.safeCheatSlipsURL?.absoluteString, "https://www.cheatslips.com/game/zelda-botw_v1.6")
+
+        // Malicious slug must fall back to https://www.cheatslips.com/ and empty titles falls back to cheats.count.
+        XCTAssertEqual(CheatSlipsClient.pageURL(forSlug: "../evil?x=1").absoluteString, "https://www.cheatslips.com/")
+        XCTAssertEqual(CheatSlipsClient.pageURL(forSlug: "foo/bar").absoluteString, "https://www.cheatslips.com/")
+        XCTAssertEqual(CheatSlipsClient.pageURL(forSlug: "..").absoluteString, "https://www.cheatslips.com/")
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://evil.example/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "http://www.cheatslips.com/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://www.cheatslips.com.evil.com/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://evil@www.cheatslips.com/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://user:pass@www.cheatslips.com/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://www.cheatslips.com:8443/game/x")!))
+        XCTAssertFalse(CheatSlipsClient.isAllowedWebURL(URL(string: "https://www.cheatslips.com/game/../admin")!))
+        XCTAssertTrue(CheatSlipsClient.isAllowedWebURL(URL(string: "https://www.cheatslips.com:443/game/zelda")!))
+        XCTAssertTrue(CheatSlipsClient.isAllowedWebURL(URL(string: "https://www.cheatslips.com/game/zelda")!))
+
+        let fallbackCountJSON = """
+        {"slug": "bad/slug", "cheats": [{"titles": [], "content": "Please register"}, {"content": "Please register"}]}
+        """
+        let fallbackTransport = MockHTTPTransport { req in
+            if req.url.contains("cheatslips.com/api/v1/cheats/") {
+                return (200, Data(fallbackCountJSON.utf8))
+            }
+            return (404, Data())
+        }
+        let fallbackResult = await CheatFetcher.fetchOnlineCandidate(
+            titleID: titleID,
+            buildID: buildID,
+            transport: fallbackTransport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+        XCTAssertEqual(fallbackResult.cheatSlipsStatus, .availableNeedsToken)
+        XCTAssertEqual(fallbackResult.cheatSlipsCount, 2)
+        XCTAssertEqual(fallbackResult.cheatSlipsURL, "https://www.cheatslips.com/")
+    }
+
+    func testCheatSlipsAuthenticatedFetchWritesFileAndNeverPersistsTokenInReceipt() async throws {
+        let tidUpper = titleID.uppercased()
+        let bidUpper = buildID.uppercased()
+        let secretToken = "cs-secret-token-9876543210"
+        let tokenStore = InMemoryCheatSlipsTokenStore(initialToken: secretToken)
+
+        let apiJSON = """
+        {
+          "slug": "super-mario-odyssey",
+          "cheats": [
+            {"content": "Please register to unlock"},
+            {"content": "{Master CS}\\n04000000 00000010 00000001\\n\\n[Max Coins]\\n04000000 00180020 0000270F\\n"}
+          ]
+        }
+        """
+        let transport = MockHTTPTransport { req in
+            if req.url == "https://www.cheatslips.com/api/v1/cheats/\(tidUpper)/\(bidUpper)" {
+                XCTAssertEqual(req.headers["X-API-TOKEN"], secretToken)
+                return (200, Data(apiJSON.utf8))
+            }
+            return (404, Data())
+        }
+
+        let result = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: transport,
+            cheatSlipsTokenStore: tokenStore
+        )
+
+        XCTAssertTrue(result.wroteFile)
+        XCTAssertEqual(result.receipt.status, "found")
+        XCTAssertEqual(result.receipt.sources, ["CheatSlips"])
+        XCTAssertEqual(result.receipt.entryCount, 2)
+        XCTAssertEqual(result.receipt.cheatSlipsStatusKind, .fetched)
+
+        let written = try String(contentsOf: temporary.appendingPathComponent("\(bidUpper).txt"), encoding: .utf8)
+        XCTAssertTrue(written.contains("{Master CS}"))
+        XCTAssertTrue(written.contains("[Max Coins]"))
+
+        // Receipt JSON on disk must never contain the API token.
+        let receiptRaw = try String(contentsOf: CheatFetcher.receiptURL(in: temporary), encoding: .utf8)
+        XCTAssertFalse(receiptRaw.contains(secretToken), "API token must never be persisted to .cheats-fetch.json")
+    }
+
+    func testCheatSlipsTokenInvalidAndRateLimitedStatuses() async throws {
+        let tokenStore = InMemoryCheatSlipsTokenStore(initialToken: "expired-token")
+
+        let invalidTransport = MockHTTPTransport { req in
+            if req.url.contains("cheatslips.com/api/v1/cheats/") {
+                return (401, Data("{\"message\":\"Invalid token\"}".utf8))
+            }
+            return (404, Data())
+        }
+        let invalidResult = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: invalidTransport,
+            cheatSlipsTokenStore: tokenStore
+        )
+        XCTAssertFalse(invalidResult.wroteFile)
+        XCTAssertEqual(invalidResult.receipt.status, "not_found")
+        XCTAssertEqual(invalidResult.cheatSlipsStatus, .tokenInvalid)
+        XCTAssertEqual(invalidResult.receipt.cheatSlipsStatusKind, .tokenInvalid)
+
+        let rateLimitTransport = MockHTTPTransport { req in
+            if req.url.contains("cheatslips.com/api/v1/cheats/") {
+                return (429, Data("{\"slug\":\"metroid-dread\",\"message\":\"Rate limit exceeded\"}".utf8))
+            }
+            return (404, Data())
+        }
+        let rateResult = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: rateLimitTransport,
+            cheatSlipsTokenStore: tokenStore
+        )
+        XCTAssertFalse(rateResult.wroteFile)
+        XCTAssertEqual(rateResult.cheatSlipsStatus, .rateLimited)
+        XCTAssertEqual(rateResult.cheatSlipsURL, "https://www.cheatslips.com/game/metroid-dread")
+        XCTAssertEqual(rateResult.receipt.cheatSlipsStatusKind, .rateLimited)
+
+        // Anonymous probe receiving 401/403 must not misreport `.tokenInvalid`.
+        let anon401 = await CheatFetcher.fetch(
+            titleID: titleID,
+            buildID: buildID,
+            into: temporary,
+            transport: invalidTransport,
+            cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()
+        )
+        XCTAssertEqual(anon401.cheatSlipsStatus, .networkError)
+        XCTAssertNotEqual(anon401.cheatSlipsStatus, .tokenInvalid)
+
+        // Cross-platform receipt decoding accepts both "fetched" and "found" for cheatSlipsStatus.
+        XCTAssertEqual(CheatSlipsStatus(rawStatus: "fetched"), .fetched)
+        XCTAssertEqual(CheatSlipsStatus(rawStatus: "found"), .fetched)
+        let crossJSON = """
+        {"schemaVersion":1,"titleID":"\(titleID.uppercased())","buildID":"\(buildID.uppercased())","status":"found","fetchedAt":"2026-09-20T14:13:20Z","cheatslips_status":"found","other_available_build_count":2}
+        """
+        let decodedCross = try JSONDecoder().decode(CheatFetchReceipt.self, from: Data(crossJSON.utf8))
+        XCTAssertEqual(decodedCross.cheatSlipsStatusKind, .fetched)
+        XCTAssertEqual(decodedCross.otherAvailableBuildCount, 2)
+    }
+
+    func testCheatSlipsLoginForTokenAndInMemoryTokenStore() async throws {
+        let secretPassword = "SuperSecretPassword!42"
+        let okTransport = MockHTTPTransport { req in
+            XCTAssertEqual(req.url, "https://www.cheatslips.com/api/v1/token")
+            XCTAssertEqual(req.method, "POST")
+            XCTAssertEqual(req.headers["Content-Type"], "application/json")
+            let bodyObj = try XCTUnwrap(try JSONSerialization.jsonObject(with: try XCTUnwrap(req.body)) as? [String: String])
+            XCTAssertEqual(bodyObj["email"], "player@example.com")
+            XCTAssertEqual(bodyObj["password"], secretPassword)
+            return (200, Data("{\"token\":\"live-token-xyz\"}".utf8))
+        }
+
+        let token = try await CheatSlipsClient.loginForToken(
+            email: " player@example.com ",
+            password: secretPassword,
+            transport: okTransport
+        )
+        XCTAssertEqual(token, "live-token-xyz")
+
+        let failTransport = MockHTTPTransport { _ in
+            (401, Data("{\"message\":\"Bad credentials\"}".utf8))
+        }
+        do {
+            _ = try await CheatSlipsClient.loginForToken(email: "player@example.com", password: secretPassword, transport: failTransport)
+            XCTFail("expected login failure")
+        } catch let err as CheatSlipsLoginError {
+            XCTAssertEqual(err, .invalidCredentials("Bad credentials"))
+            XCTAssertFalse((err.errorDescription ?? "").contains(secretPassword))
+        }
+
+        let store = InMemoryCheatSlipsTokenStore()
+        XCTAssertFalse(store.hasToken)
+        XCTAssertNil(store.loadToken())
+        XCTAssertThrowsError(try store.saveToken("   ")) { error in
+            XCTAssertEqual(error as? CheatSlipsTokenStoreError, .emptyToken)
+        }
+        try store.saveToken("  tok-123  ")
+        XCTAssertTrue(store.hasToken)
+        XCTAssertEqual(store.loadToken(), "tok-123")
+        try store.clearToken()
+        XCTAssertFalse(store.hasToken)
+        XCTAssertNil(store.loadToken())
     }
 }

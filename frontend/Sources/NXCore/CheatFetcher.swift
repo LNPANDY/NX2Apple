@@ -26,6 +26,7 @@ package enum CheatFetchStatus: String, Codable, Equatable, Sendable {
 }
 
 /// Receipt persisted as `.cheats-fetch.json` in `<DM_ROOT>/cheats/` alongside `<BID>.txt`.
+/// Never persists API tokens or credentials.
 package struct CheatFetchReceipt: Codable, Equatable, Sendable {
     package var schemaVersion: Int
     package var titleID: String
@@ -38,6 +39,35 @@ package struct CheatFetchReceipt: Codable, Equatable, Sendable {
     package var fileSHA256: String
     package var origin: String
     package var detail: String
+    package var otherAvailableBuildCount: Int
+    package var cheatSlipsCount: Int
+    package var cheatSlipsURL: String
+    package var cheatSlipsStatus: String
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case titleID
+        case buildID
+        case status
+        case sources
+        case entryCount
+        case fetchedAt
+        case fileName
+        case fileSHA256
+        case origin
+        case detail
+        case otherAvailableBuildCount
+        case cheatSlipsCount
+        case cheatSlipsURL
+        case cheatSlipsStatus
+    }
+
+    private enum SnakeCodingKeys: String, CodingKey {
+        case otherAvailableBuildCount = "other_available_build_count"
+        case cheatSlipsCount = "cheatslips_count"
+        case cheatSlipsURL = "cheatslips_url"
+        case cheatSlipsStatus = "cheatslips_status"
+    }
 
     package init(
         schemaVersion: Int = 1,
@@ -50,7 +80,11 @@ package struct CheatFetchReceipt: Codable, Equatable, Sendable {
         fileName: String = "",
         fileSHA256: String = "",
         origin: String = "",
-        detail: String = ""
+        detail: String = "",
+        otherAvailableBuildCount: Int = 0,
+        cheatSlipsCount: Int = 0,
+        cheatSlipsURL: String = "",
+        cheatSlipsStatus: String = ""
     ) {
         self.schemaVersion = schemaVersion
         self.titleID = titleID
@@ -63,10 +97,15 @@ package struct CheatFetchReceipt: Codable, Equatable, Sendable {
         self.fileSHA256 = fileSHA256
         self.origin = origin
         self.detail = detail
+        self.otherAvailableBuildCount = otherAvailableBuildCount
+        self.cheatSlipsCount = cheatSlipsCount
+        self.cheatSlipsURL = cheatSlipsURL
+        self.cheatSlipsStatus = cheatSlipsStatus
     }
 
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let snake = try decoder.container(keyedBy: SnakeCodingKeys.self)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         titleID = try c.decodeIfPresent(String.self, forKey: .titleID) ?? ""
         buildID = try c.decodeIfPresent(String.self, forKey: .buildID) ?? ""
@@ -86,10 +125,35 @@ package struct CheatFetchReceipt: Codable, Equatable, Sendable {
         fileSHA256 = try c.decodeIfPresent(String.self, forKey: .fileSHA256) ?? ""
         origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? ""
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        otherAvailableBuildCount = try c.decodeIfPresent(Int.self, forKey: .otherAvailableBuildCount)
+            ?? snake.decodeIfPresent(Int.self, forKey: .otherAvailableBuildCount)
+            ?? 0
+        cheatSlipsCount = try c.decodeIfPresent(Int.self, forKey: .cheatSlipsCount)
+            ?? snake.decodeIfPresent(Int.self, forKey: .cheatSlipsCount)
+            ?? 0
+        cheatSlipsURL = try c.decodeIfPresent(String.self, forKey: .cheatSlipsURL)
+            ?? snake.decodeIfPresent(String.self, forKey: .cheatSlipsURL)
+            ?? ""
+        cheatSlipsStatus = try c.decodeIfPresent(String.self, forKey: .cheatSlipsStatus)
+            ?? snake.decodeIfPresent(String.self, forKey: .cheatSlipsStatus)
+            ?? ""
     }
 
     package var statusKind: CheatFetchStatus? {
         CheatFetchStatus(rawValue: status)
+    }
+
+    package var cheatSlipsStatusKind: CheatSlipsStatus {
+        CheatSlipsStatus(rawStatus: cheatSlipsStatus)
+    }
+
+    package var safeCheatSlipsURL: URL? {
+        guard !cheatSlipsURL.isEmpty,
+              let url = URL(string: cheatSlipsURL),
+              CheatSlipsClient.isAllowedWebURL(url) else {
+            return nil
+        }
+        return url
     }
 
     package var fetchedDate: Date? {
@@ -118,9 +182,30 @@ package struct CheatFetchReceipt: Codable, Equatable, Sendable {
     }
 }
 
-/// Network transport abstraction for fetching cheat database JSON payloads without hitting live GitHub in unit tests.
+/// Network transport abstraction for fetching cheat databases and CheatSlips APIs without hitting live servers in tests.
 package protocol CheatFetchTransport: Sendable {
     func fetch(url: URL, timeout: TimeInterval, maxBytes: Int) async throws -> (statusCode: Int, data: Data)
+    func send(
+        url: URL,
+        method: String,
+        headers: [String: String],
+        body: Data?,
+        timeout: TimeInterval,
+        maxBytes: Int
+    ) async throws -> (statusCode: Int, data: Data)
+}
+
+package extension CheatFetchTransport {
+    func send(
+        url: URL,
+        method: String,
+        headers: [String: String],
+        body: Data?,
+        timeout: TimeInterval,
+        maxBytes: Int
+    ) async throws -> (statusCode: Int, data: Data) {
+        try await fetch(url: url, timeout: timeout, maxBytes: maxBytes)
+    }
 }
 
 package enum CheatFetchTransportError: Error, LocalizedError, Equatable, Sendable {
@@ -149,8 +234,24 @@ package struct URLSessionCheatFetchTransport: CheatFetchTransport, Sendable {
     }
 
     package func fetch(url: URL, timeout: TimeInterval, maxBytes: Int) async throws -> (statusCode: Int, data: Data) {
+        try await send(url: url, method: "GET", headers: [:], body: nil, timeout: timeout, maxBytes: maxBytes)
+    }
+
+    package func send(
+        url: URL,
+        method: String,
+        headers: [String: String],
+        body: Data?,
+        timeout: TimeInterval,
+        maxBytes: Int
+    ) async throws -> (statusCode: Int, data: Data) {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = method
+        request.httpBody = body
         request.setValue("NX2Apple", forHTTPHeaderField: "User-Agent")
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
@@ -183,19 +284,31 @@ package struct CheatOnlineCandidate: Equatable, Sendable {
     package var sources: [String]
     package var entryCount: Int
     package var detail: String
+    package var otherAvailableBuildCount: Int
+    package var cheatSlipsStatus: CheatSlipsStatus
+    package var cheatSlipsCount: Int
+    package var cheatSlipsURL: String
 
     package init(
         status: CheatOnlineLookupStatus,
         onlineText: String? = nil,
         sources: [String] = [],
         entryCount: Int = 0,
-        detail: String = ""
+        detail: String = "",
+        otherAvailableBuildCount: Int = 0,
+        cheatSlipsStatus: CheatSlipsStatus = .none,
+        cheatSlipsCount: Int = 0,
+        cheatSlipsURL: String = ""
     ) {
         self.status = status
         self.onlineText = onlineText
         self.sources = sources
         self.entryCount = entryCount
         self.detail = detail
+        self.otherAvailableBuildCount = otherAvailableBuildCount
+        self.cheatSlipsStatus = cheatSlipsStatus
+        self.cheatSlipsCount = cheatSlipsCount
+        self.cheatSlipsURL = cheatSlipsURL
     }
 }
 
@@ -207,6 +320,10 @@ package struct CheatFetchResult: Equatable, Sendable {
     package var onlineSources: [String]
     package var onlineEntryCount: Int
     package var onlineLookupStatus: CheatOnlineLookupStatus
+    package var otherAvailableBuildCount: Int
+    package var cheatSlipsStatus: CheatSlipsStatus
+    package var cheatSlipsCount: Int
+    package var cheatSlipsURL: String
 
     package init(
         receipt: CheatFetchReceipt,
@@ -214,7 +331,11 @@ package struct CheatFetchResult: Equatable, Sendable {
         onlineText: String? = nil,
         onlineSources: [String] = [],
         onlineEntryCount: Int = 0,
-        onlineLookupStatus: CheatOnlineLookupStatus = .notFound
+        onlineLookupStatus: CheatOnlineLookupStatus = .notFound,
+        otherAvailableBuildCount: Int = 0,
+        cheatSlipsStatus: CheatSlipsStatus = .none,
+        cheatSlipsCount: Int = 0,
+        cheatSlipsURL: String = ""
     ) {
         self.receipt = receipt
         self.wroteFile = wroteFile
@@ -222,13 +343,18 @@ package struct CheatFetchResult: Equatable, Sendable {
         self.onlineSources = onlineSources
         self.onlineEntryCount = onlineEntryCount
         self.onlineLookupStatus = onlineLookupStatus
+        self.otherAvailableBuildCount = otherAvailableBuildCount
+        self.cheatSlipsStatus = cheatSlipsStatus
+        self.cheatSlipsCount = cheatSlipsCount
+        self.cheatSlipsURL = cheatSlipsURL
     }
 }
 
-/// Online cheat database fetcher matching `scripts/cheat_fetch.py` (100% shared source order, JSON rules, and `.cheats-fetch.json` receipt).
+/// Online cheat database fetcher covering switch-cheats-db (3 JSON trees), `ibnux/switch-cheat` (Atmosphere .txt),
+/// GitHub mirror fallback, and CheatSlips v1 API fallback.
 package enum CheatFetcher {
     package static let receiptFileName = ".cheats-fetch.json"
-    package static let requestTimeout: TimeInterval = 5.0
+    package static let requestTimeout: TimeInterval = 12.0
     package static let maxResponseBytes = 4 * 1024 * 1024
 
     package struct SourceSpec: Equatable, Sendable {
@@ -286,89 +412,7 @@ package enum CheatFetcher {
 
     /// Extracts cheat entries matching `buildID` (case-insensitive, 16 hex or 32-hex prefix) from one source JSON document.
     package static func parseSourceJSON(_ data: Data, buildID: String) throws -> [ParsedSectionEntry] {
-        guard let bid16 = normalizedHex16(buildID, allow32: true) else { return [] }
-        let obj = try JSONSerialization.jsonObject(with: data, options: [])
-        guard let root = obj as? [String: Any] else { return [] }
-
-        var matchedEntries: [String: Any]?
-        // Prefer exact 16-char case-insensitive match, then 32-char prefix match.
-        for (rawKey, value) in root {
-            if rawKey.caseInsensitiveCompare("attribution") == .orderedSame { continue }
-            guard let dict = value as? [String: Any] else { continue }
-            let upper = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            if upper == bid16 {
-                matchedEntries = dict
-                break
-            }
-            if matchedEntries == nil, upper.count >= 16, upper.prefix(16) == bid16, upper.allSatisfy(\.isHexDigit) {
-                matchedEntries = dict
-            }
-        }
-        guard let entriesDict = matchedEntries else { return [] }
-
-        var out: [ParsedSectionEntry] = []
-        for rawHeader in entriesDict.keys.sorted() {
-            guard let bodyText = extractBodyText(from: entriesDict[rawHeader]) else { continue }
-            let normalized = normalizeEntry(header: rawHeader, rawBody: bodyText)
-            if let normalized {
-                out.append(normalized)
-            }
-        }
-        return out
-    }
-
-    private static func extractBodyText(from rawValue: Any?) -> String? {
-        if let str = rawValue as? String {
-            return str
-        }
-        if let lines = rawValue as? [String] {
-            return lines.joined(separator: "\n")
-        }
-        return nil
-    }
-
-    private static func normalizeEntry(header rawHeader: String, rawBody: String) -> ParsedSectionEntry? {
-        let trimmedHeader = rawHeader.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedHeader.isEmpty else { return nil }
-
-        let isMaster: Bool
-        let bareName: String
-        let canonicalHeader: String
-        if trimmedHeader.hasPrefix("{") && trimmedHeader.hasSuffix("}") && trimmedHeader.count > 2 {
-            isMaster = true
-            bareName = String(trimmedHeader.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-            canonicalHeader = "{\(bareName)}"
-        } else if trimmedHeader.hasPrefix("[") && trimmedHeader.hasSuffix("]") && trimmedHeader.count > 2 {
-            isMaster = false
-            bareName = String(trimmedHeader.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-            canonicalHeader = "[\(bareName)]"
-        } else {
-            isMaster = false
-            bareName = trimmedHeader
-            canonicalHeader = "[\(bareName)]"
-        }
-        guard !bareName.isEmpty else { return nil }
-
-        var lines = rawBody
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        if let first = lines.first {
-            if first == canonicalHeader || first.caseInsensitiveCompare(canonicalHeader) == .orderedSame {
-                lines.removeFirst()
-            } else if isMaster, first == "{\(bareName)}" {
-                lines.removeFirst()
-            } else if !isMaster, first == "[\(bareName)]" {
-                lines.removeFirst()
-            }
-        }
-        guard !lines.isEmpty else { return nil }
-        return ParsedSectionEntry(
-            header: canonicalHeader,
-            dedupKey: "\(isMaster ? "M" : "C"):\(bareName.lowercased())",
-            isMaster: isMaster,
-            body: lines.joined(separator: "\n")
-        )
+        try parseSourceJSONWithOtherBuilds(data, buildID: buildID).entries
     }
 
     /// Merges entries from ordered sources: `{...}` Master entries come first, duplicate entry names are deduplicated (first source wins).
@@ -414,11 +458,15 @@ package enum CheatFetcher {
         return nil
     }
 
-    /// Queries the three switch-cheats-db sources and returns the merged candidate text without modifying disk files.
+    /// Queries the four public cheat repositories (with GitHub mirror fallback), then falls back to CheatSlips v1
+    /// only when public sources yield no matching entries. Never modifies disk files.
     package static func fetchOnlineCandidate(
         titleID: String,
         buildID: String,
-        transport: CheatFetchTransport = URLSessionCheatFetchTransport()
+        transport: CheatFetchTransport = URLSessionCheatFetchTransport(),
+        cheatSlipsToken: String? = nil,
+        cheatSlipsTokenStore: CheatSlipsTokenStore? = nil,
+        enableCheatSlips: Bool = true
     ) async -> CheatOnlineCandidate {
         guard let tid16 = normalizedHex16(titleID), let bid16 = normalizedHex16(buildID, allow32: true) else {
             return CheatOnlineCandidate(status: .notFound, detail: "Invalid titleID or buildID")
@@ -426,60 +474,150 @@ package enum CheatFetcher {
 
         var perSource: [(source: String, entries: [ParsedSectionEntry])] = []
         var networkErrors: [String] = []
-        var successfulResponses = 0
+        var otherBuilds = Set<String>()
+        var preferredMirror: String? = nil
 
         for spec in sources {
             guard let url = spec.url(titleID: tid16) else { continue }
             do {
-                let (statusCode, data) = try await transport.fetch(url: url, timeout: requestTimeout, maxBytes: maxResponseBytes)
+                let (statusCode, data) = try await fetchWithGitHubMirrors(
+                    url: url,
+                    transport: transport,
+                    preferredMirror: &preferredMirror,
+                    timeout: requestTimeout,
+                    maxBytes: maxResponseBytes
+                )
                 if statusCode == 404 {
-                    successfulResponses += 1
                     continue
                 }
-                guard (200..<300).contains(statusCode) else {
-                    networkErrors.append("\(spec.name): HTTP \(statusCode)")
-                    continue
-                }
-                successfulResponses += 1
-                let parsed = try parseSourceJSON(data, buildID: bid16)
-                if !parsed.isEmpty {
-                    perSource.append((spec.name, parsed))
+                let parsed = try parseSourceJSONWithOtherBuilds(data, buildID: bid16)
+                otherBuilds.formUnion(parsed.otherBuildIDs)
+                if !parsed.entries.isEmpty {
+                    perSource.append((spec.name, parsed.entries))
                 }
             } catch {
                 networkErrors.append("\(spec.name): \(error.localizedDescription)")
             }
         }
 
+        if let ibnuxURL = ibnuxURL(titleID: tid16, buildID: bid16) {
+            do {
+                let (statusCode, data) = try await fetchWithGitHubMirrors(
+                    url: ibnuxURL,
+                    transport: transport,
+                    preferredMirror: &preferredMirror,
+                    timeout: requestTimeout,
+                    maxBytes: maxResponseBytes
+                )
+                if statusCode != 404 {
+                    let parsed = parseAtmosphereText(String(decoding: data, as: UTF8.self))
+                    if !parsed.isEmpty {
+                        perSource.append((ibnuxSourceName, parsed))
+                    }
+                }
+            } catch {
+                networkErrors.append("\(ibnuxSourceName): \(error.localizedDescription)")
+            }
+        }
+
+        let otherCount = otherBuilds.count
+
         if let merged = renderMergedText(from: perSource) {
             if merged.text.utf8.count > maxResponseBytes {
-                return CheatOnlineCandidate(status: .notFound, detail: "Merged cheat file exceeded 4 MiB")
+                return CheatOnlineCandidate(
+                    status: .notFound,
+                    detail: "Merged cheat file exceeded 4 MiB",
+                    otherAvailableBuildCount: otherCount
+                )
             }
             return CheatOnlineCandidate(
                 status: .found,
                 onlineText: merged.text,
                 sources: merged.sources,
-                entryCount: merged.entryCount
+                entryCount: merged.entryCount,
+                otherAvailableBuildCount: otherCount
             )
         }
 
-        let isOffline = successfulResponses == 0 && !networkErrors.isEmpty
+        // Only query CheatSlips when public sources did not match, conserving daily API quota.
+        var csStatus: CheatSlipsStatus = .none
+        var csCount = 0
+        var csURL = ""
+
+        if enableCheatSlips {
+            let token = cheatSlipsToken ?? cheatSlipsTokenStore?.loadToken()
+            let csResult = await CheatSlipsClient.fetchCheats(
+                titleID: tid16,
+                buildID: bid16,
+                token: token,
+                transport: transport,
+                timeout: requestTimeout,
+                maxBytes: maxResponseBytes
+            )
+            switch csResult {
+            case .found(let entries, let pageURL):
+                if let merged = renderMergedText(from: [(CheatSlipsClient.sourceName, entries)]) {
+                    if merged.text.utf8.count > maxResponseBytes {
+                        return CheatOnlineCandidate(
+                            status: .notFound,
+                            detail: "Merged cheat file exceeded 4 MiB",
+                            otherAvailableBuildCount: otherCount
+                        )
+                    }
+                    return CheatOnlineCandidate(
+                        status: .found,
+                        onlineText: merged.text,
+                        sources: merged.sources,
+                        entryCount: merged.entryCount,
+                        otherAvailableBuildCount: otherCount,
+                        cheatSlipsStatus: .fetched,
+                        cheatSlipsCount: merged.entryCount,
+                        cheatSlipsURL: pageURL.absoluteString
+                    )
+                }
+            case .availableNeedsToken(let count, let pageURL):
+                csStatus = .availableNeedsToken
+                csCount = count
+                csURL = pageURL.absoluteString
+            case .tokenInvalid(let pageURL):
+                csStatus = .tokenInvalid
+                csURL = pageURL?.absoluteString ?? ""
+            case .rateLimited(let pageURL):
+                csStatus = .rateLimited
+                csURL = (pageURL ?? CheatSlipsClient.fallbackWebURL).absoluteString
+            case .notFound:
+                csStatus = .notFound
+            case .networkError:
+                csStatus = .networkError
+            }
+        }
+
+        // Error aggregation fix: if no cheats were found and ANY public source failed with a network/5xx error,
+        // never let a sibling 404 mask the failure as `.notFound`.
+        let isOffline = !networkErrors.isEmpty
         return CheatOnlineCandidate(
             status: isOffline ? .offline : .notFound,
-            detail: isOffline ? networkErrors.joined(separator: ", ") : ""
+            detail: isOffline ? networkErrors.joined(separator: ", ") : "",
+            otherAvailableBuildCount: otherCount,
+            cheatSlipsStatus: csStatus,
+            cheatSlipsCount: csCount,
+            cheatSlipsURL: csURL
         )
     }
 
-    /// Fetches cheat definitions across the three switch-cheats-db sources.
+    /// Fetches cheat definitions across the public repositories and optional CheatSlips fallback.
     /// When no user-protected file exists, writes `<BID>.txt` + `.cheats-fetch.json`.
-    /// When a user-supplied or edited `<BID>.txt` exists, still queries online repositories so the caller can preview,
-    /// diff, merge, or replace, while leaving the local `<BID>.txt` and `.enabled` toggles untouched.
+    /// When a user-supplied or edited `<BID>.txt` exists, leaves the local `<BID>.txt` and `.enabled` toggles untouched.
     package static func fetch(
         titleID: String,
         buildID: String,
         into folder: URL,
         transport: CheatFetchTransport = URLSessionCheatFetchTransport(),
         now: Date = Date(),
-        fm: FileManager = .default
+        fm: FileManager = .default,
+        cheatSlipsToken: String? = nil,
+        cheatSlipsTokenStore: CheatSlipsTokenStore? = nil,
+        enableCheatSlips: Bool = true
     ) async -> CheatFetchResult {
         guard let tid16 = normalizedHex16(titleID), let bid16 = normalizedHex16(buildID, allow32: true) else {
             let receipt = CheatFetchReceipt(
@@ -492,7 +630,14 @@ package enum CheatFetcher {
             return CheatFetchResult(receipt: receipt, wroteFile: false, onlineLookupStatus: .notFound)
         }
 
-        let candidate = await fetchOnlineCandidate(titleID: tid16, buildID: bid16, transport: transport)
+        let candidate = await fetchOnlineCandidate(
+            titleID: tid16,
+            buildID: bid16,
+            transport: transport,
+            cheatSlipsToken: cheatSlipsToken,
+            cheatSlipsTokenStore: cheatSlipsTokenStore,
+            enableCheatSlips: enableCheatSlips
+        )
         let fetchedAt = CheatFetchReceipt.formatDate(now)
         let existingReceipt = readReceipt(in: folder)
         let existingFile = existingCheatFile(buildID: bid16, in: folder, fm: fm)
@@ -523,7 +668,11 @@ package enum CheatFetcher {
                     fileName: existingFile.lastPathComponent,
                     fileSHA256: diskHash,
                     origin: "user",
-                    detail: preservedDetail
+                    detail: preservedDetail,
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus.rawValue
                 )
                 try? writeReceipt(preserved, in: folder)
                 return CheatFetchResult(
@@ -532,7 +681,11 @@ package enum CheatFetcher {
                     onlineText: candidate.onlineText,
                     onlineSources: candidate.sources,
                     onlineEntryCount: candidate.entryCount,
-                    onlineLookupStatus: candidate.status
+                    onlineLookupStatus: candidate.status,
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL
                 )
             }
         }
@@ -558,7 +711,11 @@ package enum CheatFetcher {
                     fileName: targetName,
                     fileSHA256: hash,
                     origin: "fetched",
-                    detail: ""
+                    detail: "",
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus.rawValue
                 )
                 try writeReceipt(receipt, in: folder)
                 return CheatFetchResult(
@@ -567,7 +724,11 @@ package enum CheatFetcher {
                     onlineText: onlineText,
                     onlineSources: candidate.sources,
                     onlineEntryCount: candidate.entryCount,
-                    onlineLookupStatus: .found
+                    onlineLookupStatus: .found,
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL
                 )
             } catch {
                 let failed = CheatFetchReceipt(
@@ -575,9 +736,21 @@ package enum CheatFetcher {
                     buildID: bid16,
                     status: CheatFetchStatus.offline.rawValue,
                     fetchedAt: fetchedAt,
-                    detail: error.localizedDescription
+                    detail: error.localizedDescription,
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus.rawValue
                 )
-                return CheatFetchResult(receipt: failed, wroteFile: false, onlineLookupStatus: .offline)
+                return CheatFetchResult(
+                    receipt: failed,
+                    wroteFile: false,
+                    onlineLookupStatus: .offline,
+                    otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+                    cheatSlipsStatus: candidate.cheatSlipsStatus,
+                    cheatSlipsCount: candidate.cheatSlipsCount,
+                    cheatSlipsURL: candidate.cheatSlipsURL
+                )
             }
         }
 
@@ -593,9 +766,21 @@ package enum CheatFetcher {
             fileName: preservedExisting ? (existingReceipt?.fileName ?? "") : "",
             fileSHA256: preservedExisting ? (existingReceipt?.fileSHA256 ?? "") : "",
             origin: preservedExisting ? "fetched" : "",
-            detail: candidate.detail
+            detail: candidate.detail,
+            otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+            cheatSlipsCount: candidate.cheatSlipsCount,
+            cheatSlipsURL: candidate.cheatSlipsURL,
+            cheatSlipsStatus: candidate.cheatSlipsStatus.rawValue
         )
         try? writeReceipt(receipt, in: folder)
-        return CheatFetchResult(receipt: receipt, wroteFile: false, onlineLookupStatus: candidate.status)
+        return CheatFetchResult(
+            receipt: receipt,
+            wroteFile: false,
+            onlineLookupStatus: candidate.status,
+            otherAvailableBuildCount: candidate.otherAvailableBuildCount,
+            cheatSlipsStatus: candidate.cheatSlipsStatus,
+            cheatSlipsCount: candidate.cheatSlipsCount,
+            cheatSlipsURL: candidate.cheatSlipsURL
+        )
     }
 }

@@ -7,7 +7,21 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+try:
+    import shiboken6 as _shiboken6
+except ImportError:  # pragma: no cover
+    _shiboken6 = None  # type: ignore[assignment]
+
+
+def _is_qt_valid(obj: object) -> bool:
+    if _shiboken6 is None:
+        return True
+    try:
+        return bool(_shiboken6.isValid(obj))
+    except Exception:
+        return False
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -16,6 +30,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -26,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import cheats as cheats_mod
+from . import cheatslips
 from . import features as feat
 from . import library as lib
 from . import platform_util as pu
@@ -457,6 +473,245 @@ class CheatsPreviewDialog(QDialog):
         self.accept()
 
 
+class CheatSlipsTokenDialog(QDialog):
+    """Lightweight Dark Glass dialog to configure, fetch once via login, or clear the CheatSlips API token."""
+
+    _loginDone = Signal(int, str, str)  # (generation, token_or_empty, error_message_or_empty)
+
+    def __init__(self, model: 'Model', parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.m = model
+        self._login_gen = 0
+        self._logging_in = False
+        self._closed = False
+        self.token_changed = False
+
+        self.setWindowTitle(self.m.t('cheats.cheatslips.title'))
+        self.setMinimumSize(500, 400)
+        style.ensure_app_theme()
+        self.setStyleSheet(style.STYLESHEET)
+
+        self._loginDone.connect(self._on_login_done)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(12)
+
+        title = QLabel(self.m.t('cheats.cheatslips.title'))
+        title.setStyleSheet('font-size: 18px; font-weight: 800;')
+        lay.addWidget(title)
+
+        sub = QLabel(self.m.t('cheats.cheatslips.subtitle'))
+        sub.setObjectName('muted')
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+
+        # Status & direct token input card
+        token_card = CardGroup()
+        status_row = QWidget()
+        srl = QHBoxLayout(status_row)
+        srl.setContentsMargins(16, 10, 16, 10)
+        self.status_dot = StatusDot()
+        srl.addWidget(self.status_dot)
+        self.config_status_lbl = QLabel('')
+        self.config_status_lbl.setObjectName('rowTitle')
+        srl.addWidget(self.config_status_lbl, 1)
+        self.clear_btn = QPushButton(self.m.t('cheats.cheatslips.clearTokenBtn'))
+        self.clear_btn.clicked.connect(self._on_clear_token)
+        srl.addWidget(self.clear_btn)
+        token_card.add_row(status_row)
+        token_card.add_divider()
+
+        tok_row = QWidget()
+        trl = QVBoxLayout(tok_row)
+        trl.setContentsMargins(16, 10, 16, 12)
+        trl.setSpacing(8)
+        tok_lbl = QLabel(self.m.t('cheats.cheatslips.tokenLabel'))
+        tok_lbl.setObjectName('rowTitle')
+        trl.addWidget(tok_lbl)
+        tok_input_row = QHBoxLayout()
+        tok_input_row.setSpacing(8)
+        self.token_edit = QLineEdit()
+        self.token_edit.setEchoMode(QLineEdit.Password)
+        self.token_edit.setPlaceholderText(self.m.t('cheats.cheatslips.tokenPlaceholder'))
+        tok_input_row.addWidget(self.token_edit, 1)
+        self.save_btn = QPushButton(self.m.t('cheats.cheatslips.saveTokenBtn'))
+        self.save_btn.setObjectName('primary')
+        self.save_btn.clicked.connect(self._on_save_token)
+        tok_input_row.addWidget(self.save_btn)
+        trl.addLayout(tok_input_row)
+        token_card.add_row(tok_row)
+        lay.addWidget(token_card)
+
+        # One-time email + password login card (password is never stored)
+        login_card = CardGroup()
+        login_row = QWidget()
+        lrl = QVBoxLayout(login_row)
+        lrl.setContentsMargins(16, 12, 16, 12)
+        lrl.setSpacing(8)
+        login_title = QLabel(self.m.t('cheats.cheatslips.loginSection'))
+        login_title.setObjectName('rowTitle')
+        lrl.addWidget(login_title)
+
+        self.email_edit = QLineEdit()
+        self.email_edit.setPlaceholderText(self.m.t('cheats.cheatslips.emailPlaceholder'))
+        lrl.addWidget(self.email_edit)
+
+        self.password_edit = QLineEdit()
+        self.password_edit.setEchoMode(QLineEdit.Password)
+        self.password_edit.setPlaceholderText(self.m.t('cheats.cheatslips.passwordPlaceholder'))
+        lrl.addWidget(self.password_edit)
+
+        login_btn_row = QHBoxLayout()
+        login_btn_row.addStretch(1)
+        self.fetch_token_btn = QPushButton(self.m.t('cheats.cheatslips.fetchTokenBtn'))
+        self.fetch_token_btn.clicked.connect(self._on_fetch_token)
+        login_btn_row.addWidget(self.fetch_token_btn)
+        lrl.addLayout(login_btn_row)
+        login_card.add_row(login_row)
+        lay.addWidget(login_card)
+
+        self.feedback_lbl = QLabel('')
+        self.feedback_lbl.setObjectName('muted')
+        self.feedback_lbl.setWordWrap(True)
+        lay.addWidget(self.feedback_lbl)
+
+        lay.addStretch(1)
+
+        foot = QHBoxLayout()
+        reg_btn = QPushButton(self.m.t('cheats.cheatslips.registerLink'))
+        reg_btn.clicked.connect(self._open_register)
+        foot.addWidget(reg_btn)
+        foot.addStretch(1)
+        self.done_btn = QPushButton(self.m.t('free.done'))
+        self.done_btn.setObjectName('creamPill')
+        self.done_btn.clicked.connect(self.accept)
+        foot.addWidget(self.done_btn)
+        lay.addLayout(foot)
+
+        self._refresh_status()
+        install_keyboard_focus_filter(self)
+
+    def _mark_closed(self) -> None:
+        self._closed = True
+        self._login_gen += 1
+        try:
+            self.password_edit.clear()
+        except RuntimeError:
+            pass
+
+    def done(self, r: int) -> None:  # type: ignore[override]
+        self._mark_closed()
+        super().done(r)
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        self._mark_closed()
+        super().closeEvent(event)
+
+    def _refresh_status(self) -> None:
+        configured = cheatslips.has_token()
+        self.status_dot.set_state('ok' if configured else 'idle')
+        self.config_status_lbl.setText(
+            self.m.t('cheats.cheatslips.statusConfigured' if configured else 'cheats.cheatslips.statusNotConfigured')
+        )
+        busy = self._logging_in
+        self.clear_btn.setEnabled(configured and not busy)
+        self.save_btn.setEnabled(not busy)
+        self.fetch_token_btn.setEnabled(not busy)
+        self.token_edit.setEnabled(not busy)
+        self.email_edit.setEnabled(not busy)
+        self.password_edit.setEnabled(not busy)
+        self.done_btn.setEnabled(not busy)
+
+    def _on_save_token(self) -> None:
+        tok = self.token_edit.text().strip()
+        if not tok:
+            self.feedback_lbl.setStyleSheet(f'color: {style.AMBER};')
+            self.feedback_lbl.setText(self.m.t('cheats.cheatslips.emptyError'))
+            return
+        try:
+            cheatslips.save_token(tok)
+        except Exception as exc:
+            self.feedback_lbl.setStyleSheet(f'color: {style.RED};')
+            self.feedback_lbl.setText(self.m.t('cheats.cheatslips.loginFailed', str(exc)))
+            return
+        self.token_edit.clear()
+        self.token_changed = True
+        self.feedback_lbl.setStyleSheet(f'color: {style.GREEN};')
+        self.feedback_lbl.setText(self.m.t('cheats.cheatslips.saved'))
+        self._refresh_status()
+
+    def _on_clear_token(self) -> None:
+        cheatslips.clear_token()
+        self.token_edit.clear()
+        self.token_changed = True
+        self.feedback_lbl.setStyleSheet('')
+        self.feedback_lbl.setObjectName('muted')
+        self.feedback_lbl.setText(self.m.t('cheats.cheatslips.cleared'))
+        self._refresh_status()
+
+    def _on_fetch_token(self) -> None:
+        if self._logging_in:
+            return
+        email = self.email_edit.text().strip()
+        password = self.password_edit.text()
+        if not email or not password:
+            self.feedback_lbl.setStyleSheet(f'color: {style.AMBER};')
+            self.feedback_lbl.setText(self.m.t('cheats.cheatslips.emptyError'))
+            return
+        self._logging_in = True
+        self._login_gen += 1
+        gen = self._login_gen
+        self.feedback_lbl.setStyleSheet('')
+        self.feedback_lbl.setText('')
+        self._refresh_status()
+
+        def worker() -> None:
+            try:
+                tok = cheatslips.login_for_token(email, password)
+                if not self._closed and _is_qt_valid(self):
+                    try:
+                        self._loginDone.emit(gen, tok, '')
+                    except RuntimeError:
+                        pass
+            except Exception as exc:
+                if not self._closed and _is_qt_valid(self):
+                    try:
+                        self._loginDone.emit(gen, '', str(exc))
+                    except RuntimeError:
+                        pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_login_done(self, gen: int, token: str, err: str) -> None:
+        if self._closed or gen != self._login_gen or not _is_qt_valid(self):
+            return
+        self._logging_in = False
+        self.password_edit.clear()
+        if err or not token:
+            self.feedback_lbl.setStyleSheet(f'color: {style.RED};')
+            self.feedback_lbl.setText(self.m.t('cheats.cheatslips.loginFailed', err or 'Unknown error'))
+            self._refresh_status()
+            return
+        try:
+            cheatslips.save_token(token)
+        except Exception as exc:
+            self.feedback_lbl.setStyleSheet(f'color: {style.RED};')
+            self.feedback_lbl.setText(self.m.t('cheats.cheatslips.loginFailed', str(exc)))
+            self._refresh_status()
+            return
+        self.token_edit.clear()
+        self.token_changed = True
+        self.feedback_lbl.setStyleSheet(f'color: {style.GREEN};')
+        self.feedback_lbl.setText(self.m.t('cheats.cheatslips.saved'))
+        self._refresh_status()
+
+    def _open_register(self) -> None:
+        url = cheatslips.CHEATSLIPS_REGISTER_URL
+        if cheatslips.is_safe_cheatslips_url(url):
+            QDesktopServices.openUrl(QUrl(url))
+
+
 class CheatsDialog(QDialog):
     """Atmosphere cheat manager dialog mirroring CheatsView.swift with fetch, safety badges, selective bake, and fast bake."""
 
@@ -468,7 +723,9 @@ class CheatsDialog(QDialog):
         self.game = game
         self._fetch_gen = 0
         self._fetching = False
+        self._closed = False
         self._online_candidate: cheats_mod.CheatOnlineCandidate | None = None
+        self._cheatslips_url: str = ''
         self.fast_bake_started = False
 
         self.setWindowTitle(f"{self.m.t('cheats.title')} · {game.name}")
@@ -596,6 +853,15 @@ class CheatsDialog(QDialog):
         self.compare_btn.clicked.connect(self._open_online_preview)
         self.compare_btn.hide()
         frl.addWidget(self.compare_btn)
+
+        self.open_cheatslips_btn = QPushButton(self.m.t('cheats.fetch.openCheatSlips'))
+        self.open_cheatslips_btn.clicked.connect(self._open_cheatslips_page)
+        self.open_cheatslips_btn.hide()
+        frl.addWidget(self.open_cheatslips_btn)
+
+        self.cheatslips_cfg_btn = QPushButton(self.m.t('cheats.fetch.configureCheatSlips'))
+        self.cheatslips_cfg_btn.clicked.connect(self._open_cheatslips_config)
+        frl.addWidget(self.cheatslips_cfg_btn)
         top_group.add_row(frow)
 
         # Selective bake mode row
@@ -670,7 +936,13 @@ class CheatsDialog(QDialog):
         self._reload()
         install_keyboard_focus_filter(self)
 
+    def done(self, r: int) -> None:  # type: ignore[override]
+        self._closed = True
+        self._fetch_gen += 1
+        super().done(r)
+
     def closeEvent(self, event) -> None:  # type: ignore[override]
+        self._closed = True
         self._fetch_gen += 1
         super().closeEvent(event)
 
@@ -685,6 +957,8 @@ class CheatsDialog(QDialog):
     def _refresh_fetch_card(self) -> None:
         can_fetch = (not self._fetching) and bool(cheats_mod.normalize_hex16(self.game.title_id) and self.build_id)
         self.fetch_btn.setEnabled(can_fetch)
+        self._cheatslips_url = ''
+        self.open_cheatslips_btn.hide()
         if self._fetching:
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.fetching'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.fetchingDetail'))
@@ -710,9 +984,33 @@ class CheatsDialog(QDialog):
         elif rec.status == 'preserved':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusPreserved'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
+        elif rec.cheatslips_status == 'available_needs_token':
+            self.fetch_title_lbl.setText(self.m.t('cheats.fetch.cheatSlipsAvailableTitle', rec.cheatslips_count))
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.cheatSlipsAvailableDetail'))
+            if cheatslips.is_safe_cheatslips_url(rec.cheatslips_url):
+                self._cheatslips_url = rec.cheatslips_url
+                self.open_cheatslips_btn.show()
+        elif rec.cheatslips_status == 'token_invalid':
+            self.fetch_title_lbl.setText(
+                self.m.t('cheats.fetch.statusNetworkError' if rec.status == 'network_error' else 'cheats.fetch.statusNotFound')
+            )
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.cheatSlipsTokenInvalid'))
+        elif rec.cheatslips_status == 'rate_limited':
+            self.fetch_title_lbl.setText(
+                self.m.t('cheats.fetch.statusNetworkError' if rec.status == 'network_error' else 'cheats.fetch.statusNotFound')
+            )
+            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.cheatSlipsRateLimited'))
+            if cheatslips.is_safe_cheatslips_url(rec.cheatslips_url):
+                self._cheatslips_url = rec.cheatslips_url
+                self.open_cheatslips_btn.show()
         elif rec.status == 'not_found':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNotFound'))
-            self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+            if rec.other_available_build_count > 0:
+                self.fetch_detail_lbl.setText(
+                    self.m.t('cheats.fetch.detailNotFoundOtherBuilds', rec.other_available_build_count)
+                )
+            else:
+                self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
         elif rec.status == 'network_error':
             self.fetch_title_lbl.setText(self.m.t('cheats.fetch.statusNetworkError'))
             self.fetch_detail_lbl.setText(self.m.t('cheats.fetch.detailNetworkError'))
@@ -953,12 +1251,16 @@ class CheatsDialog(QDialog):
 
         def worker() -> None:
             outcome = cheats_mod.fetch_online_cheats(tid, bid, folder)
-            self._fetchDone.emit(gen, outcome)
+            if not self._closed and _is_qt_valid(self):
+                try:
+                    self._fetchDone.emit(gen, outcome)
+                except RuntimeError:
+                    pass
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_fetch_done(self, gen: int, outcome: object) -> None:
-        if gen != self._fetch_gen:
+        if self._closed or gen != self._fetch_gen or not _is_qt_valid(self):
             return
         self._fetching = False
         if isinstance(outcome, cheats_mod.CheatFetchOutcome):
@@ -967,13 +1269,34 @@ class CheatsDialog(QDialog):
                 self.status_lbl.setText(self.m.t('cheats.fetch.done', outcome.entry_count))
             elif outcome.status == 'preserved':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailPreserved', f'{self.build_id}.txt'))
+            elif outcome.cheatslips_status == 'available_needs_token':
+                self.status_lbl.setText(self.m.t('cheats.fetch.cheatSlipsAvailableDetail'))
+            elif outcome.cheatslips_status == 'token_invalid':
+                self.status_lbl.setText(self.m.t('cheats.fetch.cheatSlipsTokenInvalid'))
+            elif outcome.cheatslips_status == 'rate_limited':
+                self.status_lbl.setText(self.m.t('cheats.fetch.cheatSlipsRateLimited'))
             elif outcome.status == 'not_found':
-                self.status_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
+                if outcome.other_available_build_count > 0:
+                    self.status_lbl.setText(
+                        self.m.t('cheats.fetch.detailNotFoundOtherBuilds', outcome.other_available_build_count)
+                    )
+                else:
+                    self.status_lbl.setText(self.m.t('cheats.fetch.detailNotFound'))
             elif outcome.status == 'network_error':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailNetworkError'))
             elif outcome.status == 'offline':
                 self.status_lbl.setText(self.m.t('cheats.fetch.detailOffline'))
         self._reload()
+
+    def _open_cheatslips_page(self) -> None:
+        if cheatslips.is_safe_cheatslips_url(self._cheatslips_url):
+            QDesktopServices.openUrl(QUrl(self._cheatslips_url))
+
+    def _open_cheatslips_config(self) -> None:
+        dlg = CheatSlipsTokenDialog(self.m, self)
+        dlg.exec()
+        if dlg.token_changed:
+            self._refresh_fetch_card()
 
     def _open_online_preview(self) -> None:
         cand = self._online_candidate

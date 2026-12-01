@@ -30,7 +30,7 @@ from .win import toolchain as _tc
 FILE_MAX = 4 * 1024 * 1024  # 4 MiB hard cap matching hle_cheats.c and cheat_bake.py
 ZIP_IMPORT_MAX_ENTRIES = 10_000
 ZIP_IMPORT_MAX_BYTES = 64 * 1024 * 1024  # 64 MiB shared decompression quota for cheat .zip archives
-DEFAULT_FETCH_TIMEOUT = 5.0
+DEFAULT_FETCH_TIMEOUT = 12.0
 FETCH_SCHEMA_VERSION = 1
 RECEIPT_FILENAME = '.cheats-fetch.json'
 TRIPPED_FILENAME = '.cheats-tripped.json'
@@ -39,6 +39,7 @@ USER_AGENT = 'NX2Apple-CheatFetch/1.0'
 BUILD_ID_RE = re.compile(r'^([0-9A-Fa-f]{16})\.txt$')
 HEX16_RE = re.compile(r'^[0-9A-Fa-f]{16}$')
 HEX32_RE = re.compile(r'^[0-9A-Fa-f]{16,32}$')
+HEX16_OR_32_RE = re.compile(r'^(?:[0-9A-Fa-f]{16}|[0-9A-Fa-f]{32})$')
 
 FETCH_SOURCES: tuple[tuple[str, str], ...] = (
     (
@@ -52,6 +53,10 @@ FETCH_SOURCES: tuple[tuple[str, str], ...] = (
     (
         'HamletDuFromage/switch-cheats-db (gfx)',
         'https://raw.githubusercontent.com/HamletDuFromage/switch-cheats-db/master/cheats_gfx/{tid}.json',
+    ),
+    (
+        'ibnux/switch-cheat',
+        'https://raw.githubusercontent.com/ibnux/switch-cheat/master/atmosphere/titles/{tid}/cheats/{bid_lower}.txt',
     ),
 )
 
@@ -339,6 +344,10 @@ class CheatFetchReceipt:
     checked_at: str = ''
     entry_count: int = 0
     sha256: str = ''
+    other_available_build_count: int = 0
+    cheatslips_status: str = ''
+    cheatslips_count: int = 0
+    cheatslips_url: str = ''
 
 
 @dataclass
@@ -360,6 +369,10 @@ class CheatFetchOutcome:
     candidate: CheatOnlineCandidate | None = None
     entry_count: int = 0
     sources: list[str] = field(default_factory=list)
+    other_available_build_count: int = 0
+    cheatslips_status: str = ''
+    cheatslips_count: int = 0
+    cheatslips_url: str = ''
 
 
 @dataclass
@@ -1024,6 +1037,18 @@ class CheatFiles:
             entry_count = int(obj.get('entryCount') or obj.get('entry_count') or 0)
         except (TypeError, ValueError):
             entry_count = 0
+        try:
+            other_builds = int(obj.get('otherAvailableBuildCount') or obj.get('other_available_build_count') or 0)
+        except (TypeError, ValueError):
+            other_builds = 0
+        try:
+            cs_count = int(obj.get('cheatSlipsCount') or obj.get('cheatslips_count') or 0)
+        except (TypeError, ValueError):
+            cs_count = 0
+        cs_status = str(obj.get('cheatSlipsStatus') or obj.get('cheatslips_status') or '')
+        if cs_status == 'found':
+            cs_status = 'fetched'
+        cs_url = str(obj.get('cheatSlipsURL') or obj.get('cheatslips_url') or '')
         return CheatFetchReceipt(
             schema_version=int(obj.get('schemaVersion') or FETCH_SCHEMA_VERSION),
             title_id=str(obj.get('titleID') or obj.get('title_id') or '').upper(),
@@ -1033,11 +1058,15 @@ class CheatFiles:
             checked_at=str(obj.get('checkedAt') or obj.get('checked_at') or ''),
             entry_count=entry_count,
             sha256=str(obj.get('sha256') or ''),
+            other_available_build_count=max(0, other_builds),
+            cheatslips_status=cs_status,
+            cheatslips_count=max(0, cs_count),
+            cheatslips_url=cs_url,
         )
 
     @staticmethod
     def save_fetch_receipt(folder: str, receipt: CheatFetchReceipt) -> None:
-        payload = {
+        payload: dict[str, Any] = {
             'schemaVersion': receipt.schema_version,
             'titleID': receipt.title_id.upper(),
             'buildID': receipt.build_id.upper(),
@@ -1046,7 +1075,14 @@ class CheatFiles:
             'checkedAt': receipt.checked_at or _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'entryCount': int(receipt.entry_count),
             'sha256': receipt.sha256,
+            'otherAvailableBuildCount': int(receipt.other_available_build_count),
         }
+        if receipt.cheatslips_status:
+            payload['cheatSlipsStatus'] = 'fetched' if receipt.cheatslips_status == 'found' else receipt.cheatslips_status
+        if receipt.cheatslips_count > 0:
+            payload['cheatSlipsCount'] = int(receipt.cheatslips_count)
+        if receipt.cheatslips_url:
+            payload['cheatSlipsURL'] = receipt.cheatslips_url
         _atomic_write_text(Path(folder) / RECEIPT_FILENAME, json.dumps(payload, indent=2) + '\n')
 
     @staticmethod
@@ -1205,7 +1241,7 @@ def _parse_db_entries(payload: Any, build_id: str) -> list[CheatItem]:
     bid_lo = build_id.lower()
     raw_map = None
     for k, v in payload.items():
-        if isinstance(k, str) and k.strip().upper()[:16] == bid_up and isinstance(v, dict):
+        if isinstance(k, str) and normalize_hex16(k, allow32=True) == bid_up and isinstance(v, dict):
             raw_map = v
             break
     if raw_map is None:
@@ -1242,6 +1278,26 @@ def _parse_db_entries(payload: Any, build_id: str) -> list[CheatItem]:
     return items
 
 
+def _collect_other_build_ids(payload: Any, current_build_id: str) -> set[str]:
+    """Return normalized 16-hex Build IDs present in a switch-cheats-db JSON other than current_build_id."""
+    if not isinstance(payload, dict):
+        return set()
+    bid_up = current_build_id.upper()
+    others: set[str] = set()
+    for k, v in payload.items():
+        if not isinstance(k, str) or not isinstance(v, dict) or not v:
+            continue
+        ks = k.strip()
+        if ks.lower() == 'attribution':
+            continue
+        if not HEX16_OR_32_RE.match(ks):
+            continue
+        norm = normalize_hex16(ks, allow32=True)
+        if norm and norm != bid_up:
+            others.add(norm)
+    return others
+
+
 def _default_urlopen(req: urllib.request.Request, timeout: float):
     # urllib.request.urlopen honors Windows system proxy settings and HTTP(S)_PROXY automatically.
     return urllib.request.urlopen(req, timeout=timeout)
@@ -1266,8 +1322,11 @@ def fetch_online_cheats(
     *,
     timeout: float = DEFAULT_FETCH_TIMEOUT,
     urlopen: Callable[..., Any] | None = None,
+    cheatslips_token: str | None = None,
+    state_dir: Path | None = None,
+    enable_cheatslips: bool = True,
 ) -> CheatFetchOutcome:
-    """Fetch public Atmosphere cheats for (title_id, build_id) with GitHub mirror fallback."""
+    """Fetch public Atmosphere cheats for (title_id, build_id) with GitHub mirror and CheatSlips fallback."""
     tid = normalize_hex16(title_id)
     bid = normalize_hex16(build_id, allow32=True)
     if not tid or not bid:
@@ -1277,14 +1336,16 @@ def fetch_online_cheats(
     merged_by_key: dict[str, CheatItem] = {}
     ordered_keys: list[str] = []
     matched_sources: list[str] = []
+    other_builds: set[str] = set()
     sources_ok_count = 0
     had_network_error = False
     preferred_mirror: str | None = None
 
     for src_label, url_tpl in FETCH_SOURCES:
-        base_url = url_tpl.format(tid=tid)
+        is_txt = url_tpl.endswith('.txt')
+        base_url = url_tpl.format(tid=tid, bid=bid, bid_lower=bid.lower())
         candidates = _source_candidate_urls(base_url, preferred_mirror)
-        data: Any = None
+        entries: list[CheatItem] = []
         source_ok = False
         for mirror_prefix, url in candidates:
             req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
@@ -1303,11 +1364,16 @@ def fetch_online_cheats(
                     if len(raw_bytes) > FILE_MAX:
                         had_network_error = True
                         continue
-                    parsed = json.loads(raw_bytes.decode('utf-8', errors='replace'))
-                    if not isinstance(parsed, dict):
-                        had_network_error = True
-                        continue
-                    data = parsed
+                    if is_txt:
+                        text = raw_bytes.decode('utf-8', errors='replace')
+                        entries = [it for it in CheatFiles.parse_txt(text) if it.is_valid]
+                    else:
+                        parsed = json.loads(raw_bytes.decode('utf-8', errors='replace'))
+                        if not isinstance(parsed, dict):
+                            had_network_error = True
+                            continue
+                        other_builds.update(_collect_other_build_ids(parsed, bid))
+                        entries = _parse_db_entries(parsed, bid)
                     source_ok = True
                     if mirror_prefix is not None and preferred_mirror is None:
                         preferred_mirror = mirror_prefix
@@ -1326,13 +1392,45 @@ def fetch_online_cheats(
 
         if source_ok:
             sources_ok_count += 1
-        if not isinstance(data, dict):
-            continue
-
-        entries = _parse_db_entries(data, bid)
         if entries:
             matched_sources.append(src_label)
             for it in entries:
+                k = it.cheat_key.lower()
+                if k not in merged_by_key:
+                    merged_by_key[k] = it
+                    ordered_keys.append(k)
+
+    other_build_count = len(other_builds)
+    cheatslips_status = ''
+    cheatslips_count = 0
+    cheatslips_url = ''
+
+    if not ordered_keys and enable_cheatslips:
+        from . import cheatslips as cs_mod
+
+        if cheatslips_token is not None:
+            eff_token: str | None = cheatslips_token
+        elif state_dir is not None:
+            eff_token = cs_mod.load_token(state_dir=state_dir)
+        elif urlopen is None:
+            eff_token = cs_mod.load_token()
+        else:
+            eff_token = None
+
+        cs_res = cs_mod.fetch_cheatslips(
+            tid,
+            bid,
+            token=eff_token,
+            timeout=timeout,
+            urlopen=opener,
+        )
+        cheatslips_status = 'fetched' if cs_res.status == 'found' else cs_res.status
+        cheatslips_count = cs_res.available_count
+        cheatslips_url = cs_res.page_url
+        if cs_res.status in ('fetched', 'found') and cs_res.entries:
+            cheatslips_status = 'fetched'
+            matched_sources.append('CheatSlips')
+            for it in cs_res.entries:
                 k = it.cheat_key.lower()
                 if k not in merged_by_key:
                     merged_by_key[k] = it
@@ -1358,13 +1456,62 @@ def fetch_online_cheats(
             checked_at=now_iso,
             entry_count=0,
             sha256=old_receipt.sha256 if old_receipt else '',
+            other_available_build_count=other_build_count,
+            cheatslips_status=cheatslips_status,
+            cheatslips_count=cheatslips_count,
+            cheatslips_url=cheatslips_url,
         )
         if not local_exists:
             CheatFiles.save_fetch_receipt(folder, receipt)
-        return CheatFetchOutcome(status=status, receipt=receipt)
+        elif cheatslips_status in ('available_needs_token', 'token_invalid', 'rate_limited') or other_build_count > 0:
+            # Preserve local file protection sha256 while surfacing CheatSlips / other-build metadata.
+            CheatFiles.save_fetch_receipt(folder, receipt)
+        return CheatFetchOutcome(
+            status=status,
+            receipt=receipt,
+            other_available_build_count=other_build_count,
+            cheatslips_status=cheatslips_status,
+            cheatslips_count=cheatslips_count,
+            cheatslips_url=cheatslips_url,
+        )
 
     online_items = [merged_by_key[k] for k in ordered_keys]
     online_text = CheatFiles.render_txt(online_items)
+    if len(online_text.encode('utf-8')) > FILE_MAX:
+        # Enforce 4 MiB hard cap across merged multi-source output.
+        masters = [it for it in online_items if it.is_master]
+        regulars = [it for it in online_items if not it.is_master]
+        capped_items: list[CheatItem] = []
+        for it in masters + regulars:
+            trial = capped_items + [it]
+            if len(CheatFiles.render_txt(trial).encode('utf-8')) <= FILE_MAX:
+                capped_items.append(it)
+        if not capped_items:
+            receipt = CheatFetchReceipt(
+                title_id=tid,
+                build_id=bid,
+                status='network_error',
+                sources=[],
+                checked_at=now_iso,
+                entry_count=0,
+                sha256=old_receipt.sha256 if old_receipt else '',
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
+            )
+            if not local_exists:
+                CheatFiles.save_fetch_receipt(folder, receipt)
+            return CheatFetchOutcome(
+                status='network_error',
+                receipt=receipt,
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
+            )
+        online_items = capped_items
+        online_text = CheatFiles.render_txt(online_items)
     online_sha = _sha256_bytes(online_text.encode('utf-8'))
 
     if local_exists:
@@ -1379,6 +1526,10 @@ def fetch_online_cheats(
                 checked_at=now_iso,
                 entry_count=len(online_items),
                 sha256=online_sha,
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
             )
             CheatFiles.save_fetch_receipt(folder, receipt)
             return CheatFetchOutcome(
@@ -1386,6 +1537,10 @@ def fetch_online_cheats(
                 receipt=receipt,
                 entry_count=len(online_items),
                 sources=matched_sources,
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
             )
 
         # If local file was previously auto-fetched and never edited by the user, update seamlessly.
@@ -1399,6 +1554,10 @@ def fetch_online_cheats(
                 checked_at=now_iso,
                 entry_count=len(online_items),
                 sha256=online_sha,
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
             )
             CheatFiles.save_fetch_receipt(folder, receipt)
             return CheatFetchOutcome(
@@ -1406,6 +1565,10 @@ def fetch_online_cheats(
                 receipt=receipt,
                 entry_count=len(online_items),
                 sources=matched_sources,
+                other_available_build_count=other_build_count,
+                cheatslips_status=cheatslips_status,
+                cheatslips_count=cheatslips_count,
+                cheatslips_url=cheatslips_url,
             )
 
         # Preserve user-supplied or user-edited file and return a diff candidate for preview.
@@ -1433,6 +1596,10 @@ def fetch_online_cheats(
             checked_at=now_iso,
             entry_count=len(online_items),
             sha256=old_receipt.sha256 if old_receipt else '',
+            other_available_build_count=other_build_count,
+            cheatslips_status=cheatslips_status,
+            cheatslips_count=cheatslips_count,
+            cheatslips_url=cheatslips_url,
         )
         CheatFiles.save_fetch_receipt(folder, receipt)
         return CheatFetchOutcome(
@@ -1441,6 +1608,10 @@ def fetch_online_cheats(
             candidate=candidate,
             entry_count=len(online_items),
             sources=matched_sources,
+            other_available_build_count=other_build_count,
+            cheatslips_status=cheatslips_status,
+            cheatslips_count=cheatslips_count,
+            cheatslips_url=cheatslips_url,
         )
 
     _atomic_write_text(local_txt, online_text)
@@ -1452,6 +1623,10 @@ def fetch_online_cheats(
         checked_at=now_iso,
         entry_count=len(online_items),
         sha256=online_sha,
+        other_available_build_count=other_build_count,
+        cheatslips_status=cheatslips_status,
+        cheatslips_count=cheatslips_count,
+        cheatslips_url=cheatslips_url,
     )
     CheatFiles.save_fetch_receipt(folder, receipt)
     return CheatFetchOutcome(
@@ -1459,6 +1634,10 @@ def fetch_online_cheats(
         receipt=receipt,
         entry_count=len(online_items),
         sources=matched_sources,
+        other_available_build_count=other_build_count,
+        cheatslips_status=cheatslips_status,
+        cheatslips_count=cheatslips_count,
+        cheatslips_url=cheatslips_url,
     )
 
 

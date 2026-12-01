@@ -1,3 +1,4 @@
+import Compression
 import SwiftUI
 import XCTest
 @testable import NX2Apple
@@ -667,6 +668,268 @@ import NXModel
         XCTAssertNil(cf.cheats(of: found))
     }
 
+    // ---- .zip archive importing ----
+
+    private struct RawZipEntrySpec {
+        var name: String
+        var payload: Data
+        var externalAttrs: UInt32 = UInt32(0o100644 << 16)
+        var declaredUncompressedSize: UInt32? = nil
+    }
+
+    private func writeRawStoredZip(_ specs: [RawZipEntrySpec], to destination: URL) throws {
+        func crc32(_ data: Data) -> UInt32 {
+            var crc: UInt32 = 0xFFFF_FFFF
+            for byte in data {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 {
+                    crc = (crc & 1) != 0 ? (0xEDB8_8320 ^ (crc >> 1)) : (crc >> 1)
+                }
+            }
+            return crc ^ 0xFFFF_FFFF
+        }
+        func appendLE16(_ v: UInt16, to d: inout Data) {
+            d.append(UInt8(v & 0xFF)); d.append(UInt8((v >> 8) & 0xFF))
+        }
+        func appendLE32(_ v: UInt32, to d: inout Data) {
+            d.append(UInt8(v & 0xFF)); d.append(UInt8((v >> 8) & 0xFF))
+            d.append(UInt8((v >> 16) & 0xFF)); d.append(UInt8((v >> 24) & 0xFF))
+        }
+
+        var archive = Data()
+        var centralDir = Data()
+        for spec in specs {
+            let nameData = Data(spec.name.utf8)
+            let crc = crc32(spec.payload)
+            let compSize = UInt32(spec.payload.count)
+            let uncompSize = spec.declaredUncompressedSize ?? compSize
+            let localOffset = UInt32(archive.count)
+
+            appendLE32(0x0403_4b50, to: &archive)
+            appendLE16(20, to: &archive)
+            appendLE16(0x0800, to: &archive)
+            appendLE16(0, to: &archive) // Stored
+            appendLE16(0, to: &archive)
+            appendLE16(0, to: &archive)
+            appendLE32(crc, to: &archive)
+            appendLE32(compSize, to: &archive)
+            appendLE32(uncompSize, to: &archive)
+            appendLE16(UInt16(nameData.count), to: &archive)
+            appendLE16(0, to: &archive)
+            archive.append(nameData)
+            archive.append(spec.payload)
+
+            appendLE32(0x0201_4b50, to: &centralDir)
+            appendLE16(0x031E, to: &centralDir)
+            appendLE16(20, to: &centralDir)
+            appendLE16(0x0800, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE32(crc, to: &centralDir)
+            appendLE32(compSize, to: &centralDir)
+            appendLE32(uncompSize, to: &centralDir)
+            appendLE16(UInt16(nameData.count), to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE16(0, to: &centralDir)
+            appendLE32(spec.externalAttrs, to: &centralDir)
+            appendLE32(localOffset, to: &centralDir)
+            centralDir.append(nameData)
+        }
+        let cdOffset = UInt32(archive.count)
+        let cdSize = UInt32(centralDir.count)
+        archive.append(centralDir)
+
+        appendLE32(0x0605_4b50, to: &archive)
+        appendLE16(0, to: &archive)
+        appendLE16(0, to: &archive)
+        appendLE16(UInt16(specs.count), to: &archive)
+        appendLE16(UInt16(specs.count), to: &archive)
+        appendLE32(cdSize, to: &archive)
+        appendLE32(cdOffset, to: &archive)
+        appendLE16(0, to: &archive)
+
+        try archive.write(to: destination, options: .atomic)
+    }
+
+    func testZipImportAtmosphereTreeDeflateAndStoredFiltersTitleIDAndImportsMeta() throws {
+        // Deflate-compressed archive (highly compressible repeated lines) via ZipCodec.writeZip.
+        let deflateZip = temporary.appendingPathComponent("cheats-deflate.zip")
+        let longBody = String(repeating: "04000000 00180020 000003E7\n", count: 40)
+        let cheat1 = "[Deflate HP]\n" + longBody
+        let meta1 = "name\tkind\tonce\nDeflate HP\tpatch\t1\n"
+        try ZipCodec.writeZip(items: [
+            ZipCodec.WriteItem(archivePath: "atmosphere/contents/\(titleID)/cheats/cd57b23fa4bbad65803d9788c01821ee.txt", data: Data(cheat1.utf8)),
+            ZipCodec.WriteItem(archivePath: "atmosphere/contents/\(titleID)/cheats/cd57b23fa4bbad65803d9788c01821ee.meta.tsv", data: Data(meta1.utf8)),
+            ZipCodec.WriteItem(archivePath: "atmosphere/contents/0100000000010000/cheats/3333333333333333.txt", data: Data("[Other Game]\n04000000 00000001 00000001\n".utf8)),
+            ZipCodec.WriteItem(archivePath: "__MACOSX/atmosphere/contents/\(titleID)/cheats/._cd57b23fa4bbad65.txt", data: Data("junk".utf8)),
+        ], to: deflateZip, fileManager: fm)
+
+        let res1 = try files.importFiles(from: [deflateZip])
+        XCTAssertEqual(res1.imported, [build])
+        XCTAssertTrue(res1.skipped.isEmpty)
+        XCTAssertTrue(res1.tooLarge.isEmpty)
+        XCTAssertEqual(try String(contentsOf: files.folder.appendingPathComponent("\(build).txt"), encoding: .utf8), cheat1)
+        XCTAssertEqual(try String(contentsOf: files.metaFile(build), encoding: .utf8), meta1)
+        XCTAssertFalse(fm.fileExists(atPath: files.folder.appendingPathComponent("3333333333333333.txt").path))
+
+        // Stored (method = 0) archive.
+        let storedZip = temporary.appendingPathComponent("cheats-stored.zip")
+        try writeRawStoredZip([
+            RawZipEntrySpec(
+                name: "contents/\(titleID.lowercased())/cheats/1111111111111111.txt",
+                payload: Data("[Stored Cheat]\n04000000 00180040 00000001\n".utf8)
+            ),
+        ], to: storedZip)
+
+        let res2 = try files.importFiles(from: [storedZip])
+        XCTAssertEqual(res2.imported, ["1111111111111111"])
+        XCTAssertEqual(try String(contentsOf: files.folder.appendingPathComponent("1111111111111111.txt"), encoding: .utf8), "[Stored Cheat]\n04000000 00180040 00000001\n")
+    }
+
+    func testZipImportRejectsUnsafePathsSymlinksSymlinkArchiveAndQuotaExceeding() throws {
+        let validEntry = RawZipEntrySpec(
+            name: "atmosphere/contents/\(titleID)/cheats/\(build).txt",
+            payload: Data("[Valid]\n04000000 00180020 00000001\n".utf8)
+        )
+
+        let badCases: [(name: String, specs: [RawZipEntrySpec])] = [
+            ("traversal.zip", [validEntry, RawZipEntrySpec(name: "../escape.txt", payload: Data("x".utf8))]),
+            ("absolute.zip", [validEntry, RawZipEntrySpec(name: "/etc/passwd", payload: Data("x".utf8))]),
+            ("colon.zip", [validEntry, RawZipEntrySpec(name: "C:/evil.txt", payload: Data("x".utf8))]),
+            ("backslash.zip", [validEntry, RawZipEntrySpec(name: "dir\\evil.txt", payload: Data("x".utf8))]),
+            ("symlink-member.zip", [validEntry, RawZipEntrySpec(name: "link.txt", payload: Data("/etc/passwd".utf8), externalAttrs: UInt32(0o120777 << 16))]),
+            ("over-quota.zip", [RawZipEntrySpec(name: "atmosphere/contents/\(titleID)/cheats/\(build).txt", payload: Data("x".utf8), declaredUncompressedSize: UInt32(CheatFiles.zipMaxTotalBytes + 1))]),
+        ]
+
+        for testCase in badCases {
+            let zipURL = temporary.appendingPathComponent(testCase.name)
+            try writeRawStoredZip(testCase.specs, to: zipURL)
+            let localFiles = CheatFiles(titleID: titleID, folder: temporary.appendingPathComponent("out-\(testCase.name)"))
+            let res = try localFiles.importFiles(from: [zipURL])
+            XCTAssertTrue(res.imported.isEmpty, "\(testCase.name) must not import anything")
+            XCTAssertEqual(res.skipped, [testCase.name], "\(testCase.name) must be safely rejected as skipped")
+            XCTAssertFalse(fm.fileExists(atPath: localFiles.folder.path), "\(testCase.name) must not create target folder")
+        }
+
+        // Symlink pointing to a valid .zip archive itself must be ignored/rejected.
+        let realZip = temporary.appendingPathComponent("real-valid.zip")
+        try writeRawStoredZip([validEntry], to: realZip)
+        let symlinkZip = temporary.appendingPathComponent("linked.zip")
+        try fm.createSymbolicLink(at: symlinkZip, withDestinationURL: realZip)
+        let linkTarget = CheatFiles(titleID: titleID, folder: temporary.appendingPathComponent("out-symlink-zip"))
+        let linkRes = try linkTarget.importFiles(from: [symlinkZip])
+        XCTAssertTrue(linkRes.imported.isEmpty)
+        XCTAssertEqual(linkRes.skipped, ["linked.zip"])
+        XCTAssertFalse(fm.fileExists(atPath: linkTarget.folder.path))
+
+        // Real Deflate entry that lies about uncompressedSize (16 bytes declared vs 8 KiB actual stream):
+        // passes Central Directory preflight, then is caught during streaming decompression.
+        let bombZip = temporary.appendingPathComponent("deflate-lie-size.zip")
+        let actualPayload = Data(repeating: UInt8(ascii: "0"), count: 8192)
+        let dstCap = actualPayload.count + 256
+        let dstBuf = UnsafeMutablePointer<UInt8>.allocate(capacity: dstCap)
+        defer { dstBuf.deallocate() }
+        let compressedLen = actualPayload.withUnsafeBytes { raw -> Int in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return compression_encode_buffer(dstBuf, dstCap, base, actualPayload.count, nil, COMPRESSION_ZLIB)
+        }
+        XCTAssertGreaterThan(compressedLen, 0)
+        let compressedData = Data(bytes: dstBuf, count: compressedLen)
+        try writeRawDeflateZip(
+            name: "atmosphere/contents/\(titleID)/cheats/\(build).txt",
+            compressedPayload: compressedData,
+            declaredUncompressedSize: 16,
+            to: bombZip
+        )
+        let bombTarget = CheatFiles(titleID: titleID, folder: temporary.appendingPathComponent("out-deflate-lie"))
+        let bombRes = try bombTarget.importFiles(from: [bombZip])
+        XCTAssertTrue(bombRes.imported.isEmpty, "deflate entry exceeding declared uncompressedSize must be rejected")
+        XCTAssertEqual(bombRes.skipped, ["deflate-lie-size.zip"])
+        XCTAssertFalse(fm.fileExists(atPath: bombTarget.folder.path))
+    }
+
+    private func writeRawDeflateZip(
+        name: String,
+        compressedPayload: Data,
+        declaredUncompressedSize: UInt32,
+        to destination: URL
+    ) throws {
+        func appendLE16(_ v: UInt16, to d: inout Data) {
+            d.append(UInt8(v & 0xFF)); d.append(UInt8((v >> 8) & 0xFF))
+        }
+        func appendLE32(_ v: UInt32, to d: inout Data) {
+            d.append(UInt8(v & 0xFF)); d.append(UInt8((v >> 8) & 0xFF))
+            d.append(UInt8((v >> 16) & 0xFF)); d.append(UInt8((v >> 24) & 0xFF))
+        }
+        let nameData = Data(name.utf8)
+        let compSize = UInt32(compressedPayload.count)
+        var archive = Data()
+        appendLE32(0x0403_4b50, to: &archive)
+        appendLE16(20, to: &archive)
+        appendLE16(0x0800, to: &archive)
+        appendLE16(8, to: &archive) // Deflate
+        appendLE16(0, to: &archive)
+        appendLE16(0, to: &archive)
+        appendLE32(0, to: &archive)
+        appendLE32(compSize, to: &archive)
+        appendLE32(declaredUncompressedSize, to: &archive)
+        appendLE16(UInt16(nameData.count), to: &archive)
+        appendLE16(0, to: &archive)
+        archive.append(nameData)
+        archive.append(compressedPayload)
+
+        let cdOffset = UInt32(archive.count)
+        var cd = Data()
+        appendLE32(0x0201_4b50, to: &cd)
+        appendLE16(0x031E, to: &cd)
+        appendLE16(20, to: &cd)
+        appendLE16(0x0800, to: &cd)
+        appendLE16(8, to: &cd) // Deflate
+        appendLE16(0, to: &cd)
+        appendLE16(0, to: &cd)
+        appendLE32(0, to: &cd)
+        appendLE32(compSize, to: &cd)
+        appendLE32(declaredUncompressedSize, to: &cd)
+        appendLE16(UInt16(nameData.count), to: &cd)
+        appendLE16(0, to: &cd)
+        appendLE16(0, to: &cd)
+        appendLE16(0, to: &cd)
+        appendLE16(0, to: &cd)
+        appendLE32(UInt32(0o100644 << 16), to: &cd)
+        appendLE32(0, to: &cd)
+        cd.append(nameData)
+        archive.append(cd)
+
+        appendLE32(0x0605_4b50, to: &archive)
+        appendLE16(0, to: &archive)
+        appendLE16(0, to: &archive)
+        appendLE16(1, to: &archive)
+        appendLE16(1, to: &archive)
+        appendLE32(UInt32(cd.count), to: &archive)
+        appendLE32(cdOffset, to: &archive)
+        appendLE16(0, to: &archive)
+        try archive.write(to: destination, options: .atomic)
+    }
+
+    func testZipImportRecordsSingleFileOver4MiBAsTooLargeWhileImportingValidSiblings() throws {
+        let zipURL = temporary.appendingPathComponent("mixed-size.zip")
+        let hugeData = Data(repeating: UInt8(ascii: "0"), count: CheatFiles.maxFileBytes + 128)
+        try ZipCodec.writeZip(items: [
+            ZipCodec.WriteItem(archivePath: "atmosphere/contents/\(titleID)/cheats/\(build).txt", data: hugeData),
+            ZipCodec.WriteItem(archivePath: "atmosphere/contents/\(titleID)/cheats/2222222222222222.txt", data: Data("[Small]\n04000000 00180020 00000001\n".utf8)),
+        ], to: zipURL, fileManager: fm)
+
+        let res = try files.importFiles(from: [zipURL])
+        XCTAssertEqual(res.imported, ["2222222222222222"])
+        XCTAssertEqual(res.tooLarge, ["\(build).txt"])
+        XCTAssertTrue(res.skipped.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: files.folder.appendingPathComponent("\(build).txt").path))
+        XCTAssertTrue(fm.fileExists(atPath: files.folder.appendingPathComponent("2222222222222222.txt").path))
+    }
+
     // ---- the copy to the device ----
 
     private func transfer(_ run: @escaping ([String]) -> (ok: Bool, output: String)) -> CheatTransfer {
@@ -850,14 +1113,15 @@ import NXModel
             try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent(name + ".png"))
             window.orderOut(nil)
         }
-        try shot("cheats", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support).environmentObject(modelStores.localizer))
-        try shot("cheats-before-en", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support).environmentObject(modelStores.localizer))
-        try shot("cheats-drop", CheatsView(m: model, library: library, gameID: id, support: support, dropped: true).environmentObject(modelStores.localizer))
+        let memTokenStore = InMemoryCheatSlipsTokenStore()
+        try shot("cheats", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
+        try shot("cheats-before-en", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
+        try shot("cheats-drop", CheatsView(m: model, library: library, gameID: id, support: support, cheatSlipsTokenStore: memTokenStore, dropped: true).environmentObject(modelStores.localizer))
         model.lang = .de
-        try shot("cheats-de", CheatsView(m: model, library: library, gameID: id, support: support).environmentObject(modelStores.localizer))
+        try shot("cheats-de", CheatsView(m: model, library: library, gameID: id, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
         model.lang = .zh
-        try shot("cheats-zh", CheatsView(m: model, library: library, gameID: id, support: support).environmentObject(modelStores.localizer))
-        try shot("cheats-before-zh", CheatsView(m: model, library: library, gameID: id, support: support).environmentObject(modelStores.localizer))
+        try shot("cheats-zh", CheatsView(m: model, library: library, gameID: id, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
+        try shot("cheats-before-zh", CheatsView(m: model, library: library, gameID: id, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
 
         // After triggering the 30-second anti-crash fuse on a newly enabled cheat ("Walk through walls").
         let fuseFiles = CheatFiles(titleID: game, support: support)
@@ -867,9 +1131,9 @@ import NXModel
         _ = fuseFiles.armBeforeLaunch(buildID: "CD57B23FA4BBAD65")
         _ = fuseFiles.handleProcessExit(elapsed: 7.0, threshold: 30.0)
         model.lang = .en
-        try shot("cheats-after-tripped-en", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support).environmentObject(modelStores.localizer))
+        try shot("cheats-after-tripped-en", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
         model.lang = .zh
-        try shot("cheats-after-tripped-zh", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support).environmentObject(modelStores.localizer))
+        try shot("cheats-after-tripped-zh", CheatsView(m: model, library: library, gameID: id, devicectl: DeviceControl { _ in (true, "") }, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
 
         model.lang = .en
         let localSample = """
@@ -941,7 +1205,7 @@ import NXModel
         model.lang = .en
         try fm.removeItem(at: folder)
         try write("x", ".cheats-running-\(game)", under: folder)
-        try shot("cheats-empty", CheatsView(m: model, library: library, gameID: id, support: support).environmentObject(modelStores.localizer))
+        try shot("cheats-empty", CheatsView(m: model, library: library, gameID: id, support: support, cheatSlipsTokenStore: memTokenStore).environmentObject(modelStores.localizer))
     }
 }
 
