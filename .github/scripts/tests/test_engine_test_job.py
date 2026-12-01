@@ -87,6 +87,57 @@ class EngineTestJob(unittest.TestCase):
         self.assertEqual(open_groups, 0)
         self.assertLess(elapsed, 2.0)
 
+    def test_serial_lane_overlaps_parallel_pool_but_stays_strictly_serial_within_itself(self):
+        import json
+        import time
+
+        with tempfile.TemporaryDirectory(prefix='nx-tool-serial-') as tmp:
+            root = Path(tmp)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            (bin_dir / 'python').symlink_to(sys.executable)
+            record = root / 'timings.jsonl'
+            tools_dir = root / 'dm/tools/tests'
+            tools_dir.mkdir(parents=True)
+            for name in ('test_bench.py', 'test_proc_group.py', 'test_alpha.py', 'test_beta.py'):
+                (tools_dir / name).write_text(
+                    'import fcntl, json, time, unittest\n'
+                    'class Fixture(unittest.TestCase):\n'
+                    '    def test_timing(self):\n'
+                    '        t0 = time.monotonic()\n'
+                    '        time.sleep(0.25)\n'
+                    '        t1 = time.monotonic()\n'
+                    f'        with open({str(record)!r}, "a", encoding="utf-8") as fp:\n'
+                    '            fcntl.flock(fp.fileno(), fcntl.LOCK_EX)\n'
+                    f'            fp.write(json.dumps({{"name": {name!r}, "t0": t0, "t1": t1}}) + "\\n")\n'
+                    '            fcntl.flock(fp.fileno(), fcntl.LOCK_UN)\n',
+                    encoding='utf-8',
+                )
+            t_start = time.monotonic()
+            result = subprocess.run(['/bin/bash', '-e', '-c', test_step()], cwd=root,
+                                    env=dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH']),
+                                    capture_output=True, text=True)
+            elapsed = time.monotonic() - t_start
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rows = {row['name']: row for row in map(json.loads, record.read_text(encoding='utf-8').splitlines())}
+            self.assertEqual(set(rows), {'test_bench.py', 'test_proc_group.py', 'test_alpha.py', 'test_beta.py'})
+            # Serial files must never overlap one another.
+            s1, s2 = sorted((rows['test_bench.py'], rows['test_proc_group.py']), key=lambda r: r['t0'])
+            self.assertLessEqual(s1['t1'], s2['t0'] + 0.02, f'serial files overlapped: {s1} vs {s2}')
+            # Dedicated serial lane must overlap in time with the parallel pool (started together at t=0).
+            par_start = min(rows['test_alpha.py']['t0'], rows['test_beta.py']['t0'])
+            par_end = max(rows['test_alpha.py']['t1'], rows['test_beta.py']['t1'])
+            self.assertLess(max(s1['t0'], par_start), min(s2['t1'], par_end), f'serial lane did not overlap parallel pool: {rows}')
+            open_groups = 0
+            for line in result.stdout.splitlines():
+                if line.startswith('::group::'):
+                    self.assertEqual(open_groups, 0, result.stdout)
+                    open_groups += 1
+                elif line == '::endgroup::':
+                    open_groups -= 1
+                    self.assertEqual(open_groups, 0, result.stdout)
+            self.assertEqual(open_groups, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

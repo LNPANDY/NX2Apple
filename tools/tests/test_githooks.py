@@ -59,7 +59,23 @@ class ChecksFor(unittest.TestCase):
         self.assertNotIn('Mac launcher (slow)', names(['frontend-qt/x.py']))
 
     def test_l10n_runs_qt_check_not_slow_mac_launcher(self):
+        self.assertEqual(names(['frontend/l10n/en.json']), ['Qt front end'])
         self.assertEqual(names(['frontend/l10n/en.json', 'frontend-qt/x.py']), ['Qt front end'])
+
+    def test_frontend_docs_only_skip_mac_launcher(self):
+        for doc in ('frontend/README.md', 'frontend/ARCHITECTURE.md', 'frontend/Console.md', 'frontend/Onboarding.md', 'frontend/README'):
+            with self.subTest(doc=doc):
+                self.assertEqual(names([doc]), [])
+
+    def test_frontend_non_docs_and_mixed_docs_still_run_mac_launcher(self):
+        self.assertEqual(names(['frontend/Sources/foo.swift']), ['Qt front end', 'Mac launcher (slow)'])
+        self.assertEqual(names(['frontend/README.md', 'frontend/Sources/foo.swift']), ['Qt front end', 'Mac launcher (slow)'])
+        self.assertEqual(names(['frontend/Sources/NX2Apple/DesignGallery/COVERAGE.md']), ['Qt front end', 'Mac launcher (slow)'])
+        for path in ('frontend/Tests/FooTests.swift', 'frontend/Tests/Fixtures/release_v0.7.0.md',
+                     'frontend/Package.swift', 'frontend/Package.resolved', 'frontend/tools/bundle_tools.sh',
+                     'frontend/tools/notes.md'):
+            with self.subTest(path=path):
+                self.assertEqual(names([path]), ['Mac launcher (slow)'])
 
     def test_cheapest_first_and_the_slow_one_last(self):
         got = names(['frontend/a.swift', 'frontend-ios/Package.swift', 'tools/a.py', 'patches/series', 'frontend-qt/a.py'])

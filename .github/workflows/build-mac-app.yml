@@ -37,9 +37,10 @@ on:
     paths: ['frontend/**', 'tools/engine.py', 'tools/release_manifest.py', 'tools/requirements-release.txt', 'patches/**', '.upstream-ref', '.github/workflows/build-mac-app.yml']
   # No paths filter here: a workflow that does not start reports nothing. The `stack` job decides per job whether a pull request builds the app
   # (it is the tip of its stack, and it changes a packaging file or has the label full-build), see .github/scripts/build_wanted.py.
-  # Explicit types: not `edited` or `labeled` (GitHub sends `edited` when it retargets a stack, and the second run only cancels the first).
+  # Explicit types: omit `ready_for_review` so promoting an already-tested draft PR does not rerun the same SHA.
+  # Not `edited` or `labeled` (GitHub sends `edited` when it retargets a stack, and the second run only cancels the first).
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       release_without_rc:
@@ -325,11 +326,25 @@ jobs:
         working-directory: frontend
         run: tools/build_launcher.sh
 
+      # Cache bundled build tools and CPython for PR and main builds keyed by bundle_tools.sh,
+      # requirements.txt, and the Xcode toolchain. Release tags (rc and final) always build fresh.
+      - name: Cache bundled tools and Python (not on a tag)
+        id: bundle-tools-cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/bundle-tools-cache/tools
+            ${{ runner.temp }}/bundle-tools-cache/python
+          key: bundle-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('frontend/tools/bundle_tools.sh', 'frontend/bundled-python/requirements.txt') }}
+
       - name: Assemble the bundle
         working-directory: frontend
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TOOLS_CACHE_HIT: ${{ steps.bundle-tools-cache.outputs.cache-hit }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: |
           set -euo pipefail
           # The .app is in .gitignore (it is a build product), so a fresh checkout has none: the
@@ -344,7 +359,19 @@ jobs:
           cp "$RUNNER_TEMP/app-icon/Assets.car" "$RUNNER_TEMP/app-icon/AppIcon.icns" "$APP/Contents/Resources/"
           # The build tools and the Python go into Resources before the bundle is signed (bundle_tools.sh signs each nested Mach-O file
           # itself: --deep below does not reach code that sits in Resources).
-          tools/bundle_tools.sh "$APP/Contents/Resources" "$RUNNER_TEMP/bundle-tools-work"
+          if [ "$IS_TAG" != "true" ] && [ "$TOOLS_CACHE_HIT" = "true" ] && [ -d "$RUNNER_TEMP/bundle-tools-cache/tools" ] && [ -d "$RUNNER_TEMP/bundle-tools-cache/python" ]; then
+            echo "Restoring cached bundled tools and Python into $APP/Contents/Resources"
+            ditto "$RUNNER_TEMP/bundle-tools-cache/tools" "$APP/Contents/Resources/tools"
+            ditto "$RUNNER_TEMP/bundle-tools-cache/python" "$APP/Contents/Resources/python"
+          else
+            tools/bundle_tools.sh "$APP/Contents/Resources" "$RUNNER_TEMP/bundle-tools-work"
+            if [ "$IS_TAG" != "true" ]; then
+              rm -rf "$RUNNER_TEMP/bundle-tools-cache"
+              mkdir -p "$RUNNER_TEMP/bundle-tools-cache"
+              ditto "$APP/Contents/Resources/tools" "$RUNNER_TEMP/bundle-tools-cache/tools"
+              ditto "$APP/Contents/Resources/python" "$RUNNER_TEMP/bundle-tools-cache/python"
+            fi
+          fi
           # nxkit (Beta), #1460: the nxkit release nxbuild.pin names, the zip checked against the pin and its SHA256SUMS before it is unpacked,
           # nxb and nxkit-host checked against MANIFEST.json and SHA256SUMS and signed ad hoc into Resources/nxbuild (check_bundle.sh checks both).
           python3 tools/nxbuild.py fetch "$APP/Contents/Resources" "$RUNNER_TEMP/nxbuild-work"
@@ -414,6 +441,8 @@ jobs:
       - name: Package
         working-directory: frontend
         shell: bash
+        env:
+          KIND: ${{ steps.ver.outputs.kind }}
         run: |
           set -euo pipefail
           APP="NX2Apple.app"
@@ -422,16 +451,17 @@ jobs:
           # app's updater looks for its own asset name and, inside it, its own bundle name, then
           # swaps the new app in at its own path. The bundle keeps working under any name (the
           # executable and Info.plist do not name it), so a copy of the tree is enough.
-          # The zip's name is hyphenated ("NS-Port-Builder-macOS-arm64.zip"); only the bundle
-          # inside keeps the space. Using one variable for both produced "NS Port Builder-macOS-
-          # arm64.zip", which the upload step then could not find (the v0.4.8 release build).
-          for legacy in nxnative "NS Port Builder"; do
-            zname=$(printf '%s' "$legacy" | tr ' ' '-')
-            rm -rf "legacy-$legacy"
-            mkdir -p "legacy-$legacy"
-            ditto "$APP" "legacy-$legacy/$legacy.app"
-            (cd "legacy-$legacy" && ditto -c -k --keepParent "$legacy.app" "../${zname}-macOS-arm64.zip")
-          done
+          # Non-tag builds only upload NX2Apple-macOS-arm64.zip, so skip legacy zips on PR and main builds.
+          # Tag builds (rc and final) always produce all three release zips identically.
+          if [ "$KIND" = "rc" ] || [ "$KIND" = "final" ]; then
+            for legacy in nxnative "NS Port Builder"; do
+              zname=$(printf '%s' "$legacy" | tr ' ' '-')
+              rm -rf "legacy-$legacy"
+              mkdir -p "legacy-$legacy"
+              ditto "$APP" "legacy-$legacy/$legacy.app"
+              (cd "legacy-$legacy" && ditto -c -k --keepParent "$legacy.app" "../${zname}-macOS-arm64.zip")
+            done
+          fi
           ls -la *.zip
           du -sh "$APP/Contents/Resources/tools" "$APP/Contents/Resources/python"
 

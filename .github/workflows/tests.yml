@@ -8,10 +8,10 @@
 name: tests
 
 on:
-  # Explicit types: the default three plus ready_for_review. Not `edited` or `labeled`: GitHub sends `edited` when it retargets a stack, and a
-  # second run for the same head only cancels the first (2026-11-02, two runs of this workflow started in the same second).
+  # Explicit types: omit `ready_for_review` so promoting an already-tested draft PR does not rerun the same SHA.
+  # Not `edited` or `labeled`: GitHub sends `edited` when it retargets a stack, and a second run for the same head only cancels the first.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   workflow_dispatch:
@@ -108,16 +108,16 @@ jobs:
               # What the engine jobs read: engine/ is made from .upstream-ref and patches/ by tools/engine.py (dm/, scripts/ and docs/ are
               # listed in case a change reaches them), the iOS shell package, and this file. A launcher (frontend/) or Qt (frontend-qt/)
               # change alone leaves them out. Anything else (docs, .github/scripts) is no input of theirs either.
-              if echo "$files" | grep -Eq '^(dm/|scripts/|docs/|ref/|patches/|tools/|\.upstream-ref$|frontend-ios/|\.github/workflows/tests\.yml$)'; then
+              if echo "$files" | grep -Eq '^(dm/|scripts/|docs/|ref/|patches/|tools/|\.upstream-ref$|frontend-ios/|\.github/workflows/tests\.yml$|\.github/scripts/(build_gfx_tests_ci|run_host_tests_ci)\.py$)'; then
                 engine=true
               else
                 engine=false
               fi
               # What the Mac launcher job (frontend, swift test) reads: frontend/ (except frontend/l10n/, whose rules and keys are checked on
-              # ubuntu-latest by launcher-qt's test_localization_*.py and patch-queue's test_l10n_shell_catalogs.py / test_launcher_texts.py),
-              # the synced engine (.upstream-ref, patches/, tools/engine.py, dm/, scripts/), and this file. A Windows-only (frontend-qt/) or
-              # l10n-only change skips the xcode-27 runner.
-              if echo "$files" | grep -v '^frontend/l10n/' | grep -Eq '^(frontend/|frontend-ios/Shell/|dm/|scripts/|patches/|tools/engine\.py$|\.upstream-ref$|\.github/workflows/tests\.yml$)'; then
+              # ubuntu-latest by launcher-qt's test_localization_*.py and patch-queue's test_l10n_shell_catalogs.py / test_launcher_texts.py,
+              # and top-level frontend/*.md docs), the synced engine (.upstream-ref, patches/, tools/engine.py, dm/, scripts/), and this file.
+              # A Windows-only (frontend-qt/), l10n-only, or top-level frontend doc change skips the xcode-27 runner.
+              if echo "$files" | grep -v -E '^frontend/(l10n/|[^/]+\.[mM][dD]$|README[^/]*$)' | grep -Eq '^(frontend/|frontend-ios/Shell/|dm/|scripts/|patches/|tools/engine\.py$|\.upstream-ref$|\.github/workflows/tests\.yml$|\.github/scripts/run_swift_tests_sharded\.py$)'; then
                 launcher=true
               else
                 launcher=false
@@ -186,6 +186,7 @@ jobs:
           import os
           import subprocess
           import sys
+          import threading
           from pathlib import Path
 
           files = sorted(
@@ -194,7 +195,8 @@ jobs:
               + glob.glob('dm/gfx/tests/test_*.py')
           )
           # Schedule larger test files first to avoid tail latency across parallel workers.
-          # Keep real subprocess SIGTERM timing and hdiutil disk-image tests serial after the pool.
+          # Keep real subprocess SIGTERM timing and hdiutil disk-image tests strictly serial
+          # relative to one another, running in one dedicated serial lane starting at t=0.
           serial_names = {
               'test_bench.py',
               'test_build_seed_zstd.py',
@@ -207,7 +209,12 @@ jobs:
           parallel_files = [p for p in files if os.path.basename(p) not in serial_names]
           serial_files = [p for p in files if os.path.basename(p) in serial_names]
           parallel_files.sort(key=lambda p: (-os.path.getsize(p), p))
-          workers = min(3, max(2, os.cpu_count() or 2))
+          serial_files.sort(key=lambda p: (-os.path.getsize(p), p))
+          ncpu = os.cpu_count() or 3
+          if serial_files:
+              workers = min(6, max(2, ncpu - 1))
+          else:
+              workers = min(6, max(2, ncpu))
 
           def run_one(path: str) -> tuple[str, int, str]:
               env = os.environ.copy()
@@ -223,6 +230,7 @@ jobs:
               )
               return path, res.returncode, res.stdout
 
+          report_lock = threading.Lock()
           failed = 0
 
           def report(path: str, rc: int, out: str) -> int:
@@ -231,25 +239,33 @@ jobs:
                   (Path('logs') / f'{os.path.basename(path)}.log').write_text(out, encoding='utf-8')
               except OSError as exc:
                   log_err = str(exc)
-              print(f'::group::{path}', flush=True)
-              if out:
-                  sys.stdout.write(out)
-                  if not out.endswith('\n'):
-                      sys.stdout.write('\n')
-              if log_err is not None:
-                  print(f'failed to write log for {path}: {log_err}', flush=True)
-              err = 1 if (rc != 0 or log_err is not None) else 0
-              if err:
-                  print(f'::error::{path} failed', flush=True)
-              print('::endgroup::', flush=True)
+              with report_lock:
+                  print(f'::group::{path}', flush=True)
+                  if out:
+                      sys.stdout.write(out)
+                      if not out.endswith('\n'):
+                          sys.stdout.write('\n')
+                  if log_err is not None:
+                      print(f'failed to write log for {path}: {log_err}', flush=True)
+                  err = 1 if (rc != 0 or log_err is not None) else 0
+                  if err:
+                      print(f'::error::{path} failed', flush=True)
+                  print('::endgroup::', flush=True)
               return err
 
-          with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+          def run_serial_lane(paths: list[str]) -> int:
+              lane_failed = 0
+              for path in paths:
+                  lane_failed |= report(*run_one(path))
+              return lane_failed
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=workers + (1 if serial_files else 0)) as pool:
+              serial_fut = pool.submit(run_serial_lane, serial_files) if serial_files else None
               futs = [pool.submit(run_one, f) for f in parallel_files]
               for fut in concurrent.futures.as_completed(futs):
                   failed |= report(*fut.result())
-          for f in serial_files:
-              failed |= report(*run_one(f))
+              if serial_fut is not None:
+                  failed |= serial_fut.result()
           sys.exit(failed)
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -365,7 +381,7 @@ jobs:
       - name: Install the signing tool's package (tools/release_manifest.py)
         run: python -m pip install -r tools/requirements-release.txt
       - name: Patch, engine and release tool tests
-        run: python -m unittest -v tools/tests/test_patches.py tools/tests/test_engine.py tools/tests/test_verify_env_switches.py tools/tests/test_release_manifest.py tools/tests/test_release_notes.py tools/tests/test_app_version.py tools/tests/test_l10n_shell_catalogs.py tools/tests/test_launcher_texts.py
+        run: python -m unittest -v tools/tests/test_patches.py tools/tests/test_engine.py tools/tests/test_verify_env_switches.py tools/tests/test_release_manifest.py tools/tests/test_release_notes.py tools/tests/test_app_version.py tools/tests/test_l10n_shell_catalogs.py tools/tests/test_launcher_texts.py tools/tests/test_githooks.py tools/tests/test_run_swift_tests_sharded.py
       - name: Dry bump to seedds main (report only)
         run: python tools/engine.py bump --dry --to main || true
 
@@ -415,80 +431,11 @@ jobs:
           set -o pipefail
           mkdir -p logs
           ncpu=$(sysctl -n hw.ncpu)
-          # Precompile the shared MTL_T_SRC sources once and omit -g (compile-only, keeping -O1 and all warnings) to avoid recompiling the same 19 files for ~190 tests.
+          # Compile-only syntax/type/warning check using -O0 (preserving all warning flags, never using .pch)
+          # while reusing shared precompiled objects (including ../nvn/nvn_mtl.m) in one unified make -j.
+          # Optimizer warnings at -O2 are covered by the three dmhost profile builds above.
           make -C dm/host game_profile host_msl GAME="$GAME"
-          cd dm/gfx/tests
-          preobj=$(mktemp -d "${TMPDIR:-/tmp}/gfx-preobj.XXXXXX")
-          trap 'rm -rf "$preobj"' EXIT
-          python3 - "$GAME" "$preobj" "$ncpu" <<'PY' 2>&1 | tee ../../../logs/gfx-tests-build.log
-          import concurrent.futures
-          import re
-          import subprocess
-          import sys
-          from pathlib import Path
-
-          game, preobj, ncpu = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3])
-          mf = Path('Makefile').read_text(encoding='utf-8')
-          cflags = f'-O1 -Wall -Wno-unused-function -I../nvn/include -I../../host/gen/{game}/ -I../../host/gen/msl-macosx/'
-          all_targets = sorted(set(re.findall(r'^(t_[a-z0-9_]*):', mf, re.MULTILINE)))
-          print(' '.join(all_targets), flush=True)
-
-          # Identify plain targets that link $(MTL_T_SRC) (with or without hle_nvn.c) without sanitizers or custom flags.
-          regular = set()
-          regular_no_hle = set()
-          no_hle_pat = '$(filter-out ../nvn/hle_nvn.c,$(MTL_T_SRC))'
-          for m in re.finditer(r'^(t_[a-z0-9_]*):[^\n]*\n((?:\t[^\n]*\n)+)', mf, re.MULTILINE):
-              name, body = m.group(1), m.group(2)
-              if any(tok in body for tok in ('-fsanitize', '-D', '-O0', '-O2', '-O3')):
-                  continue
-              if no_hle_pat in body:
-                  regular_no_hle.add(name)
-              elif '$(MTL_T_SRC)' in body and 'filter-out' not in body:
-                  regular.add(name)
-          regular_list = [t for t in all_targets if t in regular]
-          regular_no_hle_list = [t for t in all_targets if t in regular_no_hle]
-          other_list = [t for t in all_targets if t not in regular and t not in regular_no_hle]
-
-          objs = []
-          objs_no_hle = []
-          if regular_list or regular_no_hle_list:
-              raw_srcs = subprocess.check_output(
-                  ['make', f'GAME={game}', '-s', '-f', '-', '__print_mtl_t_src'],
-                  input=mf + '\n__print_mtl_t_src:\n\t@echo $(MTL_T_SRC)\n',
-                  text=True,
-              ).strip().split()
-
-              def compile_shared(item: tuple[int, str]) -> str:
-                  idx, src = item
-                  obj = str(preobj / f'shared_{idx}.o')
-                  cmd = ['clang', *cflags.split()]
-                  if src.endswith('.m'):
-                      cmd.append('-fobjc-arc')
-                  cmd += ['-c', src, '-o', obj]
-                  subprocess.run(cmd, check=True)
-                  return obj
-
-              with concurrent.futures.ThreadPoolExecutor(max_workers=ncpu) as pool:
-                  objs = list(pool.map(compile_shared, enumerate(raw_srcs)))
-              objs_no_hle = [obj for src, obj in zip(raw_srcs, objs) if src != '../nvn/hle_nvn.c']
-              print(f'precompiled {len(objs)} shared MTL_T_SRC objects for {len(regular_list)} + {len(regular_no_hle_list)} targets ({len(other_list)} built normally)', flush=True)
-
-          if regular_list:
-              subprocess.run(
-                  ['make', f'GAME={game}', f'-j{ncpu}', f'CFLAGS={cflags}', f'MTL_T_SRC={" ".join(objs)}', *regular_list],
-                  check=True,
-              )
-          if regular_no_hle_list:
-              subprocess.run(
-                  ['make', f'GAME={game}', f'-j{ncpu}', f'CFLAGS={cflags}', f'MTL_T_SRC={" ".join(objs_no_hle)}', *regular_no_hle_list],
-                  check=True,
-              )
-          if other_list:
-              subprocess.run(
-                  ['make', f'GAME={game}', f'-j{ncpu}', f'CFLAGS={cflags}', *other_list],
-                  check=True,
-              )
-          PY
+          python3 ../.github/scripts/build_gfx_tests_ci.py --game "$GAME" --tests-dir dm/gfx/tests --jobs "$ncpu" 2>&1 | tee logs/gfx-tests-build.log
       - name: iOS host sources compiled for the iPhone SDK (no signing, no Xcode project)
         run: |
           set -o pipefail
@@ -529,7 +476,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ../logs
-          swift test 2>&1 | tee ../logs/launcher-tests.log
+          python3 ../.github/scripts/run_swift_tests_sharded.py --package-path . --shards 3 --log-file ../logs/launcher-tests.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -596,6 +543,18 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: .
         run: python3 tools/engine.py sync
+      - name: Cache the libvpx build (dm/host/gen/vpx)
+        id: vpx
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/dm/host/gen/vpx
+          key: libvpx-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('engine/dm/third_party/libvpx/**', 'engine/dm/host/Makefile', 'engine/dm/mac/min_os.mk') }}
+      - name: Mark the cached libvpx objects as current
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' && steps.vpx.outputs.cache-hit == 'true' }}
+        run: |
+          find dm/host/gen/vpx -name '*.o' -exec touch {} +
+          find dm/host/gen/vpx -name '*.a' -exec touch {} +
       # The views, the host layer (catalogue from embedded frameworks, the engine launch plan, settings, bookmarks) and the
       # controller mapping, on the Mac. The language-row contract test reads the synced engine. The UI tests need a Simulator and stay local.
       - name: iOS shell package (frontend-ios, swift test)
@@ -610,7 +569,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p logs
-          make -C dm/host/tests GAME="$GAME" -j"$(sysctl -n hw.ncpu)" run 2>&1 | tee logs/host-tests.log
+          python3 ../.github/scripts/run_host_tests_ci.py --game "$GAME" --tests-dir dm/host/tests --jobs "$(sysctl -n hw.ncpu)" 2>&1 | tee logs/host-tests.log
       - name: ThreadSanitizer (audio, HID and guest memory)
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: |
