@@ -5,7 +5,7 @@ Subject: [PATCH] gfx: harden GL and Vulkan shader manifest parsing
 
 Tolerate CRLF line endings in GL and Vulkan shader manifests, guard optional trailing columns before strsep, and cast table capacities to size_t before allocation and qsort.
 
-Upstream-Status: pending
+Upstream-Status: forwarded seedds/nxnative#3606
 Reason: Harden GL and Vulkan shader table parsing against CRLF and size_t overflow
 Issue: none
 ---

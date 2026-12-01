@@ -15,7 +15,7 @@ generation command and its dry run carry the exact interpreter.
 Front-ends: No launcher change is required. The NSP pipeline keeps its
 selected Python for host generation. Direct Make callers may set PYTHON.
 
-Upstream-Status: pending
+Upstream-Status: backport 90fc507d (superseded by seedds/nxnative#3219)
 Reason: The Mac host Makefile can start an older PATH Python despite the launcher selecting a supported interpreter
 Issue: LNPANDY/NX2Apple#711
 ---

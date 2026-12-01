@@ -7,7 +7,7 @@ Enable MTLDevice.shouldMaximizeConcurrentCompilation on macOS 13.3+ by
 default in nvn_mtl.m and mtl_backend.m, with DM_MTL_MAX_CONCURRENT_COMPILE=0
 to opt out, plus a regression test covering both paths.
 
-Upstream-Status: pending
+Upstream-Status: fork-only (declined seedds/nxnative#1303)
 Reason: Speed up runtime and offline Metal shader compilation on macOS
 Issue: none
 ---
