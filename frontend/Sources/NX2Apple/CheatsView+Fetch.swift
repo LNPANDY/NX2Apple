@@ -1,8 +1,14 @@
+import AppKit
 import Foundation
 import NXCore
 import NXModel
 
 extension CheatsView {
+    func openSafeCheatSlipsURL(_ url: URL) {
+        guard CheatSlipsClient.isAllowedWebURL(url) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     func fetchOnlineCheats() {
         guard canFetchOnline, let cheatFiles, let game, let bid = buildID else { return }
         actionGeneration &+= 1
@@ -11,6 +17,7 @@ extension CheatsView {
         let titleID = game.titleID
         let folder = cheatFiles.folder
         let transport = cheatFetchTransport
+        let tokenStore = cheatSlipsTokenStore
         let rxEnd = fixupsMetadata.mainRxEnd
         let trampolines = trampolinesMetadata
         fetchingOnline = true
@@ -20,7 +27,8 @@ extension CheatsView {
                 titleID: titleID,
                 buildID: bid,
                 into: folder,
-                transport: transport
+                transport: transport,
+                cheatSlipsTokenStore: tokenStore
             )
             let preview: CheatOnlinePreview? = {
                 guard !outcome.wroteFile,
@@ -56,6 +64,18 @@ extension CheatsView {
                         cachedOnlineCandidate = preview
                         onlineLookupOverride = nil
                         activePreview = preview
+                    } else if outcome.cheatSlipsStatus == .availableNeedsToken, outcome.cheatSlipsCount > 0 {
+                        cachedOnlineCandidate = nil
+                        onlineLookupOverride = .notFound
+                        result = (String(format: loc.t("cheats.fetch.cheatSlipsAvailableTitle"), outcome.cheatSlipsCount), false)
+                    } else if outcome.cheatSlipsStatus == .tokenInvalid {
+                        cachedOnlineCandidate = nil
+                        onlineLookupOverride = .notFound
+                        result = (loc.t("cheats.fetch.cheatSlipsTokenInvalid"), false)
+                    } else if outcome.cheatSlipsStatus == .rateLimited {
+                        cachedOnlineCandidate = nil
+                        onlineLookupOverride = .notFound
+                        result = (loc.t("cheats.fetch.cheatSlipsRateLimited"), false)
                     } else if outcome.onlineLookupStatus == .notFound {
                         cachedOnlineCandidate = nil
                         onlineLookupOverride = .notFound
@@ -74,11 +94,29 @@ extension CheatsView {
                 case .notFound:
                     cachedOnlineCandidate = nil
                     onlineLookupOverride = nil
-                    result = (loc.t("cheats.fetch.statusNotFound"), false)
+                    if outcome.cheatSlipsStatus == .availableNeedsToken, outcome.cheatSlipsCount > 0 {
+                        result = (String(format: loc.t("cheats.fetch.cheatSlipsAvailableTitle"), outcome.cheatSlipsCount), false)
+                    } else if outcome.cheatSlipsStatus == .tokenInvalid {
+                        result = (loc.t("cheats.fetch.cheatSlipsTokenInvalid"), false)
+                    } else if outcome.cheatSlipsStatus == .rateLimited {
+                        result = (loc.t("cheats.fetch.cheatSlipsRateLimited"), false)
+                    } else if outcome.otherAvailableBuildCount > 0 {
+                        result = (String(format: loc.t("cheats.fetch.detailNotFoundOtherBuilds"), outcome.otherAvailableBuildCount), false)
+                    } else {
+                        result = (loc.t("cheats.fetch.statusNotFound"), false)
+                    }
                 case .offline, .none:
                     cachedOnlineCandidate = nil
                     onlineLookupOverride = nil
-                    result = (loc.t("cheats.fetch.statusOffline"), false)
+                    if outcome.cheatSlipsStatus == .availableNeedsToken, outcome.cheatSlipsCount > 0 {
+                        result = (String(format: loc.t("cheats.fetch.cheatSlipsAvailableTitle"), outcome.cheatSlipsCount), false)
+                    } else if outcome.cheatSlipsStatus == .tokenInvalid {
+                        result = (loc.t("cheats.fetch.cheatSlipsTokenInvalid"), false)
+                    } else if outcome.cheatSlipsStatus == .rateLimited {
+                        result = (loc.t("cheats.fetch.cheatSlipsRateLimited"), false)
+                    } else {
+                        result = (loc.t("cheats.fetch.statusOffline"), false)
+                    }
                 }
             }
         }

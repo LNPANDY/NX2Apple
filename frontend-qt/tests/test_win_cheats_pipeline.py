@@ -266,8 +266,8 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
         self.assertEqual(res5.entry_count, 2)
         self.assertTrue(seen_urls[0].startswith('https://raw.githubusercontent.com/'))
         self.assertTrue(seen_urls[1].startswith('https://ghfast.top/https://raw.githubusercontent.com/'))
-        # Sources 2 & 3 started straight with the proven ghfast.top mirror
-        self.assertEqual(len(seen_urls), 4)
+        # Sources 2, 3, and 4 (ibnux) started straight with the proven ghfast.top mirror
+        self.assertEqual(len(seen_urls), 5)
         self.assertTrue(all(u.startswith('https://ghfast.top/') for u in seen_urls[2:]))
 
     def test_import_paths_supports_zip_with_tid_filtering_and_archive_safety(self) -> None:
