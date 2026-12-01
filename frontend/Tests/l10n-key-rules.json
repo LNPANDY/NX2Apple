@@ -57,7 +57,8 @@
   "catalogKeys": [
     {"prefix": "ios.ui.", "why": "ShellUI, frontend-ios/Sources/ShellUI/Resources/Localizable.xcstrings"},
     {"prefix": "ios.host.", "why": "ShellHost, frontend-ios/Sources/ShellHost/Resources/Localizable.xcstrings"},
-    {"prefix": "ios.setting.", "why": "a game's settings text that upstream's launcher.json writes differently from launch.*, ShellUI catalog"}
+    {"prefix": "ios.setting.", "why": "a game's settings text that upstream's launcher.json writes differently from launch.*, ShellUI catalog"},
+    {"prefix": "macMenu.", "why": "Mac game menu bar and panels, tools/l10n_mac_menu.py and MacMenuText.swift"}
   ],
   "unusedAllowed": []
 }
