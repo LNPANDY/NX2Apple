@@ -207,10 +207,10 @@ index 5e462ac..dd5fed0 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 89354b5..e81b5a8 100644
+index c06f058..4fcfc0b 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -540,6 +540,8 @@ static void install_fps_state(module_t *m) {
+@@ -591,6 +591,8 @@ static void install_fps_state(module_t *m) {
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
  }
@@ -219,7 +219,7 @@ index 89354b5..e81b5a8 100644
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -561,22 +563,25 @@ void dm_fps_state_apply(void) {
+@@ -612,22 +614,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +253,7 @@ index 89354b5..e81b5a8 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -594,7 +599,7 @@ void dm_fps_state_apply(void) {
+@@ -645,7 +650,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);

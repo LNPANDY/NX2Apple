@@ -6,14 +6,13 @@ Subject: [PATCH] host/nfc: use NX2Apple as the default amiibo nickname
 Upstream-Status: pending
 Reason: Use NX2Apple as the default virtual amiibo nickname in RegisterInfo and update t_nfc
 Issue: none
-
 ---
  dm/host/hle_sdk16.c   | 2 +-
  dm/host/tests/t_nfc.c | 2 +-
  2 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index b9e2e06..6d457d1 100644
+index fb01eaa..d74ebdc 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -398,7 +398,7 @@ static void nfp_today(uint8_t *out) {
@@ -26,12 +25,12 @@ index b9e2e06..6d457d1 100644
  
  HLE_FORCE("_ZN2nn3nfp10InitializeEv", "amiibo library init; the host has one NFC device, which finds the amiibo file the player scans", void, h_nfp_Init, void) {
 diff --git a/dm/host/tests/t_nfc.c b/dm/host/tests/t_nfc.c
-index f3e749d..0e8f4f7 100644
+index 994141e..ea6030c 100644
 --- a/dm/host/tests/t_nfc.c
 +++ b/dm/host/tests/t_nfc.c
 @@ -147,7 +147,7 @@ int main(void) {
          CHECK(dm_amiibo_scan(path) == -1, "scanning while mounted is refused without corrupting the active tag");
-         CHECK(model_info(out, &h) == RES_OK && !memcmp(out, "\x01\x00\x00\x00\x4B\x03\x09", 7), "model info: the model number in host byte order");
+         CHECK(model_info(out, &h) == RES_OK && !memcmp(out, "\x01\x00\x00\x09\x4B\x03\x01", 7), "model info: the series at +3, the model number in host byte order at +4, the figure type at +6");
          CHECK(common(out, &h) == RES_OK && out[4] == 0x02 && out[5] == 0x01 && out[8] == 0xD8, "common info: the write counter and the application area size");
 -        CHECK(reg(out, &h) == RES_OK && !strcmp((char *)out + 0x5C, "nxnative"), "register info: the host's owner");
 +        CHECK(reg(out, &h) == RES_OK && !strcmp((char *)out + 0x5C, "NX2Apple"), "register info: the host's owner");

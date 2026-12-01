@@ -29,10 +29,10 @@ Issue: none
  create mode 100644 dm/mac/mac_menu_l10n.json
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index faa0f36..d9b4455 100644
+index f66c940..acae7f7 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -26686,17 +26686,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
+@@ -27225,17 +27225,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
  // Picture Fill on the Mac (DM_PICTURE_FIT=fill; on iOS front_ios.m sizes the view larger than the screen instead):
  // the picture covers the whole drawable and its edges are cropped, narrowing the source rectangle r to the drawable's
  // shape about its centre. A 16:9 game on a 16:10 screen loses about 5.5 % at each side and keeps its proportions.
@@ -59,18 +59,18 @@ index faa0f36..d9b4455 100644
  }
  static void present_cover(double w, double h, NSUInteger r[4], double dw, double dh) {
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index 8dbcb20..0855799 100644
+index 106f0d2..9a95199 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
-@@ -18,6 +18,7 @@
- #include "pad_jc1_mac.h"
+@@ -19,6 +19,7 @@
  #include "pad_switch2_apple.h"
+ #include "front_mac_input.h"
  #include "home_quit.h"
 +#import "mac_menu_l10n.h"
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -1054,12 +1055,41 @@ static void steam_removed(void *context, IOReturn result, void *sender, IOHIDDev
+@@ -1057,12 +1058,41 @@ static void steam_removed(void *context, IOReturn result, void *sender, IOHIDDev
      controllers_changed(nil); controller_panel_refresh();
  }
  
@@ -117,7 +117,7 @@ index 8dbcb20..0855799 100644
  }
  @interface DMControllerPanel : NSObject
  @property NSPanel *panel;
-@@ -1083,42 +1113,64 @@ - (void)show:(id)sender {
+@@ -1086,42 +1116,64 @@ - (void)show:(id)sender {
      for(DMController *d in g_devices) controller_publish(d);
      if (!self.panel) {
          self.panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,520,770) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
@@ -194,7 +194,7 @@ index 8dbcb20..0855799 100644
              preset.frame=NSMakeRect(20+i*245,18,235,32); preset.tag=i; [v addSubview:preset]; [self.presets addObject:preset];
          }
          [self.panel center];
-@@ -1131,10 +1183,14 @@ - (void)refresh {
+@@ -1134,10 +1186,14 @@ - (void)refresh {
      self.choices=choices;
      if (![choices containsObject:self.selected]) self.selected=choices.firstObject;
      [self.devices removeAllItems];
@@ -212,7 +212,7 @@ index 8dbcb20..0855799 100644
      self.importLegacy.hidden=!g_legacy_maps[self.selected.model ?: @""];
      self.importLegacy.enabled=self.selected && !g_map_fixed;
      for(NSButton *preset in self.presets) preset.enabled=self.selected && !g_map_fixed;
-@@ -1150,7 +1206,11 @@ - (void)refresh {
+@@ -1153,7 +1209,11 @@ - (void)refresh {
  - (void)selectDevice:(id)sender { (void)sender; NSInteger n=self.devices.indexOfSelectedItem; if(n>=0 && n<(NSInteger)self.choices.count) self.selected=self.choices[n]; [self refresh]; }
  - (void)apply:(BOOL)saved {
      if (!saved) {
@@ -225,7 +225,7 @@ index 8dbcb20..0855799 100644
      }
      for (DMController *d in g_devices) {
          controller_publish(d);
-@@ -1188,8 +1248,8 @@ - (void)importPrevious:(id)sender {
+@@ -1191,8 +1251,8 @@ - (void)importPrevious:(id)sender {
  static void controller_panel_refresh(void) { [g_panel refresh]; }
  NSMenu *front_controllers_menu(void) {
      if (!g_panel) g_panel=[DMControllerPanel new];
@@ -237,10 +237,10 @@ index 8dbcb20..0855799 100644
  }
  void front_controllers_start(void) {
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 85ae5b4..47bda70 100644
+index 504229c..51db9e3 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -14,10 +14,13 @@
+@@ -14,11 +14,14 @@
  #import <QuartzCore/CAMetalLayer.h>
  #import <Metal/Metal.h>
  #import <GameController/GameController.h>
@@ -248,13 +248,14 @@ index 85ae5b4..47bda70 100644
  #include "dm.h"
  #include "front_role.h"
  #include "front_mac_present.h"
+ #include "front_mac_input.h"
  #import "front_hdr_apple.h"
 +#import "mac_menu_l10n.h"
 +#import "front_mac_settings.h"
  #include "dm_input.h"
  #include "front.h"
  #include "hle.h"
-@@ -172,44 +175,72 @@ static void hdr_apply(void) {   // main thread
+@@ -174,44 +177,72 @@ static void hdr_apply(void) {   // main thread
  // Game's HDR are greyed out while the window's screen has no EDR headroom: the mode stays as chosen, the present shows SDR, and moving to an EDR screen resumes it. The state
  // is worked out again when the menu opens, for a key equivalent and on every screen change (AppKit asks validateMenuItem: then). The choice is kept as the launcher's saved
  // choice launcher.DM_HDR in the app's preferences domain (docs/frontends.md, Saved choices; Off, the tested default, removes it), so the next start begins in it
@@ -347,7 +348,7 @@ index 85ae5b4..47bda70 100644
      hdr_save_choice(mode); hdr_menu_log(how); [g_hdr_menu update];
  }
  @interface DmHdrMenu : NSObject <NSMenuDelegate, NSMenuItemValidation>
-@@ -449,9 +480,19 @@ static void hq_start(void) {
+@@ -467,9 +498,19 @@ static void hq_start(void) {
      g_hq.launcher = hq_launcher(getenv("DM_HOME_MENU_LAUNCHER"));
      g_hq_on = !g_hq.no_hold || g_hq.menu;
      hq_disconnect_init(&g_dc, getenv("DM_DISCONNECT_PAUSE"));
@@ -370,7 +371,7 @@ index 85ae5b4..47bda70 100644
      for (int i = 0; i < HQ_TEXTS; i++) hq_text_line(text, i, def[i], g_hq_text[i], sizeof g_hq_text[i]);
      LOG("front end: hold the Home button to quit %s", !g_hq.no_hold ? "is on" : "is off (DM_HOME_QUIT=0)");
      LOG("front end: a short press of Home opens the Home menu %s%s", g_hq.menu ? "(on)" : "is off (DM_HOME_MENU=0)",
-@@ -863,6 +904,16 @@ int front_ctrl_support(int min, int max) {
+@@ -885,6 +926,16 @@ int front_ctrl_support(int min, int max) {
  // not a window-wide event monitor, so clicks on the title bar, the window buttons and the resize edges still reach AppKit.
  // The picture's width / height (front.h front_picture_shape; 16:9 until the first present), which the present fits into the view
  static _Atomic double g_picture_aspect = 16.0 / 9.0;
@@ -387,7 +388,7 @@ index 85ae5b4..47bda70 100644
  void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = (double)w / h; }
  @interface DmGameView : NSView @end
  @implementation DmGameView
-@@ -875,12 +926,12 @@ - (BOOL)picturePoint:(NSEvent *)e nx:(float *)nx ny:(float *)ny {
+@@ -897,12 +948,12 @@ - (BOOL)picturePoint:(NSEvent *)e nx:(float *)nx ny:(float *)ny {
      NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; NSSize b = self.bounds.size;
      double w = b.width, h = b.height;
      if (w <= 0 || h <= 0) return NO;
@@ -403,7 +404,7 @@ index 85ae5b4..47bda70 100644
      return YES;
  }
  - (void)sendNmouse:(NSEvent *)e wheelX:(int)wx wheelY:(int)wy {
-@@ -945,8 +996,83 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
+@@ -967,8 +1018,83 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
      ((guest_arg *)p)->fn(); LOG("guest thread finished"); exit(0);
  }
  
@@ -489,7 +490,7 @@ index 85ae5b4..47bda70 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -984,45 +1110,41 @@ static BOOL cheat_has_row(int i) {
+@@ -1006,45 +1132,41 @@ static BOOL cheat_has_row(int i) {
      return !(f & (DM_CHEAT_PAIR_OFF | DM_CHEAT_SECTION_START | DM_CHEAT_SECTION_END));
  }
  
@@ -546,7 +547,7 @@ index 85ae5b4..47bda70 100644
  static void cheats_open_folder(void) {
      const char *dir = dm_cheats_dir_path();
      if (dir && *dir) { mkdir(dir, 0755); [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:@(dir)]]; }
-@@ -1099,98 +1221,296 @@ - (BOOL)isFlipped { return YES; }
+@@ -1121,98 +1243,296 @@ - (BOOL)isFlipped { return YES; }
  @interface DmCheatsMenuDelegate : NSObject <NSMenuDelegate>
  @end
  @implementation DmCheatsMenuDelegate
@@ -876,7 +877,7 @@ index 85ae5b4..47bda70 100644
  
  @implementation DmCheatsPanel {
      NSPanel *_panel;              // created once in show, kept for the process's lifetime
-@@ -1241,12 +1561,12 @@ - (void)makePanel {
+@@ -1263,12 +1583,12 @@ - (void)makePanel {
                                                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                          | NSWindowStyleMaskUtilityWindow
                                                    backing:NSBackingStoreBuffered defer:NO];
@@ -895,7 +896,7 @@ index 85ae5b4..47bda70 100644
      _panel.minSize = NSMakeSize(360, 260);
      _panel.delegate = self;
      NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-@@ -1260,14 +1580,14 @@ - (void)makePanel {
+@@ -1282,14 +1602,14 @@ - (void)makePanel {
      _header.translatesAutoresizingMaskIntoConstraints = NO;
      _header.lineBreakMode = NSLineBreakByTruncatingTail;
      [_header setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -916,7 +917,7 @@ index 85ae5b4..47bda70 100644
      _search.delegate = self;
      _search.sendsSearchStringImmediately = YES;
      [_search setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-@@ -1291,22 +1611,26 @@ - (void)makePanel {
+@@ -1313,22 +1633,26 @@ - (void)makePanel {
          [_stack.leadingAnchor constraintEqualToAnchor:_doc.leadingAnchor],
          [_stack.trailingAnchor constraintEqualToAnchor:_doc.trailingAnchor],
          [_doc.leadingAnchor constraintEqualToAnchor:_scroll.contentView.leadingAnchor],
@@ -948,7 +949,7 @@ index 85ae5b4..47bda70 100644
      // the header, the safe-mode line and the toolbar in one column: a stack view detaches a hidden view, so the safe-mode
      // line takes no room while it is hidden
      NSStackView *top = [NSStackView stackViewWithViews:@[_header, _safeRow, tools]];
-@@ -1493,8 +1817,8 @@ - (void)findCheats:(NSButton *)b {
+@@ -1515,8 +1839,8 @@ - (void)findCheats:(NSButton *)b {
      if (_finding) return;
      _finding = YES;
      NSString *title = b.title;
@@ -959,7 +960,7 @@ index 85ae5b4..47bda70 100644
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
          dispatch_async(dispatch_get_main_queue(), ^{
-@@ -1504,38 +1828,30 @@ - (void)findCheats:(NSButton *)b {
+@@ -1526,38 +1850,30 @@ - (void)findCheats:(NSButton *)b {
          });
      });
  }
@@ -1002,7 +1003,7 @@ index 85ae5b4..47bda70 100644
      NSString *dir = engine_str(dirc), *build = engine_str(dm_cheats_build());
      NSString *tid = [NSString stringWithFormat:@"%016llX", (unsigned long long)dm_profile()->program_id];
      NSFileManager *fm = NSFileManager.defaultManager;
-@@ -1548,18 +1864,20 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
+@@ -1570,18 +1886,20 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
          else {
              NSString *stem = name.length >= 16 ? [name substringToIndex:16].uppercaseString : @"";
              BOOL hex = stem.length == 16 && [stem rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEF"].invertedSet].location == NSNotFound;
@@ -1029,7 +1030,7 @@ index 85ae5b4..47bda70 100644
              NSString *bak = [path stringByAppendingString:@".bak"];
              [fm removeItemAtPath:bak error:nil];
              [fm moveItemAtPath:path toPath:bak error:nil];
-@@ -1574,8 +1892,6 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
+@@ -1596,8 +1914,6 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
  
  // ---- the rows ----
  
@@ -1038,7 +1039,7 @@ index 85ae5b4..47bda70 100644
  - (NSView *)cheatRow:(int)i {
      int kind = dm_cheat_kind_at(i), f = dm_cheat_flags_at(i);
      NSString *title = cheat_row_title(i), *tip = cheat_row_tip(i);
-@@ -1587,7 +1903,7 @@ - (NSView *)cheatRow:(int)i {
+@@ -1609,7 +1925,7 @@ - (NSView *)cheatRow:(int)i {
          _labels[@(i)] = l;
          [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
          [views addObject:l];
@@ -1047,7 +1048,7 @@ index 85ae5b4..47bda70 100644
          b.controlSize = NSControlSizeSmall;
      } else {
          b = [NSButton checkboxWithTitle:title target:self action:@selector(cheatClicked:)];
-@@ -1602,16 +1918,16 @@ - (NSView *)cheatRow:(int)i {
+@@ -1624,16 +1940,16 @@ - (NSView *)cheatRow:(int)i {
          NSTextField *v = [NSTextField textFieldWithString:@""];
          char cur[64]; if (dm_cheat_value_get(i, cur, sizeof cur)) v.stringValue = @(cur);
          v.placeholderString = @(dm_cheat_value_bounds(i));
@@ -1067,7 +1068,7 @@ index 85ae5b4..47bda70 100644
      [views addObject:info];
      return panel_hrow(views);
  }
-@@ -1661,14 +1977,14 @@ - (void)rebuildRows {
+@@ -1683,14 +1999,14 @@ - (void)rebuildRows {
          else [_stack addArrangedSubview:[self cheatRow:i]];
      }
      for (int i = 0, n = dm_cheats_nskipped(); i < n; i++)
@@ -1087,7 +1088,7 @@ index 85ae5b4..47bda70 100644
          }
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
-@@ -1690,8 +2006,8 @@ - (void)copyCompile:(NSButton *)b {
+@@ -1712,8 +2028,8 @@ - (void)copyCompile:(NSButton *)b {
                       shell_quote([dir stringByAppendingPathComponent:engine_str(dm_cheats_source((int)b.tag))]), engine_str(dm_cheats_build()), shell_quote(dir)];
      [NSPasteboard.generalPasteboard clearContents];
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
@@ -1098,7 +1099,7 @@ index 85ae5b4..47bda70 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1746,7 +2062,7 @@ - (void)updateSelectButtons {
+@@ -1768,7 +2084,7 @@ - (void)updateSelectButtons {
  // master switch and safe-mode controls
  - (void)fillHeader {
      const char *dir = dm_cheats_dir_path();
@@ -1107,7 +1108,7 @@ index 85ae5b4..47bda70 100644
      for (int i = 0, c = dm_cheats_ncheats(); i < c; i++) {
          int kind = dm_cheat_kind_at(i);
          if (!cheat_has_row(i) || kind == 3) continue;
-@@ -1754,10 +2070,12 @@ - (void)fillHeader {
+@@ -1776,10 +2092,12 @@ - (void)fillHeader {
          n++; on += kind == 0 && dm_cheat_on_at(i);
      }
      NSString *build = build_label(dm_cheats_build(), dm_cheats_version());
@@ -1124,7 +1125,7 @@ index 85ae5b4..47bda70 100644
      _header.toolTip = engine_str(dm_cheats_report());
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
-@@ -1864,12 +2182,14 @@ void front_run(void (*guest)(void)) {
+@@ -1886,12 +2204,14 @@ void front_run(void (*guest)(void)) {
          const char *fs = getenv("DM_FULLSCREEN");   // 1 (or any value but 0): start in fullscreen; 0, the settings window's Window, or unset: a window
          int want_fs = fs && strcmp(fs, "0");
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
@@ -1143,7 +1144,7 @@ index 85ae5b4..47bda70 100644
          const char *want_scr = getenv("DM_SCREEN");
          if (want_scr && *want_scr) {
              NSScreen *on = nil; char *end = NULL; unsigned long id = strtoul(want_scr, &end, 10);
-@@ -1884,63 +2204,72 @@ void front_run(void (*guest)(void)) {
+@@ -1906,63 +2226,72 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -1358,10 +1359,10 @@ index b59b257..38e0ad3 100644
  void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnits (hle_audio.c)
  // nn::audio::AudioOutBuffer in the SDK's own layout, the audout service's buffer format (the same from SDK 8 to Switch 2's). The game fills and reads it through the SDK's own
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index b115e7d..12a6020 100644
+index 0067965..25d2c7a 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
-@@ -83,8 +83,12 @@ static pthread_t g_wd_th;
+@@ -85,8 +85,12 @@ static pthread_t g_wd_th;
  static int g_wd_on;
  static int g_wd_stop;
  static int g_suspended;
@@ -1374,18 +1375,18 @@ index b115e7d..12a6020 100644
  static int owned_slot(const aout *a, const aout_buf *b) {
      return (b >= a->owned_buf && b < a->owned_buf + OWNED_N) ? (int)(b - a->owned_buf) : -1;
  }
-@@ -385,7 +389,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
-                 atomic_load_explicit(&a->queued_bytes, memory_order_acquire) < active_target) {
+@@ -393,7 +397,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
                  au_promote_pending(a);
              }
+             atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
 -            if (a->mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
 +            if (a->mute || atomic_load_explicit(&g_audio_muted, memory_order_relaxed))
 +                memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
          }
      }
      return noErr;
-@@ -1698,5 +1703,6 @@ void dm_audio_stop_all(void) {
-     for (int i = 0; i < AOMAX; i++) if (stopped_os[i]) ostream_release(stopped_os[i]);
+@@ -2039,5 +2044,6 @@ void dm_audio_stop_all(void) {
+     dm_audio_input_teardown();
      dispatch_sync_f(route_queue_get(), NULL, route_drain_noop);
      atomic_store_explicit(&g_route_queued, 0, memory_order_release);
 +    atomic_store_explicit(&g_audio_muted, 0, memory_order_release);
@@ -1627,18 +1628,18 @@ index 0000000..edf30e0
 +    return [NSString stringWithFormat:tmpl, a1 ?: @"", d2, d3, d4];
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 80c8ed2..b09d559 100644
+index 593147d..89320b3 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -101,6 +101,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
- 	$(B)/t_front_role
+@@ -103,6 +103,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+ 	$(B)/t_front_input
  	$(B)/t_front_present
  	$(B)/t_front_hdr
 +	$(B)/t_mac_menu_l10n
  	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
  	$(B)/t_nro
  	$(B)/t_symbols
-@@ -404,9 +405,11 @@ run: $(B)/t_front_present
+@@ -421,9 +422,11 @@ run: $(B)/t_front_present
  $(B)/t_front_present: t_front_present.c ../front_mac_present.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_front_present.c
  # Apple CAMetalLayer SDR <-> HDR color-space round trip (front_hdr_apple.h).
@@ -1651,7 +1652,7 @@ index 80c8ed2..b09d559 100644
  $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
  $(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h ../pad_jc1.h ../pad_pro.h | $(B)
-@@ -639,5 +642,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
+@@ -661,5 +664,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
@@ -3430,7 +3431,7 @@ index da41104..40d97b9 100755
      old_app = out if out.is_dir() else None
      took = {f[0]: f[1:] for f in inputs['files']}   # what the app's key took of each selected file
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index af12462..9380286 100644
+index 15793a7..cb35841 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -138,7 +138,7 @@ class PackReuse(unittest.TestCase):
@@ -3451,7 +3452,7 @@ index af12462..9380286 100644
                   'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/SaveSyncReport.swift',   # the settings window's sources
                   'host/input_map.h', 'host/dm_input.h',   # the launcher's headers
                   'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m',   # the cloud-save code the launcher links (its send after the host exits)
-@@ -827,6 +827,8 @@ class App(unittest.TestCase):
+@@ -832,6 +832,8 @@ class App(unittest.TestCase):
          self.assertTrue((c / 'Resources/aoc/1/x').is_file()); self.assertTrue((c / 'Resources/dm/font/nintendo_ext.ttf').is_file())
          self.assertEqual(sorted(p.name for p in (c / 'Resources/pso').iterdir()), ['applegpu_g14s.mtl4a', 'prebuilt.tsv'])   # the pipeline archive and its stamp only
          self.assertEqual((c / 'Resources/AppIcon.icns').read_bytes()[:4], b'icns')
@@ -3460,7 +3461,7 @@ index af12462..9380286 100644
  
      def test_control_metadata_packed_for_cache_limits(self):
          with tempfile.TemporaryDirectory(dir=TEST_ROOT) as d, mock.patch.object(pack_app, "sign", lambda *a: None), mock.patch("sys.stdout"):
-@@ -1014,6 +1016,15 @@ class App(unittest.TestCase):
+@@ -1019,6 +1021,15 @@ class App(unittest.TestCase):
              r, text = run(); self.assertNotIn('DM_PAD_MAP', r); self.assertIn('saved choice DM_PAD_MAP= ignored', text)
              save('DM_PAD_MAP', '-float', '1.5')   # not a string
              r, text = run(); self.assertNotIn('DM_PAD_MAP', r); self.assertIn('saved choice for DM_PAD_MAP ignored: not a string', text)

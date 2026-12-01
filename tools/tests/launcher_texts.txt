@@ -1,11 +1,15 @@
+1080p
 120 fps
+1440p
 16:9 (Switch)
 16x
 2x
 30 fps
 40 fps
+4K
 4x
 60 fps
+720p
 8x
 American English
 Automatic
@@ -43,6 +47,7 @@ German
 HDR
 Handheld
 Higher
+Higher renders more pixels: slower and warmer.
 Hold frames when late
 Inward
 Italian
@@ -96,6 +101,7 @@ Smooth
 Spanish
 Standard
 Switch 2 controllers
+TV resolution
 Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
 Texture filtering
 Texture quality

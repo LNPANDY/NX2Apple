@@ -14,6 +14,8 @@ import Testing
         "120 fps": ["de", "sv", "it", "ja"],                              // a unit
         "2x": ["de", "sv", "fr", "it", "ja"], "4x": ["de", "sv", "fr", "it", "ja"],   // anisotropic filtering levels
         "8x": ["de", "sv", "fr", "it", "ja"], "16x": ["de", "sv", "fr", "it", "ja"],
+        "720p": ["de", "sv", "fr", "it", "ja"], "1080p": ["de", "sv", "fr", "it", "ja"],   // display resolution units
+        "1440p": ["de", "sv", "fr", "it", "ja"], "4K": ["de", "sv", "fr", "it", "ja"],
         "16:9 (Switch)": ["de", "sv", "fr", "it"],                 // aspect ratio and console name
         "MacBook (16:10)": ["de", "sv", "fr", "it"],               // aspect ratio and device name
         "MetalFX": ["de", "sv", "fr", "it", "ja"],                          // a name

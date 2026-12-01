@@ -20,7 +20,7 @@ final class GermanLocalizationTests: IsolatedDefaultsTestCase {
         "controls.fn.A", "controls.fn.B", "controls.fn.X", "controls.fn.Y", "controls.fn.L", "controls.fn.R",
         "controls.fn.ZL", "controls.fn.ZR", "controls.fn.Plus", "controls.fn.Minus", "launch.mods", "artwork.screenshot",
         "update.pill", "launch.opt.DM_OPMODE.0", "launch.opt.NXKIT_OP_MODE.handheld", "launch.opt.DM_PRESENT_UPSCALE.off",
-        "launch.opt.DM_FPS_TARGET.30", "launch.opt.DM_FPS_TARGET.40", "launch.opt.DM_FPS_TARGET.60", "launch.opt.DM_FPS_TARGET.120", "launch.set.DM_HDR", "launch.opt.DM_HDR.1", "launch.opt.DM_PRESENT_UPSCALE.metalfx", "launch.opt.DM_UPSCALER.metalfx",
+        "launch.opt.DM_FPS_TARGET.30", "launch.opt.DM_FPS_TARGET.40", "launch.opt.DM_FPS_TARGET.60", "launch.opt.DM_FPS_TARGET.120", "launch.set.DM_HDR", "launch.opt.DM_HDR.1", "launch.opt.DM_DISPLAY_RES.720", "launch.opt.DM_DISPLAY_RES.1080", "launch.opt.DM_DISPLAY_RES.1440", "launch.opt.DM_DISPLAY_RES.2160", "launch.opt.DM_PRESENT_UPSCALE.metalfx", "launch.opt.DM_UPSCALER.metalfx",
         "launch.opt.DM_SCREEN_ASPECT.0", "launch.opt.DM_SCREEN_ASPECT.1.6", "launch.opt.DM_NVN_TEX_MIP_SKIP.0",   // 16:9 (Switch), MacBook (16:10) and Original read the same in German
         "launch.opt.DM_NVN_ANISO.2", "launch.opt.DM_NVN_ANISO.4", "launch.opt.DM_NVN_ANISO.8", "launch.opt.DM_NVN_ANISO.16",
         "switch2.badge",   // the console's name

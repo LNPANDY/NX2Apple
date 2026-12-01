@@ -290,10 +290,10 @@ index 52f1917..9a71cde 100644
          [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
          [self waitForView:menu hidden:NO];
 diff --git a/docs/settings.md b/docs/settings.md
-index 62c761f..7813c0e 100644
+index ad7f9e3..9c3acca 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -279,7 +279,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -283,7 +283,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  

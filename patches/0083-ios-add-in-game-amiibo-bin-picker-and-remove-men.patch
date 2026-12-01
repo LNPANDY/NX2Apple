@@ -6,7 +6,6 @@ Subject: [PATCH] ios: add in-game Amiibo bin picker and remove menu
 Upstream-Status: pending
 Reason: Expose virtual amiibo .bin scan and remove controls in the iOS in-game gear menu
 Issue: none
-
 ---
  dm/ios/Sources/DmGameMenu.h                   |  17 ++
  dm/ios/Sources/GameMenu.swift                 | 106 ++++++++++
@@ -401,7 +400,7 @@ index d50cd72..043233e 100644
  
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 99a4ede..1cff96e 100644
+index 270394b..141ed45 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -27,6 +27,7 @@ DuoHarnessState duo_harness_state(void) {
@@ -420,7 +419,7 @@ index 99a4ede..1cff96e 100644
  }
  
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
-@@ -274,3 +276,55 @@ void dm_host_mouse(float nx, float ny, float dx, float dy, int wheel_x, int whee
+@@ -275,3 +277,55 @@ void dm_host_mouse(float nx, float ny, float dx, float dy, int wheel_x, int whee
  }
  void dm_switch2_teardown(void) {}
  void dm_host_shutdown(const char *why) { (void)why; }

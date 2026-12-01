@@ -65,3 +65,4 @@ DM_TOUCH_STICK	player	iOS left touch-stick position: corner (default), higher or
 DM_TOUCH_STICK_PORTRAIT	player	iOS portrait left touch-stick position: corner, higher or inward. Unset inherits DM_TOUCH_STICK
 DM_UI_HOLD	test	When set, keeps the controller mapping test window open for 60 seconds after its UI screenshot for manual inspection
 DM_VIRTUAL_NMOUSE	player	0 disables virtual Switch 2 Nmouse emulation from Mac mouse or iOS touch and pointer input (enabled by default while the game requests Nmouse and no physical Joy-Con 2 mouse is connected)
+DM_YAZ0_NATIVE	diagnostic	`=0` disables the native C Yaz0 decoder (`dm/gfx/tools/yaz0.c`) in `shader_split.py` and forces the pure-Python fallback
