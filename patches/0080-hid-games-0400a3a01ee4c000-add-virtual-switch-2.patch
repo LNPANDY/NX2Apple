@@ -12,35 +12,37 @@ Upstream-Status: pending
 Reason: Virtual Switch 2 Nmouse input bridge, Pokemon Pokopia iPhone support, and opt-in iOS --seen-shaders fast build
 Issue: none
 ---
- dm/games/0400A3A01EE4C000/README.md        |   3 +
- dm/games/0400A3A01EE4C000/app.entitlements |   6 +
- dm/games/0400A3A01EE4C000/game.tsv         |  18 +
- dm/games/0400A3A01EE4C000/patches.py       |  59 ++++
- dm/games/README.md                         |   1 +
- dm/games/settings.py                       |  10 +-
- dm/host/dm.h                               |   1 +
- dm/host/front.h                            |   6 +
- dm/host/front_mac.m                        |  57 +++-
- dm/host/hle_hid.c                          | 379 ++++++++++++++++++---
- dm/host/loader.c                           |  39 ++-
- dm/host/pad_switch2_apple.m                |   2 +-
- dm/host/tests/Makefile                     |   7 +
- dm/host/tests/t_hid_nmouse.c               | 172 ++++++++++
- dm/ios/Sources/DmGamepad.m                 |  44 ++-
- dm/ios/Sources/LauncherSettings.swift      |  11 +-
- dm/ios/tests/duo/Sources/DuoRuntimeStubs.m |   5 +
- dm/ios/tools/build_ipa.sh                  |  22 +-
- dm/tools/docs_patches.py                   |   2 +-
- dm/tools/patch_nso.py                      |   8 +-
- dm/tools/tests/test_ipa_tables.py          |  17 +-
- dm/tools/tests/test_launcher_settings.py   |   6 +-
- dm/tools/tests/test_nsp_mac_app.py         |  42 ++-
- docs/launcher.schema.json                  |   4 +-
- scripts/build_ipa_from_nsp.py              |  65 ++--
- 25 files changed, 874 insertions(+), 112 deletions(-)
+ dm/games/0400A3A01EE4C000/README.md           |   3 +
+ dm/games/0400A3A01EE4C000/app.entitlements    |   6 +
+ dm/games/0400A3A01EE4C000/game.tsv            |  18 +
+ dm/games/0400A3A01EE4C000/patches.py          |  59 +++
+ dm/games/README.md                            |   1 +
+ dm/games/settings.py                          |  10 +-
+ dm/host/dm.h                                  |   1 +
+ dm/host/front.h                               |   6 +
+ dm/host/front_mac.m                           |  57 ++-
+ dm/host/hle_hid.c                             | 379 ++++++++++++++++--
+ dm/host/loader.c                              |  37 +-
+ dm/host/loader_teardown.inc                   |   2 +-
+ dm/host/pad_switch2_apple.m                   |   2 +-
+ dm/host/tests/Makefile                        |   7 +
+ dm/host/tests/t_hid_nmouse.c                  | 172 ++++++++
+ dm/ios/Sources/DmGamepad.m                    |  44 +-
+ dm/ios/Sources/LauncherSettings.swift         |  11 +-
+ .../tests/duo/Sources/DuoStubsSwitch2Mouse.m  |   8 +
+ dm/ios/tools/build_ipa.sh                     |  22 +-
+ dm/tools/docs_patches.py                      |   2 +-
+ dm/tools/patch_nso.py                         |   8 +-
+ dm/tools/tests/test_ipa_tables.py             |  17 +-
+ dm/tools/tests/test_launcher_settings.py      |   6 +-
+ dm/tools/tests/test_nsp_mac_app.py            |  42 +-
+ docs/launcher.schema.json                     |   4 +-
+ scripts/build_ipa_from_nsp.py                 |  65 ++-
+ 26 files changed, 877 insertions(+), 112 deletions(-)
  create mode 100644 dm/games/0400A3A01EE4C000/app.entitlements
  create mode 100644 dm/games/0400A3A01EE4C000/patches.py
  create mode 100644 dm/host/tests/t_hid_nmouse.c
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsSwitch2Mouse.m
 
 diff --git a/dm/games/0400A3A01EE4C000/README.md b/dm/games/0400A3A01EE4C000/README.md
 index 4bac7d3..2ba98ef 100644
@@ -789,7 +791,7 @@ index af490c2..cb68d63 100644
  HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
  // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 94f8ec9..7ce169d 100644
+index 323cdd8..b0a435c 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -529,6 +529,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -893,7 +895,11 @@ index 94f8ec9..7ce169d 100644
  }
  static void install_key_page(module_t *m) {
      if (m->key_page_off + m->key_page_size > m->size) die("%s: key page out of range", m->name);
-@@ -1338,7 +1347,7 @@ void dm_modules_teardown(void) {
+diff --git a/dm/host/loader_teardown.inc b/dm/host/loader_teardown.inc
+index 0b84f75..7209073 100644
+--- a/dm/host/loader_teardown.inc
++++ b/dm/host/loader_teardown.inc
+@@ -44,7 +44,7 @@ void dm_modules_teardown(void) {
      free(g_fidx); g_fidx = NULL; g_fmask = 0;
      free(g_force_hits); g_force_hits = NULL;
      g_force = NULL; g_nforce = 0;
@@ -1233,20 +1239,20 @@ index 7f6bc2a..514f463 100644
          return "\(w) × \(h) (\(p))"
      }
  
-diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 59d86b1..89e34ad 100644
---- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-+++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -268,4 +268,9 @@ void dm_session_events_end_boot_failed(void) {}
-     static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
-     return &profile;
- }
+diff --git a/dm/ios/tests/duo/Sources/DuoStubsSwitch2Mouse.m b/dm/ios/tests/duo/Sources/DuoStubsSwitch2Mouse.m
+new file mode 100644
+index 0000000..e6a28c3
+--- /dev/null
++++ b/dm/ios/tests/duo/Sources/DuoStubsSwitch2Mouse.m
+@@ -0,0 +1,8 @@
++#include "dm.h"
++#include "pad_switch2_apple.h"
++
 +int dm_joy_mouse_wanted(void) { return 0; }
 +void dm_host_mouse(float nx, float ny, float dx, float dy, int wheel_x, int wheel_y, uint32_t buttons, uint32_t flags) {
 +    (void)nx; (void)ny; (void)dx; (void)dy; (void)wheel_x; (void)wheel_y; (void)buttons; (void)flags;
 +}
 +void dm_switch2_teardown(void) {}
- void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
 index be63a6b..c04dda5 100755
 --- a/dm/ios/tools/build_ipa.sh
@@ -1505,7 +1511,7 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 10f2699..74b6cd9 100755
+index 0f19b3b..25ecd11 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -3282,6 +3282,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their

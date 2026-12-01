@@ -11,11 +11,12 @@ Issue: LNPANDY/NX2Apple#809
 ---
  dm/ios/Sources/DmGamepad.m                 | 14 +++++++---
  dm/ios/Sources/DmLayout.h                  |  4 +--
- dm/ios/tests/duo/Sources/DuoRuntimeStubs.m |  5 ++++
+ dm/ios/tests/duo/Sources/DuoStubsProfile.m |  7 +++++
  dm/ios/tests/duo/Tests/DuoHarnessTests.m   | 30 ++++++++++++++++++++++
  docs/reference/rendering.md                |  2 +-
  docs/settings.md                           |  4 +--
- 6 files changed, 50 insertions(+), 9 deletions(-)
+ 6 files changed, 52 insertions(+), 9 deletions(-)
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsProfile.m
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 index 218ca48..3cb2870 100644
@@ -98,20 +99,19 @@ index e86c1d3..ba33993 100644
  
  // Fill covers the full view in landscape overlay and fills the fixed 4:3 portrait slot above the controls while clipping overflow.
  // A tabletop half-open split keeps the picture fitted in its half where cropping a wide half leaves too little height.
-diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 65920d6..b5805a4 100644
---- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-+++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -136,4 +136,9 @@ void dm_cloud_saves_env(void) {}
- int save_sync_flush(int timeout_ms) { (void)timeout_ms; return 1; }
- int front_web_touch(void) { return 0; }
- void dm_session_events_end_boot_failed(void) {}
+diff --git a/dm/ios/tests/duo/Sources/DuoStubsProfile.m b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
+new file mode 100644
+index 0000000..5f777bf
+--- /dev/null
++++ b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
+@@ -0,0 +1,7 @@
++#include "dm.h"
++
 +int dm_locate_game_data(void) { return 1; }
 +const struct dm_profile *dm_profile(void) {
 +    static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
 +    return &profile;
 +}
- void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 index 2a657f9..52f1917 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m

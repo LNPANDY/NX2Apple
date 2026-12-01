@@ -41,11 +41,12 @@ Issue: LNPANDY/NX2Apple#421
  dm/ios/Sources/GameMenu.swift                |   1 +
  dm/ios/Sources/front_ios.m                   | 204 +++++++++++++++++-
  dm/ios/Sources/quit_prompt.h                 | 211 +++++++++++++++++++
- dm/ios/tests/duo/Sources/DuoRuntimeStubs.m   |   1 +
+ dm/ios/tests/duo/Sources/DuoStubsQuit.m      |   3 +
  dm/ios/tests/quit_prompt/quit_prompt_check.m | 130 ++++++++++++
  dm/ios/tests/test_quit_prompt.py             |  37 ++++
- 8 files changed, 598 insertions(+), 7 deletions(-)
+ 8 files changed, 600 insertions(+), 7 deletions(-)
  create mode 100644 dm/ios/Sources/quit_prompt.h
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsQuit.m
  create mode 100644 dm/ios/tests/quit_prompt/quit_prompt_check.m
  create mode 100644 dm/ios/tests/test_quit_prompt.py
 
@@ -601,14 +602,14 @@ index 0000000..66cd904
 +}
 +
 +NS_ASSUME_NONNULL_END
-diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index bf7f98b..65920d6 100644
---- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-+++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -136,3 +136,4 @@ void dm_cloud_saves_env(void) {}
- int save_sync_flush(int timeout_ms) { (void)timeout_ms; return 1; }
- int front_web_touch(void) { return 0; }
- void dm_session_events_end_boot_failed(void) {}
+diff --git a/dm/ios/tests/duo/Sources/DuoStubsQuit.m b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
+new file mode 100644
+index 0000000..06e08a7
+--- /dev/null
++++ b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
+@@ -0,0 +1,3 @@
++#include "dm.h"
++
 +void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/quit_prompt/quit_prompt_check.m b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 new file mode 100644

@@ -15,15 +15,17 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/Sources/front_ios.m                    |   95 ++
  dm/ios/project-framework.yml                  |    1 +
  dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   19 +
- dm/ios/tests/duo/Sources/DuoRuntimeStubs.m    |  121 ++
+ dm/ios/tests/duo/Sources/DuoRuntimeStubs.m    |    9 +
+ dm/ios/tests/duo/Sources/DuoStubsCheats.m     |  128 ++
  dm/ios/tests/duo/Tests/DuoGameMenuTests.swift |  259 +++-
  .../Tests/DuoHarnessTests-Bridging-Header.h   |    2 +
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      |    4 +
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
  docs/settings.md                              |   12 +-
- 14 files changed, 1820 insertions(+), 14 deletions(-)
+ 15 files changed, 1836 insertions(+), 14 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
@@ -1565,27 +1567,41 @@ index 9d0d779..d50cd72 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index b5805a4..db0321e 100644
+index bf7f98b..b6556be 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -26,10 +26,13 @@ DuoHarnessState duo_harness_state(void) {
+@@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
      return value;
  }
  
-+static void duo_harness_cheats_clear(void);
++typedef void (*duo_harness_clear_fn)(void);
++static duo_harness_clear_fn g_clear_hooks[16];
++static int g_clear_hook_count;
++
++void duo_harness_register_clear_hook(duo_harness_clear_fn fn) {
++    if (fn && g_clear_hook_count < 16) g_clear_hooks[g_clear_hook_count++] = fn;
++}
 +
  void duo_harness_clear(void) {
      pthread_mutex_lock(&g_input_lock);
      memset(&g_state, 0, sizeof(g_state));
      pthread_mutex_unlock(&g_input_lock);
-+    duo_harness_cheats_clear();
++    for (int i = 0; i < g_clear_hook_count; i++) g_clear_hooks[i]();
  }
  
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
-@@ -121,6 +124,124 @@ void front_ios_boot(void) {}
- void mtl_present_edr(float potential, float live) { (void)potential; (void)live; }
- __thread _Atomic int dm_host_work;
- void dm_gfx_suspend(int on) { (void)on; }
+diff --git a/dm/ios/tests/duo/Sources/DuoStubsCheats.m b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
+new file mode 100644
+index 0000000..82f9fe4
+--- /dev/null
++++ b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
+@@ -0,0 +1,128 @@
++#import "DuoHarnessRuntime.h"
++#include "dm.h"
++#include <stdio.h>
++#include <string.h>
++
++extern void duo_harness_register_clear_hook(void (*fn)(void));
 +
 +// ---- Cheats & Memory Scanner stubs for DuoHarnessTests ----
 +static int g_stub_cheats_found = 0;
@@ -1704,9 +1720,10 @@ index b5805a4..db0321e 100644
 +    g_stub_scan_total = 0;
 +}
 +
- void dm_fstep_settle(void) {}
- void dm_audio_suspend(int on) { (void)on; }
- void dm_audio_reset(void) {}
++__attribute__((constructor))
++static void duo_stubs_cheats_register(void) {
++    duo_harness_register_clear_hook(duo_harness_cheats_clear);
++}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 index 1b5a3c4..7dab1c6 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
