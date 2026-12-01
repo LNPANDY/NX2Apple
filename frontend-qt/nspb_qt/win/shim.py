@@ -828,6 +828,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
 
     # ---- the command map
     _CACHE = {}
+    _MAX_COMMAND_LINE = 24000
 
     def _is_metal_pch_call(args):
         for idx, tok in enumerate(args):
@@ -848,6 +849,8 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             return None  # compile+link in one call (host_msl.py): handled by xcrun_shim.py
         if any(' ' in str(a) or not str(a).isascii() for a in rest[3:]):
             return None  # paths with spaces or non-ASCII chars break metal.exe; xcrun_shim.py stages them via cwd
+        if sum(len(str(a)) + 1 for a in rest[3:]) > _MAX_COMMAND_LINE:
+            return None  # over Windows' 32767-char CreateProcess limit; xcrun_shim.py uses a response file
         if 'modules' not in _CACHE:
             if _PKG not in sys.path:
                 sys.path.insert(0, _PKG)
@@ -939,7 +942,17 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         head = args[0].replace('\\', '/')
         base = head.rsplit('/', 1)[-1].lower()
         if base in ('xcrun', 'xcrun.exe'):
-            return _resolve(args[1:]) or [sys.executable, _XCRUN] + args[1:]
+            resolved = _resolve(args[1:])
+            if resolved is not None:
+                return resolved
+            cmd = [sys.executable, _XCRUN] + args[1:]
+            if sum(len(str(a)) + 1 for a in cmd) > _MAX_COMMAND_LINE:
+                import json, tempfile
+                fd, path = tempfile.mkstemp(prefix='nspb-xcrun-', suffix='.json')
+                with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                    json.dump(args[1:], f)
+                return [sys.executable, _XCRUN, '--args-file', path]
+            return cmd
         if base in ('oodle_emu.py', 'nspb_oodle_host', 'nxw_oodle_host'):
             py_exe = os.environ.get('NSPB_PYTHON') or sys.executable
             return [py_exe, _OODLE_EMU] + args[1:]
