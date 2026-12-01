@@ -1916,3 +1916,15 @@ index 0000000..a724f94
 +
 +if __name__ == '__main__':
 +    unittest.main()
+diff --git a/dm/host/tests/t_objmap.c b/dm/host/tests/t_objmap.c
+index ad1e480..a2d93d0 100644
+--- a/dm/host/tests/t_objmap.c
++++ b/dm/host/tests/t_objmap.c
+@@ -8,7 +8,6 @@
+ 
+ // What the rest of hle_os.c links against, unused here
+ module_t *g_mod; int g_nmod;
+-int dm_sdk_modules(module_t **out, int max) { (void)out; (void)max; return 0; }
+ __thread _Atomic int dm_host_work;
+ void *module_sym(module_t *m, const char *name) { (void)m; (void)name; return NULL; }
+ void *guest_sym(const char *name) { (void)name; return NULL; }
