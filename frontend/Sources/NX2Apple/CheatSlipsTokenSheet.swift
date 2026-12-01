@@ -14,13 +14,16 @@ struct CheatSlipsTokenSheet: View {
 
     let tokenStore: CheatSlipsTokenStore
     var transport: CheatFetchTransport = URLSessionCheatFetchTransport()
+    var dismissOnSave: Bool = false
     var onChanged: (() -> Void)? = nil
+    var onTokenSaved: (() -> Void)? = nil
 
     @State private var isConfigured = false
     @State private var tokenInput = ""
     @State private var email = ""
     @State private var password = ""
     @State private var loggingIn = false
+    @State private var loadGeneration: UInt64 = 0
     @State private var loginGeneration: UInt64 = 0
     @State private var feedback: (text: String, ok: Bool)?
 
@@ -60,9 +63,10 @@ struct CheatSlipsTokenSheet: View {
         }
         .padScope("cheatsSlips", focus)
         .onAppear {
-            isConfigured = tokenStore.hasToken
+            loadTokenState()
         }
         .onDisappear {
+            loadGeneration &+= 1
             loginGeneration &+= 1
             password = ""
         }
@@ -182,6 +186,44 @@ struct CheatSlipsTokenSheet: View {
         )
     }
 
+    /// Persists a non-empty CheatSlips API token, then fires `onChanged` and `onTokenSaved`.
+    static func persistToken(
+        _ raw: String,
+        to store: CheatSlipsTokenStore,
+        onChanged: (() -> Void)? = nil,
+        onTokenSaved: (() -> Void)? = nil
+    ) throws {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw CheatSlipsTokenStoreError.emptyToken
+        }
+        try store.saveToken(trimmed)
+        onChanged?()
+        onTokenSaved?()
+    }
+
+    /// Removes the stored CheatSlips API token and fires `onChanged` only (never `onTokenSaved`).
+    static func removeToken(
+        from store: CheatSlipsTokenStore,
+        onChanged: (() -> Void)? = nil
+    ) throws {
+        try store.clearToken()
+        onChanged?()
+    }
+
+    private func loadTokenState() {
+        loadGeneration &+= 1
+        let gen = loadGeneration
+        let store = tokenStore
+        Task.detached(priority: .userInitiated) {
+            let configured = store.hasToken
+            await MainActor.run {
+                guard loadGeneration == gen else { return }
+                isConfigured = configured
+            }
+        }
+    }
+
     private func savePastedToken() {
         let trimmed = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -189,11 +231,11 @@ struct CheatSlipsTokenSheet: View {
             return
         }
         do {
-            try tokenStore.saveToken(trimmed)
+            try Self.persistToken(trimmed, to: tokenStore, onChanged: onChanged, onTokenSaved: onTokenSaved)
             tokenInput = ""
             isConfigured = true
             feedback = (loc.t("cheats.cheatslips.saved"), true)
-            onChanged?()
+            if dismissOnSave { dismiss() }
         } catch {
             feedback = (String(format: loc.t("cheats.cheatslips.loginFailed"), error.localizedDescription), false)
         }
@@ -201,11 +243,10 @@ struct CheatSlipsTokenSheet: View {
 
     private func clearToken() {
         do {
-            try tokenStore.clearToken()
+            try Self.removeToken(from: tokenStore, onChanged: onChanged)
             tokenInput = ""
             isConfigured = false
             feedback = (loc.t("cheats.cheatslips.cleared"), true)
-            onChanged?()
         } catch {
             feedback = (String(format: loc.t("cheats.cheatslips.loginFailed"), error.localizedDescription), false)
         }
@@ -242,13 +283,13 @@ struct CheatSlipsTokenSheet: View {
                 switch outcome {
                 case .success(let token):
                     do {
-                        try store.saveToken(token)
+                        try Self.persistToken(token, to: store, onChanged: onChanged, onTokenSaved: onTokenSaved)
                         email = ""
                         password = ""
                         tokenInput = ""
                         isConfigured = true
                         feedback = (loc.t("cheats.cheatslips.saved"), true)
-                        onChanged?()
+                        if dismissOnSave { dismiss() }
                     } catch {
                         password = ""
                         feedback = (String(format: loc.t("cheats.cheatslips.loginFailed"), error.localizedDescription), false)

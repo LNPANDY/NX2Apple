@@ -1699,3 +1699,39 @@ def apply_online_candidate(
         ),
     )
     return len(additions), bak_name
+
+
+def sort_cheat_build_files(
+    files: list[CheatBuildFile],
+    current_build_id: str | None,
+) -> list[CheatBuildFile]:
+    """Place the file matching ``current_build_id`` first, then other builds sorted by build ID."""
+    target = (current_build_id or '').strip().upper()
+    if not target:
+        return sorted(files, key=lambda bf: bf.build_id.upper())
+    return sorted(
+        files,
+        key=lambda bf: (0 if bf.build_id.upper() == target else 1, bf.build_id.upper()),
+    )
+
+
+def decide_cheatslips_guidance(
+    outcome: CheatFetchOutcome,
+    *,
+    has_token: bool,
+) -> str | None:
+    """Decide whether a finished online fetch should show a CheatSlips configuration guidance alert.
+
+    Returns ``'available_needs_token'``, ``'token_invalid'``, ``'suggest_token'``, or ``None``.
+    """
+    if outcome.status == 'found':
+        return None
+    if outcome.status == 'preserved' and outcome.candidate is not None:
+        return None
+    if outcome.cheatslips_status == 'available_needs_token' and outcome.cheatslips_count > 0:
+        return 'available_needs_token'
+    if outcome.cheatslips_status == 'token_invalid':
+        return 'token_invalid'
+    if not has_token and outcome.status in ('not_found', 'network_error', 'offline'):
+        return 'suggest_token'
+    return None
