@@ -602,13 +602,13 @@ index 0000000..66cd904
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 9cd72f0..bfd273d 100644
+index bf7f98b..65920d6 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -135,3 +135,4 @@ void dm_audio_route_changed(void) {}
- void dm_cloud_saves_env(void) {}
+@@ -136,3 +136,4 @@ void dm_cloud_saves_env(void) {}
  int save_sync_flush(int timeout_ms) { (void)timeout_ms; return 1; }
  int front_web_touch(void) { return 0; }
+ void dm_session_events_end_boot_failed(void) {}
 +void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/quit_prompt/quit_prompt_check.m b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 new file mode 100644

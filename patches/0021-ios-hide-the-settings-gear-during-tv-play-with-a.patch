@@ -99,13 +99,13 @@ index e86c1d3..ba33993 100644
  // Fill covers the full view in landscape overlay and fills the fixed 4:3 portrait slot above the controls while clipping overflow.
  // A tabletop half-open split keeps the picture fitted in its half where cropping a wide half leaves too little height.
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index bfd273d..2893bad 100644
+index 65920d6..b5805a4 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-@@ -135,4 +135,9 @@ void dm_audio_route_changed(void) {}
- void dm_cloud_saves_env(void) {}
+@@ -136,4 +136,9 @@ void dm_cloud_saves_env(void) {}
  int save_sync_flush(int timeout_ms) { (void)timeout_ms; return 1; }
  int front_web_touch(void) { return 0; }
+ void dm_session_events_end_boot_failed(void) {}
 +int dm_locate_game_data(void) { return 1; }
 +const struct dm_profile *dm_profile(void) {
 +    static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
@@ -154,10 +154,10 @@ index 2a657f9..52f1917 100644
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index f679be0..2e6ccec 100644
+index 1286c60..854d7ff 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3218,7 +3218,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3227,7 +3227,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.
@@ -167,10 +167,10 @@ index f679be0..2e6ccec 100644
  - **Found on:** [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md).
  
 diff --git a/docs/settings.md b/docs/settings.md
-index 9f7dbb8..62c761f 100644
+index 0929905..ad7f9e3 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -279,7 +279,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -283,7 +283,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  
@@ -179,7 +179,7 @@ index 9f7dbb8..62c761f 100644
  
  Console mode changes as on a Switch put in or taken out of its dock. While a TV shows the game it stays **Docked**, and the mode you pick applies when the TV is disconnected. **Docked** removes the Tap layout, as a docked Switch reads no touch screen.
  
-@@ -289,7 +289,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
+@@ -293,7 +293,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
  
  ## TV
  

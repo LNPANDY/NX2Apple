@@ -295,10 +295,10 @@ index 40ee3e2..1a7f6ad 100644
      const char *prev_launch = getenv("DM_ENV_LAUNCH_KEYS");
      char *launch_keys = prev_launch && *prev_launch ? strdup(prev_launch) : NULL;
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index faa5eb1..bf86f23 100644
+index 866d401..8c49c2f 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1115,6 +1115,150 @@ int main(void) { @autoreleasepool {
+@@ -1120,6 +1120,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  

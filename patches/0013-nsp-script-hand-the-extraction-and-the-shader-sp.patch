@@ -27,7 +27,7 @@ nxb-extract writes no RomFS.img.inputs.json. The checks are ExeFS/main,
 RomFS.img, the marker and the '<program ID> version <v>:' line of its log. A
 failed or unsupported run, or a failed check, runs pack_nup.py instead.
 
-Upstream-Status: forwarded seedds/nxnative#1325
+Upstream-Status: fork-only (closed seedds/nxnative#1325)
 Reason: the launcher's opt-in experimental builder (nxbuild) runs the extraction (NSP and NUP) and the shader split
 Issue: LNPANDY/NX2Apple#749
 ---
@@ -254,7 +254,7 @@ index 0000000..444e186
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 3d7b2a9..37a3815 100755
+index 19fb9c7..16d258f 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -34,6 +34,7 @@
@@ -479,11 +479,11 @@ index 3d7b2a9..37a3815 100755
          how = pack_nup.pack_version(n, k, base, app, dst, say=lambda s: None, step=lambda s: PROG.set(step=s), note=say)
      except pack_nup.Error as e: raise BuildError(str(e)) from e
      PROG.end(amount((dst / 'RomFS.img').stat().st_size, 'B') + {'kept': ', reused (inputs unchanged)', 'verified': ', reused (image checked)'}.get(how, ''))
-@@ -1799,6 +1973,11 @@ def extract_aoc(nx, keys, repo, work, app, fam, logs):
-     if not fam['dlc']: return None
+@@ -1826,6 +2000,11 @@ def extract_aoc(nx, keys, repo, work, app, fam, logs):
      if fam.get('nup'):
+         rmtree(work / 'aoc.key')
          PROG.stage('unpack DLC', step='unpacking')
-+        if fam['nup'].path in _nxb_nups and all((work / 'aoc' / f'{tid - app - 0x1000}.img').is_file() for tid, _, _ in fam['dlc']):   # nxb-extract wrote them with the versions
++        if _nxb_nups and getattr(fam['nup'], 'path', None) in _nxb_nups and all((work / 'aoc' / f'{tid - app - 0x1000}.img').is_file() for tid, _, _ in fam['dlc']):   # nxb-extract wrote them with the versions
 +            want = {f'{tid - app - 0x1000}.img' for tid, _, _ in fam['dlc']}
 +            for f in (work / 'aoc').iterdir():
 +                if f.name not in want: rmtree(f)   # DLC no longer in the container
@@ -491,7 +491,7 @@ index 3d7b2a9..37a3815 100755
          try: pack_nup.pack_dlc(fam['nup'], app, {tid: k for tid, _, k in fam['dlc']}, work / 'aoc', say=lambda s: None)
          except pack_nup.Error as e: raise BuildError(str(e)) from e
          PROG.end(f'{len(fam["dlc"])} DLC')
-@@ -2811,14 +2990,22 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, g, provisional=False, o
+@@ -2843,14 +3022,22 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, g, provisional=False, o
      tmp = pkg.with_name(pkg.name + '.partial'); rmtree(tmp); (tmp / 'tables').mkdir(parents=True)
      def counted(ln):   # shader_split.py's 'progress: <done>/<total>'
          if m := re.fullmatch(r'progress: (\d+)/(\d+)', ln): PROG.set(done=int(m[1]), total=int(m[2]), unit='files')
@@ -522,7 +522,7 @@ index 3d7b2a9..37a3815 100755
      m = re.search(r'shaders: (\d+) \(', text)
      bad = re.search(r'^\[RED\] (\d+) file\(s\) could not be read.*$', text, re.M)   # the split leaves out a file no reader reads (its own red line per file in the log) and goes on
      if bad and not provisional and not ALLOW_DAMAGED:   # --allow-damaged still has to pass every registered shader-table comparison below
-@@ -4081,9 +4268,9 @@ def _main(args, cleanup):
+@@ -4113,9 +4300,9 @@ def _main(args, cleanup):
      dirs = {}
      for ver in versions:   # each merged version streams directly into its own image
          b, u = picks[ver]

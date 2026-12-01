@@ -23,7 +23,7 @@ LNPANDY/NX2Apple#708
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
-Upstream-Status: forwarded seedds/nxnative#1623 (upstream without the nxb build hook)
+Upstream-Status: fork-only (closed seedds/nxnative#1623) (upstream without the nxb build hook)
 Reason: the launcher reuses the other platform's romfs.img until upstream merges --romfs-from
 Issue: LNPANDY/NX2Apple#708
 ---
@@ -57,7 +57,7 @@ index 2d3fcff..96494ec 100755
      if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
      # The other programs: p<N>/ (RomFS in the data bundle GameData<N>, offline pages), msl/p<N>/<library> (in ShaderLibraries), dm/p<N>/ (modules, tables), and the table of them all, which the
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index f78d12d..c0a1f33 100644
+index b8ffb4b..062ff31 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -307,6 +307,18 @@ class PackReuse(unittest.TestCase):
@@ -232,7 +232,7 @@ index 0000000..bb199d5
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index a9d0eea..9eebb84 100755
+index 503840d..54ec36e 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -94,6 +94,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt
@@ -342,7 +342,7 @@ index a9d0eea..9eebb84 100755
      return dst
  
  
-@@ -3876,6 +3954,8 @@ def parse_args(argv):
+@@ -3908,6 +3986,8 @@ def parse_args(argv):
      ap.add_argument('--xcode-workspace', help='workspace collecting prepared games (default: NxNative.xcworkspace beside the NSP folder; use with --prepare-xcode)')
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
@@ -351,7 +351,7 @@ index a9d0eea..9eebb84 100755
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
      ap.add_argument('--work-dir', help='the game\'s build folder, used as it is (default: the WORK_DIR setting, else <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA or Mac app defaults to the folder holding it')
      ap.add_argument('--env-file', help='environment switches for a diagnostic build (one KEY=VALUE per line)')
-@@ -4097,6 +4177,7 @@ def _main(args, cleanup):
+@@ -4129,6 +4209,7 @@ def _main(args, cleanup):
      PROG.mode = progress_mode(args.progress or PROGRESS)
      global ALLOW_DAMAGED; ALLOW_DAMAGED = args.allow_damaged or ALLOW_DAMAGED
      global PROGRAM_INDEX; PROGRAM_INDEX = args.program if args.program is not None else PROGRAM_INDEX

@@ -5,7 +5,7 @@ Subject: [PATCH] Hades II: register the 1.0.137848 update's builds
 
 Profile data only.
 
-Upstream-Status: forwarded seedds/nxnative#485
+Upstream-Status: fork-only (closed seedds/nxnative#485)
 Reason: Hades II 1.0.137848 update: build rows, shader_versions v0 v1 and the NVN segment keys
 Issue: LNPANDY/NX2Apple#123
 ---
