@@ -98,7 +98,7 @@ sidan är det en Cover Flow. En iPad visar ett rutnät.
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="iPhone-appen i stående läge: biblioteket med en hero och två spelomslag, ett spels inställningar och ett spel som behöver sin speldata">
 
-<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="iPhone-appen på sidan: Cover Flow med omslagen till Breath of the Wild, Hades och Tears of the Kingdom">
+<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="iPhone-appen på sidan: Cover Flow med omslagen till Hades II, Hades och Balatro">
 
 - **Lägg till spel från Mac-datorn eller ladda ramverk direkt.** Bygg ett spel med målet **iPhone/iPad** så kopierar launchern in det i appen. Alternativt kan du lägga `DmGame.framework` direkt i `Documents/Frameworks` och importera ett `.p12`-certifikat i appen för automatisk lokal signering på enheten, helt utan att installera om skal-IPA:n. Att signera om och installera om appen behåller din speldata och dina sparfiler.
 - **Spela.** Välj ett spel och tryck på **Spela**. Saknar ett spel sin data, eller behöver det en nyare app,
@@ -162,14 +162,14 @@ Bifoga aldrig nycklar, spelfiler eller något som extraherats ur ett spel.
 261 spel har en profil. Flera rapporteras som spelbara på en iPhone uppströms, och de flesta har en
 profil som ännu inte har prövats på en telefon. Några av dem:
 
-| | Spel | Var det körs | Status |
-|---|---|---|---|
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-tears-of-the-kingdom.jpg" width="96" alt=""> | The Legend of Zelda: Tears of the Kingdom | Mac och iPhone | **Verifierat här**: 304 243 filer, bytekontrollerade, ca 17 GB |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/hades-ii.jpg" width="96" alt=""> | Hades II | Mac och iPhone | **Verifierat här** |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/animal-crossing-new-horizons.jpg" width="96" alt=""> | Animal Crossing: New Horizons | iPhone | **Verifierat här**: går smidigt |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/super-mario-odyssey.jpg" width="96" alt=""> | Super Mario Odyssey | iPhone | Rapporterat som spelbart uppströms |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-breath-of-the-wild.jpg" width="96" alt=""> | The Legend of Zelda: Breath of the Wild | iPhone | Rapporterat som spelbart uppströms, 60 fps med 1.9.0 |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/mario-kart-8-deluxe.jpg" width="96" alt=""> | Mario Kart 8 Deluxe | iPhone | Rapporterat som spelbart uppströms |
+| Spel | Var det körs | Status |
+|---|---|---|
+| The Legend of Zelda: Tears of the Kingdom | Mac och iPhone | **Verifierat här**: 304 243 filer, bytekontrollerade, ca 17 GB |
+| Hades II | Mac och iPhone | **Verifierat här** |
+| Animal Crossing: New Horizons | iPhone | **Verifierat här**: går smidigt |
+| Super Mario Odyssey | iPhone | Rapporterat som spelbart uppströms |
+| The Legend of Zelda: Breath of the Wild | iPhone | Rapporterat som spelbart uppströms, 60 fps med 1.9.0 |
+| Mario Kart 8 Deluxe | iPhone | Rapporterat som spelbart uppströms |
 
 **[GAMES.md](GAMES.md)** har skärmbildsgalleriet med varje spels installationsstorlek och den fullständiga
 tabellen med den uppdateringsversion som varje spel behöver: Uppdaterings-NSP:ns visade version måste

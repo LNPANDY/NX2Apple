@@ -88,7 +88,7 @@ App 自带构建工具和 Python，不需要装 Homebrew 和 Python。默认的 
 
 <img src="frontend/screenshots/ios-library-zh.webp" width="100%" alt="竖屏的 iPhone App：带大图的游戏库和两个游戏封面、一个游戏的设置、一个需要游戏数据的游戏">
 
-<img src="frontend/screenshots/ios-cover-flow-zh.webp" width="100%" alt="横屏的 iPhone App：Cover Flow 里有旷野之息、Hades 和王国之泪的封面">
+<img src="frontend/screenshots/ios-cover-flow-zh.webp" width="100%" alt="横屏的 iPhone App：Cover Flow 里有Hades II、Hades 和 Balatro的封面">
 
 - **从 Mac 添加游戏。** 用「iPhone / iPad」目标构建游戏，启动器会把它拷进 App。也可以直接导出独立的 `DmGame.framework` 放入「文件 > 我的 iPhone > NX2Apple > Frameworks」，无需重装共享壳 App（侧载用户可在手机端 App 的设置中导入 `.p12` 签名证书，让未签名框架在设备上自动完成本机签名）。重新签名和重装 App 都会保留游戏数据和存档。
 - **游玩。** 选一个游戏，点 **Play**。缺少游戏数据或需要更新 App 的游戏，会在它的卡片上说明并给出解决办法。
@@ -140,14 +140,14 @@ iPhone 上在「文件」App 里该 App 名字下：`save/` 和 `log.txt`（上�
 
 共有 261 个游戏 profile。部分游戏上游报告 iPhone 可玩，其余的 profile 还没在手机上试过。其中几款：
 
-| | 游戏 | 运行于 | 状态 |
-|---|---|---|---|
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-tears-of-the-kingdom.jpg" width="96" alt=""> | 塞尔达传说：王国之泪 | Mac 和 iPhone | **本 fork 验证**：304,243 个文件，逐字节校验，约 17 GB |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/hades-ii.jpg" width="96" alt=""> | Hades II | Mac 和 iPhone | **本 fork 验证** |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/animal-crossing-new-horizons.jpg" width="96" alt=""> | 集合啦！动物森友会 | iPhone | **本 fork 验证**：流畅运行 |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/super-mario-odyssey.jpg" width="96" alt=""> | 超级马力欧 奥德赛 | iPhone | 上游报告可玩 |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-breath-of-the-wild.jpg" width="96" alt=""> | 塞尔达传说：旷野之息 | iPhone | 上游报告可玩，1.9.0 可 60 fps |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/mario-kart-8-deluxe.jpg" width="96" alt=""> | 马力欧卡丁车 8 豪华版 | iPhone | 上游报告可玩 |
+| 游戏 | 运行于 | 状态 |
+|---|---|---|
+| 塞尔达传说：王国之泪 | Mac 和 iPhone | **本 fork 验证**：304,243 个文件，逐字节校验，约 17 GB |
+| Hades II | Mac 和 iPhone | **本 fork 验证** |
+| 集合啦！动物森友会 | iPhone | **本 fork 验证**：流畅运行 |
+| 超级马力欧 奥德赛 | iPhone | 上游报告可玩 |
+| 塞尔达传说：旷野之息 | iPhone | 上游报告可玩，1.9.0 可 60 fps |
+| 马力欧卡丁车 8 豪华版 | iPhone | 上游报告可玩 |
 
 **[GAMES.zh-CN.md](GAMES.zh-CN.md)**（带截图图库和每款的安装大小）
 有完整表格和每款游戏需要的更新包版本：更新包 NSP 的显示版本必须与 profile 一致，否则构建会提示。在线可搜索索引：[lnpandy.github.io/NX2Apple/zh](https://lnpandy.github.io/NX2Apple/zh/)。

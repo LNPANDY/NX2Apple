@@ -101,7 +101,7 @@ gewählte Spiel oben steht. Auf der Seite liegend ist es ein Cover Flow. Ein iPa
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="Die iPhone-App im Hochformat: die Bibliothek mit einem Hero und zwei Spielcovern, die Einstellungen eines Spiels und ein Spiel, das seine Spieldaten braucht">
 
-<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="Die iPhone-App auf der Seite liegend: Cover Flow mit den Covern von Breath of the Wild, Hades und Tears of the Kingdom">
+<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="Die iPhone-App auf der Seite liegend: Cover Flow mit den Covern von Hades II, Hades und Balatro">
 
 - **Spiele vom Mac hinzufügen und Frameworks direkt laden.** Baue ein Spiel mit dem Ziel **iPhone / iPad**, und der Launcher kopiert es in die App. Alternativ kannst du `DmGame.framework` direkt in `Documents/Frameworks` ablegen und bei Bedarf ein `.p12`-Zertifikat in der App importieren, um Frameworks automatisch lokal auf dem Gerät zu signieren, ganz ohne Neuinstallation der Shell-IPA. Erneutes Signieren und Installieren behält deine Spieldaten und Spielstände bei.
 - **Spielen.** Wähle ein Spiel und tippe auf **Spielen**. Fehlen einem Spiel seine Daten oder braucht es eine
@@ -168,14 +168,14 @@ gehört zu [seedds/nxnative](https://github.com/seedds/nxnative/issues). Hänge 
 261 Spiele haben ein Profil. Einige gelten upstream auf einem iPhone als spielbar, und die meisten haben
 ein Profil, das noch nicht auf einem Handy ausprobiert wurde. Einige davon:
 
-| | Spiel | Wo es läuft | Status |
-|---|---|---|---|
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-tears-of-the-kingdom.jpg" width="96" alt=""> | The Legend of Zelda: Tears of the Kingdom | Mac und iPhone | **Hier verifiziert**: 304.243 Dateien, Byte für Byte geprüft, ca. 17 GB |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/hades-ii.jpg" width="96" alt=""> | Hades II | Mac und iPhone | **Hier verifiziert** |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/animal-crossing-new-horizons.jpg" width="96" alt=""> | Animal Crossing: New Horizons | iPhone | **Hier verifiziert**: läuft flüssig |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/super-mario-odyssey.jpg" width="96" alt=""> | Super Mario Odyssey | iPhone | Upstream als spielbar gemeldet |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-breath-of-the-wild.jpg" width="96" alt=""> | The Legend of Zelda: Breath of the Wild | iPhone | Upstream als spielbar gemeldet, 60 fps mit 1.9.0 |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/mario-kart-8-deluxe.jpg" width="96" alt=""> | Mario Kart 8 Deluxe | iPhone | Upstream als spielbar gemeldet |
+| Spiel | Wo es läuft | Status |
+|---|---|---|
+| The Legend of Zelda: Tears of the Kingdom | Mac und iPhone | **Hier verifiziert**: 304.243 Dateien, Byte für Byte geprüft, ca. 17 GB |
+| Hades II | Mac und iPhone | **Hier verifiziert** |
+| Animal Crossing: New Horizons | iPhone | **Hier verifiziert**: läuft flüssig |
+| Super Mario Odyssey | iPhone | Upstream als spielbar gemeldet |
+| The Legend of Zelda: Breath of the Wild | iPhone | Upstream als spielbar gemeldet, 60 fps mit 1.9.0 |
+| Mario Kart 8 Deluxe | iPhone | Upstream als spielbar gemeldet |
 
 **[GAMES.md](GAMES.md)** enthält die Screenshot-Galerie mit der Installationsgröße jedes Spiels und die
 vollständige Tabelle mit der Update-Version, die jedes Spiel braucht: Die angezeigte Version der Update-NSP

@@ -100,7 +100,7 @@ in alto. In orizzontale diventa un Cover Flow. Su iPad mostra una griglia.
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="L'app per iPhone in verticale: la libreria con un'immagine principale e due copertine di gioco, le impostazioni di un gioco e un gioco che richiede i propri dati">
 
-<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="L'app per iPhone in orizzontale: Cover Flow con le copertine di Breath of the Wild, Hades e Tears of the Kingdom">
+<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="L'app per iPhone in orizzontale: Cover Flow con le copertine di Hades II, Hades e Balatro">
 
 - **Aggiungi i giochi dal Mac o carica framework direttamente.** Compila un gioco con la destinazione **iPhone / iPad** e il launcher lo copierà all'interno dell'app. In alternativa puoi copiare `DmGame.framework` direttamente in `Documents/Frameworks` e importare un certificato `.p12` nell'app per firmare automaticamente in locale sul dispositivo, senza reinstallare l'IPA contenitore. La nuova firma e la reinstallazione dell'app mantengono intatti i dati di gioco e i salvataggi.
 - **Gioca.** Scegli un gioco e tocca **Play**. Se a un gioco mancano i dati o serve una versione più recente dell'app,
@@ -158,14 +158,14 @@ qualsiasi elemento estratto da un gioco.
 261 giochi dispongono di un profilo. Diversi sono segnalati come giocabili su iPhone nel progetto upstream e la maggior
 parte ha un profilo che non è ancora stato provato su un telefono. Eccone alcuni:
 
-| | Gioco | Dove gira | Stato |
-|---|---|---|---|
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-tears-of-the-kingdom.jpg" width="96" alt=""> | The Legend of Zelda: Tears of the Kingdom | Mac e iPhone | **Verificato qui**: 304.243 file controllati byte per byte, circa 17 GB |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/hades-ii.jpg" width="96" alt=""> | Hades II | Mac e iPhone | **Verificato qui** |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/animal-crossing-new-horizons.jpg" width="96" alt=""> | Animal Crossing: New Horizons | iPhone | **Verificato qui**: gira in modo fluido |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/super-mario-odyssey.jpg" width="96" alt=""> | Super Mario Odyssey | iPhone | Segnalato come giocabile upstream |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/zelda-breath-of-the-wild.jpg" width="96" alt=""> | The Legend of Zelda: Breath of the Wild | iPhone | Segnalato come giocabile upstream, 60 fps con la versione 1.9.0 |
-| <img src="https://raw.githubusercontent.com/seedds/nxnative/b2dbe1d4272b101949643f2c98781e7a50ce910f/docs/images/mario-kart-8-deluxe.jpg" width="96" alt=""> | Mario Kart 8 Deluxe | iPhone | Segnalato come giocabile upstream |
+| Gioco | Dove gira | Stato |
+|---|---|---|
+| The Legend of Zelda: Tears of the Kingdom | Mac e iPhone | **Verificato qui**: 304.243 file controllati byte per byte, circa 17 GB |
+| Hades II | Mac e iPhone | **Verificato qui** |
+| Animal Crossing: New Horizons | iPhone | **Verificato qui**: gira in modo fluido |
+| Super Mario Odyssey | iPhone | Segnalato come giocabile upstream |
+| The Legend of Zelda: Breath of the Wild | iPhone | Segnalato come giocabile upstream, 60 fps con la versione 1.9.0 |
+| Mario Kart 8 Deluxe | iPhone | Segnalato come giocabile upstream |
 
 **[GAMES.it.md](GAMES.it.md)** contiene la galleria di screenshot con le dimensioni di installazione
 di ciascun gioco e la tabella completa con la versione dell'aggiornamento richiesta da ogni titolo: la versione visualizzata dell'NSP di aggiornamento
