@@ -9,14 +9,14 @@ Reason: Expose virtual amiibo picker in iOS in-game menu with transition-safe pr
 Issue: none
 ---
  dm/ios/Sources/DmGameMenu.h                   |  17 +
- dm/ios/Sources/GameMenu.swift                 | 106 +++++
- dm/ios/Sources/front_ios.m                    | 417 +++++++++++++++++-
+ dm/ios/Sources/GameMenu.swift                 | 106 ++++
+ dm/ios/Sources/front_ios.m                    | 457 +++++++++++++++++-
  dm/ios/framework/ShellGlue.m                  |   4 +
  dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   5 +
- dm/ios/tests/duo/Sources/DuoStubsAmiibo.m     |  77 ++++
- dm/ios/tests/duo/Tests/DuoGameMenuTests.swift | 278 ++++++++++++
+ dm/ios/tests/duo/Sources/DuoStubsAmiibo.m     |  77 +++
+ dm/ios/tests/duo/Tests/DuoGameMenuTests.swift | 348 +++++++++++++
  dm/ios/tests/duo/project.yml                  |   1 +
- 8 files changed, 900 insertions(+), 5 deletions(-)
+ 8 files changed, 1009 insertions(+), 6 deletions(-)
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
@@ -170,10 +170,10 @@ index 30230f3..963d886 100644
      let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
      let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 2588e62..ae37b1e 100644
+index 2588e62..7b2d73e 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -4,6 +4,7 @@
+@@ -4,11 +4,13 @@
  // The host runs on the big-stack thread started by main.m; front_run runs the guest directly on the calling thread.
  #import <UIKit/UIKit.h>
  #import <UserNotifications/UserNotifications.h>
@@ -181,7 +181,13 @@ index 2588e62..ae37b1e 100644
  #import <QuartzCore/CAMetalLayer.h>
  #import <Metal/Metal.h>
  #import <AVFAudio/AVFAudio.h>
-@@ -313,6 +314,7 @@ - (void)viewDidDisappear:(BOOL)animated {
+ #include <errno.h>
+ #include <dlfcn.h>
++#include <objc/runtime.h>
+ #include <stdatomic.h>   // g_screen_hz: read on the main thread, used from the render thread (front_screen_max_fps)
+ #include "front.h"
+ #include "session_events.h"
+@@ -313,6 +315,7 @@ - (void)viewDidDisappear:(BOOL)animated {
  }
  - (void)dealloc {
      dm_cheat_scanner_teardown();
@@ -189,7 +195,7 @@ index 2588e62..ae37b1e 100644
  }
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
-@@ -965,6 +967,7 @@ static void front_ios_teardown(void) {
+@@ -965,6 +968,7 @@ static void front_ios_teardown(void) {
      [g_prog removeFromSuperview]; g_prog = nil; g_prog_count = nil; g_prog_bar = nil; g_prog_title = nil;
      [g_hq_view removeFromSuperview]; g_hq_view = nil;
      [g_hq_hold removeFromSuperlayer]; g_hq_hold = nil; g_hq_ring = nil;
@@ -197,7 +203,7 @@ index 2588e62..ae37b1e 100644
      if (g_tv) tv_detach();
      if (g_root) {
          [g_root.fps removeFromSuperview]; g_root.fps = nil;
-@@ -996,6 +999,8 @@ void dm_shell_quit_from_guest(const char *why) {
+@@ -996,6 +1000,8 @@ void dm_shell_quit_from_guest(const char *why) {
  
  static void quit_now(void) {
      if (atomic_exchange(&g_quitting, 1)) return;
@@ -206,7 +212,7 @@ index 2588e62..ae37b1e 100644
      dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
      LOG("front end: quit from the quit prompt, %s", shell_return ? "returning to the shell library" : "the app closes (one game per process)");
      g_hq_view.userInteractionEnabled = NO;
-@@ -1178,9 +1183,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
+@@ -1178,9 +1184,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
  }
  void dm_menu_scan_reset(void) { dm_cheat_scan_reset(); }
  
@@ -217,7 +223,7 @@ index 2588e62..ae37b1e 100644
      UIViewController *host = g_root;
      if (!host) {
          for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-@@ -1191,10 +1194,414 @@ void dm_menu_present_view_controller(void *view_controller) {
+@@ -1191,10 +1195,451 @@ void dm_menu_present_view_controller(void *view_controller) {
              }
          }
      }
@@ -258,6 +264,7 @@ index 2588e62..ae37b1e 100644
          host = host.presentedViewController;
      }
 -    if (!host || panel.presentingViewController) return;
+-    [host presentViewController:panel animated:YES completion:nil];
 +    UIViewController *busy = host.presentedViewController.isBeingDismissed
 +        ? host.presentedViewController
 +        : ((host.isBeingDismissed || host.isBeingPresented) ? host : nil);
@@ -298,13 +305,28 @@ index 2588e62..ae37b1e 100644
 +        if (onResult) onResult(NO);
 +        return;
 +    }
-     [host presentViewController:panel animated:YES completion:nil];
-+    BOOL ok = (panel.presentingViewController != nil);
-+    if (!ok) {
-+        LOG("[RED] front_ios: failed to present %s on %s",
-+            NSStringFromClass(panel.class).UTF8String, NSStringFromClass(host.class).UTF8String);
++    __block BOOL reported = NO;
++    void (^report)(BOOL) = ^(BOOL ok) {
++        if (reported) return;
++        reported = YES;
++        if (onResult) onResult(ok);
++    };
++    [host presentViewController:panel animated:YES completion:^{
++        report(YES);
++    }];
++    if (panel.presentingViewController != nil || host.presentedViewController == panel) {
++        report(YES);
++        return;
 +    }
-+    if (onResult) onResult(ok);
++    // On iOS 18+/26 devices, UIDocumentPickerViewController presents asynchronously via the
++    // system document browser so panel.presentingViewController can still be nil immediately
++    // after presentViewController: returns. Do not fail synchronously and release its delegate.
++    if ([panel isKindOfClass:UIDocumentPickerViewController.class]) {
++        return;
++    }
++    LOG("[RED] front_ios: failed to present %s on %s",
++        NSStringFromClass(panel.class).UTF8String, NSStringFromClass(host.class).UTF8String);
++    report(NO);
 +}
 +
 +void dm_menu_present_view_controller(void *view_controller) {
@@ -366,6 +388,7 @@ index 2588e62..ae37b1e 100644
 +static UIView *g_amiibo_toast;
 +static uint64_t g_amiibo_toast_seq;
 +static _Atomic uint64_t g_amiibo_gen;
++static const char kAmiiboDelegateAssocKey = 0;
 +
 +static void amiibo_dismiss_toast(void) {
 +    g_amiibo_toast_seq++;
@@ -461,8 +484,14 @@ index 2588e62..ae37b1e 100644
 +    DmAmiiboPickerDelegate *strongSelf = self;
 +    if (strongSelf.finished) return;
 +    strongSelf.finished = YES;
-+    if (g_amiibo_delegate == strongSelf) g_amiibo_delegate = nil;
-+    g_amiibo_picker = nil;
++    UIDocumentPickerViewController *picker = g_amiibo_picker;
++    if (g_amiibo_delegate == strongSelf) {
++        g_amiibo_delegate = nil;
++        g_amiibo_picker = nil;
++    }
++    if (picker && objc_getAssociatedObject(picker, &kAmiiboDelegateAssocKey) == strongSelf) {
++        objc_setAssociatedObject(picker, &kAmiiboDelegateAssocKey, nil, OBJC_ASSOCIATION_ASSIGN);
++    }
 +    dm_gamepad_pads_read();
 +}
 +
@@ -478,6 +507,9 @@ index 2588e62..ae37b1e 100644
 +    NSString *unreadableMessage = strongSelf.unreadableMessage;
 +    NSString *okTitle = strongSelf.okTitle;
 +    [strongSelf finishPicker];
++    if (controller && objc_getAssociatedObject(controller, &kAmiiboDelegateAssocKey) == strongSelf) {
++        objc_setAssociatedObject(controller, &kAmiiboDelegateAssocKey, nil, OBJC_ASSOCIATION_ASSIGN);
++    }
 +
 +    NSURL *url = urls.firstObject;
 +    if (!url) return;
@@ -571,9 +603,14 @@ index 2588e62..ae37b1e 100644
 +
 +    void (^present)(void) = ^{
 +        if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting) || atomic_load(&g_amiibo_gen) != gen || !front_ios_presentation_host()) return;
-+        if (g_amiibo_delegate && !g_amiibo_delegate.finished) return;
 +        UIDocumentPickerViewController *existing = g_amiibo_picker;
-+        if (existing && existing.presentingViewController && !existing.isBeingDismissed) return;
++        if (existing && !existing.isBeingDismissed &&
++            (existing.presentingViewController || existing.isBeingPresented || existing.viewIfLoaded.window)) {
++            return;
++        }
++        if (g_amiibo_delegate && !g_amiibo_delegate.finished) {
++            [g_amiibo_delegate finishPicker];
++        }
 +        dm_gamepad_reset();
 +        NSMutableArray<UTType *> *types = [NSMutableArray arrayWithObject:UTTypeData];
 +        UTType *binType = [UTType typeWithFilenameExtension:@"bin"];
@@ -592,6 +629,7 @@ index 2588e62..ae37b1e 100644
 +        del.okTitle = okTitle;
 +        picker.delegate = del;
 +        picker.presentationController.delegate = del;
++        objc_setAssociatedObject(picker, &kAmiiboDelegateAssocKey, del, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +        g_amiibo_delegate = del;
 +        g_amiibo_picker = picker;
 +        front_ios_present_vc_attempt(picker, epoch, 0, ^BOOL {
@@ -601,6 +639,9 @@ index 2588e62..ae37b1e 100644
 +                del.finished = YES;
 +                if (g_amiibo_delegate == del) g_amiibo_delegate = nil;
 +                if (g_amiibo_picker == picker) g_amiibo_picker = nil;
++                if (objc_getAssociatedObject(picker, &kAmiiboDelegateAssocKey) == del) {
++                    objc_setAssociatedObject(picker, &kAmiiboDelegateAssocKey, nil, OBJC_ASSOCIATION_ASSIGN);
++                }
 +                dm_gamepad_pads_read();
 +                if (atomic_load(&g_amiibo_gen) == gen) {
 +                    LOG("[RED] front_ios: amiibo document picker failed to present, restored gamepad input");
@@ -621,8 +662,11 @@ index 2588e62..ae37b1e 100644
 +        }
 +        UIDocumentPickerViewController *picker = g_amiibo_picker;
 +        g_amiibo_picker = nil;
-+        if (picker && picker.presentingViewController) {
-+            [picker dismissViewControllerAnimated:NO completion:nil];
++        if (picker) {
++            objc_setAssociatedObject(picker, &kAmiiboDelegateAssocKey, nil, OBJC_ASSOCIATION_ASSIGN);
++            if (picker.presentingViewController || picker.isBeingPresented) {
++                [picker dismissViewControllerAnimated:NO completion:nil];
++            }
 +        }
 +        UIAlertController *alert = g_amiibo_alert;
 +        g_amiibo_alert = nil;
@@ -757,10 +801,33 @@ index 0000000..e4db6fd
 +    duo_harness_register_clear_hook(duo_harness_amiibo_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index 7dab1c6..3031954 100644
+index 7dab1c6..3965ac3 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-@@ -45,14 +45,19 @@ final class DuoGameMenuTests: XCTestCase {
+@@ -1,7 +1,22 @@
+ import XCTest
+ import UIKit
++import ObjectiveC.runtime
+ @testable import DuoHarness
+ 
++private extension UIViewController {
++    static var asyncPickerInterceptEnabled = false
++    static var interceptedPickers: [(picker: UIDocumentPickerViewController, completion: (() -> Void)?)] = []
++
++    @objc func dm_test_swizzledPresent(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)?) {
++        if UIViewController.asyncPickerInterceptEnabled,
++           let picker = viewControllerToPresent as? UIDocumentPickerViewController {
++            UIViewController.interceptedPickers.append((picker, completion))
++            return
++        }
++        dm_test_swizzledPresent(viewControllerToPresent, animated: flag, completion: completion)
++    }
++}
++
+ private final class MockScannerBackend: CheatScannerBackend {
+     var startHandler: ((ScanValueType, UInt64) -> (stored: Int, total: UInt64))?
+     var refineHandler: ((ScanCompareMode, UInt64) -> (stored: Int, total: UInt64))?
+@@ -45,14 +60,19 @@ final class DuoGameMenuTests: XCTestCase {
      override func setUp() {
          super.setUp()
          unsetenv("DM_CHEATS_MENU_TEXT")
@@ -780,7 +847,7 @@ index 7dab1c6..3031954 100644
          super.tearDown()
      }
  
-@@ -251,6 +256,279 @@ final class DuoGameMenuTests: XCTestCase {
+@@ -251,6 +271,334 @@ final class DuoGameMenuTests: XCTestCase {
          XCTAssertEqual(duo_harness_scan_reset_count(), resetsBefore + 1)
      }
  
@@ -971,6 +1038,61 @@ index 7dab1c6..3031954 100644
 +        let toast = root.view.subviews.first { $0.accessibilityIdentifier == "dm.amiibo.toast" }
 +        let label = toast?.subviews.compactMap { $0 as? UILabel }.first
 +        XCTAssertEqual(label?.text, "Amiibo: Zelda")
++    }
++
++    func testAmiiboPickerSurvivesAsyncDocumentPickerPresentationAndRecoversOnReentry() throws {
++        let root = try activeRootViewController()
++        dismissAllModals(on: root)
++        let origSel = #selector(UIViewController.present(_:animated:completion:))
++        let swizSel = #selector(UIViewController.dm_test_swizzledPresent(_:animated:completion:))
++        let origMethod = try XCTUnwrap(class_getInstanceMethod(UIViewController.self, origSel))
++        let swizMethod = try XCTUnwrap(class_getInstanceMethod(UIViewController.self, swizSel))
++        UIViewController.interceptedPickers.removeAll()
++        UIViewController.asyncPickerInterceptEnabled = true
++        method_exchangeImplementations(origMethod, swizMethod)
++        defer {
++            UIViewController.asyncPickerInterceptEnabled = false
++            method_exchangeImplementations(origMethod, swizMethod)
++            UIViewController.interceptedPickers.removeAll()
++            dm_amiibo_picker_teardown()
++            dismissAllModals(on: root)
++        }
++
++        // 1. Simulate iOS 18+/26 real-device async UIDocumentPickerViewController presentation where
++        //    presentingViewController is still nil synchronously after present(_:animated:completion:) returns.
++        duo_harness_amiibo_set(1, 1, nil)
++        triggerAmiiboPicker()
++        XCTAssertTrue(
++            waitUntil(timeout: 2.0) { UIViewController.interceptedPickers.count == 1 },
++            "first async document picker should be requested"
++        )
++        let first = UIViewController.interceptedPickers[0]
++        XCTAssertNil(first.picker.presentingViewController)
++        XCTAssertNotNil(first.picker.delegate, "delegate must stay alive when document picker attaches asynchronously")
++
++        // 2. If an unattached async presentation is dropped without callback, triggering again must recover.
++        triggerAmiiboPicker()
++        XCTAssertTrue(
++            waitUntil(timeout: 2.0) { UIViewController.interceptedPickers.count == 2 },
++            "second trigger should recover from an unattached picker instead of deadlocking"
++        )
++        let second = UIViewController.interceptedPickers[1]
++        XCTAssertFalse(second.picker === first.picker)
++        XCTAssertNotNil(second.picker.delegate)
++
++        second.completion?()
++        XCTAssertNotNil(second.picker.delegate, "delegate must remain alive after presentation completion")
++
++        let validURL = try writeTempAmiiboDump(named: "Isabelle.bin", valid: true)
++        defer { try? FileManager.default.removeItem(at: validURL.deletingLastPathComponent()) }
++        second.picker.delegate?.documentPicker?(second.picker, didPickDocumentsAt: [validURL])
++
++        var nameBuf = [CChar](repeating: 0, count: 128)
++        XCTAssertTrue(dm_menu_amiibo_name(&nameBuf, Int32(nameBuf.count)))
++        XCTAssertEqual(String(cString: nameBuf), "Isabelle")
++        let toast = root.view.subviews.first { $0.accessibilityIdentifier == "dm.amiibo.toast" }
++        let label = toast?.subviews.compactMap { $0 as? UILabel }.first
++        XCTAssertEqual(label?.text, "Amiibo: Isabelle")
 +    }
 +
 +    private func activeRootViewController() throws -> UIViewController {
