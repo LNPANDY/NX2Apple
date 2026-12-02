@@ -268,6 +268,9 @@ extension ShellInstaller {
         end(Self.checkStageID, checkName, ok: true)
 
         guard !pending.isEmpty else {
+            for idx in alreadyCurrentIndices.sorted() {
+                syncLocalAmiiboIfPresent(titleID: games[idx].titleID, bundleID: bundleID)
+            }
             outcome.message = fmt(allCurrent ? "shell.dataCurrent" : "shell.dataAlready", deviceName)
             outcome.batchGameResults = buildBatchResults(games: games, completedIndices: alreadyCurrentIndices, failureReason: nil)
             return outcome
@@ -394,6 +397,9 @@ extension ShellInstaller {
         }
         copyProgress(totalNeeded, totalNeeded)
         end(Self.copyStageID, copyName, ok: true)
+        for idx in completedIndices.sorted() {
+            syncLocalAmiiboIfPresent(titleID: games[idx].titleID, bundleID: bundleID)
+        }
         outcome.batchGameResults = buildBatchResults(games: games, completedIndices: completedIndices, failureReason: nil)
         return outcome
     }

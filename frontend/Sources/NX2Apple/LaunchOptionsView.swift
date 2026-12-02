@@ -26,6 +26,7 @@ struct LaunchOptionsView: View {
     var onBuild: (LibraryGame) -> Void = { _ in }
     /// The cheats have a sheet of their own: the launcher closes this one and opens them (nil: the row does nothing).
     var openCheats: ((UUID) -> Void)? = nil
+    var openAmiibo: ((UUID) -> Void)? = nil
     var initialCategory: LaunchCategory = .game
     var initialAdvancedOpen = false
     var savesDevicectl: DeviceControl? = nil
@@ -217,6 +218,13 @@ struct LaunchOptionsView: View {
             card {
                 actionRow(title: loc.t("cheats.menu"), detail: loc.t(game.cheatsNeedIOSNote ? "launch.cheatsIOSNote" : "launch.cheatsNote"),
                           button: loc.t("launch.open"), id: "opt.cheats") { openCheats?(game.id) }
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            heading(loc.t("amiibo.title"))
+            card {
+                actionRow(title: loc.t("amiibo.menuButton"), detail: loc.t("amiibo.subtitle"),
+                          button: loc.t("launch.open"), id: "opt.amiibo") { openAmiibo?(game.id) }
             }
         }
     }

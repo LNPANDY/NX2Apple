@@ -81,6 +81,7 @@ extension LauncherView {
                 options: { optionsFor = game.id },
                 saves: { savesFor = game.id },
                 cheats: { cheatsFor = game.id },
+                amiibo: { amiiboFor = game.id },
                 changeArtwork: { page = .library; openArtwork(game) },
                 rename: { renaming = game },
                 reveal: { if let path = game.revealTarget { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } },

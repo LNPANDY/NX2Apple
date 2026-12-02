@@ -12,6 +12,7 @@ struct ManageActions {
     var options: () -> Void = {}
     var saves: () -> Void = {}
     var cheats: () -> Void = {}
+    var amiibo: () -> Void = {}
     var changeArtwork: () -> Void = {}
     var rename: () -> Void = {}
     var reveal: () -> Void = {}
@@ -65,6 +66,7 @@ struct ManageItem: Identifiable {
         items.append(.init(id: "options", symbol: "slider.horizontal.3", title: t("launch.title"), run: a.options))
         items.append(.init(id: "saves", symbol: "tray.and.arrow.down", title: t("saves.menu"), run: a.saves))
         items.append(.init(id: "cheats", symbol: "wand.and.stars", title: t("cheats.menu"), run: a.cheats))
+        items.append(.init(id: "amiibo", symbol: "wave.3.right.circle", title: t("amiibo.menuButton"), run: a.amiibo))
         items.append(.init(id: "artwork", symbol: "photo", title: t("library.changeArtwork"), run: a.changeArtwork))
         items.append(.init(id: "rename", symbol: "pencil", title: t("library.rename"), run: a.rename))
         if game.revealTarget != nil { items.append(.init(id: "reveal", symbol: "folder", title: t("install.reveal"), run: a.reveal)) }

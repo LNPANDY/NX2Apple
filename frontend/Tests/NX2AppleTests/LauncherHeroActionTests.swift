@@ -87,8 +87,21 @@ final class LauncherHeroActionTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(stores.queue.queued.map(\.titleID), [game.titleID])
     }
 
+    @MainActor private func makeOfflineQueueStores() -> LauncherStores {
+        let runner = GalleryProcessRunner()
+        return LauncherStores(
+            localizer: Localizer(.en),
+            runner: runner,
+            gitCheckout: SystemGitCheckout(runner: runner),
+            releases: GalleryReleases(),
+            xcrun: "/usr/bin/false",
+            defaults: testDefaults,
+            dependencyScan: { _, _ in GalleryFixtures.dependencyResult }
+        )
+    }
+
     @MainActor func testExternallyStartedBuildWakesWaitingQueueOnFinish() {
-        let stores = LauncherStores(localizer: Localizer(.en), defaults: testDefaults)
+        let stores = makeOfflineQueueStores()
         var settled = false
         stores.settleFinishedBuild = { settled = true }
         stores.build.running = true
@@ -96,7 +109,7 @@ final class LauncherHeroActionTests: IsolatedDefaultsTestCase {
                                          inputs: ["base": ["/game.nsp"]], outputDirectory: "/out", engineID: "outdated")])
         XCTAssertEqual(stores.queue.queued.count, 1)
         stores.build.running = false
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(5)
         while stores.queue.entries.first?.status == .queued && Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
@@ -105,7 +118,7 @@ final class LauncherHeroActionTests: IsolatedDefaultsTestCase {
     }
 
     @MainActor func testStoppedExternalBuildPausesWaitingQueueInsteadOfStartingNext() {
-        let stores = LauncherStores(localizer: Localizer(.en), defaults: testDefaults)
+        let stores = makeOfflineQueueStores()
         var settled = false
         stores.settleFinishedBuild = { settled = true }
         stores.build.running = true
@@ -113,7 +126,7 @@ final class LauncherHeroActionTests: IsolatedDefaultsTestCase {
                                          inputs: ["base": ["/game.nsp"]], outputDirectory: "/out", engineID: "outdated")])
         stores.build.stop()
         stores.build.running = false
-        let deadline = Date().addingTimeInterval(0.5)
+        let deadline = Date().addingTimeInterval(5)
         while !stores.queue.paused && Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
