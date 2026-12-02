@@ -9320,9 +9320,10 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
             swift_dir / 'CloudSaves.m',
             swift_dir / 'DataBookmark.m',
         ]
-        win_ios_sources = [win_ios_dir / 'Launcher.m']
+        win_ios_sources = [win_ios_dir / 'Launcher.m', win_ios_dir / 'CheatScanner.m']
         build_app_text = (QT / 'nspb_qt' / 'win' / 'build_app.py').read_text(encoding='utf-8')
         self.assertIn("HERE / 'ios/Launcher.m'", build_app_text)
+        self.assertIn("HERE / 'ios/CheatScanner.m'", build_app_text)
 
         standalone_needed = direct_calls(standalone_callers)
         standalone_defined = defined_in(win_ios_sources, framework_mode=False)

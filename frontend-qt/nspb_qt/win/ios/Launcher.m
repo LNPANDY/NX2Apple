@@ -613,6 +613,7 @@ extern int dm_cheats_master(void);
 extern void dm_cheats_master_set(int on);
 extern int dm_cheat_baked_kind_at(int i);
 
+#import "CheatScanner.h"
 #if __has_include("DmGameMenu.h")
 #import "DmGameMenu.h"
 #else
@@ -704,22 +705,36 @@ static UIMenu *nspb_amiibo_submenu(void) {
     return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:@[def]];
 }
 
-static UIMenu *nspb_cheats_submenu(void) {
-    if (!dm_cheats_found()) return nil;
-    int count = dm_cheats_ncheats();
-    if (count <= 0) return nil;
+static NSArray<UIMenuElement *> *nspb_build_cheats_elements(void) {
+    NSString *scannerTitle = nspb_cheats_menu_text(@"memoryScannerMenu", @"Memory Scanner…");
+    UIAction *scanAct = [UIAction actionWithTitle:scannerTitle
+                                            image:[UIImage systemImageNamed:@"magnifyingglass"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction *__unused act) {
+        nspb_cheat_scanner_open();
+    }];
+    NSMutableArray<UIMenuElement *> *topChildren = [NSMutableArray arrayWithObject:scanAct];
 
-    NSString *title = nspb_cheats_menu_text(@"cheatsTitle", @"Cheats");
-    NSString *masterTitle = nspb_cheats_menu_text(@"masterSwitch", @"Enable All Cheats");
+    BOOL loaded = dm_cheats_found() != 0;
+    int count = loaded ? dm_cheats_ncheats() : 0;
+    BOOL masterOn = NO;
+    if (loaded && count > 0) {
+        NSString *masterTitle = nspb_cheats_menu_text(@"masterSwitch", @"Enable All Cheats");
+        masterOn = dm_cheats_master() != 0;
+        UIAction *masterAct = [UIAction actionWithTitle:masterTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            dm_cheats_master_set(dm_cheats_master() ? 0 : 1);
+        }];
+        masterAct.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [topChildren addObject:masterAct];
+    }
+
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:topChildren]];
+    if (!loaded || count <= 0) return children;
+
     NSString *masterSub = nspb_cheats_menu_text(@"masterSubtitle", @"Always on");
     NSString *needsBakeSub = nspb_cheats_menu_text(@"needsBuilderBake", @"Needs builder bake");
     NSString *unavailSub = nspb_cheats_menu_text(@"unavailable", @"Unavailable");
-
-    BOOL masterOn = dm_cheats_master() != 0;
-    UIAction *masterAct = [UIAction actionWithTitle:masterTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
-        dm_cheats_master_set(masterOn ? 0 : 1);
-    }];
-    masterAct.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
 
     NSMutableArray<UIMenuElement *> *entries = [NSMutableArray array];
     for (int i = 0; i < count; i++) {
@@ -758,12 +773,18 @@ static UIMenu *nspb_cheats_submenu(void) {
         [entries addObject:a];
     }
 
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[masterAct]]];
     if (entries.count) {
         [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:entries]];
     }
-    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:children];
+    return children;
+}
+
+static UIMenu *nspb_cheats_submenu(void) {
+    NSString *title = nspb_cheats_menu_text(@"cheatsTitle", @"Cheats");
+    UIDeferredMenuElement *def = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+        done(nspb_build_cheats_elements());
+    }];
+    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:@[def]];
 }
 
 static NspbModel *g_game_menu_model;
@@ -888,15 +909,18 @@ void *dm_game_menu(void) {
     return (void *)CFBridgingRetain(menu);
 }
 
-#pragma mark - Swift stubs
+#pragma mark - Swift bridges and stubs
 
-// PrewarmUpload.swift and GameMenuCheats.swift are not compiled on Windows, so direct calls
-// from front_ios.m need empty stubs in both standalone app and DmShellGame framework builds.
+// PrewarmUpload.swift is not compiled on Windows, so its direct call from front_ios.m needs an
+// empty stub. CheatScanner.m implements the full Objective-C port of GameMenuCheats.swift's
+// memory value scanner panel and teardown path.
 __attribute__((used))
 void dm_prewarm_upload_schedule(void) {}
 
 __attribute__((used))
-void dm_cheat_scanner_teardown(void) {}
+void dm_cheat_scanner_teardown(void) {
+    nspb_cheat_scanner_teardown();
+}
 
 #ifndef DM_SHELL_FRAMEWORK
 #pragma mark - entry point
