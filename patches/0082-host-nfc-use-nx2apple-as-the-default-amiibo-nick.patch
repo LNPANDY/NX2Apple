@@ -1,18 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
-Date: Tue, 1 Dec 2026 02:52:01 +0800
-Subject: [PATCH] host/nfc: use NX2Apple as the default amiibo nickname
+Date: Thu, 3 Dec 2026 01:25:21 +0800
+Subject: [PATCH] host/nfc: use NX2Apple as default amiibo nickname and signal
+ late-attached events
 
 Upstream-Status: pending
-Reason: Use NX2Apple as the default virtual amiibo nickname in RegisterInfo and update t_nfc
+Reason: Use NX2Apple as default virtual amiibo nickname and fire late-attached NFP activate/deactivate events
 Issue: none
 ---
- dm/host/hle_sdk16.c   | 2 +-
- dm/host/tests/t_nfc.c | 2 +-
- 2 files changed, 2 insertions(+), 2 deletions(-)
+ dm/host/hle_sdk16.c   | 16 +++++++++++++---
+ dm/host/tests/t_nfc.c | 30 +++++++++++++++++++++++++++++-
+ 2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index fb01eaa..d74ebdc 100644
+index fb01eaa..f2fb352 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -398,7 +398,7 @@ static void nfp_today(uint8_t *out) {
@@ -24,8 +25,32 @@ index fb01eaa..d74ebdc 100644
  }
  
  HLE_FORCE("_ZN2nn3nfp10InitializeEv", "amiibo library init; the host has one NFC device, which finds the amiibo file the player scans", void, h_nfp_Init, void) {
+@@ -455,11 +455,21 @@ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeENS0_11MountTarge
+ // Breath of the Wild (SDK 20) attaches the tag events and polls them: bound here, signalled when a scanned amiibo is found or taken away (unbound, the SDK's code reads a null pointer at sdk+0x3f2a78)
+ HLE_FORCE("_ZN2nn3nfp19AttachActivateEventEPNS_2os15SystemEventTypeERKNS0_12DeviceHandleE", "tag placed event: signalled when a scanned amiibo is found", Result, h_nfp_AttachAct, void *ev, const NfpDeviceHandle *h) { (void)h;
+     hle_bind_system_event(ev, 0); uint64_t b = hle_system_event_binding(ev);
+-    pthread_mutex_lock(&g_nfp_mu); g_nfp_ev_on = b; pthread_mutex_unlock(&g_nfp_mu); return RES_OK;
++    pthread_mutex_lock(&g_nfp_mu);
++    g_nfp_ev_on = b;
++    int fire = b && (g_nfp_state == NFP_STATE_FOUND || g_nfp_state == NFP_STATE_MOUNTED);
++    pthread_mutex_unlock(&g_nfp_mu);
++    if (fire) hle_signal_system_event_binding(b);
++    return RES_OK;
+ }
+ HLE_FORCE("_ZN2nn3nfp21AttachDeactivateEventEPNS_2os15SystemEventTypeERKNS0_12DeviceHandleE", "tag removed event: signalled when the amiibo is taken away", Result, h_nfp_AttachDeact, void *ev, const NfpDeviceHandle *h) { (void)h;
+     hle_bind_system_event(ev, 0); uint64_t b = hle_system_event_binding(ev);
+-    pthread_mutex_lock(&g_nfp_mu); g_nfp_ev_off = b; pthread_mutex_unlock(&g_nfp_mu); return RES_OK;
++    pthread_mutex_lock(&g_nfp_mu);
++    g_nfp_ev_off = b;
++    int fire = b && g_nfp_state == NFP_STATE_REMOVED;
++    pthread_mutex_unlock(&g_nfp_mu);
++    if (fire) hle_signal_system_event_binding(b);
++    return RES_OK;
+ }
+ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeE", "mount the scanned amiibo (two arguments)", Result, h_nfp_Mount2, const NfpDeviceHandle *h, int model) { (void)h; (void)model; return nfp_mount(); }
+ HLE_FORCE("_ZN2nn3nfp7UnmountERKNS0_12DeviceHandleE", "unmount the amiibo: it stays on the reader, unflushed area writes are dropped", Result, h_nfp_Unmount, const NfpDeviceHandle *h) { (void)h;
 diff --git a/dm/host/tests/t_nfc.c b/dm/host/tests/t_nfc.c
-index 994141e..ea6030c 100644
+index 994141e..7e22d02 100644
 --- a/dm/host/tests/t_nfc.c
 +++ b/dm/host/tests/t_nfc.c
 @@ -147,7 +147,7 @@ int main(void) {
@@ -37,3 +62,39 @@ index 994141e..ea6030c 100644
          CHECK(open_area(&h, 0x1019C800) == NFP_RES_AREA_NOT_CREATED, "a fresh amiibo has no application area");
          uint8_t info[0x48] = {0}, data[4] = {1, 2, 3, 4}; uint32_t id = 0x1019C800; uint64_t size = 4, huge = (1ull << 32) | 4ull; const void *dp = data;
          memcpy(info, &id, 4); memcpy(info + 8, &dp, 8); memcpy(info + 0x10, &huge, 8);
+@@ -185,7 +185,35 @@ int main(void) {
+         CHECK(device_state(&h) == NFP_STATE_INIT && !dm_amiibo_name(name, sizeof name), "finalize clears device state and active tag");
+         nfp_init(); atomic_store(&signal_count, 0);
+         CHECK(dm_amiibo_scan(path) == 1 && start(&h) == RES_OK && atomic_load(&signal_count) == 0, "finalize cleared old event bindings so later scans do not signal them");
++        // Late-attached activate event while tag is already FOUND or MOUNTED must signal immediately (outside the lock)
++        CHECK(device_state(&h) == NFP_STATE_FOUND && attach_act(ev_on, &h) == RES_OK, "late attach activate while FOUND succeeds");
++        uint64_t b_late_on = next_binding;
++        CHECK(atomic_load(&signal_count) == 1 && atomic_load(&last_signalled) == b_late_on, "late attach activate signals immediately when FOUND");
++        CHECK(attach_deact(ev_off, &h) == RES_OK && atomic_load(&signal_count) == 1, "late attach deactivate does not fire while FOUND");
++        CHECK(mount(&h, 0, 3) == RES_OK && device_state(&h) == NFP_STATE_MOUNTED, "mount after late attach");
++        atomic_store(&signal_count, 0); atomic_store(&last_signalled, 0);
++        CHECK(attach_act(ev_on, &h) == RES_OK, "late attach activate while MOUNTED succeeds");
++        uint64_t b_late_mounted = next_binding;
++        CHECK(atomic_load(&signal_count) == 1 && atomic_load(&last_signalled) == b_late_mounted, "late attach activate signals immediately when MOUNTED");
++        stop(&h);
++        // Late-attached deactivate event while tag is already REMOVED must signal immediately
++        nfp_fini(); nfp_init();
++        atomic_store(&signal_count, 0); atomic_store(&last_signalled, 0);
++        CHECK(dm_amiibo_scan(path) == 1 && start(&h) == RES_OK && device_state(&h) == NFP_STATE_FOUND, "found without attached events");
++        dm_amiibo_remove();
++        CHECK(device_state(&h) == NFP_STATE_REMOVED && atomic_load(&signal_count) == 0, "removed without attached deactivate event");
++        CHECK(attach_deact(ev_off, &h) == RES_OK, "late attach deactivate while REMOVED succeeds");
++        uint64_t b_late_off = next_binding;
++        CHECK(atomic_load(&signal_count) == 1 && atomic_load(&last_signalled) == b_late_off, "late attach deactivate signals immediately when REMOVED");
++        CHECK(attach_act(ev_on, &h) == RES_OK && atomic_load(&signal_count) == 1, "late attach activate does not fire while REMOVED");
++        // Attaching while searching with no tag must not fire spuriously
++        stop(&h); start(&h);
++        atomic_store(&signal_count, 0);
++        CHECK(device_state(&h) == NFP_STATE_SEARCH && attach_act(ev_on, &h) == RES_OK && attach_deact(ev_off, &h) == RES_OK && atomic_load(&signal_count) == 0,
++              "attaching events while SEARCH with no tag does not fire spuriously");
++        CHECK(atomic_load(&signal_held_lock) == 0, "late-attached system events are never signalled while holding the NFP mutex");
+         stop(&h);
++        nfp_fini(); nfp_init();
+         // Concurrent reader/writer check (exercised under TSan as well)
+         nfc_race_ctx rc = {path, h, 0}; pthread_t th;
+         CHECK(!pthread_create(&th, NULL, nfc_race_worker, &rc), "start concurrent amiibo reader thread");
