@@ -151,6 +151,30 @@ class WinCheatsPackagingTests(unittest.TestCase):
         for key in swift_keys:
             self.assertIn(f'@"{key}"', combined, f'Windows ObjC scanner/menu missing DM_CHEATS_MENU_TEXT key {key}')
 
+    def test_launcher_m_exposes_shared_shell_in_game_menu_parity(self) -> None:
+        src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
+        for token in (
+            'DM_SHELL_MENU',
+            'DM_ENV_FILE_KEYS',
+            'dm_tv_connected',
+            'initWithSuiteName:',
+            'nspb_current_shell_menu',
+            'nspb_shell_menu_row',
+            'dm_menu_cheat_flags',
+            'dm_menu_cheat_section',
+        ):
+            self.assertIn(token, src, f'Launcher.m missing shared-shell in-game menu token {token}')
+
+        # Every live env declared by ShellInGameMenu.allowedEnvs must be whitelisted in Launcher.m
+        shell_menu_swift = (ROOT / 'frontend-ios/Sources/ShellHost/ShellInGameMenu.swift').read_text(encoding='utf-8')
+        m = re.search(r'public static let allowedEnvs:\s*\[String\]\s*=\s*\[(.*?)\]', shell_menu_swift, re.S)
+        self.assertIsNotNone(m, 'could not locate ShellInGameMenu.allowedEnvs')
+        assert m is not None
+        allowed_envs = re.findall(r'"(DM_[A-Z0-9_]+)"', m.group(1))
+        self.assertGreaterEqual(len(allowed_envs), 6)
+        for env in allowed_envs:
+            self.assertIn(f'@"{env}"', src, f'Launcher.m missing DM_SHELL_MENU allowlist env {env}')
+
     def test_launcher_m_exposes_in_game_amiibo_submenu_and_keeps_bridge(self) -> None:
         src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
         self.assertIn('nspb_amiibo_submenu', src)
