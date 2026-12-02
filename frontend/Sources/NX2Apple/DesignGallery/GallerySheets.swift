@@ -18,7 +18,7 @@ enum GallerySheet: String, CaseIterable {
     case confirmCancelQueue, confirmCancelDraft, confirmTestedValues
     case rename, renameCustom, buildSelected, buildSelectedEmpty, supportedGames, supportedGamesExpanded
     case batchRefresh, batchRefreshEmpty, imgGuide, imgGuideNoPackage, rebuildMode, refreshCompletion
-    case saves, saveImport
+    case saves, saveImport, saveImportMismatch, saveImportSnapshots
     case skippedItems, appUpdate, playerName, playerRename, buildSteps, sendSelectedDevice, shellCopy
     case cheats, cheatsFetchPreview, cheatSlipsToken, amiibo, invalidXcode
     case activityLog, activityLogEmpty
@@ -67,6 +67,8 @@ enum GallerySheet: String, CaseIterable {
         case .refreshCompletion: return "Refresh complete: per-game img status"
         case .saves: return "Saves: Mac and iPhone"
         case .saveImport: return "Import a save"
+        case .saveImportMismatch: return "Import a save: Title ID mismatch"
+        case .saveImportSnapshots: return "Import a save: multiple backups"
         case .skippedItems: return "Skipped files"
         case .appUpdate: return "App update"
         case .playerName: return "New player"
@@ -283,7 +285,61 @@ extension GalleryFixtures {
                 recommendedMode: .merge
             )
             return AnyView(SaveImportSheet(gameName: name, plan: plan,
-                                           target: "/Volumes/Games/\(game.name)/save/\(game.titleID)", cancel: {}, confirm: { _ in }))
+                                           target: "/Volumes/Games/\(game.name)/save/\(game.titleID)", cancel: {}, confirm: { _, _, _ in }))
+        case .saveImportMismatch:
+            let wrongTID = "0100FD8022DAA000"
+            let plan = SaveImportPlan.galleryPlaceholder(
+                sourceSummary: "/Users/Shared/Checkpoint/0x\(wrongTID) Super Mario Galaxy 2/20260410-183022 Davy",
+                kind: .checkpointFolder(titleID: wrongTID),
+                entries: [
+                    SaveImportEntry(targetFolder: "save", relativePath: "MarioGalaxy/GameData.bin", byteCount: 420_000),
+                    SaveImportEntry(targetFolder: "save", relativePath: "MarioGalaxy/Config.bin", byteCount: 8_192),
+                ],
+                hasExistingTargetSave: true,
+                recommendedMode: .replace,
+                detectedTitleID: wrongTID,
+                titleIDMismatch: SaveTitleIDMismatch(expected: "010099C022B96000", found: wrongTID)
+            )
+            return AnyView(SaveImportSheet(gameName: name, plan: plan,
+                                           target: "/Volumes/Games/\(game.name)/save/010099C022B96000", cancel: {}, confirm: { _, _, _ in }))
+        case .saveImportSnapshots:
+            let snap1Entries = [
+                SaveImportEntry(targetFolder: "save", relativePath: "MarioGalaxy/GameData.bin", byteCount: 420_000),
+                SaveImportEntry(targetFolder: "save", relativePath: "MarioGalaxy/Config.bin", byteCount: 8_192),
+            ]
+            let snap2Entries = [
+                SaveImportEntry(targetFolder: "save", relativePath: "MarioGalaxy/GameData.bin", byteCount: 310_000),
+            ]
+            let snapshots = [
+                SaveImportSnapshot.galleryPlaceholder(
+                    id: "20260412-091500 Davy",
+                    label: "20260412-091500 Davy",
+                    sourceSummary: "/Users/Shared/Checkpoint/0x\(game.titleID) \(name)/20260412-091500 Davy",
+                    kind: .checkpointFolder(titleID: game.titleID),
+                    entries: snap1Entries,
+                    detectedTitleID: game.titleID
+                ),
+                SaveImportSnapshot.galleryPlaceholder(
+                    id: "20260410-183022 Guest",
+                    label: "20260410-183022 Guest",
+                    sourceSummary: "/Users/Shared/Checkpoint/0x\(game.titleID) \(name)/20260410-183022 Guest",
+                    kind: .checkpointFolder(titleID: game.titleID),
+                    entries: snap2Entries,
+                    detectedTitleID: game.titleID
+                ),
+            ]
+            let plan = SaveImportPlan.galleryPlaceholder(
+                sourceSummary: snapshots[0].sourceSummary,
+                kind: .checkpointFolder(titleID: game.titleID),
+                entries: snap1Entries,
+                hasExistingTargetSave: true,
+                recommendedMode: .replace,
+                detectedTitleID: game.titleID,
+                snapshots: snapshots,
+                selectedSnapshotID: snapshots[0].id
+            )
+            return AnyView(SaveImportSheet(gameName: name, plan: plan,
+                                           target: "/Volumes/Games/\(game.name)/save/\(game.titleID)", cancel: {}, confirm: { _, _, _ in }))
         case .activityLog, .activityLogEmpty:
             return AnyView(activityLogSheet(empty: sheet == .activityLogEmpty, library: library))
         case .skippedItems:

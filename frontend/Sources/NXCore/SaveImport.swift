@@ -12,6 +12,8 @@ package enum SaveImportMode: String, Codable, Equatable, Sendable, CaseIterable 
 /// Detected structure of a save import source.
 package enum SaveImportSourceKind: Equatable, Sendable {
     case jksvZip(titleID: String?)
+    case jksvFolder(titleID: String?)
+    case checkpointFolder(titleID: String?)
     case zip
     case archiveFolders([String])
     case slotFolder(name: String)
@@ -46,6 +48,10 @@ package struct SaveImportPlan: Equatable, Sendable, Identifiable {
     package let entries: [SaveImportEntry]
     package let hasExistingTargetSave: Bool
     package let recommendedMode: SaveImportMode
+    package let detectedTitleID: String?
+    package let titleIDMismatch: SaveTitleIDMismatch?
+    package let snapshots: [SaveImportSnapshot]
+    package let selectedSnapshotID: String?
 
     enum Payload: Equatable, Sendable {
         case zip(JKSVArchive.Preview)
@@ -54,13 +60,37 @@ package struct SaveImportPlan: Equatable, Sendable, Identifiable {
 
     let payload: Payload
 
+    /// Returns a new plan targeting the specified snapshot ID when multiple backup snapshots were discovered.
+    package func selectingSnapshot(_ snapshotID: String) -> SaveImportPlan {
+        guard let snap = snapshots.first(where: { $0.id == snapshotID }) else { return self }
+        return SaveImportPlan(
+            sources: sources,
+            sourceSummary: snap.sourceSummary,
+            kind: snap.kind,
+            fileCount: snap.fileCount,
+            totalBytes: snap.totalBytes,
+            entries: snap.entries,
+            hasExistingTargetSave: hasExistingTargetSave,
+            recommendedMode: snap.recommendedMode,
+            detectedTitleID: snap.detectedTitleID,
+            titleIDMismatch: snap.titleIDMismatch,
+            snapshots: snapshots,
+            selectedSnapshotID: snap.id,
+            payload: snap.payload
+        )
+    }
+
     /// Builds a display-only plan for design previews and visual QA without reading disk files.
     package static func galleryPlaceholder(
         sourceSummary: String,
         kind: SaveImportSourceKind,
         entries: [SaveImportEntry],
         hasExistingTargetSave: Bool = true,
-        recommendedMode: SaveImportMode = .merge
+        recommendedMode: SaveImportMode = .merge,
+        detectedTitleID: String? = nil,
+        titleIDMismatch: SaveTitleIDMismatch? = nil,
+        snapshots: [SaveImportSnapshot] = [],
+        selectedSnapshotID: String? = nil
     ) -> SaveImportPlan {
         let total = entries.reduce(UInt64(0)) { $0 + $1.byteCount }
         return SaveImportPlan(
@@ -72,6 +102,10 @@ package struct SaveImportPlan: Equatable, Sendable, Identifiable {
             entries: entries,
             hasExistingTargetSave: hasExistingTargetSave,
             recommendedMode: recommendedMode,
+            detectedTitleID: detectedTitleID,
+            titleIDMismatch: titleIDMismatch,
+            snapshots: snapshots,
+            selectedSnapshotID: selectedSnapshotID ?? snapshots.first?.id,
             payload: .copies([])
         )
     }
@@ -127,6 +161,7 @@ package enum SaveImport {
         _ rawURLs: [URL],
         expectedTitleID: String,
         into save: URL,
+        allowTitleIDMismatch: Bool = false,
         fm: FileManager = .default
     ) throws -> SaveImportPlan {
         var seenInputPaths: Set<String> = []
@@ -162,7 +197,12 @@ package enum SaveImport {
             }
             let jksvPreview: JKSVArchive.Preview
             do {
-                jksvPreview = try JKSVArchive.preview(zipURL, expectedTitleID: expectedTitleID, fileManager: fm)
+                jksvPreview = try JKSVArchive.preview(
+                    zipURL,
+                    expectedTitleID: expectedTitleID,
+                    allowTitleIDMismatch: allowTitleIDMismatch,
+                    fileManager: fm
+                )
             } catch let failure as JKSVArchive.Failure {
                 throw mapJKSVFailure(failure)
             }
@@ -170,7 +210,7 @@ package enum SaveImport {
                 SaveImportEntry(targetFolder: $0.targetFolder, relativePath: $0.relativePath, byteCount: $0.entry.uncompressedSize)
             }
             let kind: SaveImportSourceKind
-            if let tid = jksvPreview.meta?.formattedTitleID {
+            if let tid = jksvPreview.meta?.formattedTitleID ?? (jksvPreview.meta != nil ? jksvPreview.detectedTitleID : nil) {
                 kind = .jksvZip(titleID: tid)
             } else if jksvPreview.meta != nil {
                 kind = .jksvZip(titleID: nil)
@@ -189,6 +229,10 @@ package enum SaveImport {
                 entries: entries,
                 hasExistingTargetSave: hasExisting,
                 recommendedMode: (hasExisting && isSlotOnlyZip) ? .merge : .replace,
+                detectedTitleID: jksvPreview.detectedTitleID,
+                titleIDMismatch: jksvPreview.titleIDMismatch,
+                snapshots: [],
+                selectedSnapshotID: nil,
                 payload: .zip(jksvPreview)
             )
         }
@@ -197,6 +241,7 @@ package enum SaveImport {
         var entryCount = 0
         var totalBytes: UInt64 = 0
         let sourceKind: SaveImportSourceKind
+        var detectedTitleID: String?
 
         do {
             if urls.count == 1, let dir = dirURLs.first {
@@ -220,6 +265,7 @@ package enum SaveImport {
                 }
                 if !copies.isEmpty {
                     sourceKind = .archiveFolders(explicitFolders)
+                    detectedTitleID = SaveImportLayout.titleID(forSnapshotDir: dir, rootDir: nil)
                 } else if looksLikeSlotDirectory(dir, fm: fm) {
                     let slot = dir.lastPathComponent
                     guard ZipCodec.isSafePath(slot) else { throw SaveImportFailure.unsafePath(slot) }
@@ -233,6 +279,31 @@ package enum SaveImport {
                         fm: fm
                     )
                     sourceKind = .slotFolder(name: slot)
+                    detectedTitleID = SaveImportLayout.titleID(forSnapshotDir: dir, rootDir: nil)
+                } else if let inspection = try SaveImportLayout.inspectDirectory(
+                    dir,
+                    expectedTitleID: expectedTitleID,
+                    hasExisting: hasExisting,
+                    fm: fm
+                ), let primary = inspection.snapshots.first {
+                    if !allowTitleIDMismatch, let mismatch = primary.titleIDMismatch {
+                        throw SaveImportFailure.titleIDMismatch(expected: mismatch.expected, found: mismatch.found)
+                    }
+                    return SaveImportPlan(
+                        sources: urls,
+                        sourceSummary: primary.sourceSummary,
+                        kind: primary.kind,
+                        fileCount: primary.fileCount,
+                        totalBytes: primary.totalBytes,
+                        entries: primary.entries,
+                        hasExistingTargetSave: hasExisting,
+                        recommendedMode: primary.recommendedMode,
+                        detectedTitleID: primary.detectedTitleID,
+                        titleIDMismatch: primary.titleIDMismatch,
+                        snapshots: inspection.snapshots,
+                        selectedSnapshotID: primary.id,
+                        payload: primary.payload
+                    )
                 } else {
                     try SaveArchive.collectFilesSafely(
                         root: dir,
@@ -243,7 +314,16 @@ package enum SaveImport {
                         out: &copies,
                         fm: fm
                     )
-                    sourceKind = .folder
+                    detectedTitleID = SaveImportLayout.titleID(forSnapshotDir: dir, rootDir: nil)
+                    let parentName = dir.deletingLastPathComponent().lastPathComponent
+                    if SaveImportLayout.isCheckpointTitleFolderName(dir.lastPathComponent)
+                        || SaveImportLayout.isCheckpointTitleFolderName(parentName) {
+                        sourceKind = .checkpointFolder(titleID: detectedTitleID)
+                    } else if SaveImportLayout.looksLikeTimestampedSnapshotName(dir.lastPathComponent) {
+                        sourceKind = .jksvFolder(titleID: detectedTitleID)
+                    } else {
+                        sourceKind = .folder
+                    }
                 }
             } else {
                 // Single or multiple regular files (and/or mixed folders): preserve slot subfolder if all files belong to one slot dir.
@@ -259,7 +339,7 @@ package enum SaveImport {
                 for file in fileURLs {
                     let name = file.lastPathComponent
                     let rel = slotParent.map { "\($0)/\(name)" } ?? name
-                    if JKSVArchive.isIgnoredMacMetadata(rel) { continue }
+                    if JKSVArchive.isIgnoredMacMetadata(rel) || name == JKSVArchive.metaFileName { continue }
                     guard ZipCodec.isSafePath(rel) else { throw SaveImportFailure.unsafePath(rel) }
                     var st = stat()
                     guard lstat(file.path, &st) == 0 else { continue }
@@ -319,8 +399,12 @@ package enum SaveImport {
         switch sourceKind {
         case .slotFolder, .files:
             recommendMerge = hasExisting
-        case .folder, .archiveFolders, .zip, .jksvZip:
+        case .folder, .archiveFolders, .zip, .jksvZip, .jksvFolder, .checkpointFolder:
             recommendMerge = hasExisting && isSingleSlotEntrySet(entries)
+        }
+        let mismatch = SaveImportLayout.mismatch(expected: expectedTitleID, found: detectedTitleID)
+        if let mismatch, !allowTitleIDMismatch {
+            throw SaveImportFailure.titleIDMismatch(expected: mismatch.expected, found: mismatch.found)
         }
         return SaveImportPlan(
             sources: urls,
@@ -331,6 +415,10 @@ package enum SaveImport {
             entries: entries,
             hasExistingTargetSave: hasExisting,
             recommendedMode: recommendMerge ? .merge : .replace,
+            detectedTitleID: detectedTitleID,
+            titleIDMismatch: mismatch,
+            snapshots: [],
+            selectedSnapshotID: nil,
             payload: .copies(uniqueCopies)
         )
     }
@@ -342,11 +430,15 @@ package enum SaveImport {
         into save: URL,
         mode: SaveImportMode,
         gameRunning: Bool,
+        allowTitleIDMismatch: Bool = false,
         now: Date = Date(),
         volumeHolds: (String) -> Bool? = { VolumeSaves.holdsSaves(at: $0) },
         fm: FileManager = .default,
         faultHook: ((String) throws -> Void)? = nil
     ) throws -> URL? {
+        if let mismatch = plan.titleIDMismatch, !allowTitleIDMismatch {
+            throw SaveImportFailure.titleIDMismatch(expected: mismatch.expected, found: mismatch.found)
+        }
         do {
             switch plan.payload {
             case .zip(let preview):
@@ -379,7 +471,7 @@ package enum SaveImport {
         }
     }
 
-    private static func isSingleSlotEntrySet(_ entries: [SaveImportEntry]) -> Bool {
+    static func isSingleSlotEntrySet(_ entries: [SaveImportEntry]) -> Bool {
         guard !entries.isEmpty, entries.allSatisfy({ $0.targetFolder == "save" }) else { return false }
         let tops = Set(entries.compactMap { entry -> String? in
             let parts = entry.relativePath.split(separator: "/")
@@ -396,7 +488,7 @@ package enum SaveImport {
         return isSlotFileSet(folderName: slot, directFileNames: direct)
     }
 
-    private static func mapJKSVFailure(_ failure: JKSVArchive.Failure) -> SaveImportFailure {
+    static func mapJKSVFailure(_ failure: JKSVArchive.Failure) -> SaveImportFailure {
         switch failure {
         case .gameRunning: return .gameRunning
         case .pendingPullJournal: return .pendingPullJournal
@@ -411,7 +503,7 @@ package enum SaveImport {
         }
     }
 
-    private static func mapArchiveFailure(_ failure: SaveArchive.Failure) -> SaveImportFailure {
+    static func mapArchiveFailure(_ failure: SaveArchive.Failure) -> SaveImportFailure {
         switch failure {
         case .gameRunning: return .gameRunning
         case .pendingPullJournal: return .pendingPullJournal

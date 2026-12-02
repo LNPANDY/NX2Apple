@@ -136,10 +136,13 @@ struct GameSavesSection: View {
                 plan: plan,
                 target: save.path.path,
                 cancel: { importing = nil },
-                confirm: { mode in performImport(plan, mode: mode, into: save.path) }
+                confirm: { chosenPlan, mode, allowMismatch in
+                    performImport(chosenPlan, mode: mode, allowTitleIDMismatch: allowMismatch, into: save.path)
+                }
             )
             .environmentObject(loc)
             .environmentObject(pad)
+            .launcherDropdownHost()
         }
     }
 
@@ -259,7 +262,7 @@ struct GameSavesSection: View {
         Task {
             let outcome: Result<SaveImportPlan, Error> = await Task.detached(priority: .userInitiated) {
                 do {
-                    return .success(try SaveImport.preview(urls, expectedTitleID: titleID, into: save))
+                    return .success(try SaveImport.preview(urls, expectedTitleID: titleID, into: save, allowTitleIDMismatch: true))
                 } catch {
                     return .failure(error)
                 }
@@ -277,7 +280,7 @@ struct GameSavesSection: View {
         }
     }
 
-    private func performImport(_ plan: SaveImportPlan, mode: SaveImportMode, into save: URL) {
+    private func performImport(_ plan: SaveImportPlan, mode: SaveImportMode, allowTitleIDMismatch: Bool, into save: URL) {
         guard !busy else { return }
         importing = nil
         let titleID = game.titleID
@@ -295,7 +298,13 @@ struct GameSavesSection: View {
             let outcome: Result<URL?, Error> = await Task.detached(priority: .userInitiated) {
                 do {
                     let isRunningNow = runningCheck(titleID)
-                    let backup = try SaveImport.execute(plan, into: save, mode: mode, gameRunning: isRunningNow)
+                    let backup = try SaveImport.execute(
+                        plan,
+                        into: save,
+                        mode: mode,
+                        gameRunning: isRunningNow,
+                        allowTitleIDMismatch: allowTitleIDMismatch
+                    )
                     return .success(backup)
                 } catch {
                     return .failure(error)
@@ -464,128 +473,4 @@ struct GameSavesSection: View {
 
 enum SaveLocationText {
     static func shown(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
-}
-
-/// Preview and confirmation sheet for a save import: shows source summary, format tag, target folder, file list preview,
-/// and replace/merge strategy when a local save already exists.
-struct SaveImportSheet: View {
-    let gameName: String
-    let plan: SaveImportPlan
-    let target: String
-    let cancel: () -> Void
-    let confirm: (SaveImportMode) -> Void
-
-    @EnvironmentObject var loc: Localizer
-    @EnvironmentObject private var pad: PadFocus
-    @State private var mode: SaveImportMode
-
-    init(gameName: String, plan: SaveImportPlan, target: String, cancel: @escaping () -> Void, confirm: @escaping (SaveImportMode) -> Void) {
-        self.gameName = gameName
-        self.plan = plan
-        self.target = target
-        self.cancel = cancel
-        self.confirm = confirm
-        self._mode = State(initialValue: plan.recommendedMode)
-    }
-
-    private static let maxPreviewRows = 6
-
-    private var kindBadge: String {
-        switch plan.kind {
-        case .jksvZip(let tid):
-            if let tid { return String(format: loc.t("savesloc.kind.jksvTid"), tid) }
-            return loc.t("savesloc.kind.jksv")
-        case .zip:
-            return loc.t("savesloc.kind.zip")
-        case .slotFolder:
-            return loc.t("savesloc.kind.slot")
-        case .archiveFolders, .folder:
-            return loc.t("savesloc.kind.folder")
-        case .files(let slot):
-            return slot != nil ? loc.t("savesloc.kind.slot") : loc.t("savesloc.kind.files")
-        }
-    }
-
-    private var contentsSummary: String {
-        let formattedSize = ByteCountFormatter.string(fromByteCount: Int64(min(plan.totalBytes, UInt64(Int64.max))), countStyle: .file)
-        return String(format: loc.t("savesloc.importStats"), plan.fileCount, formattedSize)
-    }
-
-    private var noteText: String {
-        if !plan.hasExistingTargetSave {
-            return loc.t("savesloc.importFreshNote")
-        }
-        return mode == .merge ? loc.t("savesloc.importMergeNote") : loc.t("savesloc.importReplaceNote")
-    }
-
-    var body: some View {
-        let destructive = plan.hasExistingTargetSave && mode == .replace
-        DSSheet(width: 540, title: loc.t("savesloc.importTitle"), message: gameName) {
-            DSSection("") {
-                DSRow(loc.t("savesloc.source"), detail: SaveLocationText.shown(plan.sourceSummary), help: plan.sourceSummary) {
-                    DSTag(kindBadge)
-                }
-                DSRowDivider()
-                DSRow(loc.t("savesloc.target"), detail: SaveLocationText.shown(target), help: target) {}
-                DSRowDivider()
-                VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    DSRow(loc.t("savesloc.contents"), detail: contentsSummary) {}
-                    if !plan.entries.isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            ForEach(plan.entries.prefix(Self.maxPreviewRows)) { entry in
-                                Text(entry.displayPath)
-                                    .font(DS.Font.mono)
-                                    .foregroundStyle(DS.Color.textTertiary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            if plan.entries.count > Self.maxPreviewRows {
-                                Text(String(format: loc.t("savesloc.moreFiles"), plan.entries.count - Self.maxPreviewRows))
-                                    .font(DS.Font.footnote)
-                                    .foregroundStyle(DS.Color.textTertiary)
-                            }
-                        }
-                        .padding(.horizontal, DS.Space.m)
-                        .padding(.bottom, DS.Space.s)
-                    }
-                }
-            }
-            if plan.hasExistingTargetSave {
-                DSSection("") {
-                    DSRow(loc.t("savesloc.modeTitle")) {
-                        LauncherSegmented(
-                            options: [
-                                (SaveImportMode.replace.rawValue, loc.t("savesloc.mode.replace")),
-                                (SaveImportMode.merge.rawValue, loc.t("savesloc.mode.merge")),
-                            ],
-                            selection: mode.rawValue,
-                            size: 12.5,
-                            semibold: true
-                        ) { raw in
-                            mode = SaveImportMode(rawValue: raw) ?? .replace
-                        }
-                        .fixedSize()
-                        .padTarget("saveimport.mode", scope: "saveimport", activate: {
-                            mode = (mode == .replace) ? .merge : .replace
-                        })
-                    }
-                }
-            }
-            Text(noteText)
-                .font(DS.Font.callout)
-                .foregroundStyle(DS.Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } buttons: {
-            DSSheetConfirmButtons(
-                cancelTitle: loc.t("saves.cancel"),
-                confirmTitle: loc.t(plan.hasExistingTargetSave && mode == .merge ? "savesloc.mergeButton" : "savesloc.importButton"),
-                role: destructive ? .destructive : .primary,
-                confirmTakesReturn: false,
-                scope: "saveimport",
-                cancel: cancel,
-                confirm: { confirm(plan.hasExistingTargetSave ? mode : .replace) }
-            )
-        }
-        .padScope("saveimport", pad)
-    }
 }

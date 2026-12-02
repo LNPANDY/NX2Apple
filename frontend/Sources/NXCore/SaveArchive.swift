@@ -197,7 +197,7 @@ package enum SaveArchive {
         let names = try fm.contentsOfDirectory(atPath: root.path).sorted()
         for name in names {
             let rel = prefix.isEmpty ? name : "\(prefix)/\(name)"
-            if JKSVArchive.isIgnoredMacMetadata(rel) { continue }
+            if JKSVArchive.isIgnoredMacMetadata(rel) || name == JKSVArchive.metaFileName { continue }
             guard ZipCodec.isSafePath(rel) else { throw Failure.unsafePath(rel) }
             let child = root.appendingPathComponent(name)
             var st = stat()
