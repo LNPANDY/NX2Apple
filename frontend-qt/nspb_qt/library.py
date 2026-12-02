@@ -2277,6 +2277,17 @@ class DriveCopy:
                 if sz >= 0:
                     sizes[want_key] = sz
                     origins[want_key] = str(primary)
+        if title_id:
+            try:
+                from . import amiibo as _amiibo
+                amiibo_folder = _amiibo.game_amiibo_dir(title_id)
+                for item in _amiibo.list_local_amiibo(amiibo_folder):
+                    rel = f'amiibo/{item.filename}'
+                    if rel not in sizes:
+                        sizes[rel] = item.size
+                        origins[rel] = item.path
+            except Exception:
+                pass
         return sizes, origins
 
     @staticmethod

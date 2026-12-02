@@ -51,6 +51,7 @@ from . import platform_util as pu
 from . import refresh_flow as rf
 from . import seed_compression as sc
 from . import style
+from .amiibo_dialog import AmiiboDialog
 from .app_update import APP_VERSION
 from .build_notes import TEXT, TITLE, stale_reason
 from .i18n import Lang
@@ -1438,6 +1439,9 @@ class MainWindow(QMainWindow):
         act_cheats = menu.addAction(self.m.t('cheats.menu'))
         act_cheats.triggered.connect(lambda: self._open_library_cheats(g))
 
+        act_amiibo = menu.addAction(self.m.t('amiibo.menuButton'))
+        act_amiibo.triggered.connect(lambda: self._open_library_amiibo(g))
+
         act_art = menu.addAction(self.m.t('library.changeArtwork'))
         act_art.triggered.connect(lambda: self._pick_custom_artwork(g))
 
@@ -2242,6 +2246,9 @@ class MainWindow(QMainWindow):
         self.build_cheats_btn = QPushButton(self.m.t('cheats.menu'))
         self.build_cheats_btn.clicked.connect(self._open_current_build_cheats)
         rch_lay.addWidget(self.build_cheats_btn)
+        self.build_amiibo_btn = QPushButton(self.m.t('amiibo.menuButton'))
+        self.build_amiibo_btn.clicked.connect(self._open_current_build_amiibo)
+        rch_lay.addWidget(self.build_amiibo_btn)
         self.auto_fetch_cheats_switch = LauncherSwitch(self.m.auto_fetch_cheats)
         self.auto_fetch_cheats_switch.toggled.connect(self._on_auto_fetch_cheats_toggled)
         rch_lay.addWidget(self.auto_fetch_cheats_switch)
@@ -2261,7 +2268,10 @@ class MainWindow(QMainWindow):
         if getattr(dlg, 'fast_bake_started', False):
             self._switch_page('builds')
 
-    def _open_current_build_cheats(self) -> None:
+    def _open_library_amiibo(self, g: lib.LibraryGame) -> None:
+        AmiiboDialog(self.m, g, self).exec()
+
+    def _resolve_current_build_game(self) -> lib.LibraryGame | None:
         tid = ''
         name = ''
         work_dir = ''
@@ -2272,7 +2282,7 @@ class MainWindow(QMainWindow):
             tid = inputs.build_key(self.m.base_path, self.m.keys_path)
             name = Path(self.m.base_path).stem
         if not tid:
-            return
+            return None
         lib_game = next((g for g in self.m.library.games if (g.title_id or '').upper() == tid), None)
         if lib_game is None:
             out_base = self.m.out_dir or (str(Path(self.m.base_path).parent) if self.m.base_path else '')
@@ -2283,7 +2293,17 @@ class MainWindow(QMainWindow):
                 work_dir=work_dir,
                 output_dir=out_base,
             )
-        CheatsDialog(self.m, lib_game, self).exec()
+        return lib_game
+
+    def _open_current_build_cheats(self) -> None:
+        lib_game = self._resolve_current_build_game()
+        if lib_game is not None:
+            CheatsDialog(self.m, lib_game, self).exec()
+
+    def _open_current_build_amiibo(self) -> None:
+        lib_game = self._resolve_current_build_game()
+        if lib_game is not None:
+            AmiiboDialog(self.m, lib_game, self).exec()
 
     def _build_install_card(self) -> CardGroup:
         grp = CardGroup(title=self.m.t('dev.section'))
@@ -3776,6 +3796,7 @@ class MainWindow(QMainWindow):
         self.auto_fetch_cheats_title_lbl.setText(t('opt.autoFetchCheats'))
         self.auto_fetch_cheats_note_lbl.setText(t('opt.autoFetchCheats.note'))
         self.build_cheats_btn.setText(t('cheats.menu'))
+        self.build_amiibo_btn.setText(t('amiibo.menuButton'))
 
         self.stages_card.set_title(t('prog.title'))
         self.log_group.set_title(t('build.log'))
@@ -4271,6 +4292,7 @@ class MainWindow(QMainWindow):
         self.separate_romfs_sw.setEnabled(not running)
         has_build_target = bool(self.m.game_folder is not None or self.m.base_path)
         self.build_cheats_btn.setEnabled((not running) and has_build_target)
+        self.build_amiibo_btn.setEnabled((not running) and has_build_target)
         if self.auto_fetch_cheats_switch.isChecked() != self.m.auto_fetch_cheats:
             self.auto_fetch_cheats_switch.blockSignals(True)
             self.auto_fetch_cheats_switch.setChecked(self.m.auto_fetch_cheats)

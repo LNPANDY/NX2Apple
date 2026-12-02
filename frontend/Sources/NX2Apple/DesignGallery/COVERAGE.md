@@ -4,14 +4,15 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-345 scenes.
+346 scenes.
 
-## Views: 243 of 253 in a scene
+## Views: 244 of 254 in a scene
 
 | View | Scenes |
 |---|---|
 | `ActionCard` | `addGameFound` |
 | `ActivityLogSheet` | `activityLog`, `activityLogEmpty` |
+| `AmiiboView` | `amiibo` |
 | `AppCard` | `settings`, `desktop-appAvailable` |
 | `ArtworkFill` | `libraryGames`, `consoleHome` |
 | `ArtworkOutcomeBadge` | `desktop-queueEveryState` |

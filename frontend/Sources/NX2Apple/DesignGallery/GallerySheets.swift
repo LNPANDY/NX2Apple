@@ -20,7 +20,7 @@ enum GallerySheet: String, CaseIterable {
     case batchRefresh, batchRefreshEmpty, imgGuide, imgGuideNoPackage, rebuildMode, refreshCompletion
     case saves, saveImport
     case skippedItems, appUpdate, playerName, playerRename, buildSteps, sendSelectedDevice, shellCopy
-    case cheats, cheatsFetchPreview, cheatSlipsToken, invalidXcode
+    case cheats, cheatsFetchPreview, cheatSlipsToken, amiibo, invalidXcode
     case activityLog, activityLogEmpty
     case seedCompressionPrompt, seedCompressionProgress, seedCompressionDone, seedCompressionDonePartial, seedCompressionDoneStopped
     case mngSaveMigration
@@ -77,6 +77,7 @@ enum GallerySheet: String, CaseIterable {
         case .cheats: return "Cheats: no files yet"
         case .cheatsFetchPreview: return "Cheats: online comparison preview"
         case .cheatSlipsToken: return "Cheats: CheatSlips API token"
+        case .amiibo: return "Amiibo: compatible library"
         case .invalidXcode: return "Chosen app is not Xcode"
         case .activityLog: return "Activity Log: a game open"
         case .activityLogEmpty: return "Activity Log: no play history"
@@ -100,6 +101,7 @@ enum GallerySheet: String, CaseIterable {
         case .buildSteps: return CGSize(width: 600, height: 440)
         case .cheats: return CGSize(width: 600, height: 700)
         case .cheatsFetchPreview: return CGSize(width: 640, height: 720)
+        case .amiibo: return CGSize(width: 660, height: 760)
         case .activityLog: return CGSize(width: ActivityLogSheet.width, height: 780)
         case .sendSelectedDevice: return CGSize(width: 680, height: 720)
         default: return nil
@@ -316,6 +318,43 @@ extension GalleryFixtures {
             return AnyView(ShellCopySheet(devices: stores.deviceStore, previewPlan: plan))
         case .cheats:
             return AnyView(CheatsView(m: stores.build, library: library, gameID: game.id, cheatSlipsTokenStore: InMemoryCheatSlipsTokenStore()))
+        case .amiibo:
+            let sampleCatalog = AmiiboCatalogData(
+                entries: [
+                    AmiiboEntry(
+                        id: "0181010100b40502",
+                        name: "Isabelle - Winter",
+                        amiiboSeries: "Animal Crossing",
+                        gameSeries: "Animal Crossing",
+                        type: "Card",
+                        usagesByTitleID: [game.titleID.uppercased(): ["Invite to campsite or Photopia"]]
+                    ),
+                    AmiiboEntry(
+                        id: "0100000000040002",
+                        name: "Link",
+                        amiiboSeries: "Super Smash Bros.",
+                        gameSeries: "The Legend of Zelda",
+                        type: "Figure",
+                        usagesByTitleID: [game.titleID.uppercased(): ["Receive bonus daily items"]]
+                    ),
+                ],
+                fetchedAt: Date()
+            )
+            let sampleLocal = [
+                AmiiboFiles.LocalAmiibo(
+                    url: URL(fileURLWithPath: "/tmp/Isabelle_Winter_00b405.bin"),
+                    fileName: "Isabelle_Winter_00b405.bin",
+                    idHex: "0181010100b40502",
+                    byteCount: 540
+                )
+            ]
+            return AnyView(AmiiboView(
+                m: stores.build,
+                library: library,
+                gameID: game.id,
+                previewCatalog: sampleCatalog,
+                previewLocal: sampleLocal
+            ))
         case .cheatsFetchPreview:
             let localSample = """
             [Infinite HP]

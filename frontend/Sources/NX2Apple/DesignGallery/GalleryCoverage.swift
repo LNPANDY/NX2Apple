@@ -106,7 +106,7 @@ enum GalleryCoverage {
         "SeedCompressionSheet": [.sheet(.seedCompressionPrompt), .sheet(.seedCompressionProgress), .sheet(.seedCompressionDone)],
         "MngSaveMigrationSheet": [.sheet(.mngSaveMigration)],
         "PlayerNameSheet": [.sheet(.playerName)], "BuildProcessStepsSheet": [.sheet(.buildSteps)],
-        "SendSelectedSheet": [.sheet(.sendSelectedDevice), .desktop(D.sendSelectedDrive)], "ShellCopySheet": [.sheet(.shellCopy)], "CheatsView": [.sheet(.cheats)],
+        "SendSelectedSheet": [.sheet(.sendSelectedDevice), .desktop(D.sendSelectedDrive)], "ShellCopySheet": [.sheet(.shellCopy)], "CheatsView": [.sheet(.cheats)], "AmiiboView": [.sheet(.amiibo)],
         "CheatsOverviewCard": [.sheet(.cheats)], "CheatsCountPill": [.sheet(.cheats)], "CheatTriggerKeyPill": [.sheet(.cheats)], "CheatCapabilityTag": [.sheet(.cheats)],
         "CheatsFetchCard": [.sheet(.cheats)], "CheatsFetchPreviewSheet": [.sheet(.cheatsFetchPreview)],
         "CheatSlipsTokenSheet": [.sheet(.cheatSlipsToken)],

@@ -428,6 +428,7 @@ package struct ShellInstaller {
         let signed = signAndInstallApp(framework: framework, titleID: titleID, name: name)
         guard signed.outcome.ok else { return signed.outcome }
         if archive.isEmpty {
+            syncLocalAmiiboIfPresent(titleID: titleID, bundleID: signed.outcome.bundleID)
             var res = signed.outcome
             if !signed.notes.isEmpty { res.message = ([res.message] + signed.notes).joined(separator: "\n") }
             return res
@@ -635,6 +636,7 @@ package struct ShellInstaller {
         let missing = ShellDataParts.toCopy(local: local, device: comparable, splitAbove: splitAbove, partSize: partSize)
         end(Self.checkStageID, checkName, ok: true)
         guard !missing.isEmpty else {
+            syncLocalAmiiboIfPresent(titleID: titleID, bundleID: bundleID)
             outcome.message = fmt(identity != nil && identity == previous ? "shell.dataCurrent" : "shell.dataAlready", deviceName)
             return outcome
         }
@@ -741,6 +743,7 @@ package struct ShellInstaller {
         }
         copyProgress(needed, needed)
         end(Self.copyStageID, copyName, ok: true)
+        syncLocalAmiiboIfPresent(titleID: titleID, bundleID: bundleID)
         return outcome
     }
 

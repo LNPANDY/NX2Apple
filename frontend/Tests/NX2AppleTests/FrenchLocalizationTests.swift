@@ -36,6 +36,7 @@ final class FrenchLocalizationTests: IsolatedDefaultsTestCase {
         "library.section.mac", "library.section.mobile",
         "engine.platform.macOnly", "engine.platform.macIOS", "engine.scope.kws", "engine.scope.noLagKart",
         "savesloc.kind.jksv", "savesloc.kind.jksvTid",
+        "amiibo.menuButton",
     ]
 
     func testNothingIsLeftInEnglishButTheListedNames() {
