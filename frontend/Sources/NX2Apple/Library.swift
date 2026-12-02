@@ -151,10 +151,10 @@ final class GameLibrary: ObservableObject {
     @Published var selectedID: UUID?
     @Published var error: String?
     /// The folders games are looked for in, in the order the player added them (LibraryRoots). The first wins when two hold a game.
-    @Published private(set) var folders: [String] = []
+    @Published var folders: [String] = []
     /// The first root: where a build goes when nothing else was chosen, and what the single-folder code reads.
     var folder: String { folders.first ?? "" }
-    @Published private(set) var scanning = false
+    @Published var scanning = false
     @Published var skippedItems: [SkippedLibraryItem] = []
     @Published var dismissedSkippedPaths: Set<String> = []
     let played = PassthroughSubject<UUID, Never>()
@@ -164,6 +164,10 @@ final class GameLibrary: ObservableObject {
     var keysFile: () -> String = { "" }
     /// Test hook run at the start of each background folder scan pass.
     var onBackgroundScanStart: (@Sendable () -> Void)?
+    var lastScanCompletedAt: Date?
+    var folderWatcher: LibraryFolderWatcher?
+    var shouldAutoRescan: () -> Bool = { true }
+    var autoRescanEnabled = false
     private var scanGeneration = 0
     private var pendingRescanRepo: String?
     private let file: URL
@@ -206,6 +210,7 @@ final class GameLibrary: ObservableObject {
 
     deinit {
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        folderWatcher?.stop()
     }
 
     func artworkState(for game: LibraryGame, building: Bool = false, queued: Bool = false) -> LibraryArtworkState {
@@ -267,6 +272,7 @@ final class GameLibrary: ObservableObject {
         resetSkippedBannerDismissal()
         folders = LibraryRoots.adding(url.path, to: [])
         save()
+        syncFolderWatcher()
         discover()
     }
 
@@ -275,6 +281,7 @@ final class GameLibrary: ObservableObject {
         resetSkippedBannerDismissal()
         folders = LibraryRoots.adding(url.path, to: folders)
         save()
+        syncFolderWatcher()
         discover()
     }
 
@@ -292,6 +299,7 @@ final class GameLibrary: ObservableObject {
                 pendingRescanRepo = pendingRescanRepo ?? RepoLayout.find()
             }
         }
+        syncFolderWatcher()
         save()
     }
 
@@ -500,21 +508,12 @@ final class GameLibrary: ObservableObject {
             DispatchQueue.main.async {
                 if generation == self.scanGeneration {
                     let previousSelection = self.selectedID
+                    let prePrunedPaths = Dictionary(uniqueKeysWithValues: self.games.map { game in
+                        (game.id, game.allMacAppPaths + game.allIPAPaths + [game.iosAppPath].filter { !$0.isEmpty })
+                    })
                     for source in sources {
                         if var existing = self.games.first(where: { $0.titleID == source.titleID }) {
-                            if existing.inputs["base", default: []].isEmpty { existing.inputs = source.inputs }
-                            else {
-                                // Slots the library has empty and the scan fills: an update or DLC added since, or a game
-                                // recorded before the scan climbed out of a "nsp本体" folder (nothing was found beside it then).
-                                for slot in ["update", "dlc", "keys"] where existing.inputs[slot, default: []].isEmpty {
-                                    existing.inputs[slot] = source.inputs[slot] ?? []
-                                }
-                                if existing.sourceFolder.isEmpty || (!source.sourceFolder.isEmpty && URL(fileURLWithPath: existing.sourceFolder).resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: source.sourceFolder).resolvingSymlinksInPath().path + "/")) {
-                                    existing.sourceFolder = source.sourceFolder
-                                }
-                            }
-                            // A name an older scan kept (a raw title ID, a size from the file name) gives way to the one the scan reads now
-                            if existing.name != source.name, LibraryGame.needsBetterName(existing) { existing.name = source.name }
+                            self.reconcileSourceInputs(existing: &existing, with: source)
                             self.upsert(existing)
                         } else { self.upsert(source) }
                     }
@@ -524,6 +523,7 @@ final class GameLibrary: ObservableObject {
                     let knownIDs = Self.knownBaseTitleIDSet(from: self.games.map(\.titleID) + sources.map(\.titleID))
                     self.applySkippedItems(Self.resolveSkippedItems(rawSkipped, knownBaseTitleIDs: knownIDs))
                     self.pruneMissingPaths()
+                    self.pruneStaleSources(scannedRoots: roots, prePrunedPathsByGameID: prePrunedPaths)
                     self.invalidateArtworkStates()
                     let validPrevious = previousSelection.flatMap { id in self.games.contains { $0.id == id } ? id : nil }
                     self.selectedID = validPrevious ?? self.defaultSelectedID()
@@ -533,11 +533,13 @@ final class GameLibrary: ObservableObject {
                     let nextRoots = LibraryRoots.scannable(self.folders).map { URL(fileURLWithPath: $0) }
                     guard !nextRoots.isEmpty else {
                         self.applySkippedItems([])
+                        self.lastScanCompletedAt = Date()
                         self.scanning = false
                         return
                     }
                     self.runDiscoveryPass(roots: nextRoots, repo: nextRepo, generation: self.scanGeneration)
                 } else {
+                    self.lastScanCompletedAt = Date()
                     self.scanning = false
                 }
             }
@@ -787,13 +789,5 @@ final class GameLibrary: ObservableObject {
             applySkippedItems(skippedItems.filter { $0.expectedBaseTitleID != baseUpper })
         }
         return save()
-    }
-
-    static func title(for path: String, repo: String, titleID: String) -> String {
-        if let text = try? String(contentsOfFile: EngineLayout.root(repo) + "/dm/games/" + titleID + "/game.tsv", encoding: .utf8),
-           let row = text.split(separator: "\n").first(where: { $0.hasPrefix("name\t") }) {
-            return String(row.dropFirst(5))
-        }
-        return LibraryGame.cleanedName(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
     }
 }

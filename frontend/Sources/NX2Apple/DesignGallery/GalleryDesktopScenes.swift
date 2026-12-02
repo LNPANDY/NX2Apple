@@ -30,7 +30,7 @@ struct GalleryLauncher {
 /// states, and the sheets' other states. Each one is the real view on the fixture stores (GalleryFixtures).
 enum GalleryDesktopScene: String, CaseIterable {
     // the library
-    case cardEveryState, heroPlay, heroOnDevice, heroRefreshFast, heroRefreshFull, heroSignature, heroResign, heroUnverified
+    case cardEveryState, heroPlay, heroOnDevice, heroRefreshFast, heroRefreshFull, heroSignature, heroResign, heroUnverified, libraryScanning
     case manageMenu, manageMenuPad, noArtwork, consolePrompt, controllerToast, buildJustFinished
     case artworkHero, artworkThumbnail, artworkLoading, artworkOffline, artworkNoScreenshots, artworkWarning, artworkError
     // All games
@@ -67,6 +67,7 @@ enum GalleryDesktopScene: String, CaseIterable {
         case .heroSignature: return "Notice: signature runs out"
         case .heroResign: return "Notice: after renewing the signature"
         case .heroUnverified: return "Hero: profile not verified, help open"
+        case .libraryScanning: return "Library: rescanning folders"
         case .manageMenu: return "Manage menu"
         case .manageMenuPad: return "Manage menu, controller focus"
         case .noArtwork: return "Games without artwork"
@@ -320,6 +321,9 @@ extension GalleryFixtures {
             library.upsert(extra)
             library.selectedID = library.games.first { $0.titleID == extra.titleID }?.id
             return launcher(GalleryLauncher(gallery: LauncherGalleryState(profileHelpOpen: true)))
+        case .libraryScanning:
+            library.setFoldersForGallery([directory.path], scanning: true)
+            return launcher(GalleryLauncher())
         case .manageMenu, .manageMenuPad:
             _ = makeMacApp(for: 0, in: library)
             return launcher(GalleryLauncher(manageOpen: true, padRing: scene == .manageMenuPad))

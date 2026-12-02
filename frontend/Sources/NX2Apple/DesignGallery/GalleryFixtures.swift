@@ -99,7 +99,10 @@ import NXLauncher
         }
         let root: AnyView
         switch scene {
-        case .libraryGames, .libraryFew, .libraryEmpty, .libraryNarrow:
+        case .libraryGames, .libraryNarrow:
+            library.setFoldersForGallery([directory.path])
+            root = AnyView(launcher(.library))
+        case .libraryFew, .libraryEmpty:
             root = AnyView(launcher(.library))
         case .libraryEngineSyncing:
             stores.engineSync.showSyncingForGallery()
@@ -128,6 +131,7 @@ import NXLauncher
             _ = makeMacApp(for: 0, in: library)
             root = AnyView(launcher(.library, launching: true))
         case .allGames:
+            library.setFoldersForGallery([directory.path])
             root = AnyView(launcher(.library, allGames: true))
         case .allGamesSearch:
             root = AnyView(launcher(.library, search: "Lantern"))
