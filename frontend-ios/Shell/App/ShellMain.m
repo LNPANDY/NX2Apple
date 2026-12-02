@@ -611,9 +611,12 @@ static UIView *shell_find_metal_view(UIView *v) {
     return nil;
 }
 static NSTimer *g_stretch_timer;
+static CGAffineTransform g_stretch_set;   // the last transform this code set (zero before the first)
 static void shell_apply_picture_stretch(UIWindow *window) {
     UIView *game = shell_find_metal_view(window.rootViewController.view ?: window);
     if (!game) return;
+    // An engine that draws Stretch itself (seedds/nxnative: front_ios.m scales its game view) owns the transform: leave it alone
+    if (!CGAffineTransformIsIdentity(game.transform) && !CGAffineTransformEqualToTransform(game.transform, g_stretch_set)) return;
     const char *fit = getenv("DM_PICTURE_FIT");
     CGAffineTransform want = CGAffineTransformIdentity;
     CGSize b = game.bounds.size;
@@ -624,7 +627,7 @@ static void shell_apply_picture_stretch(UIWindow *window) {
         want = CGAffineTransformMakeScale(b.width / fw, b.height / fh);
     }
     if (!CGAffineTransformEqualToTransform(game.transform, want)) {
-        game.transform = want;
+        game.transform = want; g_stretch_set = want;
         fprintf(stderr, "shell: picture %s (scale %.3f x %.3f)\n", CGAffineTransformIsIdentity(want) ? "as drawn" : "stretched", want.a, want.d);
     }
 }
