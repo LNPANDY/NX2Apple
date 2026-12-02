@@ -1315,13 +1315,14 @@ def main(argv: list[str] | None = None) -> int:
             repo / 'dm/ios/Sources/CloudSaves.m',
             repo / 'dm/ios/Sources/DataBookmark.m',
             HERE / 'ios/Launcher.m',
+            HERE / 'ios/CheatScanner.m',
             es,
         ]
         for p in shell_ios_files:
             if not p.is_file():
                 die(f'missing framework source: {p}')
             files.append(p.resolve())
-        for extra_inc in (repo / 'dm/ios/Sources', repo / 'dm/ios/framework'):
+        for extra_inc in (repo / 'dm/ios/Sources', repo / 'dm/ios/framework', HERE / 'ios'):
             ri = extra_inc.resolve()
             if ri not in incs:
                 incs.append(ri)
@@ -1346,6 +1347,7 @@ def main(argv: list[str] | None = None) -> int:
                     repo / 'dm/ios/Sources',
                     repo / 'dm/ios/framework',
                     HERE / 'ios/Launcher.m',
+                    HERE / 'ios/CheatScanner.m',
                 )
                 if p.exists()
             ]
@@ -1365,8 +1367,12 @@ def main(argv: list[str] | None = None) -> int:
         ios_sources = sorted((repo / 'dm/ios/Sources').glob('*.m'))
         files += [p.resolve() for p in ios_sources]
         files.append((HERE / 'ios/Launcher.m').resolve())
+        files.append((HERE / 'ios/CheatScanner.m').resolve())
         files.append(es.resolve())
-    # our Launcher.m replaces Launcher.swift / GameMenu.swift and stubs the remaining Swift @_cdecl entry points
+        win_ios_inc = (HERE / 'ios').resolve()
+        if win_ios_inc not in incs:
+            incs.append(win_ios_inc)
+    # Launcher.m + CheatScanner.m replace Launcher.swift / GameMenu.swift / GameMenuCheats.swift on Windows
     frameworks = framework_list(sdk, files)
     if framework_only:
         for req_fw in ('UIKit', 'UserNotifications'):

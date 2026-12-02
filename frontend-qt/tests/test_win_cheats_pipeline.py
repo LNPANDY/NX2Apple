@@ -77,7 +77,10 @@ class WinCheatsPackagingTests(unittest.TestCase):
         src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
         self.assertIn('nspb_cheats_submenu', src)
         self.assertIn('DM_CHEATS_MENU_TEXT', src)
+        self.assertIn('memoryScannerMenu', src)
+        self.assertIn('nspb_cheat_scanner_open', src)
         self.assertIn('dm_cheat_scanner_teardown', src)
+        self.assertIn('nspb_cheat_scanner_teardown()', src)
         required_externs = (
             'dm_cheats_found',
             'dm_cheats_ncheats',
@@ -97,6 +100,80 @@ class WinCheatsPackagingTests(unittest.TestCase):
             hdr = dm_h.read_text(encoding='utf-8', errors='replace')
             for sym in required_externs:
                 self.assertIn(sym, hdr, f'dm.h missing symbol {sym} referenced by Launcher.m')
+
+    def test_win_cheat_scanner_wired_to_build_app_and_localized_keys(self) -> None:
+        scanner_h = ROOT / 'frontend-qt/nspb_qt/win/ios/CheatScanner.h'
+        scanner_m = ROOT / 'frontend-qt/nspb_qt/win/ios/CheatScanner.m'
+        self.assertTrue(scanner_h.is_file(), 'missing CheatScanner.h')
+        self.assertTrue(scanner_m.is_file(), 'missing CheatScanner.m')
+
+        src = scanner_m.read_text(encoding='utf-8')
+        launcher_src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
+        combined = src + '\n' + launcher_src
+
+        # Wired into framework compile, gen_objc_namespace scan, and standalone compile
+        build_app_src = (ROOT / 'frontend-qt/nspb_qt/win/build_app.py').read_text(encoding='utf-8')
+        self.assertGreaterEqual(
+            build_app_src.count("HERE / 'ios/CheatScanner.m'"),
+            3,
+            'CheatScanner.m must be included in framework sources, objc_namespace scan, and standalone sources',
+        )
+
+        # Matches every scanner bridge symbol declared in DmGameMenu.h
+        scanner_syms = (
+            'dm_menu_cheats_can_save',
+            'dm_menu_cheats_build_id',
+            'dm_menu_scan_start',
+            'dm_menu_scan_refine',
+            'dm_menu_scan_count',
+            'dm_menu_scan_get',
+            'dm_menu_scan_write',
+            'dm_menu_scan_append_cheat',
+            'dm_menu_scan_reset',
+            'dm_menu_present_view_controller',
+        )
+        for sym in scanner_syms:
+            self.assertIn(sym, src, f'CheatScanner.m missing scanner bridge symbol {sym}')
+        menu_h = ROOT / 'engine/dm/ios/Sources/DmGameMenu.h'
+        if menu_h.is_file():
+            hdr = menu_h.read_text(encoding='utf-8', errors='replace')
+            for sym in scanner_syms:
+                self.assertIn(sym, hdr, f'DmGameMenu.h missing symbol {sym} referenced by CheatScanner.m')
+
+        # Covers every localized key emitted by ShellCheatsMenuText (DM_CHEATS_MENU_TEXT)
+        shell_menu_swift = ROOT / 'frontend-ios/Sources/ShellHost/ShellInGameMenu.swift'
+        swift_src = shell_menu_swift.read_text(encoding='utf-8')
+        m = re.search(r'public struct ShellCheatsMenuText[^{]*\{(.*?)\n\s*public static func build', swift_src, re.S)
+        self.assertIsNotNone(m, 'could not locate ShellCheatsMenuText fields')
+        assert m is not None
+        swift_keys = re.findall(r'public let ([A-Za-z0-9_]+)\s*:\s*String', m.group(1))
+        self.assertGreaterEqual(len(swift_keys), 35)
+        for key in swift_keys:
+            self.assertIn(f'@"{key}"', combined, f'Windows ObjC scanner/menu missing DM_CHEATS_MENU_TEXT key {key}')
+
+    def test_launcher_m_exposes_shared_shell_in_game_menu_parity(self) -> None:
+        src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
+        for token in (
+            'DM_SHELL_MENU',
+            'DM_ENV_FILE_KEYS',
+            'dm_tv_connected',
+            'initWithSuiteName:',
+            'nspb_current_shell_menu',
+            'nspb_shell_menu_row',
+            'dm_menu_cheat_flags',
+            'dm_menu_cheat_section',
+        ):
+            self.assertIn(token, src, f'Launcher.m missing shared-shell in-game menu token {token}')
+
+        # Every live env declared by ShellInGameMenu.allowedEnvs must be whitelisted in Launcher.m
+        shell_menu_swift = (ROOT / 'frontend-ios/Sources/ShellHost/ShellInGameMenu.swift').read_text(encoding='utf-8')
+        m = re.search(r'public static let allowedEnvs:\s*\[String\]\s*=\s*\[(.*?)\]', shell_menu_swift, re.S)
+        self.assertIsNotNone(m, 'could not locate ShellInGameMenu.allowedEnvs')
+        assert m is not None
+        allowed_envs = re.findall(r'"(DM_[A-Z0-9_]+)"', m.group(1))
+        self.assertGreaterEqual(len(allowed_envs), 6)
+        for env in allowed_envs:
+            self.assertIn(f'@"{env}"', src, f'Launcher.m missing DM_SHELL_MENU allowlist env {env}')
 
     def test_launcher_m_exposes_in_game_amiibo_submenu_and_keeps_bridge(self) -> None:
         src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')

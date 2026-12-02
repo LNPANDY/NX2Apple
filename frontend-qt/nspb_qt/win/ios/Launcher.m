@@ -613,6 +613,7 @@ extern int dm_cheats_master(void);
 extern void dm_cheats_master_set(int on);
 extern int dm_cheat_baked_kind_at(int i);
 
+#import "CheatScanner.h"
 #if __has_include("DmGameMenu.h")
 #import "DmGameMenu.h"
 #else
@@ -630,6 +631,9 @@ extern bool dm_menu_has_nfp(void);
 extern bool dm_menu_amiibo_name(char *out, int cap);
 extern void dm_menu_amiibo_remove(void);
 extern void dm_menu_amiibo_pick(const DmAmiiboAlertText *text);
+extern bool dm_tv_connected(void);
+extern int dm_menu_cheat_flags(int i);
+extern const char *dm_menu_cheat_section(int i);
 #endif
 
 static NSString *nspb_menu_json_text(const char *env_name, NSString *key, NSString *fallback) {
@@ -704,66 +708,117 @@ static UIMenu *nspb_amiibo_submenu(void) {
     return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:@[def]];
 }
 
-static UIMenu *nspb_cheats_submenu(void) {
-    if (!dm_cheats_found()) return nil;
-    int count = dm_cheats_ncheats();
-    if (count <= 0) return nil;
+static NSString *nspb_compact_cheat_reason(const char *rawWhy, int bakedKind, int kind,
+                                           NSString *needsBakeSub, NSString *unavailSub) {
+    NSString *s = (rawWhy && *rawWhy)
+        ? [@(rawWhy) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+        : @"";
+    if (s.length >= 2 && [s hasPrefix:@"("] && [s hasSuffix:@")"]) {
+        s = [[s substringWithRange:NSMakeRange(1, s.length - 2)]
+             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    }
+    if (s.length > 48) {
+        s = [[s substringToIndex:47] stringByAppendingString:@"…"];
+    }
+    if (bakedKind == 3) return s.length ? s : needsBakeSub;
+    if (kind == 2) return s.length ? s : unavailSub;
+    return s.length ? s : nil;
+}
 
-    NSString *title = nspb_cheats_menu_text(@"cheatsTitle", @"Cheats");
-    NSString *masterTitle = nspb_cheats_menu_text(@"masterSwitch", @"Enable All Cheats");
+static NSArray<UIMenuElement *> *nspb_build_cheats_elements(void) {
+    NSString *scannerTitle = nspb_cheats_menu_text(@"memoryScannerMenu", @"Memory Scanner…");
+    UIAction *scanAct = [UIAction actionWithTitle:scannerTitle
+                                            image:[UIImage systemImageNamed:@"magnifyingglass"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction *__unused act) {
+        nspb_cheat_scanner_open();
+    }];
+    NSMutableArray<UIMenuElement *> *topChildren = [NSMutableArray arrayWithObject:scanAct];
+
+    BOOL loaded = dm_cheats_found() != 0;
+    int count = loaded ? dm_cheats_ncheats() : 0;
+    BOOL masterOn = NO;
+    if (loaded && count > 0) {
+        NSString *masterTitle = nspb_cheats_menu_text(@"masterSwitch", @"Enable All Cheats");
+        masterOn = dm_cheats_master() != 0;
+        UIAction *masterAct = [UIAction actionWithTitle:masterTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            dm_cheats_master_set(dm_cheats_master() ? 0 : 1);
+        }];
+        masterAct.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [topChildren addObject:masterAct];
+    }
+
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:topChildren]];
+    if (!loaded || count <= 0) return children;
+
     NSString *masterSub = nspb_cheats_menu_text(@"masterSubtitle", @"Always on");
     NSString *needsBakeSub = nspb_cheats_menu_text(@"needsBuilderBake", @"Needs builder bake");
     NSString *unavailSub = nspb_cheats_menu_text(@"unavailable", @"Unavailable");
 
-    BOOL masterOn = dm_cheats_master() != 0;
-    UIAction *masterAct = [UIAction actionWithTitle:masterTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
-        dm_cheats_master_set(masterOn ? 0 : 1);
-    }];
-    masterAct.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+    NSString *currentSection = nil;
+    NSMutableArray<UIMenuElement *> *currentItems = [NSMutableArray array];
+    void (^flushGroup)(void) = ^{
+        if (!currentItems.count) return;
+        [children addObject:[UIMenu menuWithTitle:(currentSection ?: @"")
+                                            image:nil
+                                       identifier:nil
+                                          options:UIMenuOptionsDisplayInline
+                                         children:[currentItems copy]]];
+        [currentItems removeAllObjects];
+    };
 
-    NSMutableArray<UIMenuElement *> *entries = [NSMutableArray array];
     for (int i = 0; i < count; i++) {
         int kind = dm_cheat_kind_at(i);
-        if (kind == 3) continue; // section header / label
-        const char *cname = dm_cheat_name_at(i);
-        if (!cname || !*cname) continue;
-        NSString *name = @(cname);
+        int flags = dm_menu_cheat_flags(i);
         int baked = dm_cheat_baked_kind_at(i);
-        if (kind == 1) {
-            UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
-            a.attributes = UIMenuElementAttributesDisabled;
-            a.state = masterOn ? UIMenuElementStateOn : UIMenuElementStateOff;
-            if ([a respondsToSelector:@selector(setSubtitle:)]) a.subtitle = masterSub;
-            [entries addObject:a];
-            continue;
+        const char *cname = dm_cheat_name_at(i);
+        NSString *name = (cname && *cname) ? @(cname) : @"";
+        BOOL isLabel = (kind == 3);
+        BOOL isSectionMarker = (flags & (2 | 4)) != 0;
+        if (isLabel && (isSectionMarker || !name.length)) continue;
+        if (!name.length) continue;
+
+        const char *csec = dm_menu_cheat_section(i);
+        NSString *sec = (csec && *csec) ? @(csec) : @"";
+        if (currentSection == nil || ![currentSection isEqualToString:sec]) {
+            flushGroup();
+            currentSection = sec;
         }
-        if (kind == 2 || baked == 3) {
-            UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
-            a.attributes = UIMenuElementAttributesDisabled;
-            if ([a respondsToSelector:@selector(setSubtitle:)]) {
-                const char *why = dm_cheat_why_at(i);
-                if (baked == 3) a.subtitle = needsBakeSub;
-                else if (why && *why) a.subtitle = @(why);
-                else a.subtitle = unavailSub;
-            }
-            [entries addObject:a];
-            continue;
+
+        BOOL isMaster = (kind == 1);
+        BOOL isDisabled = isLabel || isMaster || (kind == 2) || (baked == 3);
+        UIMenuElementState state = UIMenuElementStateOff;
+        if (isMaster) {
+            state = UIMenuElementStateOn;
+        } else if (!isLabel && kind != 2 && baked != 3) {
+            state = dm_cheat_on_at(i) ? UIMenuElementStateOn : UIMenuElementStateOff;
         }
+
         int idx = i;
         UIAction *a = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
-            dm_cheat_toggle(idx);
+            if (!isDisabled) dm_cheat_toggle(idx);
         }];
-        a.state = dm_cheat_on_at(i) ? UIMenuElementStateOn : UIMenuElementStateOff;
-        if (!masterOn) a.attributes = UIMenuElementAttributesDisabled;
-        [entries addObject:a];
-    }
+        a.state = state;
+        if (isDisabled) a.attributes = UIMenuElementAttributesDisabled;
 
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[masterAct]]];
-    if (entries.count) {
-        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:entries]];
+        NSString *sub = nil;
+        if (isMaster) sub = masterSub;
+        else if (!isLabel) sub = nspb_compact_cheat_reason(dm_cheat_why_at(i), baked, kind, needsBakeSub, unavailSub);
+        if (sub.length && [a respondsToSelector:@selector(setSubtitle:)]) a.subtitle = sub;
+
+        [currentItems addObject:a];
     }
-    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:children];
+    flushGroup();
+    return children;
+}
+
+static UIMenu *nspb_cheats_submenu(void) {
+    NSString *title = nspb_cheats_menu_text(@"cheatsTitle", @"Cheats");
+    UIDeferredMenuElement *def = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+        done(nspb_build_cheats_elements());
+    }];
+    return [UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:@[def]];
 }
 
 static NspbModel *g_game_menu_model;
@@ -825,6 +880,128 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     return sub;
 }
 
+static NSSet<NSString *> *nspb_shell_menu_allowlist(void) {
+    static NSSet<NSString *> *s_allow;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        s_allow = [NSSet setWithArray:@[
+            @"DM_OPMODE",
+            @"DM_PICTURE_FIT",
+            @"DM_ROTATION",
+            @"DM_SHOW_FPS",
+            @"DM_AUDIO_MIX",
+            @"DM_METAL_HUD",
+        ]];
+    });
+    return s_allow;
+}
+
+static NSDictionary *nspb_current_shell_menu(void) {
+    const char *raw = getenv("DM_SHELL_MENU");
+    if (!raw || !*raw) return nil;
+    NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
+    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![obj isKindOfClass:NSDictionary.class]) return nil;
+    id items = obj[@"items"];
+    if (![items isKindOfClass:NSArray.class]) return nil;
+    return (NSDictionary *)obj;
+}
+
+static BOOL nspb_shell_item_accepts(NSDictionary *item, NSString *value) {
+    if (!value) return NO;
+    NSString *kind = [item[@"kind"] isKindOfClass:NSString.class] ? item[@"kind"] : @"";
+    if ([kind isEqualToString:@"toggle"]) {
+        NSString *on = [item[@"onValue"] isKindOfClass:NSString.class] ? item[@"onValue"] : @"1";
+        NSString *off = [item[@"offValue"] isKindOfClass:NSString.class] ? item[@"offValue"] : @"0";
+        return [value isEqualToString:on] || [value isEqualToString:off];
+    }
+    if ([kind isEqualToString:@"choice"]) {
+        id opts = item[@"options"];
+        if (![opts isKindOfClass:NSArray.class]) return NO;
+        for (id o in (NSArray *)opts) {
+            if ([o isKindOfClass:NSArray.class] && [(NSArray *)o count] >= 2 &&
+                [[(NSArray *)o objectAtIndex:0] isKindOfClass:NSString.class] &&
+                [[(NSArray *)o objectAtIndex:0] isEqualToString:value]) {
+                return YES;
+            }
+        }
+    }
+    return NO;
+}
+
+static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *item, NSSet<NSString *> *fixedKeys) {
+    NSString *env = item[@"env"];
+    NSString *kind = item[@"kind"];
+    NSString *label = item[@"label"];
+    NSString *effDefault = [item[@"effectiveDefault"] isKindOfClass:NSString.class] ? item[@"effectiveDefault"] : @"";
+    if (![env isKindOfClass:NSString.class] || ![kind isKindOfClass:NSString.class] || ![label isKindOfClass:NSString.class]) {
+        return nil;
+    }
+
+    const char *rawEnv = getenv(env.UTF8String);
+    NSString *envVal = rawEnv ? @(rawEnv) : nil;
+    NSString *initialNow = (envVal && nspb_shell_item_accepts(item, envVal)) ? envVal : effDefault;
+    BOOL tvLocked = [env isEqualToString:@"DM_OPMODE"] && dm_tv_connected();
+    NSString *now = tvLocked ? @"1" : initialNow;
+    BOOL isFixed = [fixedKeys containsObject:env];
+    UIMenuElementAttributes attrs = (isFixed || tvLocked) ? UIMenuElementAttributesDisabled : 0;
+
+    void (^pick)(NSString *) = ^(NSString *v) {
+        setenv(env.UTF8String, v.UTF8String, 1);
+        dm_setting_live(env.UTF8String, v.UTF8String);
+        if (suiteName.length) {
+            NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
+            NSString *key = [@"launcher." stringByAppendingString:env];
+            if ([v isEqualToString:effDefault]) [defaults removeObjectForKey:key];
+            else [defaults setObject:v forKey:key];
+        }
+        fprintf(stderr, "launcher: %s=%s (in-game menu)\n", env.UTF8String, v.UTF8String);
+    };
+
+    if ([kind isEqualToString:@"toggle"]) {
+        NSString *on = [item[@"onValue"] isKindOfClass:NSString.class] ? item[@"onValue"] : @"1";
+        NSString *off = [item[@"offValue"] isKindOfClass:NSString.class] ? item[@"offValue"] : @"0";
+        NSString *next = [now isEqualToString:on] ? off : on;
+        UIAction *a = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            pick(next);
+        }];
+        a.attributes = attrs;
+        a.state = [now isEqualToString:on] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        if (isFixed && [a respondsToSelector:@selector(setSubtitle:)]) {
+            a.subtitle = nspb_game_menu_text(3, @"Set in env.txt");
+        }
+        return a;
+    }
+
+    id rawOpts = item[@"options"];
+    if (![rawOpts isKindOfClass:NSArray.class]) return nil;
+    NSString *current = now;
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    for (id o in (NSArray *)rawOpts) {
+        if (![o isKindOfClass:NSArray.class] || [(NSArray *)o count] < 2) continue;
+        id vObj = [(NSArray *)o objectAtIndex:0];
+        id tObj = [(NSArray *)o objectAtIndex:1];
+        if (![vObj isKindOfClass:NSString.class] || ![tObj isKindOfClass:NSString.class]) continue;
+        NSString *val = (NSString *)vObj;
+        NSString *title = (NSString *)tObj;
+        if ([val isEqualToString:now]) current = title;
+        UIAction *a = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            pick(val);
+        }];
+        a.attributes = attrs;
+        a.state = [val isEqualToString:now] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:a];
+    }
+    UIMenu *sub = [UIMenu menuWithTitle:label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
+    if (isFixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
+        NSString *tpl = nspb_game_menu_text(4, @"%@, set in env.txt");
+        sub.subtitle = [tpl containsString:@"%@"]
+            ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
+            : [NSString stringWithFormat:@"%@, %@", current, tpl];
+    }
+    return sub;
+}
+
 static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     NSArray<NSString *> *names = @[@"2D", @"3D", nspb_game_menu_text(2, @"Tap")];
     NSMutableArray<UIAction *> *layouts = [NSMutableArray array];
@@ -840,6 +1017,7 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
     BOOL placed = NO;
     NspbModel *m = g_game_menu_model;
+    NSDictionary *shell = m ? nil : nspb_current_shell_menu();
     if (m) {
         for (NSString *section in m.sections) {
             NSMutableArray<UIMenuElement *> *rows = [NSMutableArray array];
@@ -857,6 +1035,33 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
             if (rows.count) {
                 [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows]];
             }
+        }
+    } else if (shell) {
+        const char *fixedRaw = getenv("DM_ENV_FILE_KEYS");
+        NSMutableSet<NSString *> *fixedSet = [NSMutableSet set];
+        if (fixedRaw && *fixedRaw) {
+            for (NSString *tok in [@(fixedRaw) componentsSeparatedByString:@" "]) {
+                if (tok.length) [fixedSet addObject:tok];
+            }
+        }
+        NSString *suiteName = [shell[@"suiteName"] isKindOfClass:NSString.class] ? shell[@"suiteName"] : @"";
+        NSSet<NSString *> *allow = nspb_shell_menu_allowlist();
+        NSMutableArray<UIMenuElement *> *rows = [NSMutableArray array];
+        for (id itemObj in (NSArray *)shell[@"items"]) {
+            if (![itemObj isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary *it = (NSDictionary *)itemObj;
+            NSString *env = [it[@"env"] isKindOfClass:NSString.class] ? it[@"env"] : nil;
+            NSString *kind = [it[@"kind"] isKindOfClass:NSString.class] ? it[@"kind"] : nil;
+            if (!env || !kind || ![allow containsObject:env]) continue;
+            if (!([kind isEqualToString:@"choice"] || [kind isEqualToString:@"toggle"])) continue;
+            if (!dm_setting_live(env.UTF8String, NULL)) continue;
+            UIMenuElement *row = nspb_shell_menu_row(suiteName, it, fixedSet);
+            if (row) [rows addObject:row];
+        }
+        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]]];
+        placed = YES;
+        if (rows.count) {
+            [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows]];
         }
     }
     if (!placed) {
@@ -880,7 +1085,9 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
 
 __attribute__((used, visibility("default")))
 void *dm_game_menu(void) {
-    NSString *title = g_game_menu_model ? nspb_game_menu_text(0, @"More settings on the start screen") : @"";
+    NSString *title = (g_game_menu_model || nspb_current_shell_menu())
+        ? nspb_game_menu_text(0, @"More settings on the start screen")
+        : @"";
     UIDeferredMenuElement *def = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
         done(nspb_game_menu_items());
     }];
@@ -888,15 +1095,18 @@ void *dm_game_menu(void) {
     return (void *)CFBridgingRetain(menu);
 }
 
-#pragma mark - Swift stubs
+#pragma mark - Swift bridges and stubs
 
-// PrewarmUpload.swift and GameMenuCheats.swift are not compiled on Windows, so direct calls
-// from front_ios.m need empty stubs in both standalone app and DmShellGame framework builds.
+// PrewarmUpload.swift is not compiled on Windows, so its direct call from front_ios.m needs an
+// empty stub. CheatScanner.m implements the full Objective-C port of GameMenuCheats.swift's
+// memory value scanner panel and teardown path.
 __attribute__((used))
 void dm_prewarm_upload_schedule(void) {}
 
 __attribute__((used))
-void dm_cheat_scanner_teardown(void) {}
+void dm_cheat_scanner_teardown(void) {
+    nspb_cheat_scanner_teardown();
+}
 
 #ifndef DM_SHELL_FRAMEWORK
 #pragma mark - entry point
