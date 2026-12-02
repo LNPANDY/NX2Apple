@@ -189,9 +189,12 @@ import NXModel
                              "DM_TEAM_ID": "T", "DM_XCODE_DERIVED_DATA": root + "/derived-data", "FONT_PY": "/py",
                              "PATH": "/opt/homebrew/bin:/usr/bin", "HOME": "/h", "USER": "u", "LANG": "en_US.UTF-8"])
         let build = ["/x", "xcodebuild", "-project", root + "/project/DmShell.xcodeproj", "-scheme", "DmShell", "-configuration", "Release",
-                     "-destination", "id=D", "-derivedDataPath", root + "/derived-data", "-allowProvisioningUpdates", "DEVELOPMENT_TEAM=T"]
-        XCTAssertEqual(ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: "org.nxnative.shell"),
-                       build + ["PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell", "build"])
+                     "-destination", "id=D", "-derivedDataPath", root + "/derived-data",
+                     "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration", "DEVELOPMENT_TEAM=T"]
+        let defaultBuild = ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: "org.nxnative.shell")
+        XCTAssertEqual(defaultBuild, build + ["PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell", "build"])
+        XCTAssertTrue(defaultBuild.contains("-allowProvisioningUpdates"))
+        XCTAssertTrue(defaultBuild.contains("-allowProvisioningDeviceRegistration"))
         XCTAssertEqual(ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: ShellLibrary.teamVariant(team: "T")),
                        build + ["PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell.T", "build"])
         XCTAssertEqual(ShellInstall.installCommand(xcrun: "/x", device: "D", app: ShellInstall.appPath(root: root)),
@@ -1365,6 +1368,8 @@ import NXModel
         let log = Array(calls.dropFirst(before))
         let build = try XCTUnwrap(log.first { $0.hasPrefix("xcodebuild") })
         XCTAssertTrue(build.contains("-project \(f.root)/project/DmShell.xcodeproj -scheme DmShell"), build)
+        XCTAssertTrue(build.contains("-allowProvisioningUpdates"), build)
+        XCTAssertTrue(build.contains("-allowProvisioningDeviceRegistration"), build)
         XCTAssertTrue(build.contains("PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell build"), build)
         XCTAssertEqual(log.filter { $0.hasPrefix("devicectl device install app") }.count, 1)
         XCTAssertTrue(log.allSatisfy { !$0.contains("--remove-existing-content") })

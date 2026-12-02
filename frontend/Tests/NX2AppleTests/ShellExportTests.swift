@@ -43,7 +43,7 @@ import NXModel
                                "PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                                "CODE_SIGN_IDENTITY=", "build"])
         // no team, no device, no provisioning
-        XCTAssertFalse(build.contains { $0.hasPrefix("DEVELOPMENT_TEAM") || $0 == "-allowProvisioningUpdates" || $0.hasPrefix("id=") })
+        XCTAssertFalse(build.contains { $0.hasPrefix("DEVELOPMENT_TEAM") || $0 == "-allowProvisioningUpdates" || $0 == "-allowProvisioningDeviceRegistration" || $0.hasPrefix("id=") })
         XCTAssertEqual(ShellInstall.entitlementsPath(root: root), root + "/project/Gen/DmShell.entitlements")
         let stagedApp = root + "/export/stage/Payload/DmShell.app"
         XCTAssertEqual(ShellInstall.entitlementsCommand(app: stagedApp, entitlements: "/e.plist"),
@@ -185,7 +185,7 @@ import NXModel
 
         let xcodebuild = try XCTUnwrap(calls.first { $0.hasPrefix("xcodebuild") })
         XCTAssertTrue(xcodebuild.contains("CODE_SIGNING_ALLOWED=NO") && xcodebuild.contains("-target DmShell") && xcodebuild.contains("-sdk iphoneos"), xcodebuild)
-        XCTAssertFalse(xcodebuild.contains("DEVELOPMENT_TEAM") || xcodebuild.contains("-allowProvisioningUpdates"), xcodebuild)
+        XCTAssertFalse(xcodebuild.contains("DEVELOPMENT_TEAM") || xcodebuild.contains("-allowProvisioningUpdates") || xcodebuild.contains("-allowProvisioningDeviceRegistration"), xcodebuild)
         XCTAssertFalse(calls.contains { $0.hasPrefix("devicectl") }, "no device is asked")
         XCTAssertFalse(fm.fileExists(atPath: ShellInstall.derivedData(root: f.root)), "the install's derived data stays untouched")
         XCTAssertFalse(fm.fileExists(atPath: ShellInstall.exportStage(root: f.root)), "the stage folder is removed")
