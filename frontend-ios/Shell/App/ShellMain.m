@@ -6,6 +6,7 @@
 // framework's dm_glue_present_game(), which shows front_ios.m's game view and starts dm_main on the big-stack thread.
 // When the player quits from the in-game prompt, dm_shell_return_to_library() restores the framework's writable data segments and returns the window to the library.
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 @import GameController;
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
@@ -600,6 +601,44 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     return NULL;
 }
 
+// Picture: Stretch (DM_PICTURE_FIT=stretch). The engine knows Fit and Fill; for any other value it draws Fit, a 16:9 picture
+// fitted inside the drawable with black bars. Stretch scales the game's Metal view, non-uniformly, so that fitted picture covers
+// the whole screen and the bars fall outside it. Only the Metal view is scaled; overlays (touch controls, menus) are not.
+// Landscape only (portrait has its own 4:3 frame, DM_SCREEN_ASPECT). It is re-checked twice a second so a change from the in-game menu, a rotation or a new screen shape applies at once.
+static UIView *shell_find_metal_view(UIView *v) {
+    if ([v.layer isKindOfClass:[CAMetalLayer class]]) return v;
+    for (UIView *sub in v.subviews) { UIView *m = shell_find_metal_view(sub); if (m) return m; }
+    return nil;
+}
+static NSTimer *g_stretch_timer;
+static void shell_apply_picture_stretch(UIWindow *window) {
+    UIView *game = shell_find_metal_view(window.rootViewController.view ?: window);
+    if (!game) return;
+    const char *fit = getenv("DM_PICTURE_FIT");
+    CGAffineTransform want = CGAffineTransformIdentity;
+    CGSize b = game.bounds.size;
+    if (fit && strcmp(fit, "stretch") == 0 && b.width > b.height && b.height > 0) {   // landscape only: portrait keeps its own frame
+        CGFloat aspect = 16.0 / 9.0;
+        CGFloat fw = b.width, fh = b.width / aspect;              // the engine's Fit rectangle inside the view
+        if (fh > b.height) { fh = b.height; fw = b.height * aspect; }
+        want = CGAffineTransformMakeScale(b.width / fw, b.height / fh);
+    }
+    if (!CGAffineTransformEqualToTransform(game.transform, want)) {
+        game.transform = want;
+        fprintf(stderr, "shell: picture %s (scale %.3f x %.3f)\n", CGAffineTransformIsIdentity(want) ? "as drawn" : "stretched", want.a, want.d);
+    }
+}
+static void shell_arm_picture_stretch(UIWindow *window) {
+    [g_stretch_timer invalidate];
+    __weak UIWindow *weakWindow = window;
+    g_stretch_timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
+        UIWindow *w = weakWindow;
+        if (!w || !g_boot_ok) { [t invalidate]; return; }
+        shell_apply_picture_stretch(w);
+    }];
+    shell_apply_picture_stretch(window);
+}
+
 void dm_shell_present_game(void) {
     UIWindow *window = shell_key_window();
     if (!window || !g_present) { fprintf(stderr, "[RED] shell: no window for the game view\n"); return; }
@@ -607,6 +646,7 @@ void dm_shell_present_game(void) {
     g_present((__bridge void *)window);
     dc_arm_observers();
     shell_sync_focus();
+    shell_arm_picture_stretch(window);
 }
 
 const char *dm_shell_active_game_id(void) {
