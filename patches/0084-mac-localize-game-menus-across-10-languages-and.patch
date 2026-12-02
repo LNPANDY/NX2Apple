@@ -10,8 +10,8 @@ Issue: none
 ---
  dm/gfx/nvn/nvn_mtl.m                    |   13 +-
  dm/host/controllers_mac.m               |    7 +-
- dm/host/front_mac.m                     |   65 +-
- dm/host/front_mac_live_settings_mac.inc |  385 ++++++
+ dm/host/front_mac.m                     |  119 +-
+ dm/host/front_mac_live_settings_mac.inc |  407 ++++++
  dm/host/front_mac_settings.h            |   86 ++
  dm/host/hle.h                           |    2 +
  dm/host/hle_audio.c                     |    7 +-
@@ -24,7 +24,7 @@ Issue: none
  dm/mac/mac_menu_l10n.json               | 1512 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |    3 +-
  dm/tools/tests/test_nsp_mac_app.py      |   15 +-
- 16 files changed, 3555 insertions(+), 52 deletions(-)
+ 16 files changed, 3632 insertions(+), 51 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -32,10 +32,10 @@ Issue: none
  create mode 100644 dm/mac/mac_menu_l10n.json
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 087ce0e..349dcbf 100644
+index b17120b..41f6ac5 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -27166,17 +27166,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
+@@ -27023,17 +27023,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
  // Picture Fill on the Mac (DM_PICTURE_FIT=fill; on iOS front_ios.m sizes the view larger than the screen instead):
  // the picture covers the whole drawable and its edges are cropped, narrowing the source rectangle r to the drawable's
  // shape about its centre. A 16:9 game on a 16:10 screen loses about 5.5 % at each side and keeps its proportions.
@@ -105,7 +105,7 @@ index 106f0d2..df7ad9e 100644
  void front_controllers_start(void) {
      g_devices=[NSMutableArray array]; g_maps=[NSMutableDictionary dictionary];
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 504229c..4c380be 100644
+index 504229c..d8df036 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -14,11 +14,16 @@
@@ -121,7 +121,7 @@ index 504229c..4c380be 100644
 +#import "mac_menu_l10n.h"
 +#import "front_mac_settings.h"
 +void mtl_set_present_fill(int fill); uint64_t mtl_present_count(void);
-+static int picture_fill_enabled(void); static void dm_mac_hdr_save_choice(int mode); static void dm_mac_hud_env_init(void); static void dm_mac_hud_init(CAMetalLayer *layer); static void dm_mac_fps_init(void); static void dm_mac_amiibo_open_panel(void); static void dm_mac_menu_finalize(NSMenu *bar);
++static int picture_fill_enabled(void); static void dm_mac_hdr_save_choice(int mode); static void dm_mac_hud_env_init(void); static void dm_mac_hud_init(CAMetalLayer *layer); static void dm_mac_fps_init(void); static NSString *dm_mac_amiibo_dir(void); static void dm_mac_amiibo_scan_path(NSString *path); static void dm_mac_amiibo_open_panel(void); static void dm_mac_menu_finalize(NSMenu *bar);
  #include "dm_input.h"
  #include "front.h"
  #include "hle.h"
@@ -182,12 +182,11 @@ index 504229c..4c380be 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1193,22 +1186,9 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1193,21 +1186,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
-+    dm_mac_l10n_apply(menu);
- }
+-}
 -- (void)scanAmiibo:(NSMenuItem *)it {
 -    (void)it; NSOpenPanel *panel = [NSOpenPanel openPanel];
 -    panel.message = @"Choose an amiibo dump (.bin)"; panel.allowsMultipleSelection = NO; panel.canChooseDirectories = NO;
@@ -200,14 +199,69 @@ index 504229c..4c380be 100644
 -            a.informativeText = rc < 0 ? @"Remove the current amiibo or wait for the game to finish reading it before scanning another."
 -                                       : @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).";
 -            [a runModal];
--        }
++    NSString *amiiboDir = dm_mac_amiibo_dir();
++    if (amiiboDir.length > 0) {
++        NSArray<NSURL *> *entries = [NSFileManager.defaultManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:amiiboDir isDirectory:YES]
++                                                                includingPropertiesForKeys:@[NSURLIsRegularFileKey]
++                                                                                   options:NSDirectoryEnumerationSkipsHiddenFiles
++                                                                                     error:nil];
++        NSMutableArray<NSURL *> *bins = [NSMutableArray array];
++        for (NSURL *u in entries) {
++            if (![u.pathExtension.lowercaseString isEqualToString:@"bin"]) continue;
++            NSNumber *isReg = nil;
++            [u getResourceValue:&isReg forKey:NSURLIsRegularFileKey error:nil];
++            if (isReg && !isReg.boolValue) continue;
++            [bins addObject:u];
+         }
 -    }];
--}
++        [bins sortUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
++            return [a.lastPathComponent localizedCaseInsensitiveCompare:b.lastPathComponent];
++        }];
++        if (bins.count > 0) {
++            [menu addItem:[NSMenuItem separatorItem]];
++            if (bins.count <= 25) {
++                for (NSURL *u in bins) {
++                    NSMenuItem *it = [menu addItemWithTitle:u.URLByDeletingPathExtension.lastPathComponent action:@selector(quickScanAmiibo:) keyEquivalent:@""];
++                    it.target = self;
++                    it.representedObject = u.path;
++                }
++            } else {
++                NSArray<NSString *> *buckets = @[@"A-F", @"G-M", @"N-S", @"T-Z", @"#"];
++                NSMutableDictionary<NSString *, NSMutableArray<NSURL *> *> *grouped = [NSMutableDictionary dictionary];
++                for (NSURL *u in bins) {
++                    NSString *base = [u.URLByDeletingPathExtension.lastPathComponent stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].uppercaseString;
++                    unichar c = base.length > 0 ? [base characterAtIndex:0] : 0;
++                    NSString *b = (c >= 'A' && c <= 'F') ? @"A-F" : (c >= 'G' && c <= 'M') ? @"G-M" : (c >= 'N' && c <= 'S') ? @"N-S" : (c >= 'T' && c <= 'Z') ? @"T-Z" : @"#";
++                    NSMutableArray<NSURL *> *arr = grouped[b];
++                    if (!arr) { arr = [NSMutableArray array]; grouped[b] = arr; }
++                    [arr addObject:u];
++                }
++                for (NSString *b in buckets) {
++                    NSArray<NSURL *> *arr = grouped[b];
++                    if (arr.count == 0) continue;
++                    NSMenuItem *subItem = [menu addItemWithTitle:[NSString stringWithFormat:@"%@ (%lu)", b, (unsigned long)arr.count] action:nil keyEquivalent:@""];
++                    NSMenu *sub = [[NSMenu alloc] initWithTitle:subItem.title];
++                    sub.autoenablesItems = NO;
++                    for (NSURL *u in arr) {
++                        NSMenuItem *it = [sub addItemWithTitle:u.URLByDeletingPathExtension.lastPathComponent action:@selector(quickScanAmiibo:) keyEquivalent:@""];
++                        it.target = self;
++                        it.representedObject = u.path;
++                    }
++                    subItem.submenu = sub;
++                }
++            }
++        }
++    }
++    dm_mac_l10n_apply(menu);
++}
 +- (void)scanAmiibo:(NSMenuItem *)it { (void)it; dm_mac_amiibo_open_panel(); }
++- (void)quickScanAmiibo:(NSMenuItem *)it {
++    NSString *path = [it.representedObject isKindOfClass:NSString.class] ? it.representedObject : nil;
++    if (path.length > 0) dm_mac_amiibo_scan_path(path);
+ }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
- static DmAmiiboMenuDelegate *g_amiibo_menu;
-@@ -1360,6 +1340,7 @@ - (void)makePanel {
+@@ -1360,6 +1396,7 @@ - (void)makePanel {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -215,7 +269,7 @@ index 504229c..4c380be 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1516,6 +1497,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1516,6 +1553,7 @@ - (void)findCheats:(NSButton *)b {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -223,7 +277,7 @@ index 504229c..4c380be 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1535,6 +1517,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1535,6 +1573,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -231,7 +285,7 @@ index 504229c..4c380be 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1546,6 +1529,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1546,6 +1585,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -239,7 +293,7 @@ index 504229c..4c380be 100644
      BOOL r = [a runModal] == NSAlertFirstButtonReturn;
      [self giveKeyBack];
      return r;
-@@ -1692,6 +1676,7 @@ - (void)rebuildRows {
+@@ -1692,6 +1732,7 @@ - (void)rebuildRows {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -247,7 +301,7 @@ index 504229c..4c380be 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -1714,6 +1699,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -1714,6 +1755,7 @@ - (void)copyCompile:(NSButton *)b {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -255,7 +309,7 @@ index 504229c..4c380be 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1725,12 +1711,12 @@ - (void)updateRows {
+@@ -1725,12 +1767,12 @@ - (void)updateRows {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -272,7 +326,7 @@ index 504229c..4c380be 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -1781,6 +1767,7 @@ - (void)fillHeader {
+@@ -1781,6 +1823,7 @@ - (void)fillHeader {
                                                          masters ? [NSString stringWithFormat:@", %d master", masters] : @""];
      else _header.stringValue = [NSString stringWithFormat:@"No cheats for %@", build];
      _header.toolTip = engine_str(dm_cheats_report());
@@ -280,7 +334,7 @@ index 504229c..4c380be 100644
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
  }
-@@ -1888,7 +1875,7 @@ void front_run(void (*guest)(void)) {
+@@ -1888,7 +1931,7 @@ void front_run(void (*guest)(void)) {
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          // Apple's HUD over the game (frame rate, frame and GPU time, memory): front_hud_env turns it on before the first device. The layer's developerHUDProperties
          // stay unset: mode=default forces this layer's HUD on, so the Metal HUD menu's Hide HUD left it on screen
@@ -289,7 +343,7 @@ index 504229c..4c380be 100644
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
          // DM_SCREEN=<NSScreenNumber>: the launcher's display. Moved before the window is shown and before any fullscreen request, so DM_FULLSCREEN enters fullscreen there
-@@ -1906,6 +1893,7 @@ void front_run(void (*guest)(void)) {
+@@ -1906,6 +1949,7 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -297,7 +351,7 @@ index 504229c..4c380be 100644
          // Activated once the run loop below runs, not here: an app that takes the front while its main thread is still busy with the setup below can show
          // the pointer for a frame although it hid it (DM_CURSOR_HIDDEN, issue #380)
          dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; });
-@@ -1963,6 +1951,7 @@ void front_run(void (*guest)(void)) {
+@@ -1963,6 +2007,7 @@ void front_run(void (*guest)(void)) {
          stickMotion.state = dm_stick_motion_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
          [[bar insertItemWithTitle:@"Controls" action:nil keyEquivalent:@"" atIndex:bar.numberOfItems - 1] setSubmenu:controls];
          [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
@@ -305,7 +359,7 @@ index 504229c..4c380be 100644
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2169,3 +2158,5 @@ void front_gpu_lost(void) {
+@@ -2169,3 +2214,5 @@ void front_gpu_lost(void) {
          [win toggleFullScreen:nil];
      });
  }
@@ -313,10 +367,10 @@ index 504229c..4c380be 100644
 +#include "front_mac_live_settings_mac.inc"
 diff --git a/dm/host/front_mac_live_settings_mac.inc b/dm/host/front_mac_live_settings_mac.inc
 new file mode 100644
-index 0000000..dc63231
+index 0000000..1cd6b9f
 --- /dev/null
 +++ b/dm/host/front_mac_live_settings_mac.inc
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,407 @@
 +// Live in-game Settings menu, FPS overlay, per-layer Metal HUD toggle, launcher.json HDR persistence,
 +// and validated Amiibo picker for the Mac front end (included at end of front_mac.m).
 +// Filename ends with _mac.inc so gen_objc_namespace.py skips these Mac-only ObjC classes for iOS frameworks.
@@ -627,59 +681,81 @@ index 0000000..dc63231
 +@end
 +static DmSettingsMenuDelegate *g_settings_menu;
 +
++static NSString *dm_mac_amiibo_dir(void) {
++    const char *saveEnv = getenv("DM_SAVE");
++    if (!saveEnv || !*saveEnv) return nil;
++    NSString *parent = [@(saveEnv) stringByDeletingLastPathComponent];
++    if (parent.length == 0 || [parent isEqualToString:@"/"]) return nil;
++    NSString *dir = [parent stringByAppendingPathComponent:@"amiibo"];
++    BOOL isDir = NO;
++    if ([NSFileManager.defaultManager fileExistsAtPath:dir isDirectory:&isDir] && isDir) {
++        return dir;
++    }
++    return nil;
++}
++
++static void dm_mac_amiibo_scan_path(NSString *path) {
++    if (path.length == 0) return;
++    const char *fs_path = path.fileSystemRepresentation;
++    struct stat st;
++    if (!fs_path || !*fs_path || lstat(fs_path, &st) != 0) {
++        NSAlert *a = [NSAlert new];
++        a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
++        a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
++        [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++        [a runModal];
++        if (g_win) [g_win makeKeyWindow];
++        return;
++    }
++    if (!S_ISREG(st.st_mode) || st.st_size < 520 || st.st_size > 4096) {
++        NSAlert *a = [NSAlert new];
++        a.messageText = dm_mac_menu_str("amiibo.invalidFileTitle", @"Not an amiibo dump");
++        a.informativeText = dm_mac_menu_str("amiibo.invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
++        [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++        [a runModal];
++        if (g_win) [g_win makeKeyWindow];
++        return;
++    }
++    if (access(fs_path, R_OK) != 0) {
++        NSAlert *a = [NSAlert new];
++        a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
++        a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
++        [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++        [a runModal];
++        if (g_win) [g_win makeKeyWindow];
++        return;
++    }
++    int rc = dm_amiibo_scan(fs_path);
++    if (rc <= 0) {
++        NSAlert *a = [NSAlert new];
++        a.messageText = rc < 0
++            ? dm_mac_menu_str("amiibo.alreadyActiveTitle", @"Amiibo already on the reader")
++            : dm_mac_menu_str("amiibo.invalidFileTitle", @"Not an amiibo dump");
++        a.informativeText = rc < 0
++            ? dm_mac_menu_str("amiibo.alreadyActiveMessage", @"Remove the current amiibo or wait for the game to finish reading it before scanning another.")
++            : dm_mac_menu_str("amiibo.invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
++        [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
++        [a runModal];
++        if (g_win) [g_win makeKeyWindow];
++    }
++}
++
 +static void dm_mac_amiibo_open_panel(void) {
 +    NSOpenPanel *panel = [NSOpenPanel openPanel];
 +    panel.message = dm_mac_menu_str("amiibo.panelMessage", @"Choose an amiibo dump (.bin)");
 +    panel.prompt = dm_mac_menu_str("amiibo.panelPrompt", @"Load");
 +    panel.allowsMultipleSelection = NO;
 +    panel.canChooseDirectories = NO;
++    NSString *amiiboDir = dm_mac_amiibo_dir();
++    if (amiiboDir.length > 0) {
++        panel.directoryURL = [NSURL fileURLWithPath:amiiboDir isDirectory:YES];
++    }
 +    UTType *binType = [UTType typeWithFilenameExtension:@"bin"];
 +    panel.allowedContentTypes = binType ? @[binType, UTTypeData] : @[UTTypeData];
 +    [panel beginWithCompletionHandler:^(NSModalResponse r) {
 +        if (g_win) [g_win makeKeyWindow];
 +        if (r != NSModalResponseOK || !panel.URL || !panel.URL.isFileURL) return;
-+        const char *fs_path = panel.URL.fileSystemRepresentation;
-+        struct stat st;
-+        if (!fs_path || !*fs_path || lstat(fs_path, &st) != 0) {
-+            NSAlert *a = [NSAlert new];
-+            a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
-+            a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
-+            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
-+            [a runModal];
-+            if (g_win) [g_win makeKeyWindow];
-+            return;
-+        }
-+        if (!S_ISREG(st.st_mode) || st.st_size < 520 || st.st_size > 4096) {
-+            NSAlert *a = [NSAlert new];
-+            a.messageText = dm_mac_menu_str("amiibo.invalidFileTitle", @"Not an amiibo dump");
-+            a.informativeText = dm_mac_menu_str("amiibo.invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
-+            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
-+            [a runModal];
-+            if (g_win) [g_win makeKeyWindow];
-+            return;
-+        }
-+        if (access(fs_path, R_OK) != 0) {
-+            NSAlert *a = [NSAlert new];
-+            a.messageText = dm_mac_menu_str("amiibo.unreadableTitle", @"Could not open file");
-+            a.informativeText = dm_mac_menu_str("amiibo.unreadableMessage", @"The selected file could not be read.");
-+            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
-+            [a runModal];
-+            if (g_win) [g_win makeKeyWindow];
-+            return;
-+        }
-+        int rc = dm_amiibo_scan(fs_path);
-+        if (rc <= 0) {
-+            NSAlert *a = [NSAlert new];
-+            a.messageText = rc < 0
-+                ? dm_mac_menu_str("amiibo.alreadyActiveTitle", @"Amiibo already on the reader")
-+                : dm_mac_menu_str("amiibo.invalidFileTitle", @"Not an amiibo dump");
-+            a.informativeText = rc < 0
-+                ? dm_mac_menu_str("amiibo.alreadyActiveMessage", @"Remove the current amiibo or wait for the game to finish reading it before scanning another.")
-+                : dm_mac_menu_str("amiibo.invalidFileMessage", @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
-+            [a addButtonWithTitle:dm_mac_menu_str("amiibo.ok", @"OK")];
-+            [a runModal];
-+            if (g_win) [g_win makeKeyWindow];
-+        }
++        dm_mac_amiibo_scan_path(panel.URL.path);
 +    }];
 +}
 +

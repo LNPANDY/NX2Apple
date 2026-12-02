@@ -629,8 +629,10 @@ typedef struct {
 
 extern bool dm_menu_has_nfp(void);
 extern bool dm_menu_amiibo_name(char *out, int cap);
+extern bool dm_menu_amiibo_dir(char *out, int cap);
 extern void dm_menu_amiibo_remove(void);
 extern void dm_menu_amiibo_pick(const DmAmiiboAlertText *text);
+extern void dm_menu_amiibo_scan_path(const char *path, const DmAmiiboAlertText *text);
 extern bool dm_tv_connected(void);
 extern int dm_menu_cheat_flags(int i);
 extern const char *dm_menu_cheat_section(int i);
@@ -654,7 +656,7 @@ static NSString *nspb_amiibo_menu_text(NSString *key, NSString *fallback) {
     return nspb_menu_json_text("DM_AMIIBO_MENU_TEXT", key, fallback);
 }
 
-static void nspb_amiibo_pick(void) {
+static void nspb_with_amiibo_alert_text(void (^block)(const DmAmiiboAlertText *payload)) {
     NSString *activeTitle = nspb_amiibo_menu_text(@"alreadyActiveTitle", @"Amiibo already on the reader");
     NSString *activeMsg = nspb_amiibo_menu_text(@"alreadyActiveMessage", @"Remove the current amiibo or wait for the game to finish reading it before scanning another.");
     NSString *invalidTitle = nspb_amiibo_menu_text(@"invalidFileTitle", @"Not an amiibo dump");
@@ -671,7 +673,69 @@ static void nspb_amiibo_pick(void) {
         .unreadable_message = unreadMsg.UTF8String,
         .ok_title = okTitle.UTF8String,
     };
-    dm_menu_amiibo_pick(&payload);
+    block(&payload);
+}
+
+static void nspb_amiibo_pick(void) {
+    nspb_with_amiibo_alert_text(^(const DmAmiiboAlertText *payload) {
+        dm_menu_amiibo_pick(payload);
+    });
+}
+
+static void nspb_amiibo_scan_path(NSString *path) {
+    if (path.length == 0) return;
+    nspb_with_amiibo_alert_text(^(const DmAmiiboAlertText *payload) {
+        dm_menu_amiibo_scan_path(path.fileSystemRepresentation, payload);
+    });
+}
+
+static NSArray<NSURL *> *nspb_discover_local_amiibo_files(void) {
+    NSMutableArray<NSString *> *dirs = [NSMutableArray array];
+    char dirBuf[1024] = {0};
+    if (dm_menu_amiibo_dir(dirBuf, (int)sizeof dirBuf) && dirBuf[0]) {
+        [dirs addObject:@(dirBuf)];
+    }
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    if (docs.length > 0) {
+        NSString *fallback = [docs stringByAppendingPathComponent:@"amiibo"];
+        if (![dirs containsObject:fallback]) [dirs addObject:fallback];
+    }
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    NSMutableArray<NSURL *> *found = [NSMutableArray array];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSString *dir in dirs) {
+        NSURL *dirURL = [NSURL fileURLWithPath:dir isDirectory:YES];
+        NSArray<NSURL *> *entries = [fm contentsOfDirectoryAtURL:dirURL
+                                      includingPropertiesForKeys:@[NSURLIsRegularFileKey]
+                                                         options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                           error:nil];
+        for (NSURL *url in entries) {
+            if (![url.pathExtension.lowercaseString isEqualToString:@"bin"]) continue;
+            NSNumber *isReg = nil;
+            [url getResourceValue:&isReg forKey:NSURLIsRegularFileKey error:nil];
+            if (isReg && !isReg.boolValue) continue;
+            NSString *key = url.lastPathComponent.lowercaseString;
+            if (![seen containsObject:key]) {
+                [seen addObject:key];
+                [found addObject:url];
+            }
+        }
+    }
+    [found sortUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
+        return [a.lastPathComponent localizedCaseInsensitiveCompare:b.lastPathComponent];
+    }];
+    return found;
+}
+
+static NSString *nspb_amiibo_bucket_label(NSString *name) {
+    NSString *trimmed = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].uppercaseString;
+    if (trimmed.length == 0) return @"#";
+    unichar c = [trimmed characterAtIndex:0];
+    if (c >= 'A' && c <= 'F') return @"A-F";
+    if (c >= 'G' && c <= 'M') return @"G-M";
+    if (c >= 'N' && c <= 'S') return @"N-S";
+    if (c >= 'T' && c <= 'Z') return @"T-Z";
+    return @"#";
 }
 
 static NSArray<UIMenuElement *> *nspb_build_amiibo_elements(void) {
@@ -696,7 +760,70 @@ static NSArray<UIMenuElement *> *nspb_build_amiibo_elements(void) {
         removeAct = [UIAction actionWithTitle:noneTitle image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
         removeAct.attributes = UIMenuElementAttributesDisabled;
     }
-    return @[scan, removeAct];
+    NSMutableArray<UIMenuElement *> *result = [NSMutableArray arrayWithObjects:scan, removeAct, nil];
+    NSArray<NSURL *> *localFiles = nspb_discover_local_amiibo_files();
+    if (localFiles.count == 0) return result;
+
+    NSMutableDictionary<NSString *, NSURL *> *byLower = [NSMutableDictionary dictionaryWithCapacity:localFiles.count];
+    for (NSURL *u in localFiles) byLower[u.lastPathComponent.lowercaseString] = u;
+    NSArray<NSString *> *recentNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"dm.amiibo.recent"] ?: @[];
+    NSMutableArray<NSURL *> *recentURLs = [NSMutableArray array];
+    NSMutableSet<NSString *> *recentSeen = [NSMutableSet set];
+    for (NSString *rn in recentNames) {
+        NSString *key = rn.lowercaseString;
+        NSURL *u = byLower[key];
+        if (u && ![recentSeen containsObject:key]) {
+            [recentSeen addObject:key];
+            [recentURLs addObject:u];
+            if (recentURLs.count >= 5) break;
+        }
+    }
+
+    UIAction *(^makeAction)(NSURL *) = ^UIAction *(NSURL *u) {
+        NSString *label = u.URLByDeletingPathExtension.lastPathComponent;
+        NSString *pathCopy = u.path;
+        return [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            nspb_amiibo_scan_path(pathCopy);
+        }];
+    };
+
+    if (localFiles.count <= 20) {
+        NSMutableArray<UIMenuElement *> *acts = [NSMutableArray arrayWithCapacity:localFiles.count];
+        for (NSURL *u in recentURLs) [acts addObject:makeAction(u)];
+        for (NSURL *u in localFiles) {
+            if (![recentSeen containsObject:u.lastPathComponent.lowercaseString]) {
+                [acts addObject:makeAction(u)];
+            }
+        }
+        [result addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:acts]];
+    } else {
+        if (recentURLs.count > 0) {
+            NSMutableArray<UIMenuElement *> *recActs = [NSMutableArray arrayWithCapacity:recentURLs.count];
+            for (NSURL *u in recentURLs) [recActs addObject:makeAction(u)];
+            [result addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:recActs]];
+        }
+        NSArray<NSString *> *buckets = @[@"A-F", @"G-M", @"N-S", @"T-Z", @"#"];
+        NSMutableDictionary<NSString *, NSMutableArray<NSURL *> *> *grouped = [NSMutableDictionary dictionary];
+        for (NSURL *u in localFiles) {
+            NSString *b = nspb_amiibo_bucket_label(u.URLByDeletingPathExtension.lastPathComponent);
+            NSMutableArray<NSURL *> *arr = grouped[b];
+            if (!arr) { arr = [NSMutableArray array]; grouped[b] = arr; }
+            [arr addObject:u];
+        }
+        NSMutableArray<UIMenuElement *> *groupMenus = [NSMutableArray array];
+        for (NSString *b in buckets) {
+            NSArray<NSURL *> *arr = grouped[b];
+            if (arr.count == 0) continue;
+            NSMutableArray<UIMenuElement *> *acts = [NSMutableArray arrayWithCapacity:arr.count];
+            for (NSURL *u in arr) [acts addObject:makeAction(u)];
+            NSString *title = [NSString stringWithFormat:@"%@ (%lu)", b, (unsigned long)arr.count];
+            [groupMenus addObject:[UIMenu menuWithTitle:title image:nil identifier:nil options:0 children:acts]];
+        }
+        if (groupMenus.count > 0) {
+            [result addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:groupMenus]];
+        }
+    }
+    return result;
 }
 
 static UIMenu *nspb_amiibo_submenu(void) {
@@ -1069,7 +1196,9 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     }
     UIMenu *amiiboMenu = nspb_amiibo_submenu();
     if (amiiboMenu) {
-        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[amiiboMenu]]];
+        UIMenu *amiiboSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[amiiboMenu]];
+        NSUInteger insertAt = items.count > 0 ? 1 : 0;
+        [items insertObject:amiiboSection atIndex:insertAt];
     }
     UIMenu *cheatsMenu = nspb_cheats_submenu();
     if (cheatsMenu) {

@@ -8,22 +8,22 @@ Upstream-Status: pending
 Reason: Expose virtual amiibo picker in iOS in-game menu with transition-safe presentation, security-scoped access, feedback toast, and shell DM_SYSTEM_DIR
 Issue: none
 ---
- dm/ios/Sources/DmGameMenu.h                   |  17 +
- dm/ios/Sources/GameMenu.swift                 | 106 ++++
- dm/ios/Sources/front_ios.m                    | 457 +++++++++++++++++-
+ dm/ios/Sources/DmGameMenu.h                   |  19 +
+ dm/ios/Sources/GameMenu.swift                 | 216 ++++++-
+ dm/ios/Sources/front_ios.m                    | 557 +++++++++++++++++-
  dm/ios/framework/ShellGlue.m                  |   4 +
  dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   5 +
  dm/ios/tests/duo/Sources/DuoStubsAmiibo.m     |  77 +++
- dm/ios/tests/duo/Tests/DuoGameMenuTests.swift | 348 +++++++++++++
+ dm/ios/tests/duo/Tests/DuoGameMenuTests.swift | 464 +++++++++++++++
  dm/ios/tests/duo/project.yml                  |   1 +
- 8 files changed, 1009 insertions(+), 6 deletions(-)
+ 8 files changed, 1336 insertions(+), 7 deletions(-)
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 7e93bae..e29ab00 100644
+index 7e93bae..f79b2e0 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -53,6 +53,23 @@ void dm_menu_scan_reset(void);
+@@ -53,6 +53,25 @@ void dm_menu_scan_reset(void);
  
  void dm_menu_present_view_controller(void *view_controller);
  void dm_cheat_scanner_teardown(void);   // GameMenuCheats.swift (@_cdecl): dismiss scanner panel and reset session on quit
@@ -41,25 +41,40 @@ index 7e93bae..e29ab00 100644
 +
 +bool dm_menu_has_nfp(void);
 +bool dm_menu_amiibo_name(char *out, int cap);
++bool dm_menu_amiibo_dir(char *out, int cap);
 +void dm_menu_amiibo_remove(void);
 +void dm_menu_amiibo_pick(const DmAmiiboAlertText *text);
++void dm_menu_amiibo_scan_path(const char *path, const DmAmiiboAlertText *text);
 +void dm_amiibo_picker_teardown(void);
  #ifdef __cplusplus
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 30230f3..963d886 100644
+index 30230f3..af013ce 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -105,11 +105,117 @@ private func gameMenuItems() -> [UIMenuElement] {
-         upload.subtitle = PrewarmUpload.detail
-         items.append(UIMenu(options: .displayInline, children: [upload]))
+@@ -73,7 +73,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
+     return Unmanaged.passRetained(menu).toOpaque()
+ }
+ 
+-private func gameMenuItems() -> [UIMenuElement] {
++func gameMenuItems() -> [UIMenuElement] {
+     let names = ["2D", "3D", GameMenuText.tap.text]
+     let layouts = (0..<3).filter { dm_pad_layout_offered(Int32($0)) }.map { l in
+         UIAction(title: names[l], state: dm_pad_layout() == l ? .on : .off) { _ in dm_pad_layout_set(Int32(l)) }
+@@ -98,6 +98,11 @@ private func gameMenuItems() -> [UIMenuElement] {
+         if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
      }
+     if !placed { items.insert(UIMenu(options: .displayInline, children: [layout]), at: 0) }
 +    if dm_menu_has_nfp() {
-+        items.append(UIMenu(options: .displayInline, children: [amiiboSubmenu()]))
++        let amiiboSection = UIMenu(options: .displayInline, children: [amiiboSubmenu()])
++        let insertAt = min(1, items.count)
++        items.insert(amiiboSection, at: insertAt)
 +    }
-     items.append(UIMenu(options: .displayInline, children: [cheatsSubmenu()]))
-     items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
+     if PrewarmUpload.available {
+         let upload = UIAction(title: PrewarmUpload.label, state: PrewarmUpload.enabled ? .on : .off) { _ in
+             PrewarmUpload.setEnabled(!PrewarmUpload.enabled)
+@@ -110,6 +115,215 @@ private func gameMenuItems() -> [UIMenuElement] {
      return items
  }
  
@@ -112,7 +127,7 @@ index 30230f3..963d886 100644
 +    }
 +}
 +
-+private func presentAmiiboPicker(text: AmiiboMenuTextPayload) {
++private func withAmiiboAlertText(_ text: AmiiboMenuTextPayload, _ body: (UnsafePointer<DmAmiiboAlertText>) -> Void) {
 +    text.tAlreadyActiveTitle.withCString { activeTitle in
 +        text.tAlreadyActiveMessage.withCString { activeMsg in
 +            text.tInvalidFileTitle.withCString { invalidTitle in
@@ -129,7 +144,7 @@ index 30230f3..963d886 100644
 +                                    unreadable_message: unreadMsg,
 +                                    ok_title: okTitle
 +                                )
-+                                dm_menu_amiibo_pick(&payload)
++                                body(&payload)
 +                            }
 +                        }
 +                    }
@@ -137,6 +152,64 @@ index 30230f3..963d886 100644
 +            }
 +        }
 +    }
++}
++
++private func presentAmiiboPicker(text: AmiiboMenuTextPayload) {
++    withAmiiboAlertText(text) { dm_menu_amiibo_pick($0) }
++}
++
++private func scanAmiiboFile(_ url: URL, text: AmiiboMenuTextPayload) {
++    url.path.withCString { cPath in
++        withAmiiboAlertText(text) { dm_menu_amiibo_scan_path(cPath, $0) }
++    }
++}
++
++private func discoverLocalAmiiboFiles() -> [URL] {
++    var searchDirs: [URL] = []
++    var dirBuf = [CChar](repeating: 0, count: 1024)
++    if dm_menu_amiibo_dir(&dirBuf, Int32(dirBuf.count)) {
++        let primary = String(cString: dirBuf)
++        if !primary.isEmpty {
++            searchDirs.append(URL(fileURLWithPath: primary, isDirectory: true))
++        }
++    }
++    if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
++        let fallback = docs.appendingPathComponent("amiibo", isDirectory: true)
++        if !searchDirs.contains(where: { $0.standardizedFileURL.path == fallback.standardizedFileURL.path }) {
++            searchDirs.append(fallback)
++        }
++    }
++    var seenNames = Set<String>()
++    var found: [URL] = []
++    let fm = FileManager.default
++    for dir in searchDirs {
++        guard let entries = try? fm.contentsOfDirectory(
++            at: dir,
++            includingPropertiesForKeys: [.isRegularFileKey],
++            options: [.skipsHiddenFiles]
++        ) else { continue }
++        for url in entries where url.pathExtension.lowercased() == "bin" {
++            let vals = try? url.resourceValues(forKeys: [.isRegularFileKey])
++            if vals?.isRegularFile == false { continue }
++            let key = url.lastPathComponent.lowercased()
++            if seenNames.insert(key).inserted {
++                found.append(url)
++            }
++        }
++    }
++    return found.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
++}
++
++private func amiiboBucketLabel(for name: String) -> String {
++    guard let first = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().unicodeScalars.first else {
++        return "#"
++    }
++    let v = first.value
++    if v >= 65 && v <= 70 { return "A-F" }
++    if v >= 71 && v <= 77 { return "G-M" }
++    if v >= 78 && v <= 83 { return "N-S" }
++    if v >= 84 && v <= 90 { return "T-Z" }
++    return "#"
 +}
 +
 +func buildAmiiboMenuElements() -> [UIMenuElement] {
@@ -155,7 +228,55 @@ index 30230f3..963d886 100644
 +    } else {
 +        removeItem = UIAction(title: text.tNoneOnReader, attributes: .disabled) { _ in }
 +    }
-+    return [scan, removeItem]
++
++    var result: [UIMenuElement] = [scan, removeItem]
++    let localFiles = discoverLocalAmiiboFiles()
++    guard !localFiles.isEmpty else { return result }
++
++    let byLowerName = Dictionary(uniqueKeysWithValues: localFiles.map { ($0.lastPathComponent.lowercased(), $0) })
++    let recentNames = UserDefaults.standard.stringArray(forKey: "dm.amiibo.recent") ?? []
++    var recentURLs: [URL] = []
++    var recentSeen = Set<String>()
++    for name in recentNames {
++        let key = name.lowercased()
++        if let url = byLowerName[key], recentSeen.insert(key).inserted {
++            recentURLs.append(url)
++            if recentURLs.count >= 5 { break }
++        }
++    }
++
++    func makeAction(_ url: URL) -> UIAction {
++        let label = url.deletingPathExtension().lastPathComponent
++        return UIAction(title: label) { _ in
++            scanAmiiboFile(url, text: text)
++        }
++    }
++
++    if localFiles.count <= 20 {
++        var ordered = recentURLs
++        ordered.append(contentsOf: localFiles.filter { !recentSeen.contains($0.lastPathComponent.lowercased()) })
++        result.append(UIMenu(options: .displayInline, children: ordered.map(makeAction)))
++    } else {
++        if !recentURLs.isEmpty {
++            result.append(UIMenu(options: .displayInline, children: recentURLs.map(makeAction)))
++        }
++        let bucketOrder = ["A-F", "G-M", "N-S", "T-Z", "#"]
++        var grouped: [String: [URL]] = [:]
++        for url in localFiles {
++            let bucket = amiiboBucketLabel(for: url.deletingPathExtension().lastPathComponent)
++            grouped[bucket, default: []].append(url)
++        }
++        var groupMenus: [UIMenuElement] = []
++        for bucket in bucketOrder {
++            if let urls = grouped[bucket], !urls.isEmpty {
++                groupMenus.append(UIMenu(title: "\(bucket) (\(urls.count))", children: urls.map(makeAction)))
++            }
++        }
++        if !groupMenus.isEmpty {
++            result.append(UIMenu(options: .displayInline, children: groupMenus))
++        }
++    }
++    return result
 +}
 +
 +func amiiboSubmenu() -> UIMenuElement {
@@ -170,7 +291,7 @@ index 30230f3..963d886 100644
      let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
      let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 2588e62..7b2d73e 100644
+index 2588e62..ef035fc 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -4,11 +4,13 @@
@@ -223,7 +344,7 @@ index 2588e62..7b2d73e 100644
      UIViewController *host = g_root;
      if (!host) {
          for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-@@ -1191,10 +1195,451 @@ void dm_menu_present_view_controller(void *view_controller) {
+@@ -1191,10 +1195,551 @@ void dm_menu_present_view_controller(void *view_controller) {
              }
          }
      }
@@ -479,6 +600,105 @@ index 2588e62..7b2d73e 100644
 +    });
 +}
 +
++static void amiibo_record_recent(NSString *fileName) {
++    if (fileName.length == 0) return;
++    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
++    NSArray<NSString *> *prev = [ud stringArrayForKey:@"dm.amiibo.recent"] ?: @[];
++    NSMutableArray<NSString *> *next = [NSMutableArray arrayWithObject:fileName];
++    for (NSString *entry in prev) {
++        if ([entry isEqualToString:fileName]) continue;
++        [next addObject:entry];
++        if (next.count >= 5) break;
++    }
++    [ud setObject:next forKey:@"dm.amiibo.recent"];
++}
++
++static NSString *amiibo_resolve_dir_path(void) {
++    NSFileManager *fm = NSFileManager.defaultManager;
++    NSString *preferred = nil;
++    const char *saveEnv = getenv("DM_SAVE");
++    if (saveEnv && *saveEnv) {
++        NSString *savePath = @(saveEnv);
++        NSString *parent = savePath.stringByDeletingLastPathComponent;
++        if (parent.length > 0 && ![parent isEqualToString:@"/"]) {
++            preferred = [parent stringByAppendingPathComponent:@"amiibo"];
++            BOOL isDir = NO;
++            if ([fm fileExistsAtPath:preferred isDirectory:&isDir] && isDir) {
++                return preferred;
++            }
++        }
++    }
++    NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
++    NSString *docAmiibo = doc.length > 0 ? [doc stringByAppendingPathComponent:@"amiibo"] : nil;
++    if (docAmiibo.length > 0) {
++        BOOL isDir = NO;
++        if ([fm fileExistsAtPath:docAmiibo isDirectory:&isDir] && isDir) {
++            return docAmiibo;
++        }
++    }
++    return preferred.length > 0 ? preferred : docAmiibo;
++}
++
++static void amiibo_scan_url_and_report(NSURL *url, BOOL removeTemp, BOOL scoped,
++                                       uint64_t epoch, uint64_t gen,
++                                       UIViewController *dismissingController,
++                                       NSString *alreadyActiveTitle, NSString *alreadyActiveMessage,
++                                       NSString *invalidFileTitle, NSString *invalidFileMessage,
++                                       NSString *unreadableTitle, NSString *unreadableMessage,
++                                       NSString *okTitle) {
++    if (!url) return;
++    if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting) || atomic_load(&g_amiibo_gen) != gen) {
++        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        if (scoped) [url stopAccessingSecurityScopedResource];
++        return;
++    }
++    BOOL readable = url.isFileURL && url.path.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:url.path];
++    NSString *errTitle = nil;
++    NSString *errMsg = nil;
++    NSString *loadedName = nil;
++    if (!readable) {
++        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        errTitle = unreadableTitle;
++        errMsg = unreadableMessage;
++    } else {
++        int rc = dm_amiibo_scan(url.fileSystemRepresentation);
++        // dm_amiibo_scan reads the NTAG215 header bytes synchronously into g_tag.dump before returning.
++        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
++        if (rc == 1) {
++            amiibo_record_recent(url.lastPathComponent);
++            char nameBuf[128] = {0};
++            if (dm_amiibo_name(nameBuf, sizeof nameBuf) && nameBuf[0]) {
++                loadedName = @(nameBuf);
++            } else {
++                loadedName = url.lastPathComponent.stringByDeletingPathExtension;
++            }
++        } else if (rc < 0) {
++            errTitle = alreadyActiveTitle;
++            errMsg = alreadyActiveMessage;
++        } else {
++            errTitle = invalidFileTitle;
++            errMsg = invalidFileMessage;
++        }
++    }
++    if (scoped) [url stopAccessingSecurityScopedResource];
++    if (loadedName) {
++        amiibo_show_toast(epoch, gen, loadedName);
++        return;
++    }
++    if (!errTitle) return;
++    if (dismissingController.transitionCoordinator) {
++        [dismissingController.transitionCoordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> ctx) {
++            dispatch_async(dispatch_get_main_queue(), ^{
++                amiibo_present_alert(epoch, gen, errTitle, errMsg, okTitle);
++            });
++        }];
++    } else {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            amiibo_present_alert(epoch, gen, errTitle, errMsg, okTitle);
++        });
++    }
++}
++
 +@implementation DmAmiiboPickerDelegate
 +- (void)finishPicker {
 +    DmAmiiboPickerDelegate *strongSelf = self;
@@ -515,55 +735,10 @@ index 2588e62..7b2d73e 100644
 +    if (!url) return;
 +    BOOL scoped = [url startAccessingSecurityScopedResource];
 +    BOOL removeTemp = amiibo_is_temp_inbox_url(url);
-+    if (atomic_load(&g_quit_epoch) != epoch || atomic_load(&g_quitting) || atomic_load(&g_amiibo_gen) != gen) {
-+        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-+        if (scoped) [url stopAccessingSecurityScopedResource];
-+        return;
-+    }
-+    BOOL readable = url.isFileURL && url.path.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:url.path];
-+    NSString *errTitle = nil;
-+    NSString *errMsg = nil;
-+    NSString *loadedName = nil;
-+    if (!readable) {
-+        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-+        errTitle = unreadableTitle;
-+        errMsg = unreadableMessage;
-+    } else {
-+        int rc = dm_amiibo_scan(url.fileSystemRepresentation);
-+        // dm_amiibo_scan reads the NTAG215 header bytes synchronously into g_tag.dump before returning.
-+        if (removeTemp) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-+        if (rc == 1) {
-+            char nameBuf[128] = {0};
-+            if (dm_amiibo_name(nameBuf, sizeof nameBuf) && nameBuf[0]) {
-+                loadedName = @(nameBuf);
-+            } else {
-+                loadedName = url.lastPathComponent.stringByDeletingPathExtension;
-+            }
-+        } else if (rc < 0) {
-+            errTitle = alreadyActiveTitle;
-+            errMsg = alreadyActiveMessage;
-+        } else {
-+            errTitle = invalidFileTitle;
-+            errMsg = invalidFileMessage;
-+        }
-+    }
-+    if (scoped) [url stopAccessingSecurityScopedResource];
-+    if (loadedName) {
-+        amiibo_show_toast(epoch, gen, loadedName);
-+        return;
-+    }
-+    if (!errTitle) return;
-+    if (controller.transitionCoordinator) {
-+        [controller.transitionCoordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> ctx) {
-+            dispatch_async(dispatch_get_main_queue(), ^{
-+                amiibo_present_alert(epoch, gen, errTitle, errMsg, okTitle);
-+            });
-+        }];
-+    } else {
-+        dispatch_async(dispatch_get_main_queue(), ^{
-+            amiibo_present_alert(epoch, gen, errTitle, errMsg, okTitle);
-+        });
-+    }
++    amiibo_scan_url_and_report(url, removeTemp, scoped, epoch, gen, controller,
++                               alreadyActiveTitle, alreadyActiveMessage,
++                               invalidFileTitle, invalidFileMessage,
++                               unreadableTitle, unreadableMessage, okTitle);
 +}
 +
 +- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
@@ -588,7 +763,41 @@ index 2588e62..7b2d73e 100644
 +    return dm_amiibo_name(out, (size_t)cap) != 0;
 +}
 +
++bool dm_menu_amiibo_dir(char *out, int cap) {
++    NSString *dir = amiibo_resolve_dir_path();
++    if (dir.length == 0) {
++        if (out && cap > 0) out[0] = '\0';
++        return false;
++    }
++    if (out && cap > 0) {
++        strlcpy(out, dir.fileSystemRepresentation, (size_t)cap);
++    }
++    return true;
++}
++
 +void dm_menu_amiibo_remove(void) { dm_amiibo_remove(); }
++
++void dm_menu_amiibo_scan_path(const char *path, const DmAmiiboAlertText *text) {
++    if (!path || !*path) return;
++    uint64_t epoch = atomic_load(&g_quit_epoch);
++    uint64_t gen = atomic_load(&g_amiibo_gen);
++    NSURL *url = [NSURL fileURLWithPath:@(path)];
++    NSString *activeTitle = amiibo_copy_str(text ? text->already_active_title : NULL, @"Amiibo already on the reader");
++    NSString *activeMsg = amiibo_copy_str(text ? text->already_active_message : NULL, @"Remove the current amiibo or wait for the game to finish reading it before scanning another.");
++    NSString *invalidTitle = amiibo_copy_str(text ? text->invalid_file_title : NULL, @"Not an amiibo dump");
++    NSString *invalidMsg = amiibo_copy_str(text ? text->invalid_file_message : NULL, @"The file is not a raw amiibo image (a .bin of 520 to 572 bytes).");
++    NSString *unreadTitle = amiibo_copy_str(text ? text->unreadable_title : NULL, @"Could not open file");
++    NSString *unreadMsg = amiibo_copy_str(text ? text->unreadable_message : NULL, @"The selected file could not be read from Files.");
++    NSString *okTitle = amiibo_copy_str(text ? text->ok_title : NULL, @"OK");
++    void (^run)(void) = ^{
++        amiibo_scan_url_and_report(url, NO, NO, epoch, gen, nil,
++                                   activeTitle, activeMsg,
++                                   invalidTitle, invalidMsg,
++                                   unreadTitle, unreadMsg, okTitle);
++    };
++    if (NSThread.isMainThread) run();
++    else dispatch_async(dispatch_get_main_queue(), run);
++}
 +
 +void dm_menu_amiibo_pick(const DmAmiiboAlertText *text) {
 +    uint64_t epoch = atomic_load(&g_quit_epoch);
@@ -617,6 +826,18 @@ index 2588e62..7b2d73e 100644
 +        if (binType && ![types containsObject:binType]) [types addObject:binType];
 +        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
 +        picker.allowsMultipleSelection = NO;
++        NSString *amiiboDir = amiibo_resolve_dir_path();
++        if (amiiboDir.length > 0) {
++            BOOL isDir = NO;
++            if ([NSFileManager.defaultManager fileExistsAtPath:amiiboDir isDirectory:&isDir] && isDir) {
++                picker.directoryURL = [NSURL fileURLWithPath:amiiboDir isDirectory:YES];
++            } else {
++                NSString *parent = amiiboDir.stringByDeletingLastPathComponent;
++                if (parent.length > 0 && [NSFileManager.defaultManager fileExistsAtPath:parent isDirectory:&isDir] && isDir) {
++                    picker.directoryURL = [NSURL fileURLWithPath:parent isDirectory:YES];
++                }
++            }
++        }
 +        DmAmiiboPickerDelegate *del = [DmAmiiboPickerDelegate new];
 +        del.quitEpoch = epoch;
 +        del.amiiboGen = gen;
@@ -801,7 +1022,7 @@ index 0000000..e4db6fd
 +    duo_harness_register_clear_hook(duo_harness_amiibo_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index 7dab1c6..3965ac3 100644
+index 7dab1c6..6f549ab 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 @@ -1,7 +1,22 @@
@@ -847,7 +1068,7 @@ index 7dab1c6..3965ac3 100644
          super.tearDown()
      }
  
-@@ -251,6 +271,334 @@ final class DuoGameMenuTests: XCTestCase {
+@@ -251,6 +271,450 @@ final class DuoGameMenuTests: XCTestCase {
          XCTAssertEqual(duo_harness_scan_reset_count(), resetsBefore + 1)
      }
  
@@ -1093,6 +1314,122 @@ index 7dab1c6..3965ac3 100644
 +        let toast = root.view.subviews.first { $0.accessibilityIdentifier == "dm.amiibo.toast" }
 +        let label = toast?.subviews.compactMap { $0 as? UILabel }.first
 +        XCTAssertEqual(label?.text, "Amiibo: Isabelle")
++    }
++
++    func testAmiiboMenuPlacedNearTopListsLocalBinsDirectScanAndDirectoryURL() throws {
++        let root = try activeRootViewController()
++        dismissAllModals(on: root)
++        let tmpBase = FileManager.default.temporaryDirectory.appendingPathComponent("amiibo-quick-\(UUID().uuidString)", isDirectory: true)
++        let saveDir = tmpBase.appendingPathComponent("save", isDirectory: true)
++        let amiiboDir = tmpBase.appendingPathComponent("amiibo", isDirectory: true)
++        try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
++        try FileManager.default.createDirectory(at: amiiboDir, withIntermediateDirectories: true)
++        let prevSave = getenv("DM_SAVE").map { String(cString: $0) }
++        let prevRecent = UserDefaults.standard.stringArray(forKey: "dm.amiibo.recent")
++        setenv("DM_SAVE", saveDir.path, 1)
++        UserDefaults.standard.removeObject(forKey: "dm.amiibo.recent")
++        defer {
++            if let prevSave { setenv("DM_SAVE", prevSave, 1) } else { unsetenv("DM_SAVE") }
++            if let prevRecent { UserDefaults.standard.set(prevRecent, forKey: "dm.amiibo.recent") } else { UserDefaults.standard.removeObject(forKey: "dm.amiibo.recent") }
++            dm_amiibo_picker_teardown()
++            dismissAllModals(on: root)
++            try? FileManager.default.removeItem(at: tmpBase)
++        }
++
++        // 1. Amiibo section appears right after the top layout group (index 1), ahead of Cheats and Quit.
++        duo_harness_amiibo_set(1, 1, nil)
++        let topSections = gameMenuItems().compactMap { $0 as? UIMenu }
++        XCTAssertGreaterThanOrEqual(topSections.count, 3)
++        let secondChildren = topSections[1].children.compactMap { $0 as? UIMenu }
++        XCTAssertEqual(secondChildren.first?.title, "Amiibo", "Amiibo submenu must sit near the top of the gear menu")
++
++        // 2. Local amiibo/*.bin files are listed inline and scanning by path loads directly with toast + recent tracking.
++        let raymondURL = amiiboDir.appendingPathComponent("Raymond_03c605.bin")
++        let shinoURL = amiiboDir.appendingPathComponent("Shino_03cb05.bin")
++        try makeAmiiboDumpData(valid: true).write(to: raymondURL)
++        try makeAmiiboDumpData(valid: true).write(to: shinoURL)
++
++        var dirBuf = [CChar](repeating: 0, count: 1024)
++        XCTAssertTrue(dm_menu_amiibo_dir(&dirBuf, Int32(dirBuf.count)))
++        XCTAssertEqual(URL(fileURLWithPath: String(cString: dirBuf)).standardizedFileURL.path, amiiboDir.standardizedFileURL.path)
++
++        let elements = buildAmiiboMenuElements()
++        let inlineMenus = elements.compactMap { $0 as? UIMenu }
++        XCTAssertEqual(inlineMenus.count, 1)
++        let quickTitles = inlineMenus[0].children.compactMap { ($0 as? UIAction)?.title }
++        XCTAssertEqual(quickTitles, ["Raymond_03c605", "Shino_03cb05"])
++
++        // Direct path scan shows toast and records recent usage.
++        "Amiibo already on the reader".withCString { activeTitle in
++            "Remove current".withCString { activeMsg in
++                "Not an amiibo dump".withCString { invalidTitle in
++                    "Invalid".withCString { invalidMsg in
++                        "Could not open file".withCString { unreadTitle in
++                            "Unreadable".withCString { unreadMsg in
++                                "OK".withCString { okTitle in
++                                    var payload = DmAmiiboAlertText(
++                                        already_active_title: activeTitle,
++                                        already_active_message: activeMsg,
++                                        invalid_file_title: invalidTitle,
++                                        invalid_file_message: invalidMsg,
++                                        unreadable_title: unreadTitle,
++                                        unreadable_message: unreadMsg,
++                                        ok_title: okTitle
++                                    )
++                                    shinoURL.path.withCString { cPath in
++                                        dm_menu_amiibo_scan_path(cPath, &payload)
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        var nameBuf = [CChar](repeating: 0, count: 128)
++        XCTAssertTrue(dm_menu_amiibo_name(&nameBuf, Int32(nameBuf.count)))
++        XCTAssertEqual(String(cString: nameBuf), "Shino_03cb05")
++        let toast = root.view.subviews.first { $0.accessibilityIdentifier == "dm.amiibo.toast" }
++        let label = toast?.subviews.compactMap { $0 as? UILabel }.first
++        XCTAssertEqual(label?.text, "Amiibo: Shino_03cb05")
++        let afterRecent = buildAmiiboMenuElements().compactMap { $0 as? UIMenu }.first?.children.compactMap { ($0 as? UIAction)?.title }
++        XCTAssertEqual(afterRecent, ["Shino_03cb05", "Raymond_03c605"], "recently scanned amiibo should float to the top")
++
++        // 3. Picker directoryURL points straight to the game's amiibo/ folder.
++        let origSel = #selector(UIViewController.present(_:animated:completion:))
++        let swizSel = #selector(UIViewController.dm_test_swizzledPresent(_:animated:completion:))
++        let origMethod = try XCTUnwrap(class_getInstanceMethod(UIViewController.self, origSel))
++        let swizMethod = try XCTUnwrap(class_getInstanceMethod(UIViewController.self, swizSel))
++        UIViewController.interceptedPickers.removeAll()
++        UIViewController.asyncPickerInterceptEnabled = true
++        method_exchangeImplementations(origMethod, swizMethod)
++        defer {
++            UIViewController.asyncPickerInterceptEnabled = false
++            method_exchangeImplementations(origMethod, swizMethod)
++            UIViewController.interceptedPickers.removeAll()
++        }
++        triggerAmiiboPicker()
++        XCTAssertTrue(waitUntil(timeout: 2.0) { UIViewController.interceptedPickers.count == 1 })
++        XCTAssertEqual(
++            UIViewController.interceptedPickers[0].picker.directoryURL?.standardizedFileURL.path,
++            amiiboDir.standardizedFileURL.path,
++            "document picker should open directly in the game amiibo directory"
++        )
++
++        // 4. More than 20 files fold into alphabetical submenus while keeping recent items inline at top.
++        for idx in 0..<22 {
++            let prefix = idx < 6 ? "Alpha" : (idx < 12 ? "Gamma" : (idx < 18 ? "Nova" : "Zelda"))
++            let fileURL = amiiboDir.appendingPathComponent("\(prefix)_\(String(format: "%02d", idx)).bin")
++            try makeAmiiboDumpData(valid: true).write(to: fileURL)
++        }
++        let groupedMenus = buildAmiiboMenuElements().compactMap { $0 as? UIMenu }
++        XCTAssertEqual(groupedMenus.count, 2, "large library should show inline recents plus inline bucket submenus")
++        XCTAssertEqual(groupedMenus[0].children.compactMap { ($0 as? UIAction)?.title }, ["Shino_03cb05"])
++        let bucketTitles = groupedMenus[1].children.compactMap { ($0 as? UIMenu)?.title }
++        XCTAssertTrue(bucketTitles.contains { $0.hasPrefix("A-F (") })
++        XCTAssertTrue(bucketTitles.contains { $0.hasPrefix("G-M (") })
++        XCTAssertTrue(bucketTitles.contains { $0.hasPrefix("N-S (") })
++        XCTAssertTrue(bucketTitles.contains { $0.hasPrefix("T-Z (") })
 +    }
 +
 +    private func activeRootViewController() throws -> UIViewController {
