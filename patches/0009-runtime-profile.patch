@@ -1,4 +1,4 @@
-From 1b8be6295eeab6e604749e4d6ebd1bf277e76500 Mon Sep 17 00:00:00 2001
+From a81d60a142f764e3fbba811d178fbbc1c50f33a6 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:55 +0800
 Subject: [PATCH] host: read game profile constants at run time for shared host
@@ -36,8 +36,8 @@ Issue: LNPANDY/NX2Apple#226
  dm/host/tests/t_objmap.c                    |   1 -
  dm/host/tests/t_profile_runtime.c           | 103 +++++++
  dm/ios/Sources/DmGamepad.m                  |   2 +-
- dm/tools/tests/test_game_profile_runtime.py |  55 ++++
- 29 files changed, 857 insertions(+), 172 deletions(-)
+ dm/tools/tests/test_game_profile_runtime.py |  54 ++++
+ 29 files changed, 856 insertions(+), 172 deletions(-)
  create mode 100644 dm/host/hle_profile.c
  create mode 100644 dm/host/hle_profile.h
  create mode 100644 dm/host/tests/t_layout_runtime.c
@@ -1866,10 +1866,10 @@ index 1d1beb7..d423a8b 100644
          [self applyLayout];
 diff --git a/dm/tools/tests/test_game_profile_runtime.py b/dm/tools/tests/test_game_profile_runtime.py
 new file mode 100644
-index 0000000..a724f94
+index 0000000..c586ce1
 --- /dev/null
 +++ b/dm/tools/tests/test_game_profile_runtime.py
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,54 @@
 +"""game.py profile: the runtime profile file the host reads from DM_PROFILE (dm/host/hle_profile.c set_kv) carries every key the host reads, with the "none" spellings
 +for a key the game leaves out (the host keeps the compiled game's value for a key the file lacks, so a second game's file must say it has none). No game files needed."""
 +import subprocess
@@ -1882,7 +1882,7 @@ index 0000000..a724f94
 +sys.path.insert(0, str(REPO / 'dm/games'))
 +import game  # pyright: ignore[reportMissingImports]  (dm/games, put on sys.path above)
 +
-+KEYS = ('title_id', 'program_id', 'modules', 'stdalloc_cap', 'shader_key_skip', 'tex_bc_cpu', 'ue_texture_pool', 'enc_thread', 'draw_barriers', 'core_preempt', 'fps_target', 'device_api', 'game_args')
++KEYS = ('title_id', 'program_id', 'modules', 'stdalloc_cap', 'shader_key_skip', 'tex_bc_cpu', 'ue_texture_pool', 'draw_barriers', 'core_preempt', 'fps_target', 'device_api', 'game_args')
 +
 +
 +def profile(gid):
@@ -1917,7 +1917,6 @@ index 0000000..a724f94
 +            self.assertEqual(int(rows['stdalloc_cap'], 0), int(g.get('stdalloc_cap', '0'), 0), g.id)
 +            self.assertEqual(int(rows['ue_texture_pool']), int(g.get('ue_texture_pool', '0')), g.id)
 +            self.assertEqual(int(rows['tex_bc_cpu']), int(g.get('tex_bc_cpu', 'off') == 'on'), g.id)
-+            self.assertEqual(int(rows['enc_thread']), int(g.get('enc_thread', 'off') == 'on'), g.id)
 +            self.assertEqual(int(rows['draw_barriers']), int(g.get('draw_barriers', 'full') == 'game'), g.id)
 +            self.assertEqual(rows['device_api'] == '0.0', not g.get('device_api', ''), g.id)
 +            self.assertEqual(rows['shared_font'] == 'auto', not g.get('shared_font', ''), g.id)

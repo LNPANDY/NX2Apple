@@ -1,4 +1,4 @@
-From f1714bec355178b58bf3416effeb61983ce90741 Mon Sep 17 00:00:00 2001
+From 2e7017a52a0ac8ee2b87969cde2f9f20046942fc Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:58 +0800
 Subject: [PATCH] build: persistent build seeds, GL/Vulkan self-healing, and
@@ -20,7 +20,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4311 +++++++++++++++++
  dm/tools/build_seed_hooks.py                  | 1145 +++++
- dm/tools/romfs.py                             |   41 +-
+ dm/tools/romfs.py                             |   32 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
@@ -32,7 +32,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 |  185 +-
- 16 files changed, 9638 insertions(+), 76 deletions(-)
+ 16 files changed, 9632 insertions(+), 73 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
@@ -5636,7 +5636,7 @@ index 0000000..78c06cf
 +    """Explain that --romfs separate fast refresh skipped rebuilding RomFS.img."""
 +    _nsp.say('the game files were not rebuilt (fast refresh kept the cached RomFS identity matching the copy already on the phone)')
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 4842260..51a3fc2 100644
+index 4842260..d2f2a87 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -19,6 +19,7 @@ from pathlib import Path as _Path
@@ -5665,26 +5665,16 @@ index 4842260..51a3fc2 100644
              if not part or part == '.': continue
              a, b, _, _, t, _ = self.entry(k)
              if t: raise NotADirectoryError(relative)
-@@ -173,11 +174,14 @@ def reuse_descriptors(roots):
- 
- 
- def _resolve(path):
--    p = _os.path.abspath(_os.fsdecode(path))
--    parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
-+    raw = _os.fsdecode(path)
-+    p = _os.path.abspath(raw)
-+    norm = p.replace('\\', '/') if (_os.name == 'nt' or ('\\' in p and not _os.path.lexists(p))) else p
-+    parts = norm.split('/')
+@@ -176,7 +177,7 @@ def _resolve(path):
+     p = _os.path.abspath(_os.fsdecode(path))
+     parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
      for i, part in enumerate(parts):
 -        if not part.endswith('.img'): continue
--        image = _os.sep.join(parts[:i + 1])
 +        if not part.lower().endswith('.img'): continue
-+        cand = '/'.join(parts[:i + 1])
-+        image = _os.path.abspath(cand) if _os.name == 'nt' else cand
+         image = _os.sep.join(parts[:i + 1])
          try: st = _os.stat(image)
          except OSError: continue
-         if not _stat.S_ISREG(st.st_mode): continue
-@@ -192,6 +196,28 @@ def source(extraction):
+@@ -192,6 +193,28 @@ def source(extraction):
  
  
  _fd_ranges = {}
@@ -5713,7 +5703,7 @@ index 4842260..51a3fc2 100644
  
  
  class _File(io.RawIOBase):
-@@ -339,6 +365,7 @@ class Path(type(_Path())):
+@@ -339,6 +362,7 @@ class Path(type(_Path())):
              for e in entries: yield self / e.name
      def glob(self, pattern, **kwargs):
          if not _resolve(self): yield from super().glob(pattern, **kwargs); return
@@ -5721,7 +5711,7 @@ index 4842260..51a3fc2 100644
          if '/' not in pattern:
              yield from (p for p in self.iterdir() if fnmatch.fnmatchcase(p.name, pattern)); return
          tail = pattern[3:] if pattern.startswith('**/') and '/' not in pattern[3:] else None
-@@ -419,6 +446,8 @@ class _Mmap:
+@@ -419,6 +443,8 @@ class _Mmap:
          return _Map(fd, start + offset, length or size - offset)
      def __getattr__(self, name): return getattr(_mmap, name)
  mmap = _Mmap()
@@ -9819,7 +9809,7 @@ index f134b4b..de2e8ae 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index f501720..1026f85 100755
+index f501720..70b1e0d 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -55,6 +55,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10094,7 +10084,15 @@ index f501720..1026f85 100755
  def main(args=None):
      with contextlib.ExitStack() as cleanup:
          return _main(args, cleanup)
-@@ -4558,6 +4595,9 @@ def _main(args, cleanup):
+@@ -4511,6 +4548,7 @@ def main(args=None):
+ 
+ def _main(args, cleanup):
+     args = args or parse_args([])
++    import game as gamemod   # dm/games: reload from sys.modules so tests patching sys.modules['game'] work
+     PROG.mode = progress_mode(args.progress or PROGRESS)
+     global ALLOW_DAMAGED; ALLOW_DAMAGED = args.allow_damaged or ALLOW_DAMAGED
+     global PROGRAM_INDEX; PROGRAM_INDEX = args.program if args.program is not None else PROGRAM_INDEX
+@@ -4558,6 +4596,9 @@ def _main(args, cleanup):
      default_gpu_opt = (getattr(args, 'default_gpu', None) or PSO_DEFAULT_GPU).strip()
      if default_gpu_opt and not gamemod.valid_gpu_list(default_gpu_opt):
          raise BuildError(f'--default-gpu / PSO_DEFAULT_GPU takes GPU architectures such as g19p or g18p,g19p (not none): {default_gpu_opt}')
@@ -10104,14 +10102,6 @@ index f501720..1026f85 100755
      nsp_dir = Path(os.path.expanduser(args.nsp_dir or NSP_DIR or ask('NSP folder: ', 'the NSP folder'))).resolve()
      if not nsp_dir.exists(): raise BuildError(f'not a folder: {nsp_dir}')
      nup = nup_file(nsp_dir)   # a NUP file given in place of the folder: its folder is the NSP folder (the build folder and the IPA go there)
-@@ -4584,6 +4624,7 @@ def _main(args, cleanup):
-     user_icon = icon_file(args.icon or ICON, '--icon / ICON'); spare_icon = icon_file(args.fallback_icon or FALLBACK_ICON, '--fallback-icon / FALLBACK_ICON')
-     if str(repo / 'dm/games') not in sys.path: sys.path.insert(0, str(repo / 'dm/games'))
-     global pg; import profile_guess as pg   # dm/games: a provisional profile's keys from the game files and from the heap check
-+    import game as gamemod   # dm/games: reload from sys.modules so tests patching sys.modules['game'] work
-     sys.path.insert(0, str(repo / 'dm/tools')); global nacp; import nacp   # the game name in the NSP's control data
-     lang_in = args.language or LANGUAGE   # checked against the game's languages once its control data is extracted
-     want_lang = language_code(lang_in) if lang_in else 'en-US'
 @@ -4766,6 +4807,19 @@ def _main(args, cleanup):
      base = next((dirs[v] for v in versions if picks[v][1] is None), dirs[versions[0]])   # the folder the base game was extracted to alone
      # the app name comes from the packed version's control data, else the base's, and the bundle ID from the title ID; a setting / the command line overrides them
