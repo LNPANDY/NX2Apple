@@ -1,4 +1,4 @@
-From 2e7017a52a0ac8ee2b87969cde2f9f20046942fc Mon Sep 17 00:00:00 2001
+From 82874fd2bad938d1d609cef683afa1951a07752a Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:58 +0800
 Subject: [PATCH] build: persistent build seeds, GL/Vulkan self-healing, and
@@ -20,7 +20,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4311 +++++++++++++++++
  dm/tools/build_seed_hooks.py                  | 1145 +++++
- dm/tools/romfs.py                             |   32 +-
+ dm/tools/romfs.py                             |   45 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
@@ -32,7 +32,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 |  185 +-
- 16 files changed, 9632 insertions(+), 73 deletions(-)
+ 16 files changed, 9643 insertions(+), 75 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
@@ -5636,7 +5636,7 @@ index 0000000..78c06cf
 +    """Explain that --romfs separate fast refresh skipped rebuilding RomFS.img."""
 +    _nsp.say('the game files were not rebuilt (fast refresh kept the cached RomFS identity matching the copy already on the phone)')
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 4842260..d2f2a87 100644
+index 4842260..1f253ce 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -19,6 +19,7 @@ from pathlib import Path as _Path
@@ -5665,16 +5665,30 @@ index 4842260..d2f2a87 100644
              if not part or part == '.': continue
              a, b, _, _, t, _ = self.entry(k)
              if t: raise NotADirectoryError(relative)
-@@ -176,7 +177,7 @@ def _resolve(path):
+@@ -174,10 +175,19 @@ def reuse_descriptors(roots):
+ 
+ def _resolve(path):
      p = _os.path.abspath(_os.fsdecode(path))
-     parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
+-    parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
++    if _os.sep != '/':
++        norm = p.replace(_os.sep, '/')
++        joiner = _os.sep
++    elif '\\' in p and not _os.path.lexists(p):
++        norm = p.replace('\\', '/')
++        joiner = '/'
++    else:
++        norm = p
++        joiner = '/'
++    parts = norm.split('/')
      for i, part in enumerate(parts):
 -        if not part.endswith('.img'): continue
+-        image = _os.sep.join(parts[:i + 1])
 +        if not part.lower().endswith('.img'): continue
-         image = _os.sep.join(parts[:i + 1])
++        image = joiner.join(parts[:i + 1])
          try: st = _os.stat(image)
          except OSError: continue
-@@ -192,6 +193,28 @@ def source(extraction):
+         if not _stat.S_ISREG(st.st_mode): continue
+@@ -192,6 +202,28 @@ def source(extraction):
  
  
  _fd_ranges = {}
@@ -5703,7 +5717,7 @@ index 4842260..d2f2a87 100644
  
  
  class _File(io.RawIOBase):
-@@ -339,6 +362,7 @@ class Path(type(_Path())):
+@@ -339,6 +371,7 @@ class Path(type(_Path())):
              for e in entries: yield self / e.name
      def glob(self, pattern, **kwargs):
          if not _resolve(self): yield from super().glob(pattern, **kwargs); return
@@ -5711,7 +5725,7 @@ index 4842260..d2f2a87 100644
          if '/' not in pattern:
              yield from (p for p in self.iterdir() if fnmatch.fnmatchcase(p.name, pattern)); return
          tail = pattern[3:] if pattern.startswith('**/') and '/' not in pattern[3:] else None
-@@ -419,6 +443,8 @@ class _Mmap:
+@@ -419,6 +452,8 @@ class _Mmap:
          return _Map(fd, start + offset, length or size - offset)
      def __getattr__(self, name): return getattr(_mmap, name)
  mmap = _Mmap()
