@@ -13,15 +13,15 @@ Issue: LNPANDY/NX2Apple#347
  dm/host/loader.c                              |  23 +-
  dm/host/tests/t_nro.c                         |  54 ++-
  dm/ios/Sources/DmGamepad.m                    | 283 ++++++-----
- dm/ios/Sources/DmLayout.h                     |  61 ++-
+ dm/ios/Sources/DmLayout.h                     |  49 +-
  dm/ios/Sources/DmPadGeometry.h                | 457 ++++++++++++++++++
- dm/ios/Sources/front_ios.m                    |  77 ++-
- dm/ios/tests/duo/Tests/DuoHarnessTests.m      | 296 +++++++++++-
+ dm/ios/Sources/front_ios.m                    |  74 ++-
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m      | 237 +++++++++
  dm/ios/tests/pad_geometry/UIKit/UIKit.h       |  20 +
- .../tests/pad_geometry/pad_geometry_check.m   | 402 +++++++++++++++
+ .../tests/pad_geometry/pad_geometry_check.m   | 387 +++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
  dm/tools/tests/test_botw_screen_shape.py      | 240 +++++++++
- 13 files changed, 1866 insertions(+), 187 deletions(-)
+ 13 files changed, 1786 insertions(+), 178 deletions(-)
  create mode 100644 dm/ios/Sources/DmPadGeometry.h
  create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
  create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
@@ -207,10 +207,10 @@ index 5e462ac..dd5fed0 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index c06f058..4fcfc0b 100644
+index d1b2bfd..eecc417 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -591,6 +591,8 @@ static void install_fps_state(module_t *m) {
+@@ -595,6 +595,8 @@ static void install_fps_state(module_t *m) {
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
  }
@@ -219,7 +219,7 @@ index c06f058..4fcfc0b 100644
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -612,22 +614,25 @@ void dm_fps_state_apply(void) {
+@@ -630,22 +632,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +253,7 @@ index c06f058..4fcfc0b 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -645,7 +650,7 @@ void dm_fps_state_apply(void) {
+@@ -663,7 +668,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
@@ -263,7 +263,7 @@ index c06f058..4fcfc0b 100644
      }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
 diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
-index c548b25..da6f539 100644
+index 17c230a..f294a12 100644
 --- a/dm/host/tests/t_nro.c
 +++ b/dm/host/tests/t_nro.c
 @@ -7,7 +7,8 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
@@ -342,7 +342,7 @@ index c548b25..da6f539 100644
      rtld_manual_lookup();
      FILE *manifest = tmpfile(); assert(manifest);
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index f495fc8..218ca48 100644
+index 462f5ed..2066291 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -8,9 +8,12 @@
@@ -769,7 +769,7 @@ index f495fc8..218ca48 100644
  - (void)refresh {   // pressed state → fill, sticks → knob position
      uint64_t all = _faceBits | _dpadBits | _btnBits;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index 8b1ac90..e86c1d3 100644
+index 2ec3a56..b2a7b93 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -5,7 +5,11 @@
@@ -785,7 +785,7 @@ index 8b1ac90..e86c1d3 100644
  
  // Rotation (DM_ROTATION, a launcher and in-game menu setting): auto, landscape or portrait. auto gives `automatic`: every orientation for the view controllers, so the app's own list
  // decides, and for the app (front_ios_app_orientations) its Info.plist list for the device: the phone's two landscapes, the iPad's four. landscape locks the two landscapes, portrait
-@@ -54,8 +58,17 @@ static inline CGRect dm_horizontal_division(CGRect b, CGRect division) {
+@@ -43,8 +47,17 @@ static inline CGRect dm_horizontal_division(CGRect b, CGRect division) {
      return CGRectMake(x, y, right - x, bottom - y);
  }
  
@@ -804,7 +804,7 @@ index 8b1ac90..e86c1d3 100644
      if (CGRectIsEmpty(b)) return l;
      division = dm_horizontal_division(b, division);
      BOOL portrait = b.size.height > b.size.width;
-@@ -67,17 +80,27 @@ static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOp
+@@ -56,12 +69,16 @@ static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOp
      CGRect lower = CGRectMake(CGRectGetMinX(b), CGRectGetMaxY(division), b.size.width,
                               CGRectGetMaxY(b) - CGRectGetMaxY(division));
      if (upper.size.height <= 0 || CGRectGetMaxY(safe) <= CGRectGetMinY(lower)) return l;
@@ -821,23 +821,9 @@ index 8b1ac90..e86c1d3 100644
 -static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, b, NO, NO }; }
 +static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, CGRectZero, CGRectZero, b, NO, NO, NO }; }
  
--// Fill covers the full view only in the overlay layout (landscape). A portrait or tabletop split keeps the picture fitted in its
--// area above the controls, where cropping a small picture would cost more than the bars.
-+// Fill covers the full view in landscape overlay and fills the fixed 4:3 portrait slot above the controls while clipping overflow.
-+// A tabletop half-open split keeps the picture fitted in its half where cropping a wide half leaves too little height.
- static inline DmLayout dm_layout_picture(DmLayout l, CGRect b, BOOL fill, CGFloat aspect) {
--    if (fill && !l.separated && !CGRectIsEmpty(b)) l.game = dm_aspect_fill(b, aspect);
-+    if (!fill || CGRectIsEmpty(b)) return l;
-+    if (!l.separated) {
-+        l.gameClip = b;
-+        l.game = dm_aspect_fill(b, aspect);
-+    } else if (b.size.height > b.size.width && !CGRectIsEmpty(l.gameClip)) {
-+        l.game = dm_aspect_fill(l.gameClip, aspect);
-+    }
-     return l;
- }
- 
-@@ -89,6 +112,30 @@ static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
+ // A point in the view as the game's touch screen sees it: normalized on the game rectangle. Clamped to [0, 0.999].
+ static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
+@@ -70,6 +87,30 @@ static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
      return CGPointMake(fmin(fmax((p.x - CGRectGetMinX(game)) / w, 0), 0.999), fmin(fmax((p.y - CGRectGetMinY(game)) / h, 0), 0.999));
  }
  
@@ -1332,10 +1318,10 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index cb2a167..1517097 100644
+index d048471..28104c0 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -96,12 +96,14 @@ - (void)updateConstraints {
+@@ -101,11 +101,13 @@ - (void)updateConstraints {
  @end
  
  @interface DmRootVC : UIViewController
@@ -1345,12 +1331,11 @@ index cb2a167..1517097 100644
  @property (nonatomic, strong) UILabel *fps;
  @property (nonatomic) BOOL launched;
  @property (nonatomic, strong) id tv;   // the TV scene accessory's registration (iOS 27)
- @property (nonatomic) BOOL fill;   // DM_PICTURE_FIT=fill: in landscape the picture covers the screen, its edges cropped (DmLayout.h dm_layout_picture)
 +@property (nonatomic) BOOL portraitFull;   // latched from DM_SCREEN_ASPECT=portrait-full before resolution: in portrait the picture extends to y = 0 past the Dynamic Island
  @property (nonatomic) BOOL partiallyOpen;   // an iPhone Duo's hinge half open (UIHingeInteraction, iOS 27.1)
  @property (nonatomic) NSInteger hingeStatus;
  @property (nonatomic, copy) NSString *layoutLog;   // the last layout line logged
-@@ -161,6 +163,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -165,6 +167,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
      [self.view setNeedsLayout];
  }
  #endif
@@ -1384,7 +1369,7 @@ index cb2a167..1517097 100644
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
-@@ -177,24 +206,21 @@ - (void)startGame {
+@@ -186,21 +215,19 @@ - (void)startGame {
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
      if (dev) { dm_session_events_end_boot_failed(); [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
@@ -1398,16 +1383,12 @@ index cb2a167..1517097 100644
 -            setenv("DM_SCREEN_ASPECT", v, 1); LOG("front end: picture shape auto: window %.0fx%.0f points (%.3f:1) → DM_SCREEN_ASPECT=%s", sz.width, sz.height, r, v);
 -        }
 -    }
--    dm_rotation_set(NULL);   // the launcher's pick (Play put it in the environment), a saved one with DM_LAUNCHER=0, or an env file's
-     self.fill = dm_picture_fill(getenv("DM_PICTURE_FIT"));
--    if (self.fill) LOG("front end: picture Fill (DM_PICTURE_FIT=fill), the 16:9 picture covers the screen in landscape and its edges are cropped");
 +    self.portraitFull = dm_screen_aspect_portrait_full(getenv("DM_SCREEN_ASPECT"));   // latch before front_ios_resolve_auto_screen_aspect overwrites DM_SCREEN_ASPECT
 +    front_ios_resolve_auto_screen_aspect(self.view.window ? self.view.window.bounds.size : UIScreen.mainScreen.bounds.size,
 +                                         self.view.window ? self.view.window.safeAreaInsets : self.view.safeAreaInsets,
 +                                         self.hingeStatus, self.partiallyOpen);
-+    dm_rotation_set(NULL);   // the launcher's pick (Play put it in the environment), a saved one with DM_LAUNCHER=0, or an env file's
-+    if (self.fill) LOG("front end: picture Fill (DM_PICTURE_FIT=fill), the picture covers the screen in landscape or the portrait 4:3 slot and its edges are cropped");
-     self.view.clipsToBounds = YES;   // with Fill the game view is larger than the screen
+     dm_rotation_set(NULL);   // the launcher's pick (Play put it in the environment), a saved one with DM_LAUNCHER=0, or an env file's
++    self.view.clipsToBounds = YES;
      self.view.window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategorySmall;   // UIKit draws the in-game menu (GameMenu.swift) in this window: it keeps one compact text size over the game, whatever the system's text size
 -    self.game = [[DmGameView alloc] initWithFrame:self.view.bounds];
 +    self.gameClip = [[UIView alloc] initWithFrame:self.view.bounds];
@@ -1420,15 +1401,15 @@ index cb2a167..1517097 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -225,10 +251,18 @@ - (void)viewDidLayoutSubviews {
+@@ -231,10 +258,18 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
 -    BOOL onTV = self.game.superview != self.view;   // the TV's view lays the picture out; the phone is all pad
--    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout_picture(dm_layout(b, gameInsets, self.partiallyOpen, division, g_picture_aspect), b, self.fill, g_picture_aspect);
+-    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout(b, gameInsets, self.partiallyOpen, division, g_picture_aspect);
 -    if (!onTV) self.game.frame = layout.game;
 +    BOOL onTV = self.game.superview != self.gameClip && self.game.superview != self.view;   // the TV's view lays the picture out; the phone is all pad
-+    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout_picture(dm_layout_with_portrait_full(b, gameInsets, self.partiallyOpen, division, g_picture_aspect, self.portraitFull), b, self.fill, g_picture_aspect);
++    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout_with_portrait_full(b, gameInsets, self.partiallyOpen, division, g_picture_aspect, self.portraitFull);
 +    if (!onTV) {
 +        self.gameClip.frame = layout.gameClip;
 +        self.game.frame = self.game.superview == self.gameClip ? CGRectOffset(layout.game, -layout.gameClip.origin.x, -layout.gameClip.origin.y) : layout.game;
@@ -1439,10 +1420,10 @@ index cb2a167..1517097 100644
 +    if (@available(iOS 27.1, *)) hingeClosed = self.hingeStatus == UIHingeStatusClosed;
 +#endif
 +    layout.customControlsFullBounds = dm_layout_custom_controls_full_bounds(b, hingeClosed);
-     NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : self.fill ? @"overlay, Fill" : @"overlay",
+     NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -319,7 +353,11 @@ static void tv_attach(void) {
+@@ -325,7 +360,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1455,7 +1436,7 @@ index cb2a167..1517097 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -491,7 +529,8 @@ void front_edr_poll(void) {
+@@ -493,7 +532,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;
@@ -1466,7 +1447,7 @@ index cb2a167..1517097 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index b85cf40..2a657f9 100644
+index 53dd019..4c8d4e8 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -193,6 +193,7 @@ - (void)tearDown {
@@ -1477,61 +1458,7 @@ index b85cf40..2a657f9 100644
      if (self.controllerListOverridden) {
          @synchronized (GCController.class) {
              Method original = class_getClassMethod(GCController.class, @selector(controllers));
-@@ -491,12 +492,37 @@ - (void)testPictureFillCoversTheLandscapeViewWithoutStretching {
-     XCTAssertTrue(CGRectIsEmpty(dm_aspect_fill(CGRectZero, DM_PICTURE_16_9)));
- }
- 
--- (void)testPictureFillKeepsPortraitAndTabletopSplitsFitted {
-+- (void)testPictureFillFillsPortrait43SlotAndKeepsTabletopFitted {
-     CGRect portrait = CGRectMake(0, 0, 390, 844);
-     DmLayout split = dm_layout(portrait, UIEdgeInsetsMake(59, 0, 34, 0), NO, CGRectNull, DM_PICTURE_16_9);
-     DmLayout filled = dm_layout_picture(split, portrait, YES, DM_PICTURE_16_9);
-     XCTAssertTrue(filled.separated);
--    XCTAssertTrue(CGRectEqualToRect(filled.game, split.game), @"Portrait keeps the picture fitted above the controls");
-+    XCTAssertEqualWithAccuracy(filled.gameClip.size.width / filled.gameClip.size.height, 4.0 / 3.0, 0.001, @"Portrait anchors a 4:3 picture canvas slot");
-+    XCTAssertTrue(CGRectEqualToRect(filled.gameClip, split.gameClip), @"The 4:3 slot stays fixed between fit and fill");
-+    XCTAssertTrue(CGRectEqualToRect(filled.controls, split.controls), @"The lower touch area height stays fixed");
-+    XCTAssertEqualWithAccuracy(filled.game.size.height, filled.gameClip.size.height, 0.001, @"Portrait fill expands height to fill the 4:3 slot");
-+    XCTAssertEqualWithAccuracy(filled.game.size.width / filled.game.size.height, 16.0 / 9.0, 0.0001, @"Portrait fill preserves 16:9 without stretching");
-+    XCTAssertEqualWithAccuracy(CGRectGetMinX(filled.game), -65.0, 0.5, @"Portrait fill crops 12.5%% symmetrically on each side");
-+
-+    UIView *pad = [self padForLayout:filled bounds:portrait];
-+    CGPoint inSlot = CGPointMake(CGRectGetMidX(filled.gameClip), CGRectGetMidY(filled.gameClip));
-+    DuoFakeTouch *touch = [self touchAt:inSlot time:1];
-+    [self beginTouches:@[touch] onPad:pad];
-+    DuoHarnessInput input = duo_harness_input();
-+    XCTAssertEqual(input.touch_count, 1);
-+    XCTAssertEqualWithAccuracy(input.touches[0].x, 0.5, 0.001);
-+    XCTAssertEqualWithAccuracy(input.touches[0].y, 0.5, 0.001);
-+    [self endTouches:@[touch] onPad:pad cancelled:NO];
-+
-+    CGPoint aboveClip = CGPointMake(CGRectGetMidX(filled.gameClip), CGRectGetMinY(filled.gameClip) - 4);
-+    DuoFakeTouch *outside = [self touchAt:aboveClip time:2];
-+    [self beginTouches:@[outside] onPad:pad];
-+    XCTAssertEqual(duo_harness_input().touch_count, 0, @"Touches outside the clipped 4:3 slot are rejected");
-+    [self endTouches:@[outside] onPad:pad cancelled:NO];
-+
-+    DmLayout fourThree = dm_layout_picture(dm_layout(portrait, UIEdgeInsetsMake(59, 0, 34, 0), NO, CGRectNull, 4.0 / 3.0), portrait, YES, 4.0 / 3.0);
-+    XCTAssertTrue(CGRectEqualToRect(fourThree.game, fourThree.gameClip), @"True 4:3 rendering fills the portrait slot uncropped");
-+
-     CGRect landscape = CGRectMake(0, 0, 844, 390);
-     DmLayout tabletop = dm_layout(landscape, UIEdgeInsetsZero, YES, CGRectMake(0, 180, 844, 24), DM_PICTURE_16_9);
-     XCTAssertTrue(tabletop.separated);
-@@ -772,9 +798,11 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
-     BOOL duo = [[root valueForKey:@"hingeStatus"] integerValue] != 0;
-     DmLayout fit = dm_layout(b, dm_game_safe_insets(b, root.view.safeAreaInsets, duo), [[root valueForKey:@"partiallyOpen"] boolValue], CGRectNull, DM_PICTURE_16_9);
-     dm_setting_live("DM_PICTURE_FIT", "fill"); [root.view layoutIfNeeded];
--    XCTAssertTrue(CGRectEqualToRect(game.frame, dm_layout_picture(fit, b, YES, DM_PICTURE_16_9).game), @"Fill applies at once: %@", NSStringFromCGRect(game.frame));
-+    CGRect filledInRoot = [root.view convertRect:game.bounds fromView:game];
-+    XCTAssertTrue(CGRectEqualToRect(filledInRoot, dm_layout_picture(fit, b, YES, DM_PICTURE_16_9).game), @"Fill applies at once: %@", NSStringFromCGRect(filledInRoot));
-     dm_setting_live("DM_PICTURE_FIT", "fit"); [root.view layoutIfNeeded];
--    XCTAssertTrue(CGRectEqualToRect(game.frame, fit.game), @"and Fit brings the bars back: %@", NSStringFromCGRect(game.frame));
-+    CGRect fitInRoot = [root.view convertRect:game.bounds fromView:game];
-+    XCTAssertTrue(CGRectEqualToRect(fitInRoot, fit.game), @"and Fit brings the bars back: %@", NSStringFromCGRect(fitInRoot));
- 
-     dm_setting_live("DM_RUMBLE", "0"); XCTAssertEqual(duo_harness_rumble(), 0);
-     dm_setting_live("DM_RUMBLE", "1"); XCTAssertEqual(duo_harness_rumble(), 1);
-@@ -1569,4 +1597,264 @@ - (void)testRotationSettingSetsTheOrientationMasks {
+@@ -1498,4 +1499,240 @@ - (void)testRotationSettingSetsTheOrientationMasks {
      unsetenv("DM_ROTATION");
  }
  
@@ -1592,9 +1519,8 @@ index b85cf40..2a657f9 100644
 +
 +extern void front_ios_resolve_auto_screen_aspect(CGSize sz, UIEdgeInsets insets, NSInteger hingeStatus, BOOL partiallyOpen);
 +
-+- (void)testPortraitAutoScreenAspectResolves43InBothFitAndFillAndRespectsOrientation {
++- (void)testPortraitAutoScreenAspectResolves43AndRespectsOrientation {
 +    char *savedAspect = getenv("DM_SCREEN_ASPECT") ? strdup(getenv("DM_SCREEN_ASPECT")) : NULL;
-+    char *savedFit = getenv("DM_PICTURE_FIT") ? strdup(getenv("DM_PICTURE_FIT")) : NULL;
 +    char *savedRot = getenv("DM_ROTATION") ? strdup(getenv("DM_ROTATION")) : NULL;
 +    UIViewController *root = [self harnessRootViewController];
 +    UIWindow *win = root.view.window;
@@ -1605,37 +1531,24 @@ index b85cf40..2a657f9 100644
 +        CGSize portrait = CGSizeMake(390, 844);
 +        CGSize landscape = CGSizeMake(844, 390);
 +
-+        // 1. Portrait + default unset / explicit fit with DM_SCREEN_ASPECT=auto resolves to 4:3 (1.333).
-+        unsetenv("DM_PICTURE_FIT");
++        // 1. Portrait with DM_SCREEN_ASPECT=auto resolves to 4:3 (1.333).
 +        unsetenv("DM_ROTATION");
 +        setenv("DM_SCREEN_ASPECT", "auto", 1);
 +        front_ios_resolve_auto_screen_aspect(portrait, ptInsets, 0, NO);
 +        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"1.333");
 +
-+        setenv("DM_PICTURE_FIT", "fit", 1);
-+        setenv("DM_SCREEN_ASPECT", "auto", 1);
-+        front_ios_resolve_auto_screen_aspect(portrait, ptInsets, 0, NO);
-+        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"1.333");
-+
-+        // 2. Portrait + fill also resolves to 4:3 (1.333).
-+        setenv("DM_PICTURE_FIT", "fill", 1);
-+        setenv("DM_SCREEN_ASPECT", "auto", 1);
-+        front_ios_resolve_auto_screen_aspect(portrait, ptInsets, 0, NO);
-+        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"1.333");
-+
-+        // 3. Explicit 16:9 (0) stays 0 in portrait fit.
-+        setenv("DM_PICTURE_FIT", "fit", 1);
++        // 2. Explicit 16:9 (0) stays 0 in portrait.
 +        setenv("DM_SCREEN_ASPECT", "0", 1);
 +        front_ios_resolve_auto_screen_aspect(portrait, ptInsets, 0, NO);
 +        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"0");
 +
-+        // 4. Landscape window with auto rotation resolves auto to 0 (16:9).
++        // 3. Landscape window with auto rotation resolves auto to 0 (16:9).
 +        setenv("DM_ROTATION", "auto", 1);
 +        setenv("DM_SCREEN_ASPECT", "auto", 1);
 +        front_ios_resolve_auto_screen_aspect(landscape, lsInsets, 0, NO);
 +        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"0");
 +
-+        // 5. Orientation lock overrides pending window bounds before async geometry update finishes.
++        // 4. Orientation lock overrides pending window bounds before async geometry update finishes.
 +        setenv("DM_ROTATION", "landscape", 1);
 +        setenv("DM_SCREEN_ASPECT", "auto", 1);
 +        front_ios_resolve_auto_screen_aspect(portrait, ptInsets, 0, NO);
@@ -1646,11 +1559,10 @@ index b85cf40..2a657f9 100644
 +        front_ios_resolve_auto_screen_aspect(landscape, lsInsets, 0, NO);
 +        XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT") ?: ""), @"1.333");
 +
-+        // 6. Production DmRootVC in portrait Fit renders true 4:3 (1920x1440) edge-to-edge inside the 4:3 slot,
-+        // while 16:9 (1920x1080) stays centered uncropped in Fit and crops only in Fill; rotating to landscape keeps 4:3.
++        // 5. Production DmRootVC in portrait renders true 4:3 (1920x1440) edge-to-edge inside the 4:3 slot,
++        // while 16:9 (1920x1080) stays centered uncropped; rotating to landscape keeps 4:3.
 +        if (win) {
 +            win.frame = CGRectMake(0, 0, portrait.width, portrait.height);
-+            dm_setting_live("DM_PICTURE_FIT", "fit");
 +            front_picture_shape(1920, 1440);
 +            XCTestExpectation *applied43 = [self expectationWithDescription:@"4:3 applied"];
 +            dispatch_async(dispatch_get_main_queue(), ^{ [applied43 fulfill]; });
@@ -1660,7 +1572,7 @@ index b85cf40..2a657f9 100644
 +            UIView *gameClip = [root valueForKey:@"gameClip"];
 +            UIView *game = [root valueForKey:@"game"];
 +            XCTAssertEqualWithAccuracy(gameClip.frame.size.width / gameClip.frame.size.height, 4.0 / 3.0, 0.01);
-+            XCTAssertTrue(CGRectEqualToRect(game.frame, gameClip.bounds), @"4:3 output fills portrait 4:3 slot uncropped in Fit: %@ vs %@", NSStringFromCGRect(game.frame), NSStringFromCGRect(gameClip.bounds));
++            XCTAssertTrue(CGRectEqualToRect(game.frame, gameClip.bounds), @"4:3 output fills portrait 4:3 slot uncropped: %@ vs %@", NSStringFromCGRect(game.frame), NSStringFromCGRect(gameClip.bounds));
 +
 +            front_picture_shape(1920, 1080);
 +            XCTestExpectation *applied169 = [self expectationWithDescription:@"16:9 applied"];
@@ -1669,17 +1581,10 @@ index b85cf40..2a657f9 100644
 +            [root.view setNeedsLayout];
 +            [root.view layoutIfNeeded];
 +            XCTAssertEqualWithAccuracy(game.frame.size.width / game.frame.size.height, 16.0 / 9.0, 0.01);
-+            XCTAssertLessThan(game.frame.size.height, gameClip.bounds.size.height, @"16:9 stays letterboxed inside 4:3 slot under Fit");
++            XCTAssertLessThan(game.frame.size.height, gameClip.bounds.size.height, @"16:9 stays letterboxed inside 4:3 slot");
 +            XCTAssertEqualWithAccuracy(game.frame.size.width, gameClip.bounds.size.width, 0.5);
 +
-+            dm_setting_live("DM_PICTURE_FIT", "fill");
-+            [root.view setNeedsLayout];
-+            [root.view layoutIfNeeded];
-+            XCTAssertEqualWithAccuracy(game.frame.size.height, gameClip.bounds.size.height, 0.5, @"16:9 crops sides to fill 4:3 slot under Fill");
-+            XCTAssertGreaterThan(game.frame.size.width, gameClip.bounds.size.width);
-+
 +            win.frame = CGRectMake(0, 0, landscape.width, landscape.height);
-+            dm_setting_live("DM_PICTURE_FIT", "fit");
 +            front_picture_shape(1920, 1440);
 +            XCTestExpectation *appliedLs = [self expectationWithDescription:@"landscape 4:3 applied"];
 +            dispatch_async(dispatch_get_main_queue(), ^{ [appliedLs fulfill]; });
@@ -1691,7 +1596,6 @@ index b85cf40..2a657f9 100644
 +    } @finally {
 +        if (win) {
 +            win.frame = savedWinFrame;
-+            dm_setting_live("DM_PICTURE_FIT", "fit");
 +            front_picture_shape(1920, 1080);
 +            XCTestExpectation *restored = [self expectationWithDescription:@"layout restored"];
 +            dispatch_async(dispatch_get_main_queue(), ^{ [restored fulfill]; });
@@ -1700,7 +1604,6 @@ index b85cf40..2a657f9 100644
 +            [root.view layoutIfNeeded];
 +        }
 +        if (savedAspect) { setenv("DM_SCREEN_ASPECT", savedAspect, 1); free(savedAspect); } else unsetenv("DM_SCREEN_ASPECT");
-+        if (savedFit) { setenv("DM_PICTURE_FIT", savedFit, 1); free(savedFit); } else unsetenv("DM_PICTURE_FIT");
 +        if (savedRot) { setenv("DM_ROTATION", savedRot, 1); free(savedRot); } else unsetenv("DM_ROTATION");
 +    }
 +}
@@ -1824,10 +1727,10 @@ index 0000000..e638d5a
 +@class UIView;
 diff --git a/dm/ios/tests/pad_geometry/pad_geometry_check.m b/dm/ios/tests/pad_geometry/pad_geometry_check.m
 new file mode 100644
-index 0000000..5ef39da
+index 0000000..18936c1
 --- /dev/null
 +++ b/dm/ios/tests/pad_geometry/pad_geometry_check.m
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,387 @@
 +// The virtual gamepad's placement (DmPadGeometry.h) on the screens it runs on, checked on the Mac: built and run by test_pad_geometry.py.
 +// Every line that starts with FAIL is a broken rule; the exit status is the number of them (capped).
 +#import <UIKit/UIKit.h>
@@ -2148,21 +2051,6 @@ index 0000000..5ef39da
 +                if (full && !NEAR(n.dpad.x - c.dpad.x, n.stick.x - c.stick.x)) FAIL("%s 3D %s: the D-pad does not move with the stick", screens[i].name, k_sizes[z]);
 +                if (!CGPointEqualToPoint(h.face, c.face) || !CGPointEqualToPoint(n.face, c.face) || !CGPointEqualToPoint(n.drop[DM_PAD_R], c.drop[DM_PAD_R])) FAIL("%s: the right side moved", screens[i].name);
 +            }
-+
-+    // Picture Fill (DM_PICTURE_FIT) covers the overlay view in landscape and fills the 4:3 slot in portrait while keeping controls fixed.
-+    for (int i = 0; i < nscreens; i++) {
-+        DmLayout fit = dm_layout(screens[i].bounds, screens[i].insets, screens[i].partiallyOpen, screens[i].division, DM_PICTURE_16_9);
-+        DmLayout fill = dm_layout_picture(fit, screens[i].bounds, YES, DM_PICTURE_16_9);
-+        DmPadGeo a = dm_pad_geo(screens[i].bounds, screens[i].insets, fit, YES, (DmPadOptions){1.2}), b = dm_pad_geo(screens[i].bounds, screens[i].insets, fill, YES, (DmPadOptions){1.2});
-+        if (!CGPointEqualToPoint(a.face, b.face) || !CGPointEqualToPoint(a.stick, b.stick) || a.u != b.u) FAIL("%s: the picture fill moved the controls", screens[i].name);
-+        if (fit.separated && screens[i].bounds.size.height > screens[i].bounds.size.width) {
-+            if (!CGRectEqualToRect(fit.gameClip, fill.gameClip)) FAIL("%s: portrait fill changed the 4:3 picture slot", screens[i].name);
-+            if (!CGRectEqualToRect(fit.controls, fill.controls)) FAIL("%s: portrait fill changed controls", screens[i].name);
-+            if (!NEAR(fill.game.size.height, fill.gameClip.size.height)) FAIL("%s: portrait fill did not fill the slot height", screens[i].name);
-+        } else if (fit.separated) {
-+            if (!CGRectEqualToRect(fit.game, fill.game)) FAIL("%s: tabletop split should keep the picture fitted", screens[i].name);
-+        }
-+    }
 +
 +    // The sizes keep their order everywhere, and on a phone in landscape large really is larger and small smaller.
 +    for (int i = 0; i < nscreens; i++)

@@ -17,10 +17,10 @@ Issue: seedds/nxnative#221
 ---
  dm/games/0100F2C0115B6000/README.md |    6 +
  dm/host/Makefile                    |    2 +-
- dm/host/controllers_mac.h           |   28 +
- dm/host/controllers_mac.m           | 1196 +++++++++++++++++++++++++++
+ dm/host/controllers_mac.h           |   31 +
+ dm/host/controllers_mac.m           | 1213 +++++++++++++++++++++++++++
  dm/host/dm_input.h                  |    6 +-
- dm/host/front_mac.m                 |  565 ++-----------
+ dm/host/front_mac.m                 |  584 ++-----------
  dm/host/haptics_apple.h             |   10 +
  dm/host/haptics_apple.m             |   54 +-
  dm/host/hle_haptics.h               |    2 +-
@@ -28,12 +28,12 @@ Issue: seedds/nxnative#221
  dm/host/home_quit.h                 |    4 +-
  dm/host/input_map.h                 |   46 +-
  dm/host/input_preferences_mac.h     |   47 ++
- dm/host/pad_hid_mac.h               |  134 +--
+ dm/host/pad_hid_mac.h               |  134 ++-
  dm/host/pad_map.h                   |   17 +
  dm/host/pad_motion.h                |   36 +
  dm/host/steam_input.h               |   97 +++
  dm/host/tests/Makefile              |   11 +
- dm/host/tests/t_controllers_mac.m   | 1093 ++++++++++++++++++++++++
+ dm/host/tests/t_controllers_mac.m   | 1094 ++++++++++++++++++++++++
  dm/host/tests/t_haptics_apple.m     |   53 +-
  dm/host/tests/t_hid.c               |  245 +++++-
  dm/host/tests/t_input_map.c         |   35 +
@@ -48,7 +48,7 @@ Issue: seedds/nxnative#221
  docs/frontends.md                   |   32 +
  docs/mac-controllers.md             |  250 ++++++
  docs/reference/services.md          |   36 +-
- 33 files changed, 3816 insertions(+), 651 deletions(-)
+ 33 files changed, 3839 insertions(+), 668 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -61,10 +61,10 @@ Issue: seedds/nxnative#221
  create mode 100644 docs/mac-controllers.md
 
 diff --git a/dm/games/0100F2C0115B6000/README.md b/dm/games/0100F2C0115B6000/README.md
-index 6dc39d9..e661a8f 100644
+index 0501664..907275c 100644
 --- a/dm/games/0100F2C0115B6000/README.md
 +++ b/dm/games/0100F2C0115B6000/README.md
-@@ -62,6 +62,8 @@ Game-specific findings. The general host changes they led to are listed under [F
+@@ -63,6 +63,8 @@ Game-specific findings. The general host changes they led to are listed under [F
  
  ## Services
  
@@ -73,7 +73,7 @@ index 6dc39d9..e661a8f 100644
  - SDK 20 calls it needed (each aborted in `sm::Initialize` or read a null applet proxy, one per boot): `oe::GetPreviousProgramIndex`, the hardware Opus decoder's C interface, cache storage, `fs::IsSaveDataExisting` for another title (it asks for Breath of the Wild's save: none), `MountSaveDataReadOnly`, `time::ClockSnapshot::CreateWithStandardSystemClock` ([Applet resource user ID, launch parameters and VR mode](../../../docs/reference/services.md#applet-resource-user-id-launch-parameters-and-vr-mode), [Hardware Opus decoders](../../../docs/reference/audio.md#hardware-opus-decoders-built-on-the-sdks-software-decoders), [Cache storage and other titles' save data](../../../docs/reference/services.md#cache-storage-and-other-titles-save-data), [Steady clock, clock snapshots and user clocks](../../../docs/reference/services.md#steady-clock-clock-snapshots-and-user-clocks)).
  - **Resolved: clock snapshot types** ([PR #385](https://github.com/seedds/nxnative/pull/385), static SDK check). SDK build `574284b40c06cf1821a44857939083bee5716820` passes type 1 for standard snapshots (`sdk+0x441890`) and 2 for adjustable snapshots (`sdk+0x441924`); both entries first read the time-service session through `sdk+0xb6b280`. The host now sets the standard type and takes over the adjustable entry as described in [Steady clock, clock snapshots and user clocks](../../../docs/reference/services.md#steady-clock-clock-snapshots-and-user-clocks). This verifies the ABI; gameplay was not rerun for this check.
  - `main` imports `nn::ro` (it loads NRO modules at run time).
-@@ -121,6 +123,10 @@ General host changes first needed here; each applies to every game:
+@@ -123,6 +125,10 @@ General host changes first needed here; each applies to every game:
  
  - **RomFS folder transfer and startup deletion failures:** [RomFS images](../../../docs/reference/packing.md#romfs-folder-transfers-fail-or-leave-stale-game-files).
  
@@ -85,24 +85,24 @@ index 6dc39d9..e661a8f 100644
  
  - **Resolved in the host (#342): recurring startup crash during archive compaction**, with a workaround for Metal's serializer defect: [Pipeline archive compaction crashes in Metal's serializer](../../../docs/reference/shaders.md#a-compaction-flush-that-crashes-then-crashes-every-start). Confirmed with local manifest replays; no new gameplay or iOS validation.
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index 4c453d1..0f4d5d1 100644
+index 95fb6fd..a4ed4e8 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
-@@ -25,7 +25,7 @@ ifeq ($(filter -j%,$(MAKEFLAGS)),)
- MAKEFLAGS += -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+@@ -26,7 +26,7 @@ MAKEFLAGS += -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
  endif
  # Service-layer takeover hle_*.c files are included by wildcard: adding a file does not touch this line (avoids merge conflicts)
--SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m $(sort $(wildcard hle_*.c)) front_mac.m web_apple.m entry.S
-+SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
+ # lan_discovery.m (Foundation, Network, dns_sd) is the discoverer. It is part of every host build.
+-SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m $(sort $(wildcard hle_*.c)) front_mac.m web_apple.m entry.S
++SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
  # NVN null device + nn::vi + the Vulkan layer (dm/gfx/)
  # Sources under dm/gfx, dm/gfx/nvn, dm/gfx/tex, dm/gfx/vk and dm/gfx/gl are included by wildcard (tests/ and metal/ do not go into the host): adding a file does not touch this line
  GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
 new file mode 100644
-index 0000000..7c05ab8
+index 0000000..80525f1
 --- /dev/null
 +++ b/dm/host/controllers_mac.h
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,31 @@
 +#pragma once
 +#import <Cocoa/Cocoa.h>
 +// Main-thread controller routing and a model-specific mapping panel.
@@ -125,6 +125,9 @@ index 0000000..7c05ab8
 +// Called on the main thread when mapped input reaches the game.
 +void front_game_input(void);
 +
++// Called on the main thread when a controller Capture / Share button takes a screenshot.
++void front_mac_screenshot_take(void);
++
 +// The controller applet's prompt (front_mac.m front_ctrl_support): while it is up the game gets no controller input, the prompt reads A and B on any connected controller, and
 +// counts the controllers that are no player yet. front_cp_poll (front_mac.m) is called on each input and each connection change.
 +void front_controllers_applet(int active);
@@ -133,10 +136,10 @@ index 0000000..7c05ab8
 +int front_cp_poll(void);
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
 new file mode 100644
-index 0000000..d3d2c0c
+index 0000000..8cb670b
 --- /dev/null
 +++ b/dm/host/controllers_mac.m
-@@ -0,0 +1,1196 @@
+@@ -0,0 +1,1213 @@
 +// Mac controller input: keep the existing eight-player slot policy, with
 +// shared button choices and per-model extras for GameController and Triton HID.
 +#import "controllers_mac.h"
@@ -194,7 +197,11 @@ index 0000000..d3d2c0c
 +static pad_map g_button_map;
 +static BOOL g_map_fixed, g_maps_loaded, g_maps_saved;
 +static pad_slots g_slots;
-+static int g_merge, g_press_to_join, g_pad_bg, g_focus=1, g_app_focus=1, g_window_focus=1, g_miniaturized, g_modal, g_quit_prompt, g_applet;
++static int g_merge, g_press_to_join, g_pad_bg, g_focus=1, g_app_focus=1, g_window_focus=1, g_miniaturized, g_modal, g_quit_prompt, g_applet, g_s2_cap_held;
++static int s2_capture_down(void) {
++    for (s2_pad *x = dm_switch2_pads(); x; x = x->next) if (s2_pad_capture(&x->st)) return 1;
++    return 0;
++}
 +static __weak DMController *g_motion_source;
 +static __weak DMController *g_merge_haptics_source;
 +static NSTimeInterval controller_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec+t.tv_nsec/1e9; }
@@ -513,6 +520,7 @@ index 0000000..d3d2c0c
 +    dm_switch2_active(g_focus);   // focus lost: the Switch 2 sensors stop driving the game's; back: they continue
 +    dm_jc1_active(g_focus);       // the same for original Joy-Cons read from HID (pad_jc1_mac.h)
 +    if(!g_focus) {
++        g_s2_cap_held = 0;
 +        g_mouse_down=0;
 +        for(DMController *d in g_devices) {
 +            controller_reset_motion(d);
@@ -705,9 +713,14 @@ index 0000000..d3d2c0c
 +static int s2pad_blocked(void) { return !g_focus; }   // no input to the game (focus lost, the Home or controller prompt up): its Joy-Con states are not sent (pad_switch2_apple.m)
 +static void s2pad_read(s2_pad *pad) {
 +    DMController *d=controller_for_s2(pad); if(!d) return;
++    if(controller_listening()) front_home_poll();   // Home and the prompt's A and B come from these pads too
++    if(!s2pad_blocked()) {
++        int cap = s2_capture_down();
++        if(cap && !g_s2_cap_held) front_mac_screenshot_take();
++        g_s2_cap_held = cap;
++    }
 +    uint64_t m; int32_t s[4]; if(!s2_pad_input(&pad->st,&m,s)) return;
 +    d->input=(steam_state){.buttons=(uint32_t)m,.lx=s[0],.ly=s[1],.rx=s[2],.ry=s[3]};
-+    if(controller_listening()) front_home_poll();   // Home and the prompt's A and B come from these pads too
 +    if(d->slot<0 && g_press_to_join && !m) return;   // DM_PAD_PRESS_TO_JOIN=1: joins at its first button
 +    controller_connect(d); controller_publish(d);
 +}
@@ -722,6 +735,7 @@ index 0000000..d3d2c0c
 +    return 1;
 +}
 +static void s2pad_detach(s2_pad *pad) {   // pad is already off the transport's list
++    g_s2_cap_held = s2_capture_down();
 +    DMController *d=controller_for_s2(pad); if(!d) return;
 +    controller_disconnect(d); d->s2=NULL; [g_devices removeObject:d]; controller_panel_refresh();
 +}
@@ -836,6 +850,11 @@ index 0000000..d3d2c0c
 +            else front_home_poll();
 +        }
 +    };
++    GCControllerButtonInput *share = c.physicalInputProfile.buttons[GCInputButtonShare];
++    share.pressedChangedHandler = ^(GCControllerButtonInput *button, float value, BOOL down) {
++        (void)button; (void)value;
++        if (down) dispatch_async(dispatch_get_main_queue(), ^{ if (!s2pad_blocked()) front_mac_screenshot_take(); });
++    };
 +    c.input.elementValueDidChangeHandler = ^(id<GCDevicePhysicalInput> input, id<GCPhysicalInputElement> el) {
 +        (void)el; DMController *pad=weak; if (pad) controller_read_gc(pad,[input capture]);
 +    };
@@ -844,6 +863,7 @@ index 0000000..d3d2c0c
 +static void controllers_reconcile(NSArray<GCController *> *now) {
 +    for (DMController *d in g_devices.copy) if (d.controller && (![now containsObject:d.controller] || jc1_gc_unread(d.controller) || hidpad_gc_unread(d.controller))) {
 +        d.controller.extendedGamepad.buttonHome.pressedChangedHandler = nil;
++        d.controller.physicalInputProfile.buttons[GCInputButtonShare].pressedChangedHandler = nil;
 +        d.controller.input.elementValueDidChangeHandler = nil; controller_disconnect(d); [g_devices removeObject:d];
 +    }
 +    for(DMController *d in g_devices) if(d->device) {
@@ -1358,7 +1378,7 @@ index c836069..81c1c72 100644
  // Optional diagnostic DM_HID_RECEIPT_LOG=<writable JSONL path>: received samples of real GetNpadState returns.
  // Fields read_start_ns/time_ns use the same host now_ns(); the front-end publish window must use the same helper, and a read interval that spans a publish must not be force-matched.
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 27eda6e..855b97b 100644
+index 03c36fc..a788c48 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -7,7 +7,7 @@
@@ -1370,7 +1390,7 @@ index 27eda6e..855b97b 100644
  // Each controller is a player of its own (local co-op): the first one connected is player 1, together with the keyboard, the next player 2, and so on up to 8 (pad_slots.h);
  // DM_PAD_MERGE=1 merges every controller into player 1 instead, DM_KBD_PLAYER=own makes the keyboard player 1 on its own, with the controllers from player 2 on.
  #import <Cocoa/Cocoa.h>
-@@ -22,20 +22,9 @@
+@@ -24,21 +24,10 @@
  #include "dm_input.h"
  #include "front.h"
  #include "hle.h"
@@ -1386,6 +1406,7 @@ index 27eda6e..855b97b 100644
 -#include "pad_hid_mac.h"
 -#include "pad_gip_mac.h"
 -#include "pad_switch2_apple.h"
+ #include "dm_lan_peers.h"
 -static int s2pad_player(s2_pad *d);   // the Switch 2 pads' player slots (below, beside the raw HID pads')
 -static void s2pad_read(s2_pad *d);
 -static void (*g_merge_sink)(const dm_haptic_state *);   // DM_PAD_MERGE: where player 1's rumble goes, the pads last used (merge_rumble_to): NULL for GameController's
@@ -1393,7 +1414,7 @@ index 27eda6e..855b97b 100644
  #include "home_quit.h"
  #include "home_quit_mac.h"
  #include "ctrl_prompt.h"
-@@ -47,7 +36,7 @@
+@@ -52,7 +41,7 @@
  
  static CAMetalLayer *g_layer;
  static uint64_t g_btn;
@@ -1402,7 +1423,7 @@ index 27eda6e..855b97b 100644
  static front_mac_input g_in = {.key = 1, .kbd_on = 1, .pad_on = 1};   // main thread: keyboard/mouse vs. controller routing across focus, minimize and modals (front_mac_input.h)
  static int g_focus_keep;   // DM_FOCUS_KEEP=1: keep Horizon FocusState InFocus when the window resigns key
  
-@@ -371,7 +360,7 @@ void front_screen_match(int fps) {
+@@ -376,7 +365,7 @@ void front_screen_match(int fps) {
  }
  // The pointer hides on game input while it is over the picture of the active game window (issue #675): AppKit shows it again when the mouse moves, and when
  // the window loses focus. The title bar, other windows and other apps keep theirs; the mouse is the touch screen (DmGameView), and moving it shows the pointer
@@ -1411,7 +1432,7 @@ index 27eda6e..855b97b 100644
      if (!g_win.isKeyWindow || !NSApp.isActive) return;
      NSView *v = g_win.contentView;
      if (NSPointInRect([v convertPoint:g_win.mouseLocationOutsideOfEventStream fromView:nil], v.bounds)) [NSCursor setHiddenUntilMouseMoves:YES];
-@@ -391,207 +380,21 @@ static int fn_shortcut(NSEvent *e) {
+@@ -396,214 +385,21 @@ static int fn_shortcut(NSEvent *e) {
      return (e.modifierFlags & NSEventModifierFlagFunction) && s.length == 1 && [[NSCharacterSet letterCharacterSet] characterIsMember:[s characterAtIndex:0]];
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
@@ -1460,6 +1481,8 @@ index 27eda6e..855b97b 100644
 -    dm_pad_set_player(p, m, lx, ly, rx, ry);
 -}
 -static void hq_poll(void);
+-static void shot_take(void);   // clean async screenshot of the next frame (Capture button, Window → Take Screenshot)
+-static int s2pad_blocked(void);
 -static home_quit g_hq;   // the Home button's hold and quit prompt (home_quit.h): while the prompt is open the controllers' input goes to it, not to the game
 -static int g_press_to_join;   // DM_PAD_PRESS_TO_JOIN=1, below pad_read
 -static int pad_join(const void *owner, const char *name);
@@ -1506,11 +1529,16 @@ index 27eda6e..855b97b 100644
 -    }
 -    pad_set(p, m, st[0], st[1], st[2], st[3]);
 -}
--// Home and Capture: without this macOS takes them as system gestures (Home opens the Games app). Capture has no function in the host, Home quits when it is held (hq_poll).
+-// Home and Capture: without this macOS takes them as system gestures (Home opens the Games app). Capture takes a screenshot (shot_take), Home quits when it is held (hq_poll).
 -// macOS 27 respects the claim when the Home button setting for apps lets the app decide (hq_log_setting names it in the log)
 -static void pad_keep_system_buttons(GCController *c) {
 -    for (NSString *b in @[GCInputButtonHome, GCInputButtonShare]) c.physicalInputProfile.buttons[b].preferredSystemGestureState = GCSystemGestureStateDisabled;
 -    c.extendedGamepad.buttonHome.pressedChangedHandler = ^(GCControllerButtonInput *b, float v, BOOL down) { (void)b; (void)v; (void)down; if (g_in.pad_on) hq_poll(); };
+-    GCControllerButtonInput *share = c.physicalInputProfile.buttons[GCInputButtonShare];
+-    share.pressedChangedHandler = ^(GCControllerButtonInput *b, float v, BOOL down) {
+-        (void)b; (void)v;
+-        if (down) dispatch_async(dispatch_get_main_queue(), ^{ if (!s2pad_blocked()) shot_take(); });
+-    };
 -}
 -static const char *pad_name(GCController *c) { return c.vendorName.UTF8String ?: "?"; }
 -// Player lights of player p (pad_apple.h), and a log line when it has a player
@@ -1625,7 +1653,7 @@ index 27eda6e..855b97b 100644
  // Display sleep: macOS counts keyboard and mouse input as user activity, not a controller's, so in controller-only play the display dims and locks; the latency
  // activity in front_run keeps the system awake, not the display. While the game window is key the display stays awake (NSActivityIdleDisplaySleepDisabled);
  // losing focus or being minimized lets it sleep again. An explicit lock or sleep is not held off, and no input is synthesized
-@@ -601,53 +404,19 @@ static void display_awake(int on) {
+@@ -613,59 +409,19 @@ static void display_awake(int on) {
          g_display_activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityIdleDisplaySleepDisabled reason:@"NxNative active game window"];
      else if (!on && g_display_activity) { [NSProcessInfo.processInfo endActivity:g_display_activity]; g_display_activity = nil; }
  }
@@ -1662,10 +1690,16 @@ index 27eda6e..855b97b 100644
 -    g_btn = 0; g_held_fn = 0; memset(g_shift_fn, 0, sizeof g_shift_fn); push();
 -    if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
 -}
+-static int g_s2_cap_held;
+-static int s2_capture_down(void) {
+-    for (s2_pad *x = dm_switch2_pads(); x; x = x->next) if (s2_pad_capture(&x->st)) return 1;
+-    return 0;
+-}
 -static void input_apply(front_mac_input_diff d) {
 -    if (d.gc_bg_changed) GCController.shouldMonitorBackgroundEvents = g_in.gc_bg ? YES : NO;
 -    if (d.kbd_release) kbd_release();
 -    if (d.pad_release) {
+-        g_s2_cap_held = 0;
 -        dm_motion_pro_active(0); hidpad_motion_clear();
 -        dm_switch2_active(0); dm_jc1_active(0);
 -        pads_release();
@@ -1688,7 +1722,7 @@ index 27eda6e..855b97b 100644
  }
  static void input_modal_begin(void) {
      hq_close();
-@@ -655,6 +424,7 @@ static void input_modal_begin(void) {
+@@ -673,6 +429,7 @@ static void input_modal_begin(void) {
      display_awake(0);
      g_text_box = 1;
      input_sync(g_win ? g_win.isKeyWindow : 0, g_win ? g_win.miniaturized : 0, 1);
@@ -1696,7 +1730,7 @@ index 27eda6e..855b97b 100644
  }
  static void input_modal_end(void) {
      g_text_box = 0;
-@@ -662,178 +432,10 @@ static void input_modal_end(void) {
+@@ -680,182 +437,10 @@ static void input_modal_end(void) {
      display_awake(key);
      input_sync(key, g_win ? g_win.miniaturized : 0, 0);
  }
@@ -1798,6 +1832,9 @@ index 27eda6e..855b97b 100644
 -    if (!g_in.pad_on) return;
 -    hq_poll();   // Home and the prompt's A and B come from these pads too
 -    if (hq_blocks_input(g_hq.phase)) return;
+-    int cap = s2_capture_down();
+-    if (cap && !g_s2_cap_held && !cp_blocks_input(g_cp.phase)) shot_take();
+-    g_s2_cap_held = cap;
 -    int p = s2pad_player(d);
 -    uint64_t m; int32_t s[4]; if (!s2_pad_input(&d->st, &m, s)) return;
 -    if (p < 0) {   // DM_PAD_PRESS_TO_JOIN=1: joins at its first button
@@ -1818,6 +1855,7 @@ index 27eda6e..855b97b 100644
 -    return 1;
 -}
 -static void s2pad_detach(s2_pad *d) {   // d is already off g_s2pads
+-    g_s2_cap_held = s2_capture_down();
 -    if (g_merge) {
 -        LOG("controller '%s' (Bluetooth) disconnected", d->name);
 -        if (!dm_switch2_pads() && g_merge_sink == dm_switch2_rumble) merge_rumble_to(NULL);
@@ -1876,7 +1914,7 @@ index 27eda6e..855b97b 100644
  static int g_hq_on;
  static NSTimer *g_hq_timer;   // while Home is held: the time runs on without a button change
  static NSView *g_hq_hold, *g_hq_prompt; static CAShapeLayer *g_hq_ring;
-@@ -862,17 +464,6 @@ static void hq_log_setting(void) {
+@@ -884,17 +469,6 @@ static void hq_log_setting(void) {
      }
  #endif
  }
@@ -1894,7 +1932,7 @@ index 27eda6e..855b97b 100644
  static void hq_fade(NSView *v, int in) {
      if (!v) return;
      if (in) v.alphaValue = 0;
-@@ -886,11 +477,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -908,11 +482,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
      NSView *cv = g_win.contentView;
      switch (now) {
      case HQ_HOLDING:
@@ -1908,7 +1946,7 @@ index 27eda6e..855b97b 100644
          dm_focus_set(2);
          GCExtendedGamepad *g = holder.extendedGamepad;
          g_hq_prompt = hq_prompt_view(cv.bounds, @(g_hq_text[HQ_TEXT_TITLE]), @(g_hq_text[HQ_TEXT_NOTE]), @(g_hq_text[HQ_TEXT_QUIT]), @(g_hq_text[HQ_TEXT_CANCEL]),
-@@ -904,7 +494,7 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -926,7 +499,7 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
          LOG("front end: quit prompt closed, the game goes on");
          break;
      case HQ_IDLE:
@@ -1917,7 +1955,7 @@ index 27eda6e..855b97b 100644
          break;
      case HQ_QUIT:
          LOG("front end: quit from the Home button prompt");
-@@ -912,10 +502,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -934,10 +507,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
          break;
      }
  }
@@ -1931,7 +1969,7 @@ index 27eda6e..855b97b 100644
      double now = CACurrentMediaTime();
      hq_phase was = g_hq.phase, ph = hq_step(&g_hq, now, home, a, b);
      if (ph != was) hq_changed(was, ph, holder);
-@@ -930,31 +520,14 @@ static void hq_close(void) {
+@@ -952,31 +525,14 @@ static void hq_close(void) {
      if (g_hq.phase == HQ_IDLE || g_hq.phase == HQ_QUIT) return;
      if (g_hq.phase == HQ_PROMPT) LOG("front end: quit prompt closed, the window lost the focus");
      hq_cancel(&g_hq); hq_hide_hold(); hq_hide_prompt();
@@ -1967,7 +2005,7 @@ index 27eda6e..855b97b 100644
  static void cp_show(void) {   // the card, built again when its count or its done action changes
      int on = cp_can_confirm(&g_cp);
      if (g_cp_view && g_cp_shown_joined == g_cp.joined && g_cp_shown_on == on) return;
-@@ -967,12 +540,13 @@ static void cp_show(void) {   // the card, built again when its count or its don
+@@ -989,12 +545,13 @@ static void cp_show(void) {   // the card, built again when its count or its don
      [cv addSubview:v]; if (!g_cp_view) hq_fade(v, 1);
      g_cp_view = v; g_cp_shown_joined = g_cp.joined; g_cp_shown_on = on;
  }
@@ -1985,7 +2023,7 @@ index 27eda6e..855b97b 100644
      if (was == CP_OPEN && ph == CP_OPEN) cp_show();
      if (was == CP_OPEN && ph != CP_OPEN) {
          hq_fade(g_cp_view, 0); g_cp_view = nil;
-@@ -980,52 +554,24 @@ static int cp_poll(void) {
+@@ -1002,52 +559,24 @@ static int cp_poll(void) {
          g_cp_ok = g_cp.ok; dispatch_semaphore_signal(g_cp_done);
          ph = cp_step(&g_cp, joined, 0, a, b, 0, 0);   // nothing held: the game has its input at once
      }
@@ -2045,8 +2083,8 @@ index 27eda6e..855b97b 100644
  // Mouse as a single-point touchscreen (front.h dm_touch_set): left button down / drag = finger 0, release = lifted. The content view takes the clicks,
  // not a window-wide event monitor, so clicks on the title bar, the window buttons and the resize edges still reach AppKit.
  // The picture's width / height (front.h front_picture_shape; 16:9 until the first present), which the present fits into the view
-@@ -1049,9 +595,9 @@ - (void)mouseDragged:(NSEvent *)e {
-     if ((w / h > a) == !fill) w = h * a; else h = w / a;
+@@ -1070,9 +599,9 @@ - (void)mouseDragged:(NSEvent *)e {
+     if (w / h > a) w = h * a; else h = w / a;
      double x0 = (b.width - w) / 2, y0 = (b.height - h) / 2;
      dm_touch t = {0, (float)fmin(fmax((p.x - x0) / w, 0), 0.999), (float)fmin(fmax(1 - (p.y - y0) / h, 0), 0.999)};   // The AppKit view origin is at bottom left, the touchscreen origin is at top left
 -    dm_touch_set(&t, 1); g_mouse_down = 1;
@@ -2057,15 +2095,24 @@ index 27eda6e..855b97b 100644
  // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
  // scaled down to it and up again by the compositor
  - (void)fitDrawable {
-@@ -2073,6 +1619,7 @@ void front_run(void (*guest)(void)) {
-         stickMotion.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
-         stickMotion.state = dm_stick_motion_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
-         [[bar insertItemWithTitle:@"Controls" action:nil keyEquivalent:@"" atIndex:bar.numberOfItems - 1] setSubmenu:controls];
+@@ -1435,6 +964,8 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
+         CGImageRelease(img);
+     });
+ }
++static void shot_take(void);
++void front_mac_screenshot_take(void) { shot_take(); }
+ static void shot_take(void) {
+     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ shot_take(); }); return; }
+     if (!g_win) return;
+@@ -2213,6 +1744,7 @@ void front_run(void (*guest)(void)) {
+         NSMenuItem *ts = [wm addItemWithTitle:@"Take Screenshot" action:@selector(takeScreenshot:) keyEquivalent:@"s"];
+         ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
+         [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
 +        [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2118,15 +1665,16 @@ void front_run(void (*guest)(void)) {
+@@ -2258,15 +1790,16 @@ void front_run(void (*guest)(void)) {
                  if (hidden && !over && !armed) show();
                  else if (!hidden && over && CACurrentMediaTime() - last >= idle) { hidden = 1; [NSCursor hide]; } }];
          }
@@ -2090,7 +2137,7 @@ index 27eda6e..855b97b 100644
          [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent *(NSEvent *e) {
              if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
              if (e.type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) return e;   // ⌘ shortcuts go to the menu; a key released while ⌘ is held still reaches the game, or it would stay pressed
-@@ -2221,7 +1769,6 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
+@@ -2361,7 +1894,6 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
          // The box takes the keyboard and the mouse, so the game window never sees the key-up of the button or the touch-up of the click that opened it: nothing may stay pressed
          // while it is up, or the game reads the stuck button / touch the moment the box closes (Stardew Valley's character creation re-opened the keyboard endlessly)
          input_modal_begin();
@@ -3233,10 +3280,10 @@ index 0000000..a252573
 +    memset(out, 0, 64); out[0] = 1; out[1] = 0x87; out[2] = 3; out[3] = 48; out[4] = enabled ? 0x18 : 0;
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index a928527..c18b680 100644
+index e9ea424..67ea498 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -106,6 +106,9 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -110,6 +110,9 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_symbols
  	$(B)/t_gates
  	$(B)/t_server_environment
@@ -3246,7 +3293,7 @@ index a928527..c18b680 100644
  run: $(B)/t_nro
  run: $(B)/t_album
  $(B)/t_album: t_album.c ../hle_album.c ../hle.h ../dm.h $(GAME_H) ../hle_profile.c ../hle_profile.h | $(B)
-@@ -639,3 +642,11 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
+@@ -656,3 +659,11 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
  .PHONY: profile-runtime
  profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
@@ -3260,10 +3307,10 @@ index a928527..c18b680 100644
 +	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
 new file mode 100644
-index 0000000..bcce00e
+index 0000000..8516009
 --- /dev/null
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -0,0 +1,1093 @@
+@@ -0,0 +1,1095 @@
 +// GameController snapshots exercise the same read/remap/publish path as hardware.
 +#import <GameController/GameController.h>
 +#import <IOKit/hid/IOHIDManager.h>
@@ -3404,6 +3451,8 @@ index 0000000..bcce00e
 +
 +static unsigned pointer_activity;
 +void front_game_input(void) { ++pointer_activity; }
++void front_mac_screenshot_take(void) {}
++s2_pad *dm_switch2_pads(void) { return NULL; }
 +int front_cp_poll(void) { return 0; }   // the controller applet's prompt is front_mac.m's
 +static uint64_t received[DM_PLAYERS]; static int32_t axes[DM_PLAYERS][4]; static uint32_t players;
 +static GCController *rumble[DM_PLAYERS];
@@ -4989,7 +5038,7 @@ index 0000000..f785cf0
 +    puts("motion timestamp wrap, units, orientation and stale-gap handling: OK");
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 5b90837..8540051 100644
+index b092279..ae9f051 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -7,6 +7,8 @@
@@ -5001,7 +5050,7 @@ index 5b90837..8540051 100644
  // So the order is: the launch environment, the player's env.txt, the bundle's, saved choices, launcher.json's tested defaults, then the host's fallbacks (docs/frontends.md, Saved choices).
  // Before the host starts, dm_mac_launcher runs in this process and puts the resolved settings into the environment while keeping what the launch environment and env files set
  // (DM_ENV_LAUNCH_KEYS, DM_ENV_FILE_KEYS). DM_LAUNCHER=0 or --no-launcher (open <app> --args --no-launcher) starts the game without the window, applying the same resolved saved choices and
-@@ -27,6 +29,10 @@
+@@ -28,6 +30,10 @@
  #include "romfs_image.h"
  #include "save_sync.h"
  #include "session_events.h"
@@ -5012,7 +5061,7 @@ index 5b90837..8540051 100644
  
  extern char **environ;
  void dm_mac_record_launch_keys(void);   // Launcher.swift: records settings from dm/launcher.json already set in the launch environment into DM_ENV_LAUNCH_KEYS
-@@ -96,6 +102,25 @@ static void env_file(const char *path) {   // KEY=VALUE lines, # starts a commen
+@@ -97,6 +103,25 @@ static void env_file(const char *path) {   // KEY=VALUE lines, # starts a commen
      fclose(f);
  }
  
@@ -5035,10 +5084,10 @@ index 5b90837..8540051 100644
 +    if (off && !strcmp(off, "0")) { fprintf(stderr, "launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n"); return; }
 +    saved_control(domain, "DM_KEYMAP", 0); saved_control(domain, "DM_PAD_MAP", 1);
 +}
- // Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesSection, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
+ // Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesRow, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
  // (dm/host/save_sync.h), with or without the window; a DM_SAVE_SYNC the launch environment or an env file set wins. A front end may write the key too (docs/frontends.md, The cloud saves folder)
  static void cloud_saves_folder(void) {
-@@ -178,6 +203,10 @@ int main(int argc, char **argv) {
+@@ -188,6 +213,10 @@ int main(int argc, char **argv) {
      fprintf(stderr, "fork patches: %s\n", *fork_patches ? fork_patches : "none");   // first line of the log (Info.plist DMForkPatches)
      fprintf(stderr, "launcher: %s (%s), host %s\n", name, id, host);
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
@@ -5049,7 +5098,7 @@ index 5b90837..8540051 100644
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
      snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
      setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1);
-@@ -187,6 +216,7 @@ int main(int argc, char **argv) {
+@@ -197,6 +226,7 @@ int main(int argc, char **argv) {
      for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-launcher")) window = 0;
      if (!window) fprintf(stderr, "launcher: no settings window (DM_LAUNCHER=0 or --no-launcher)\n");
      if (!dm_mac_launcher(window)) return 0;   // Quit: no game
@@ -5058,32 +5107,32 @@ index 5b90837..8540051 100644
      cloud_saves_folder();
      microphone_at_launch();
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 5f4439a..2d3fcff 100755
+index 53042fc..bee93e2 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -130,7 +130,7 @@ def info_plist(a, minos, icon):
-          'CFBundleInfoDictionaryVersion': '6.0', 'LSMinimumSystemVersion': minos, 'LSArchitecturePriority': ['arm64'], 'NSHighResolutionCapable': True,
-          'NSBluetoothAlwaysUsageDescription': 'Connect Switch 2 Joy-Con and Pro Controllers over Bluetooth.',
+@@ -95,7 +95,7 @@ def min_os(host):   # the host's deployment target (LC_BUILD_VERSION minos): the
+ 
+ def launcher_sources():   # units the launcher compiles, and the headers those units include from this tree. The reuse key takes this list, so a header cannot drop out of it while the link still uses the unit
+     host = HERE.parent / 'host'
+-    return [HERE / 'launcher.c', host / 'romfs_image.h', host / 'save_sync.c', host / 'save_sync.h', host / 'save_sync_apple.m',
++    return [HERE / 'launcher.c', host / 'romfs_image.h', host / 'input_map.h', host / 'dm_input.h', host / 'save_sync.c', host / 'save_sync.h', host / 'save_sync_apple.m',
+             host / 'session_events.c', host / 'session_events.h', host / 'lan_discovery.m', host / 'dm_lan_peers.h', host / 'net_socket.h']
+ 
+ 
+@@ -139,7 +139,7 @@ def info_plist(a, minos, icon):
+          'NSLocalNetworkUsageDescription': 'Finds other players on this Wi-Fi for local play.',
+          'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)
           'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMSaveSyncChoice': 1,
 -         'DMForkPatches': fork_patches()}
 +         'DMForkPatches': fork_patches(), 'DMControllerMappings': 1}
      if icon: p['CFBundleIconFile'] = 'AppIcon'
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
-@@ -479,7 +479,7 @@ def pack(a):
-         if not codesign: raise SystemExit('codesign is not available')
-         codesign = Path(codesign).resolve()
-         minos = min_os(a.host)
--        sources = [Path(__file__).resolve(), HERE / 'launcher.c', HERE.parent / 'host/romfs_image.h', HERE.parent / 'host/save_sync.c', HERE.parent / 'host/save_sync.h', HERE.parent / 'host/save_sync_apple.m', HERE.parent / 'host/session_events.c', HERE.parent / 'host/session_events.h', HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py'] + swift_sources()
-+        sources = [Path(__file__).resolve(), HERE / 'launcher.c', HERE.parent / 'host/romfs_image.h', HERE.parent / 'host/input_map.h', HERE.parent / 'host/dm_input.h', HERE.parent / 'host/save_sync.c', HERE.parent / 'host/save_sync.h', HERE.parent / 'host/save_sync_apple.m', HERE.parent / 'host/session_events.c', HERE.parent / 'host/session_events.h', HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py'] + swift_sources()
-         large = {*msls, *pso, *(p for x in programs for p in x[5])}   # the shader libraries and pipeline archives (13.5 GB for Ocarina of Time): by stat, as the RomFS trees below
-         def tree(p):   # a folder's entries; a RomFS image's one row as a large file's (as_packed)
-             rows = inventory(Path(p))
 diff --git a/dm/tools/impact_map.tsv b/dm/tools/impact_map.tsv
-index 2450b81..6012c85 100644
+index 0297c57..cb9c1e2 100644
 --- a/dm/tools/impact_map.tsv
 +++ b/dm/tools/impact_map.tsv
-@@ -190,6 +190,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
+@@ -195,6 +195,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
  dm/host/switch2_proto.h	hle:*hid*	Switch 2 controller protocol: reports, sticks, buttons, motion maps
  dm/host/pad_switch2_apple.h	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
  dm/host/pad_switch2_apple.m	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
@@ -5100,7 +5149,7 @@ index 2450b81..6012c85 100644
  dm/ios/*	*:*	the iOS app
  dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/ResourceReservations.cs	shader:stage:gs	geometry compute varying slots
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 32a95a3..b8ffb4b 100644
+index 22bd21d..8ee7bb6 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -139,7 +139,7 @@ class PackReuse(unittest.TestCase):
@@ -5112,7 +5161,7 @@ index 32a95a3..b8ffb4b 100644
              'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/SaveSyncReport.swift': b'report',
              'ios/Sources/PrewarmUpload.swift': b'upload',
          }
-@@ -204,6 +204,13 @@ class PackReuse(unittest.TestCase):
+@@ -209,6 +209,13 @@ class PackReuse(unittest.TestCase):
          self.assertIs(type(info['DMSaveSyncChoice']), int)
          self.assertEqual(info['DMSaveSyncChoice'], 1)   # the host follows DM_SAVE_SYNC_CHOICE (docs/frontends.md, The cloud saves folder)
  
@@ -5126,7 +5175,7 @@ index 32a95a3..b8ffb4b 100644
      def test_retargeted_input_symlink_repacks(self):
          msl = self.tmp / 'msl'
          for name in ('left.metallib', 'right.metallib'): (msl / name).write_bytes(b'same library')
-@@ -271,6 +278,7 @@ class PackReuse(unittest.TestCase):
+@@ -276,6 +283,7 @@ class PackReuse(unittest.TestCase):
                   'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
                   'pso/gpu.mtl4a', 'pso/prebuilt.tsv', 'pso/rest_pairs.tsv', 'pso/archive.tsv', 'pso/gpu-prewarm-00.mtl4a', 'pso/gpu-prewarm-00.keys', 'pso/prewarm.tsv', 'env.txt', 'icon.jpg', 'source/launcher.c',
                   'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/SaveSyncReport.swift',   # the settings window's sources
@@ -5134,7 +5183,7 @@ index 32a95a3..b8ffb4b 100644
                   'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m']   # the cloud-save code the launcher links (its send after the host exits)
          names += ['profile/' + n for n in pack_app.TABLES]
          for name in names:
-@@ -835,6 +843,7 @@ class App(unittest.TestCase):
+@@ -840,6 +848,7 @@ class App(unittest.TestCase):
          self.assertEqual((p['CFBundleExecutable'], p['CFBundleName'], p['CFBundleIdentifier'], p['CFBundleShortVersionString']), ('nxnative', 'Game: Test', 'org.nxnative.01008cf01baac000', '1.0.1'))
          self.assertEqual((p['DMTitleID'], p['DMLanguage'], p['DMRomfsMarker'], p['CFBundleIconFile']), (TID, 'fr', 'region_common/audio/edward.bfsar', 'AppIcon'))
          self.assertIs(p['LSSupportsGameMode'], False)   # macOS's Game Mode holds the GPU at its lowest clock (frame-rate.md)
@@ -5142,7 +5191,7 @@ index 32a95a3..b8ffb4b 100644
          self.assertNotIn('DMSettings', p)   # launcher.json is the single source of truth; no duplicate Info.plist rules
          self.assertRegex(p['DMCommit'], r'^[0-9a-f]{12}(\+dirty)?$')   # the packing checkout (scripts/bug_report.py, the host's start line)
          self.assertEqual(p['DMChain'], '0123456789ab')   # the chain of the libraries packed (msl/b-<chain>)
-@@ -930,6 +939,104 @@ class App(unittest.TestCase):
+@@ -935,6 +944,104 @@ class App(unittest.TestCase):
              subprocess.run(['defaults', 'delete', domain], capture_output=True)
              Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
  
@@ -5248,7 +5297,7 @@ index 32a95a3..b8ffb4b 100644
          for target in (self.app, self.app / 'Contents/MacOS/dmhost'):
              subprocess.run(['codesign', '--verify', '--strict', target], check=True, capture_output=True)
 diff --git a/docs/development.md b/docs/development.md
-index 99d6f18..2f91f73 100644
+index 394031e..bcf4a74 100644
 --- a/docs/development.md
 +++ b/docs/development.md
 @@ -655,6 +655,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
@@ -5263,7 +5312,7 @@ index 99d6f18..2f91f73 100644
  
  With an Apple developer account, Xcode can sign and install the app itself:
 diff --git a/docs/frontends.md b/docs/frontends.md
-index d85d6d2..9beb947 100644
+index e9b28e7..cb50876 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -93,6 +93,7 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID
@@ -5569,10 +5618,10 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index 9cc9ceb..6208e8d 100644
+index 9546298..6a93d7f 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
-@@ -522,6 +522,27 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -546,6 +546,27 @@ Most service calls can be found before they crash, before the first boot or the
  - **Fix:** look up the player once and derive the style from that same result before constructing the player mask.
  - **Found on:** clang static analysis ([issue #424](https://github.com/seedds/nxnative/issues/424)); no gameplay failure reported.
  
@@ -5600,7 +5649,7 @@ index 9cc9ceb..6208e8d 100644
  ### History reads fill every requested entry
  
  - **Symptom:** buttons and menus work, the sticks do nothing in play (Super Mario Odyssey: its first hint, "Look Around", waited forever); an `nn::diag` abort with Result 0x2aca in the first frames of `nnMain` (Hollow Knight: Silksong, Unity 6000.0.50f1: `bt: sdk+0x514580 main+0x1296c64 …`).
-@@ -556,7 +577,7 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -580,7 +601,7 @@ Most service calls can be found before they crash, before the first boot or the
  
  - **Symptom:** motion moves never happen; shaking does nothing (Super Mario Odyssey: cap throws by shaking).
  - **Cause:** the host handed out six-axis handles but reported no sensor.
@@ -5609,7 +5658,7 @@ index 9cc9ceb..6208e8d 100644
  - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md): it reads all 16 history entries per sensor and ignores the count, like its npad history ([History reads fill every requested entry](#history-reads-fill-every-requested-entry)).
  - **Note:** find a game's swing detector by probing the accelerometer value it reads (`DM_PROBE=main:626248@x8+10` in Odyssey 1.4.1).
  
-@@ -752,6 +773,19 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -776,6 +797,19 @@ Most service calls can be found before they crash, before the first boot or the
  - **Cause:** `IOHIDManager` hands a device over once per matching dictionary it meets, each time as a new `IOHIDDeviceRef` for the same I/O Registry entry. The Pro Controller meets both the GamePad usage dictionary and its own vendor / product one (added so identical pads are counted), and `hidpad_found` knew devices by reference only, so one pad counted as two pads of its model against GameController's one controller ([Identical controllers that GameController lists as one](#identical-controllers-that-gamecontroller-lists-as-one)).
  - **Fix:** `pad_hid_mac.h` knows a device by its registry entry ID (`hidpad_entry`): a second reference to a known entry is ignored in every list.
  - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md), one Pro Controller over Bluetooth on the Mac: no music in Kokiri Forest gameplay or its cutscenes, back once the pad was read once.

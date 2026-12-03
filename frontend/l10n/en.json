@@ -1,5 +1,11 @@
 {
-  "_language": {"locales": ["en"], "name": "English", "order": 1},
+  "_language": {
+    "locales": [
+      "en"
+    ],
+    "name": "English",
+    "order": 1
+  },
   "activity.averageSession": "Average %@",
   "activity.button": "Activity Log",
   "activity.dayCount": "%lld days",
@@ -1328,6 +1334,7 @@
   "ingame.currentSetInEnvFile": "%@, set in env.txt",
   "ingame.moreSettings": "More settings on the start screen",
   "ingame.setInEnvFile": "Set in env.txt",
+  "ingame.takeScreenshot": "Take Screenshot",
   "ingame.tapLayout": "Tap",
   "install.reveal": "Reveal in Finder",
   "ios.host.additionalContentPacks": "%lld additional content packs",
@@ -1463,6 +1470,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@, set in env.txt",
   "ios.host.menuMoreSettings": "More settings on the start screen",
   "ios.host.menuSetInEnvFile": "Set in env.txt",
+  "ios.host.menuTakeScreenshot": "Take Screenshot",
   "ios.host.menuTapLayout": "Tap",
   "ios.host.missingExternalShaders": "Shader files (msl) for this game are missing from its data folder. Send or copy the game data again from NX2Apple.",
   "ios.host.missingKey": "%@ has no \"%@\".",
@@ -1542,6 +1550,7 @@
   "ios.host.updatedWhileOpen": "This game was updated while the app was open. Close and reopen the app to load the new build.",
   "ios.host.valueFromSettings": "%@ (from Settings)",
   "ios.host.wrongValueAt": "%@ has a wrong or missing value at \"%@\".",
+  "ios.setting.DM_FRAMEGEN.note": "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.",
   "ios.setting.DM_PSO_MTL4.note": "Keeps a pipeline archive; uses more memory.",
   "ios.ui.activityAverageTime": "Average %@",
   "ios.ui.activityDaysCount": "%lld days",
@@ -2136,7 +2145,7 @@
   "launch.set.DM_FPS_HOLD": "Hold frames when late",
   "launch.set.DM_FPS_TARGET": "Frame rate",
   "launch.set.DM_FRAMEGEN": "Frame generation",
-  "launch.set.DM_FRAMEGEN.note": "Shows 60 frames a second while the game draws 30. MetalFX makes a frame between each two, with less work and heat than 60 fps, slightly more input delay, and possible smearing on fast motion.",
+  "launch.set.DM_FRAMEGEN.note": "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60, and fast motion can smear.",
   "launch.set.DM_FULLSCREEN": "Display mode",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.",
@@ -2145,6 +2154,8 @@
   "launch.set.DM_MIC": "Microphone",
   "launch.set.DM_MIC.note": "Lets the game hear your microphone. macOS asks for access when you launch with this enabled.",
   "launch.set.DM_MIC_GAIN": "Microphone gain",
+  "launch.set.DM_NETWORK": "LAN play",
+  "launch.set.DM_NETWORK.note": "Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.",
   "launch.set.DM_NVN_ANISO": "Texture filtering",
   "launch.set.DM_NVN_ANISO.note": "Sharper ground and walls seen at an angle. 16x costs little on a Mac.",
   "launch.set.DM_NVN_ENC_THREAD": "Encode thread",

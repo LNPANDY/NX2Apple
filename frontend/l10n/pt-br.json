@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["pt-br", "pt", "portuguese"], "name": "Português (Brasil)"},
+  "_language": {
+    "locales": [
+      "pt-br",
+      "pt",
+      "portuguese"
+    ],
+    "name": "Português (Brasil)"
+  },
   "activity.averageSession": "Média %@",
   "activity.button": "Registro de atividade",
   "activity.dayCount": "%lld dias",
@@ -1328,6 +1335,7 @@
   "ingame.currentSetInEnvFile": "%@, definida em env.txt",
   "ingame.moreSettings": "Mais ajustes na tela inicial",
   "ingame.setInEnvFile": "Definida em env.txt",
+  "ingame.takeScreenshot": "Capturar tela",
   "ingame.tapLayout": "Toque",
   "install.reveal": "Mostrar no Finder",
   "ios.host.additionalContentPacks": "%lld pacotes de conteúdo adicional",
@@ -1463,6 +1471,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@, definida em env.txt",
   "ios.host.menuMoreSettings": "Mais ajustes na tela inicial",
   "ios.host.menuSetInEnvFile": "Definida em env.txt",
+  "ios.host.menuTakeScreenshot": "Capturar tela",
   "ios.host.menuTapLayout": "Toque",
   "ios.host.missingExternalShaders": "Os arquivos de shaders (msl) deste jogo estão faltando na pasta de dados. Envie ou copie os dados do jogo novamente pelo NX2Apple.",
   "ios.host.missingKey": "%@ não tem “%@”.",
@@ -1542,6 +1551,7 @@
   "ios.host.updatedWhileOpen": "Este jogo foi atualizado enquanto o app estava aberto. Feche e abra o app novamente para carregar a nova compilação.",
   "ios.host.valueFromSettings": "%@ (dos Ajustes)",
   "ios.host.wrongValueAt": "%@ tem um valor errado ou ausente em “%@”.",
+  "ios.setting.DM_FRAMEGEN.note": "Exibe 60 quadros por segundo enquanto o jogo desenha 30 sintetizando um quadro entre cada dois. Menos carga e aquecimento que 60 fps reais, com mais atraso de entrada, e movimentos rápidos podem borrar.",
   "ios.setting.DM_PSO_MTL4.note": "Mantém um arquivo de pipelines. Usa mais memória.",
   "ios.ui.activityAverageTime": "Média %@",
   "ios.ui.activityDaysCount": "%lld dias",
@@ -2136,7 +2146,7 @@
   "launch.set.DM_FPS_HOLD": "Segurar quadros quando atrasa",
   "launch.set.DM_FPS_TARGET": "Taxa de quadros",
   "launch.set.DM_FRAMEGEN": "Geração de quadros",
-  "launch.set.DM_FRAMEGEN.note": "Mostra 60 quadros por segundo enquanto o jogo desenha 30. O MetalFX cria um quadro entre cada par, com menos trabalho e calor que a 60 fps, um pouco mais de atraso de entrada e possíveis rastros em movimentos rápidos.",
+  "launch.set.DM_FRAMEGEN.note": "Exibe 60 quadros por segundo enquanto o jogo desenha 30 sintetizando um quadro entre cada dois. Menos carga e aquecimento que 60 fps reais, com mais atraso de entrada, e movimentos rápidos podem borrar.",
   "launch.set.DM_FULLSCREEN": "Modo de tela",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "Imagem mais brilhante em uma tela HDR (EDR). Uma tela mais brilhante consome mais energia.",
@@ -2145,6 +2155,8 @@
   "launch.set.DM_MIC": "Microfone",
   "launch.set.DM_MIC.note": "O jogo ouve seu microfone. O macOS pede acesso ao iniciar com isto ativado.",
   "launch.set.DM_MIC_GAIN": "Ganho do microfone",
+  "launch.set.DM_NETWORK": "Jogo em LAN",
+  "launch.set.DM_NETWORK.note": "Encontra outros jogadores no mesmo Wi-Fi. No Ethernet, informe os endereços dos pares. O sistema solicita acesso à rede local quando esta opção é ativada. Se um jogador não aparecer, adicione o endereço dele.",
   "launch.set.DM_NVN_ANISO": "Filtragem de texturas",
   "launch.set.DM_NVN_ANISO.note": "Chãos e paredes mais nítidos vistos em ângulo. 16x custa muito pouco no Mac.",
   "launch.set.DM_NVN_ENC_THREAD": "Thread de codificação",

@@ -10,7 +10,7 @@ Upstream-Status: pending
 Reason: Stamp embedded framework build timestamps and store shaders in DMMSLTR1 RomFS trailers for fast shell refresh
 Issue: none
 ---
- dm/gfx/gl/hle_gl.m                   |  27 +-
+ dm/gfx/gl/hle_gl.m                   |  30 +-
  dm/gfx/gl/hle_gl_teardown.inc        |   3 +-
  dm/gfx/msl_mount.h                   |  85 ++++
  dm/gfx/nvn/msl_mount.c               | 260 ++++++++++++
@@ -31,14 +31,14 @@ Issue: none
  dm/tools/romfs.py                    |  69 +++-
  dm/tools/romfs_image.py              | 577 ++++++++++++++++++++++++++-
  dm/tools/tests/test_msl_trailer.py   | 491 +++++++++++++++++++++++
- 21 files changed, 1923 insertions(+), 63 deletions(-)
+ 21 files changed, 1925 insertions(+), 64 deletions(-)
  create mode 100644 dm/gfx/msl_mount.h
  create mode 100644 dm/gfx/nvn/msl_mount.c
  create mode 100644 dm/gfx/nvn/nvn_msl_trailer.inc
  create mode 100644 dm/tools/tests/test_msl_trailer.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 6ba5f9b..3c8f8a5 100644
+index 2d70b95..ff2448f 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -27,6 +27,7 @@
@@ -57,7 +57,7 @@ index 6ba5f9b..3c8f8a5 100644
  
  int mtl_fps_target(void);
  int mtl_link_active(void); int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // nvn_mtl.m
-@@ -318,16 +320,18 @@ static int sh_read_row(char *line, shinfo *s) {
+@@ -324,16 +326,18 @@ static int sh_read_row(char *line, shinfo *s) {
  }
  static void sh_load(void) {
      const char *d = getenv("DM_MSL_DIR"); char p[1024];
@@ -74,22 +74,24 @@ index 6ba5f9b..3c8f8a5 100644
 +        else GLOG("[RED] DM_MSL_DIR not set and DM_ROMFS has no gl/gl_shaders.tsv trailer");
          return;
      }
-     static char line[65536]; int cap = 0;
+     static char line[65536]; int cap = g_nsh;
      if (!sh_read_abi(f)) {
 -        GLOG("[RED] GL shader table has an incompatible ABI; rebuild with dm/gfx/tools/gl_shaders.py"); fclose(f); return;
 +        GLOG("[RED] GL shader table has an incompatible ABI; rebuild with dm/gfx/tools/gl_shaders.py"); fclose(f); free(tbuf); return;
      }
      while (fgets(line, sizeof line, f)) {
-         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r' || !line[0]) continue;
-@@ -335,10 +339,17 @@ static void sh_load(void) {
-         if (g_nsh == cap) { cap = cap ? cap * 2 : 1024; g_sh = realloc(g_sh, (size_t)cap * sizeof *g_sh); }
+         if (!sh_chomp(line) || line[0] == '#') continue;
+@@ -341,10 +345,18 @@ static void sh_load(void) {
+         if (g_nsh == cap) { cap = cap ? cap * 2 : 1024; g_sh = realloc(g_sh, cap * sizeof *g_sh); }
          g_sh[g_nsh++] = s;
      }
 -    fclose(f);
-+    fclose(f); free(tbuf);
-     qsort(g_sh, (size_t)g_nsh, sizeof *g_sh, sh_cmp);
+-    qsort(g_sh, g_nsh, sizeof *g_sh, sh_cmp);
 -    snprintf(p, sizeof p, "%s/gl/gl_shaders.metallib", d);
 -    g_lib = sh_library(p);
++    if (ferror(f)) GLOG("[RED] failed reading %s", from_tr ? "gl/gl_shaders.tsv trailer" : p);
++    fclose(f); free(tbuf);
++    qsort(g_sh, (size_t)g_nsh, sizeof *g_sh, sh_cmp);
 +    if (d && *d) snprintf(p, sizeof p, "%s/gl/gl_shaders.metallib", d);
 +    if (d && *d && !access(p, F_OK)) g_lib = sh_library(p);
 +    else {
@@ -529,10 +531,10 @@ index 0000000..3112663
 +    return rel && dm_msl_trailer_has(rel.UTF8String);
 +}
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 35b7622..9c1953f 100644
+index 1263051..4cdaa57 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -48,6 +48,8 @@
+@@ -51,6 +51,8 @@
  #include "nvn_timestamp.h"
  #include "nvn_pso_ds.h"
  #include "msl_image.h"
@@ -541,7 +543,7 @@ index 35b7622..9c1953f 100644
  #include "dmsh_chain.h"   // DMSH_CHAIN: the translation chain version of the B shader library expected by this source tree, one for every game (beside this file, tools/dmsh_chain.py --header)
  #include "game_profile.h"   // game profile constants (profile id, the profile's switches)
  // Texture slot table per stage: 0-127 the combined handles (nvnCommandBufferBindTexture), 128-255 the separate texture binds (NVN_SEPTEX_SLOT0, nvn_obj.h)
-@@ -8830,12 +8832,16 @@ static void msl_image_reset(void) {
+@@ -9154,12 +9156,16 @@ static void msl_image_reset(void) {
      NSData *d = [NSData dataWithContentsOfFile:path];
      if (d) return d;
      romfs_img *m; const img_ent *x = msl_image_file(path, &m);
@@ -560,7 +562,7 @@ index 35b7622..9c1953f 100644
  }
  static NSString *exe_rel(const char *rel) {
      char buf[4096]; uint32_t n = sizeof buf;
-@@ -8883,11 +8889,11 @@ static void shmap_read(void) {
+@@ -9207,11 +9213,11 @@ static void shmap_read(void) {
      g_shmap_path = path;
      const char *m = getenv("DM_MSL_DIR");
      // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
@@ -574,7 +576,7 @@ index 35b7622..9c1953f 100644
      }
      // The library's stamp (inputs.tsv, written by a full dmsh_build.py run): the game and the digest of the profile inputs it was built from. The chain version is the same for every
      // game and every state of a profile's tables, so the stamp is what ties c1_full.tsv / cb_extent.tsv to these libraries: each names the inputs of the library it was made from
-@@ -9218,7 +9224,9 @@ static int lib_copy_mode(void) {
+@@ -9547,7 +9553,9 @@ static int lib_copy_mode(void) {
                  return lib_from_slice(g_msl_img_data, g_msl_img_base + x->a, (size_t)x->a, (size_t)x->b, err);
              if (msl_image_map(img, x, &f)) return lib_from_map(f, err);
          }
@@ -585,7 +587,7 @@ index 35b7622..9c1953f 100644
          if (live) {
              fd = open(live.fileSystemRepresentation, O_RDONLY);
              if (fd < 0) {
-@@ -9236,7 +9244,7 @@ static int lib_copy_mode(void) {
+@@ -9565,7 +9573,7 @@ static int lib_copy_mode(void) {
                  }
              }
          }
@@ -594,7 +596,7 @@ index 35b7622..9c1953f 100644
      }
      if (fd < 0 || fstat(fd, &st) || st.st_size <= 0) { if (fd >= 0) close(fd); if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"cannot open %@", path]}]; return nil; }
      size_t len = (size_t)st.st_size; void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
-@@ -14808,8 +14816,8 @@ static int pre_later_take(PreLater *l, int wait) {
+@@ -15219,8 +15227,8 @@ static int pre_later_take(PreLater *l, int wait) {
  // their bases cannot be made yet, so the stamp names one such file (pre_device_stamp) and a later start builds them once it is there. g_pre_nolib_file: the first one seen in this
  // run, a name in the library, under g_pre_fail_lock
  static _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
@@ -605,7 +607,7 @@ index 35b7622..9c1953f 100644
  // 1 (and the file noted) when the library lacks <key><suffix>
  static int pre_lib_absent(NSString *key, NSString *suffix) {
      NSString *name = [key stringByAppendingString:suffix];
-@@ -28601,5 +28609,6 @@ void mem_census(const char *why) { @autoreleasepool {
+@@ -29737,5 +29745,6 @@ void mem_census(const char *why) { @autoreleasepool {
  } }
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
@@ -613,10 +615,10 @@ index 35b7622..9c1953f 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index e7e83c3..0ec47be 100644
+index e7fcae3..bd4237a 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -315,11 +315,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -322,11 +322,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_mdx_runs = g_mdx_splits = g_mdx_draws = g_mdx_fast = g_mdx_pre = 0; g_mdx_wr = ~0ull; g_mdx_range = NULL; g_mdx_stop = NULL; g_mdx_epoch = 0;
  
      msl_image_reset();
@@ -631,7 +633,7 @@ index e7e83c3..0ec47be 100644
      g_pso_user_seen = nil; g_progpf_seen = nil; g_hy_kick_set = nil;
      g_pre_known = nil; g_pre_fails = nil; g_pre_nolib_file = nil; g_pre_nolib = 0;
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index a42ce93..c1b8640 100644
+index 317ec15..884cdbc 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
 @@ -157,6 +157,94 @@ int main(void) { @autoreleasepool {
@@ -730,7 +732,7 @@ index a42ce93..c1b8640 100644
      // Downloaded manifest beside DM_SAVE's parent: merged additively after bundled seed and deduplicated by pso_user_record
      NSString *dl_root = [dir stringByAppendingPathComponent:@"docs"];
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index 954b436..04f62be 100644
+index 9c6daa3..bec3cd8 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -26,9 +26,11 @@
@@ -745,7 +747,7 @@ index 954b436..04f62be 100644
  #include "hle_vk_teardown_decl.inc"
  
  int mtl_fps_target(void);   // nvn_mtl.m: 60, or 30 when the frame rate is halved
-@@ -280,15 +282,27 @@ static void sh_read_table(FILE *f) {
+@@ -282,15 +284,27 @@ static void sh_read_table(FILE *f) {
  }
  static void sh_load(void) {
      const char *d = getenv("DM_MSL_DIR"); char p[1024];
@@ -803,7 +805,7 @@ index bf45c56..9872c0a 100644
      for (int i = 0; i < 256; i++) { g_dss_cache[i].dss = nil; g_dss_cache[i].used = 0; g_dss_cache[i].k = (dss_key_t){0}; }
      g_dss_off = nil;
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index ab44fdf..96b095b 100644
+index 1b16ba1..4371aa1 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -106,6 +106,7 @@ __attribute__((weak)) void dm_codec_video_teardown_post(void) {}
@@ -814,7 +816,7 @@ index ab44fdf..96b095b 100644
  __attribute__((weak)) void dm_fs_teardown(void) {}
  __attribute__((weak)) void dm_ue_malloc_teardown(void) {}
  __attribute__((weak)) void dm_guest_clock_wake_teardown(void) {}
-@@ -153,6 +154,7 @@ void dm_host_teardown_for_shell(void) {
+@@ -155,6 +156,7 @@ void dm_host_teardown_for_shell(void) {
      dm_sdk16_teardown();
      dm_hid_touch_teardown();
      dm_fpslock_teardown();
@@ -1023,10 +1025,10 @@ index 687b41c..8c9853e 100644
      }
  }
 diff --git a/dm/host/tests/t_fs.c b/dm/host/tests/t_fs.c
-index b4fd8a4..0ff6a1e 100644
+index 7268a98..9f62bdc 100644
 --- a/dm/host/tests/t_fs.c
 +++ b/dm/host/tests/t_fs.c
-@@ -484,6 +484,82 @@ int main(void) {
+@@ -524,6 +524,82 @@ int main(void) {
          }
          f = fopen(ip, "wb"); fwrite(img, 1, 39 + 50, f); fclose(f);   // cut off inside the index, as a copy stopped partway
          CHECK(!img_open(ip), "a cut-off image is refused");
@@ -1206,10 +1208,10 @@ index 4792b5e..54671a3 100644
          """Slim builds carry no add-on content: games/<id>/aoc (the layout hle_fs.c aoc_dir reads) must reach DM_AOC_DIR, before aoc_locate takes Documents/aoc or <App>/aoc, and never over an explicit value."""
          main = (REPO / 'dm/ios/Sources/main.m').read_text()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 7832392..d10de3e 100755
+index a97940e..3bcd6d8 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -259,9 +259,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
+@@ -268,9 +268,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
    fi
    NRO_TABLE=$PATCHED/nro.tsv; [ -f "$NRO_TABLE" ] || NRO_TABLE=   # the NRO modules gen_embed.py packs: nro_count in the manifest
    FW_LOADER=FR; [ -z "$FRAMEWORK_ONLY" ] || FW_LOADER=FH
@@ -1267,7 +1269,7 @@ index 963156f..4f03f2a 100644
      args = ap.parse_args(argv)
      data = manifest(args)
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 04ac837..1064fe4 100644
+index 0cf1bb3..4842260 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -24,20 +24,72 @@ from typing import TYPE_CHECKING
@@ -1350,10 +1352,10 @@ index 04ac837..1064fe4 100644
          if len(self.index) != size: raise ValueError(f'incomplete RomFS image: {path}')
          self.count, self.pool = count, count * ENT.size
          next_child = 1
-@@ -144,7 +196,8 @@ class _File(io.RawIOBase):
-         descriptors = _scan_descriptors.get()
-         backing = descriptors.get(image.path) if descriptors is not None else None
-         self.fd = _os.dup(backing[1]) if backing is not None and backing[0] == _identity(image.stat) else _os.open(image.path, _os.O_RDONLY)
+@@ -150,7 +202,8 @@ class _File(io.RawIOBase):
+             self.fd = _os.dup(backing[1])
+         else:
+             self.fd = _os.open(image.path, _os.O_RDONLY | getattr(_os, 'O_BINARY', 0))
 -        self.start, self.length = image.entry(k)[:2]
 +        a, self.length = image.entry(k)[:2]
 +        self.start = image.slice_offset + a
@@ -1361,7 +1363,7 @@ index 04ac837..1064fe4 100644
          _fd_ranges[self.fd] = (self.start, self.length)
      def readable(self): return True
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 32dd622..4823a73 100755
+index fd62de9..2d7653a 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -14,12 +14,26 @@
@@ -1392,7 +1394,7 @@ index 32dd622..4823a73 100755
  GUEST_NAME = 'org.d2rmobile.guest-name'
  # Files a dump tool leaves in every folder of the game's tree, which are not game files: an FTP dump keeps the server's listing as .listing (as the NUP spec's §6.3 says a producer
  # may). Packed, a game that lists a folder sees one more entry: Nintendo Switch Sports Resort cuts each name at its first '.', loaded "Parameter/<folder>/" with an empty name, got
-@@ -189,15 +203,117 @@ def _clean(text):   # one token of the identity line: no spaces, no newlines
+@@ -194,15 +208,117 @@ def _clean(text):   # one token of the identity line: no spaces, no newlines
      return ''.join(c if c.isalnum() or c in '._-+' else '_' for c in str(text)) or '-'
  
  
@@ -1513,7 +1515,7 @@ index 32dd622..4823a73 100755
          h, rest = _FNV_OFFSET, b''
          f.seek(ioff)
          def mix(h, data):
-@@ -214,7 +330,416 @@ def identity(img, title='', version='', build=''):
+@@ -219,7 +335,416 @@ def identity(img, title='', version='', build=''):
              rest = chunk[len(chunk) - keep:]; chunk = chunk[:len(chunk) - keep]
              if not left and len(chunk) % 8: chunk += b'\0' * (8 - len(chunk) % 8)
              h = mix(h, chunk)
@@ -1931,7 +1933,7 @@ index 32dd622..4823a73 100755
  
  
  def parse_identity(text):   # {field: value} of an identity line; size is an int
-@@ -230,15 +755,49 @@ def same_identity(a, b):   # two lines name the same image when size and index a
+@@ -235,15 +760,49 @@ def same_identity(a, b):   # two lines name the same image when size and index a
      return (x['size'], x['index']) == (y['size'], y['index'])
  
  

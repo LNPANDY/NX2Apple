@@ -32,12 +32,10 @@
 0041-ios-host-teardown.patch
 0046-ios-audio-add-dm-audio-mix-audio-session-mixing.patch
 0050-ios-fix-bigstack-exit-crash-guest-quit-to-shell.patch
-0051-gfx-harden-shader-manifest-parsing.patch
 0052-host-gfx-tools-ios-support-dmmsltr1-shader-trail.patch
 0053-build-add-persistent-build-seeds-and-fast-refres.patch
 0055-gfx-adaptive-ios-memory-pressure-convergence.patch
 0056-gfx-add-dm-nvn-tex-mip-skip-static-texture-mip.patch
-0057-gfx-add-metalfx-30-to-60-optical-flow-frame-gen.patch
 0058-gfx-maximize-concurrent-metal-shader-compilatio.patch
 0036-controllers-apply-radial-stick-deadzones-in-dm-j.patch
 0075-cheats-ios-trampoline-and-scanner.patch

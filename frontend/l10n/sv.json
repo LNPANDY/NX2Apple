@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["sv", "swedish"], "name": "Svenska", "order": 2},
+  "_language": {
+    "locales": [
+      "sv",
+      "swedish"
+    ],
+    "name": "Svenska",
+    "order": 2
+  },
   "activity.averageSession": "Snitt %@",
   "activity.button": "Aktivitetslogg",
   "activity.dayCount": "%lld dagar",
@@ -1328,6 +1335,7 @@
   "ingame.currentSetInEnvFile": "%@, angiven i env.txt",
   "ingame.moreSettings": "Fler inställningar på startskärmen",
   "ingame.setInEnvFile": "Angiven i env.txt",
+  "ingame.takeScreenshot": "Ta skärmbild",
   "ingame.tapLayout": "Tryck",
   "install.reveal": "Visa i Finder",
   "ios.host.additionalContentPacks": "%lld extrainnehåll",
@@ -1463,6 +1471,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@, angiven i env.txt",
   "ios.host.menuMoreSettings": "Fler inställningar på startskärmen",
   "ios.host.menuSetInEnvFile": "Angiven i env.txt",
+  "ios.host.menuTakeScreenshot": "Ta skärmbild",
   "ios.host.menuTapLayout": "Tryck",
   "ios.host.missingExternalShaders": "Shaderfilerna (msl) för det här spelet saknas i dess datamapp. Skicka eller kopiera speldatan igen från NX2Apple.",
   "ios.host.missingKey": "%@ saknar ”%@”.",
@@ -1542,6 +1551,7 @@
   "ios.host.updatedWhileOpen": "Det här spelet uppdaterades medan appen var öppen. Stäng och öppna appen igen för att läsa in den nya versionen.",
   "ios.host.valueFromSettings": "%@ (från Inställningar)",
   "ios.host.wrongValueAt": "%@ har ett felaktigt eller saknat värde vid ”%@”.",
+  "ios.setting.DM_FRAMEGEN.note": "Visar 60 bildrutor per sekund medan spelet ritar 30 genom att skapa en bildruta mellan varje par. Mindre belastning och värme än riktiga 60 fps, med mer inmatningsfördröjning, och snabba rörelser kan suddas ut.",
   "ios.setting.DM_PSO_MTL4.note": "Behåller ett pipelinearkiv och använder mer minne.",
   "ios.ui.activityAverageTime": "Snitt %@",
   "ios.ui.activityDaysCount": "%lld dagar",
@@ -2136,7 +2146,7 @@
   "launch.set.DM_FPS_HOLD": "Håll bilder när de är sena",
   "launch.set.DM_FPS_TARGET": "Bildfrekvens",
   "launch.set.DM_FRAMEGEN": "Bildgenerering",
-  "launch.set.DM_FRAMEGEN.note": "Visar 60 bildrutor per sekund medan spelet ritar 30. MetalFX skapar en bildruta mellan varje par, med mindre arbete och värme än 60 fps, något längre inmatningsfördröjning och möjliga släpspår vid snabba rörelser.",
+  "launch.set.DM_FRAMEGEN.note": "Visar 60 bildrutor per sekund medan spelet ritar 30 genom att skapa en bildruta mellan varje par. Mindre belastning och värme än riktiga 60 fps, med mer inmatningsfördröjning, och snabba rörelser kan suddas ut.",
   "launch.set.DM_FULLSCREEN": "Visningsläge",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "Ljusare bild på en HDR-skärm (EDR). En ljusare skärm drar mer ström.",
@@ -2145,6 +2155,8 @@
   "launch.set.DM_MIC": "Mikrofon",
   "launch.set.DM_MIC.note": "Spelet hör din mikrofon. macOS ber om åtkomst när du startar med detta på.",
   "launch.set.DM_MIC_GAIN": "Mikrofonförstärkning",
+  "launch.set.DM_NETWORK": "LAN-spel",
+  "launch.set.DM_NETWORK.note": "Hittar andra spelare på samma Wi-Fi. För Ethernet anger du motpartens adresser. Systemet ber om åtkomst till det lokala nätverket när detta slås på. Om en spelare inte dyker upp lägger du till deras adress.",
   "launch.set.DM_NVN_ANISO": "Texturfiltrering",
   "launch.set.DM_NVN_ANISO.note": "Skarpare mark och väggar sedda från sidan. 16x kostar väldigt lite på Mac.",
   "launch.set.DM_NVN_ENC_THREAD": "Kodningstråd",

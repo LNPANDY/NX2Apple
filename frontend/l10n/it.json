@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["it", "italian", "italiano"], "name": "Italiano"},
+  "_language": {
+    "locales": [
+      "it",
+      "italian",
+      "italiano"
+    ],
+    "name": "Italiano"
+  },
   "activity.averageSession": "Media %@",
   "activity.button": "Diario attività",
   "activity.dayCount": "%lld giorni",
@@ -1328,6 +1335,7 @@
   "ingame.currentSetInEnvFile": "%@, impostata in env.txt",
   "ingame.moreSettings": "Altre impostazioni nella schermata iniziale",
   "ingame.setInEnvFile": "Impostata in env.txt",
+  "ingame.takeScreenshot": "Acquisisci schermata",
   "ingame.tapLayout": "Tocco",
   "install.reveal": "Mostra nel Finder",
   "ios.host.additionalContentPacks": "%lld contenuti aggiuntivi",
@@ -1463,6 +1471,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@, impostata in env.txt",
   "ios.host.menuMoreSettings": "Altre impostazioni nella schermata iniziale",
   "ios.host.menuSetInEnvFile": "Impostata in env.txt",
+  "ios.host.menuTakeScreenshot": "Acquisisci schermata",
   "ios.host.menuTapLayout": "Tocco",
   "ios.host.missingExternalShaders": "Nella cartella dati di questo gioco mancano i file shader (msl). Invia o copia di nuovo i dati di gioco da NX2Apple.",
   "ios.host.missingKey": "%@ non ha “%@”.",
@@ -1542,6 +1551,7 @@
   "ios.host.updatedWhileOpen": "Questo gioco è stato aggiornato mentre l’app era aperta. Chiudi e riapri l’app per caricare la nuova versione.",
   "ios.host.valueFromSettings": "%@ (dalle Impostazioni)",
   "ios.host.wrongValueAt": "%@ ha un valore errato o mancante in “%@”.",
+  "ios.setting.DM_FRAMEGEN.note": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30 sintetizzando un fotogramma intermedio tra ogni coppia. Meno carico e calore rispetto ai 60 fps reali, ma maggiore ritardo di input, e i movimenti rapidi possono lasciare scie.",
   "ios.setting.DM_PSO_MTL4.note": "Conserva un archivio delle pipeline e usa più memoria.",
   "ios.ui.activityAverageTime": "Media %@",
   "ios.ui.activityDaysCount": "%lld giorni",
@@ -2136,7 +2146,7 @@
   "launch.set.DM_FPS_HOLD": "Mantieni i fotogrammi in ritardo",
   "launch.set.DM_FPS_TARGET": "Fotogrammi al secondo",
   "launch.set.DM_FRAMEGEN": "Generazione fotogrammi",
-  "launch.set.DM_FRAMEGEN.note": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30. MetalFX crea un fotogramma tra ogni coppia, con meno lavoro e calore rispetto ai 60 fps, un leggero aumento del ritardo di input e possibili scie nei movimenti rapidi.",
+  "launch.set.DM_FRAMEGEN.note": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30 sintetizzando un fotogramma intermedio tra ogni coppia. Meno carico e calore rispetto ai 60 fps reali, ma maggiore ritardo di input, e i movimenti rapidi possono lasciare scie.",
   "launch.set.DM_FULLSCREEN": "Modalità di visualizzazione",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "Immagine più luminosa su uno schermo HDR (EDR). Uno schermo più luminoso consuma più energia.",
@@ -2145,6 +2155,8 @@
   "launch.set.DM_MIC": "Microfono",
   "launch.set.DM_MIC.note": "Il gioco sente il tuo microfono. macOS chiede l’accesso all’avvio quando è attivo.",
   "launch.set.DM_MIC_GAIN": "Guadagno del microfono",
+  "launch.set.DM_NETWORK": "Gioco in LAN",
+  "launch.set.DM_NETWORK.note": "Trova altri giocatori sulla stessa rete Wi-Fi. Con Ethernet inserisci gli indirizzi dei peer. Quando è attiva, il sistema chiede l'accesso alla rete locale. Se un giocatore non compare, aggiungi il suo indirizzo.",
   "launch.set.DM_NVN_ANISO": "Filtro texture",
   "launch.set.DM_NVN_ANISO.note": "Terreni e pareti più nitidi visti di lato. 16x richiede pochissime risorse su Mac.",
   "launch.set.DM_NVN_ENC_THREAD": "Thread di codifica",

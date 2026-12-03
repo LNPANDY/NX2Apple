@@ -24,7 +24,7 @@ Issue: LNPANDY/NX2Apple#451
  create mode 100644 dm/host/host_image.h
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index fba6a98..6960fbd 100644
+index 5fbfef6..81738d8 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -26,8 +26,7 @@
@@ -37,7 +37,7 @@ index fba6a98..6960fbd 100644
  #include <math.h>
  #include <stdatomic.h>
  #include <time.h>
-@@ -4989,7 +4988,7 @@ static void renderprogs_job(void) {
+@@ -5000,7 +4999,7 @@ static void renderprogs_job(void) {
  // glVertexAttribPointerNV takes other arguments than glVertexAttribPointer, glGetProgramivARB asks about an ARB assembly program
  static void *gl_entry(const char *name) {
      static const hle_ent *sec; static unsigned long sz;
@@ -47,7 +47,7 @@ index fba6a98..6960fbd 100644
      return NULL;
  }
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index 75f1dbb..2205a40 100644
+index fd79fb6..ce8522c 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
 @@ -41,8 +41,7 @@
@@ -70,7 +70,7 @@ index 75f1dbb..2205a40 100644
      for (unsigned i = 0; i < NVN_NFUNC; i++) nvn_slot[i].fn = (void *)nvn_unimpl_entry;
      for (unsigned k = 0; k < nim; k++) {
 diff --git a/dm/gfx/tests/t_gl_imports.m b/dm/gfx/tests/t_gl_imports.m
-index 746a565..0729157 100644
+index abcd52c..a61fdaa 100644
 --- a/dm/gfx/tests/t_gl_imports.m
 +++ b/dm/gfx/tests/t_gl_imports.m
 @@ -1137,7 +1137,7 @@ static void test_shared_buffer_lifetime(void) {
@@ -82,7 +82,7 @@ index 746a565..0729157 100644
      for (unsigned long i = 0; i < bytes / sizeof *hooks; i++)
          if (!strcmp(hooks[i].name, "nvnBootstrapLoader"))
              return (PFNNVNDEVICEGETPROCADDRESSPROC)((PFNNVNBOOTSTRAPLOADERPROC)hooks[i].fn)("nvnDeviceGetProcAddress");
-@@ -3021,7 +3021,7 @@ int main(int argc, char **argv) {
+@@ -3074,7 +3074,7 @@ int main(int argc, char **argv) {
      if (fixture) test_argument_buffers(fixture);
  
      unsigned long sz;
@@ -105,7 +105,7 @@ index dbd5489..088aff2 100644
      *count = bytes / size; return p;
  }
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index b5af5fb..d1f30e1 100644
+index 16eb251..9767772 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -25,8 +25,7 @@
@@ -118,7 +118,7 @@ index b5af5fb..d1f30e1 100644
  #include <math.h>
  #include <stdatomic.h>
  #include <time.h>
-@@ -3884,7 +3883,7 @@ static void frame_end(void) {
+@@ -3886,7 +3885,7 @@ static void frame_end(void) {
  static void *vk_lookup(const char *name) {
      static const hle_ent *sec; static unsigned long sz;
      if (!name || strncmp(name, "vk", 2)) return NULL;
@@ -209,7 +209,7 @@ index 0000000..9dde850
 +extern const struct mach_header_64 __dso_handle;
 +#define DM_HOST_IMAGE (&__dso_handle)
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index d29642f..c06f058 100644
+index aadac59..d1b2bfd 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -9,10 +9,9 @@
@@ -233,7 +233,7 @@ index d29642f..c06f058 100644
      if (g_force && sz % sizeof *g_force) {
          if (abort_on_error) die("forced takeover section size %lu is not a multiple of entry size %zu", sz, sizeof *g_force);
          LOG("forced takeover section size %lu is not a multiple of entry size %zu", sz, sizeof *g_force);
-@@ -1026,7 +1025,7 @@ static void remap_at(module_t *m, vm_address_t to, const void *from, unsigned lo
+@@ -1055,7 +1054,7 @@ static void remap_at(module_t *m, vm_address_t to, const void *from, unsigned lo
  }
  // The image the module sections are read from (front.h dm_set_game_image_header). getsectiondata takes any loaded image's header and applies its slide
  #include "front.h"

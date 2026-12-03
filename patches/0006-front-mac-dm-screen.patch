@@ -13,10 +13,10 @@ Issue: LNPANDY/NX2Apple#221
  3 files changed, 13 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index e057a3a..304de4b 100644
+index cdb60da..85aa0fb 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -1996,6 +1996,17 @@ void front_run(void (*guest)(void)) {
+@@ -2131,6 +2131,17 @@ void front_run(void (*guest)(void)) {
          if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) LOG("front end: Metal performance HUD on (DM_METAL_HUD)");
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
@@ -35,7 +35,7 @@ index e057a3a..304de4b 100644
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
 diff --git a/docs/development.md b/docs/development.md
-index e6d7fb8..99d6f18 100644
+index ebd1a3c..394031e 100644
 --- a/docs/development.md
 +++ b/docs/development.md
 @@ -10,7 +10,7 @@ The README covers packing and playing. This page is for working on nxnative itse
@@ -48,7 +48,7 @@ index e6d7fb8..99d6f18 100644
  | Known gaps | Conditional render is always drawn; [indirect-count multi-draws](reference/rendering.md#indirect-count-multi-draws) can wait for a GPU-written count when the records need conversion, cannot be GPU-masked, or exceed the mask table capacity; multi-viewport broadcast is not implemented. TBDR optimizations are off by default (they don't understand bindless textures yet). No amiibo. On the Mac, Mario's menu and dialogue text render blank (fine on the iPhone) |
  
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 765a839..d85d6d2 100644
+index bac1207..e9b28e7 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -101,6 +101,7 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID

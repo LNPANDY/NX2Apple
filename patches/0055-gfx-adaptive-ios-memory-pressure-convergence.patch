@@ -30,18 +30,18 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_rt_recycle_policy.c
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 9c1953f..05f71e2 100644
+index 4cdaa57..62d1266 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -21,6 +21,7 @@
- #include <IOKit/IOKitLib.h>   // the GPU's core count (nvn_geometry.inc mesh_scratch)
+@@ -23,6 +23,7 @@
+ #include <libkern/OSThermalNotification.h>   // the thermal pressure level (the GPU clock keeper's gk_pressure)
  #endif
  #include <os/os_sync_wait_on_address.h>   // the uniform copy hand-off (nvn_rec.h ubc_wait)
 +#include <malloc/malloc.h>
  #if TARGET_OS_IPHONE
  #include <os/proc.h>   // os_proc_available_memory: for the memory readout line
  #endif
-@@ -47,6 +48,7 @@
+@@ -50,6 +51,7 @@
  #include "nvn_present_history.h"
  #include "nvn_timestamp.h"
  #include "nvn_pso_ds.h"
@@ -49,7 +49,7 @@ index 9c1953f..05f71e2 100644
  #include "msl_image.h"
  #include "../msl_mount.h"
  static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer); static int msl_trailer_has_path(NSString *path);
-@@ -587,22 +589,39 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
+@@ -594,22 +596,39 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
  // added (resource_vis). Heaps idle for RH_IDLE_NS, and the oldest past
  // RH_CAP bytes waiting, leave the residency set when a submission begins (rh_trim). DM_NVN_RT_RECYCLE=0 makes each texture its own allocation and each family heap exact and freed
  // with its last texture, as before; ab alternates it with the DM_AB phases
@@ -94,7 +94,7 @@ index 9c1953f..05f71e2 100644
  }
  @interface NvRecycledHeap : NSObject { @public id<MTLHeap> heap; } @end
  @implementation NvRecycledHeap
-@@ -697,13 +716,14 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+@@ -704,13 +723,14 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
      uint64_t wh = 0; NvImageHeap *o = fam_owner(t, &wh);
      if (o) fam_set_valid(o, wh);
  }
@@ -112,7 +112,7 @@ index 9c1953f..05f71e2 100644
      void *got = NULL;
      if (on) {
          os_unfair_lock_lock(&g_rh_lk);
-@@ -714,11 +734,11 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+@@ -721,11 +741,11 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
              if (h.storageMode != sm || h.cpuCacheMode != cm) continue;   // (a placed texture takes its heap's hazard tracking: a placement heap reports untracked, a descriptor default)
              best = i;
          }
@@ -126,7 +126,7 @@ index 9c1953f..05f71e2 100644
      hd.storageMode = sm; hd.cpuCacheMode = cm; hd.hazardTrackingMode = hm;
      id<MTLHeap> h = [g_dev newHeapWithDescriptor:hd];
      if (h && on) atomic_fetch_add(&g_rh_made, 1);
-@@ -775,27 +795,17 @@ static void tu_register(id<MTLTexture> t, uint64_t serial) {
+@@ -782,27 +802,17 @@ static void tu_register(id<MTLTexture> t, uint64_t serial) {
      if (g_tu_gone.n && nvn_hm_del(&g_tu_gone, &serial)) g_tu_remade++;
      os_unfair_lock_unlock(&g_tu_lk);
  }
@@ -163,7 +163,7 @@ index 9c1953f..05f71e2 100644
  }
  static void rh_trim(void) { rh_trim_n(0, NULL); }
  // The whole system's memory (host_statistics64), in MB: what the per-app headroom misses. An iPhone 17 ended the app for proc-thrashing in Ocarina of Time with 67 MB free and 5.56 GB of its
-@@ -830,6 +840,7 @@ static void mem_pressure_said(char *b, size_t n) {
+@@ -837,6 +847,7 @@ static void mem_pressure_said(char *b, size_t n) {
               (unsigned long long)atomic_load(&g_sweep_n), (unsigned long long)(atomic_load(&g_sweep_bytes) >> 20));
  }
  static void mem_pressure_event(int lv) {   // lv: 0 normal, 1 warn, 2 critical (the source's handler; a test calls it directly)
@@ -171,7 +171,7 @@ index 9c1953f..05f71e2 100644
      atomic_fetch_add(&g_mp_n[lv], 1);
      atomic_store_explicit(&g_mp_cur, lv, memory_order_relaxed);
      sys_mem_t m = sys_mem(); char room[32] = "none";
-@@ -857,7 +868,14 @@ static void mem_pressure_start(void) {
+@@ -864,7 +875,14 @@ static void mem_pressure_start(void) {
      dispatch_source_set_event_handler(src, ^{ @autoreleasepool {
          if (g_mp_src != src || atomic_load(&g_gfx_teardown)) return;
          unsigned long d = dispatch_source_get_data(src);
@@ -187,7 +187,7 @@ index 9c1953f..05f71e2 100644
      } });
      dispatch_resume(src);
  }
-@@ -2308,6 +2326,7 @@ void mtl_sub_begin(void) {
+@@ -2332,6 +2350,7 @@ void mtl_sub_begin(void) {
      spare_trim(0, NULL);   // packaged textures' spares no re-upload took
      movie_trim(0);   // idle direct-upload movie staging buffers
      mem_trim();   // memory pressure asked for one (mem_pressure_event)
@@ -195,7 +195,7 @@ index 9c1953f..05f71e2 100644
      pkg_sweep();   // small devices, or while OS memory pressure stays elevated: uploaded textures idle for PKG_IDLE_DS
      mtl_prepare();   // done by then in the submit entry; the replay tool (nvn_replay) reaches it here
      warm_claim();
-@@ -28610,5 +28629,6 @@ void mem_census(const char *why) { @autoreleasepool {
+@@ -29746,5 +29765,6 @@ void mem_census(const char *why) { @autoreleasepool {
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
  #include "nvn_msl_trailer.inc"
@@ -203,10 +203,10 @@ index 9c1953f..05f71e2 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
-index ce3c145..473649a 100644
+index 9d7ffe3..a466575 100644
 --- a/dm/gfx/nvn/nvn_owner.h
 +++ b/dm/gfx/nvn/nvn_owner.h
-@@ -116,6 +116,9 @@ void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
+@@ -118,6 +118,9 @@ void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
  typedef struct { uint32_t n, cap, cells; uint64_t evicted, taken, pool_entries, looks; } own_alias_stats;   // entries, capacity, index cells, evicted with pools / on takeover in total, serial entries that went with their pools, entries takeovers looked at
  uint64_t own_alias_takeover_gen(void);   // incremented whenever alias_take_over evicts a shared texture (unnoted own_note(0) change)
  own_alias_stats own_alias_stats_locked(void);
@@ -217,7 +217,7 @@ index ce3c145..473649a 100644
  // (allocatedSize, several keys can name one); writable_bytes is the part made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the
  // longest any of them has gone without a lookup, in submissions (issue #2629: how much of a long session's memory growth they are). A walk: the memory report
 diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
-index 293ce41..c28f10e 100644
+index 3e1d83f..9bf15bc 100644
 --- a/dm/gfx/nvn/nvn_owner.m
 +++ b/dm/gfx/nvn/nvn_owner.m
 @@ -63,6 +63,7 @@ static void pool_tex_del(uint64_t serial) {
@@ -228,7 +228,7 @@ index 293ce41..c28f10e 100644
  typedef struct ghost_use { struct ghost_use *prev, *next; uint64_t serial, frame, sub; } ghost_use;   // a ghost entry's last use
  static nvn_hmap g_ghost_use = {.klen = 8};    // serial → its ghost_use: the same serials as g_ghost
  static ghost_use *g_ghost_lru, *g_ghost_mru;  // the list, least recently used first
-@@ -340,12 +341,15 @@ static void ghost_used(uint64_t k) {   // a lookup or a put of k's ghost entry:
+@@ -376,12 +377,15 @@ static void ghost_used(uint64_t k) {   // a lookup or a put of k's ghost entry:
      id old = hm_get_id(&g_ghost, &k); if (!old) return;
      ghost_held_add((__bridge void *)old, -1); obj_drop(old); hm_del_id(&g_ghost, &k); own_note(k);
  }
@@ -247,7 +247,7 @@ index 293ce41..c28f10e 100644
          ghost_del_locked(u->serial);
      }
  }
-@@ -358,6 +362,19 @@ void own_ghost_each_locked(void (^fn)(uint64_t serial, id o)) {
+@@ -394,6 +398,19 @@ void own_ghost_each_locked(void (^fn)(uint64_t serial, id o)) {
          uint64_t k; memcpy(&k, g_ghost.keys + (size_t)i * 8, 8); fn(k, (__bridge id)g_ghost.vals[i]);
      }
  }
@@ -267,7 +267,7 @@ index 293ce41..c28f10e 100644
  const void *own_resolve_ref(uint64_t k) {
      pthread_mutex_lock(&g_smu); const void *o = nvn_hm_get(&g_by_serial, &k);
      if (!o && g_ghost.n && (o = nvn_hm_get(&g_ghost, &k))) ghost_used(k);
-@@ -372,7 +389,7 @@ static void tex_put_locked(uint64_t k, id o) {   // serials from 2^62 up are ext
+@@ -408,7 +425,7 @@ static void tex_put_locked(uint64_t k, id o) {   // serials from 2^62 up are ext
      else if (m == &g_ghost) g_ghost_puts++;
      hm_put_id(m, &k, o); tex_pin *pin = nvn_hm_get(&g_tex_pins, &k); if (pin) tex_pin_set(pin, o); own_note(k);
      count_add(m == &g_by_serial ? &g_by_serial_held : &g_ghost_held, (__bridge void *)o, 1);
@@ -276,7 +276,7 @@ index 293ce41..c28f10e 100644
  }
  void tex_put(uint64_t k, id o) { pthread_mutex_lock(&g_smu); tex_put_locked(k, o); pthread_mutex_unlock(&g_smu); }
  
-@@ -710,6 +727,28 @@ own_alias_unheld own_alias_unheld_locked(void) {
+@@ -746,6 +763,28 @@ own_alias_unheld own_alias_unheld_locked(void) {
      }
      CFRelease(sized); return s;
  }
@@ -305,7 +305,7 @@ index 293ce41..c28f10e 100644
  own_stats own_stats_locked(void) { return (own_stats){.live = g_by_serial.n, .live_cap = g_by_serial.cap, .ghost = g_ghost.n, .retire_wait = g_retire_wait.n, .ghost_puts = g_ghost_puts}; }
  void own_each_locked(void (^fn)(uint64_t serial, id o, int ghost)) {
      const nvn_hmap *tables[] = {&g_by_serial, &g_ghost};
-@@ -849,6 +888,7 @@ void own_teardown(void) {
+@@ -885,6 +924,7 @@ void own_teardown(void) {
      nvn_hm_clear(&g_ghost_use, free);
      g_ghost_lru = g_ghost_mru = NULL;
      g_ghost_puts = 0;
@@ -548,10 +548,10 @@ index 0000000..130e464
 +
 +#endif
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 0ec47be..5ed1f0c 100644
+index bd4237a..821ac6b 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -447,6 +447,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -466,6 +466,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (unsigned i = 0; i < g_rh_n; i++) if (g_rh[i].heap) CFRelease(g_rh[i].heap);
      free(g_rh); g_rh = NULL; g_rh_n = g_rh_cap = 0; g_rh_bytes = 0;
      os_unfair_lock_unlock(&g_rh_lk);
@@ -567,10 +567,10 @@ index 0ec47be..5ed1f0c 100644
      pthread_mutex_lock(&g_res_commit_mu);
      pthread_mutex_lock(&g_res_mu);
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index fcbc10b..e58d04d 100644
+index 8a4f679..a277682 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -829,6 +829,8 @@ t_image_alias: t_image_alias.m $(MTL_T_DEP)
+@@ -843,6 +843,8 @@ t_image_alias: t_image_alias.m $(MTL_T_DEP)
  check_t_image_alias: t_image_alias
  	DM_NVN_ENC_THREAD=0 MTL_DEBUG_LAYER=1 ./t_image_alias
  	DM_NVN_ENC_THREAD=1 MTL_DEBUG_LAYER=1 ./t_image_alias
@@ -929,7 +929,7 @@ index 0000000..29ea626
 +    return failed != 0;
 +}
 diff --git a/dm/gfx/tests/t_serial_owner.m b/dm/gfx/tests/t_serial_owner.m
-index 5461fc5..c158eb0 100644
+index 255a6c1..60cf82b 100644
 --- a/dm/gfx/tests/t_serial_owner.m
 +++ b/dm/gfx/tests/t_serial_owner.m
 @@ -156,6 +156,36 @@ int main(void) { @autoreleasepool {

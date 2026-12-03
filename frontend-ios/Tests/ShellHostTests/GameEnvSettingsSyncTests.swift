@@ -86,7 +86,7 @@ import ShellUI
         try installModeAndFPSSettings(in: box)
         let envURL = box.appData.appendingPathComponent(Fixtures.orbit + "/env.txt")
         try box.write(
-            "DM_OPMODE=0\nDM_METAL_HUD=0\nDM_SHOW_FPS=1\nDM_PICTURE_FIT=fill\nDM_AUDIO_MIX=1\nDM_GUEST_FILE=1\n",
+            "DM_OPMODE=0\nDM_METAL_HUD=0\nDM_SHOW_FPS=1\nDM_AUDIO_MIX=1\nDM_GUEST_FILE=1\n",
             to: envURL
         )
 
@@ -99,7 +99,6 @@ import ShellUI
         #expect(plan.environment["DM_OPMODE"] == "0")
         #expect(plan.environment["DM_METAL_HUD"] == "0")
         #expect(plan.environment["DM_SHOW_FPS"] == "1")
-        #expect(plan.environment["DM_PICTURE_FIT"] == "fill")
         #expect(plan.environment["DM_AUDIO_MIX"] == "1")
         #expect(plan.environment["DM_GUEST_FILE"] == "1")
         let ownKeys = Set((plan.environment["DM_ENV_FILE_KEYS"] ?? "").split(separator: " ").map(String.init))

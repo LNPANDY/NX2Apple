@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["ko", "korean", "한국어"], "name": "한국어"},
+  "_language": {
+    "locales": [
+      "ko",
+      "korean",
+      "한국어"
+    ],
+    "name": "한국어"
+  },
   "activity.averageSession": "평균 %@",
   "activity.button": "플레이 기록",
   "activity.dayCount": "%lld일",
@@ -1328,6 +1335,7 @@
   "ingame.currentSetInEnvFile": "%@, env.txt에서 설정됨",
   "ingame.moreSettings": "더 많은 설정은 시작 화면에서",
   "ingame.setInEnvFile": "env.txt에서 설정됨",
+  "ingame.takeScreenshot": "스크린샷 찍기",
   "ingame.tapLayout": "터치",
   "install.reveal": "Finder에서 보기",
   "ios.host.additionalContentPacks": "추가 콘텐츠 팩 %lld개",
@@ -1463,6 +1471,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@, env.txt에서 설정됨",
   "ios.host.menuMoreSettings": "더 많은 설정은 시작 화면에서",
   "ios.host.menuSetInEnvFile": "env.txt에서 설정됨",
+  "ios.host.menuTakeScreenshot": "스크린샷 찍기",
   "ios.host.menuTapLayout": "터치",
   "ios.host.missingExternalShaders": "이 게임의 데이터 폴더에 셰이더 파일(msl)이 없습니다. NX2Apple에서 게임 데이터를 다시 보내거나 복사하세요.",
   "ios.host.missingKey": "%@에 “%@”이(가) 없습니다.",
@@ -1542,6 +1551,7 @@
   "ios.host.updatedWhileOpen": "앱이 열려 있는 동안 이 게임이 업데이트되었습니다. 새 빌드를 불러오려면 앱을 닫았다가 다시 여세요.",
   "ios.host.valueFromSettings": "%@ (설정에서)",
   "ios.host.wrongValueAt": "%@의 “%@”에 값이 잘못되었거나 없습니다.",
+  "ios.setting.DM_FRAMEGEN.note": "게임이 30 fps로 렌더링할 때 두 프레임 사이에 중간 프레임을 합성해 초당 60프레임을 표시합니다. 네이티브 60 fps보다 부하와 발열이 적지만 입력 지연이 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다.",
   "ios.setting.DM_PSO_MTL4.note": "파이프라인 아카이브를 유지합니다. 메모리를 더 사용합니다.",
   "ios.ui.activityAverageTime": "평균 %@",
   "ios.ui.activityDaysCount": "%lld일",
@@ -2136,7 +2146,7 @@
   "launch.set.DM_FPS_HOLD": "지연 시 프레임 유지",
   "launch.set.DM_FPS_TARGET": "프레임 속도",
   "launch.set.DM_FRAMEGEN": "프레임 생성",
-  "launch.set.DM_FRAMEGEN.note": "게임이 초당 30프레임을 그리는 동안 60프레임을 표시합니다. MetalFX가 두 프레임 사이에 새 프레임을 만들어 60 fps보다 부하와 발열이 적지만, 입력 지연이 약간 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다.",
+  "launch.set.DM_FRAMEGEN.note": "게임이 30 fps로 렌더링할 때 두 프레임 사이에 중간 프레임을 합성해 초당 60프레임을 표시합니다. 네이티브 60 fps보다 부하와 발열이 적지만 입력 지연이 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다.",
   "launch.set.DM_FULLSCREEN": "화면 모드",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "HDR(EDR) 화면에서 더 밝은 화질을 표시합니다. 화면이 밝아질수록 전력을 더 사용합니다.",
@@ -2145,6 +2155,8 @@
   "launch.set.DM_MIC": "마이크",
   "launch.set.DM_MIC.note": "게임이 마이크 소리를 듣습니다. 켜고 실행하면 macOS가 접근 권한을 요청합니다.",
   "launch.set.DM_MIC_GAIN": "마이크 게인",
+  "launch.set.DM_NETWORK": "LAN 플레이",
+  "launch.set.DM_NETWORK.note": "같은 Wi-Fi의 다른 플레이어를 찾습니다. 이더넷에서는 상대 주소를 입력하세요. 켜면 시스템이 로컬 네트워크 접근 권한을 요청합니다. 플레이어가 보이지 않으면 주소를 직접 추가하세요.",
   "launch.set.DM_NVN_ANISO": "텍스처 필터링",
   "launch.set.DM_NVN_ANISO.note": "비스듬히 보이는 바닥과 벽이 더 선명해집니다. Mac에서는 16x도 부담이 거의 없습니다.",
   "launch.set.DM_NVN_ENC_THREAD": "인코딩 스레드",

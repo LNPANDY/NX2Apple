@@ -11,7 +11,7 @@ Issue: LNPANDY/NX2Apple#494
  1 file changed, 7 insertions(+)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 0cbb947..40e83b2 100644
+index d423a8b..4d931c1 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -30,6 +30,7 @@
@@ -38,7 +38,7 @@ index 0cbb947..40e83b2 100644
      dm_pad_set_player(p, m, axis(lx), axis(ly), axis(rx), axis(ry));
  }
  // iOS presents a lone Joy-Con sideways through live input, with no extended gamepad (#2971).
-@@ -671,6 +674,9 @@ static void pad_lights(GCController *c, int p) {
+@@ -680,6 +683,9 @@ static void pad_lights(GCController *c, int p) {
  static const dm_switch2_front g_s2front;
  static int g_s2_off;   // the app is in the background or resigning: no Switch 2 input reaches the game
  static void pads_start(void) {
@@ -48,7 +48,7 @@ index 0cbb947..40e83b2 100644
      const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
      e = getenv("DM_PAD_PRESS_TO_JOIN"); g_press_to_join = !g_merge && e && atoi(e);
      LOG("front end: %s", g_merge ? "every controller is player 1 (DM_PAD_MERGE)" : "each controller is a player of its own, the touch gamepad plays with player 1");
-@@ -877,6 +883,7 @@ static void s2pad_read(s2_pad *d) {
+@@ -894,6 +900,7 @@ static void s2pad_read(s2_pad *d) {
      }
      if (cp_poll()) return;   // the controller applet's prompt has the controllers (front_ctrl_support)
      if (m) merge_rumble_to_s2(1);

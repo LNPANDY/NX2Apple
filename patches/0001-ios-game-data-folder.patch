@@ -12,7 +12,7 @@ Issue: none
  dm/ios/Sources/DataBookmark.h          |  32 ++++++
  dm/ios/Sources/DataBookmark.m          |  79 +++++++++++++
  dm/ios/Sources/DmIOS-Bridging-Header.h |   7 +-
- dm/ios/Sources/Launcher.swift          |  84 +++++++++++++-
+ dm/ios/Sources/Launcher.swift          |  91 ++++++++++++++-
  dm/ios/Sources/front_ios.m             |  14 ++-
  dm/ios/Sources/main.m                  | 148 +++++++++++++++++++++----
  dm/ios/project.yml                     |   2 +-
@@ -22,7 +22,7 @@ Issue: none
  dm/ios/tests/test_romfs_startup.py     |  49 +++++++-
  dm/ios/tools/build_ipa.sh              |   9 +-
  dm/ios/tools/xcode_projects.py         |  34 +++++-
- 13 files changed, 528 insertions(+), 38 deletions(-)
+ 13 files changed, 535 insertions(+), 38 deletions(-)
  create mode 100644 dm/ios/Sources/DataBookmark.h
  create mode 100644 dm/ios/Sources/DataBookmark.m
  create mode 100644 dm/ios/tests/test_aoc_layouts.py
@@ -168,12 +168,12 @@ index c63e36f..7de6a83 100644
 +// action (re-send the game data as romfs.img from the launcher), or NULL. The launcher's Game data section shows it.
 +const char *dm_old_archive_message(void);
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index b97766c..cd67514 100644
+index df2cad1..0d775a6 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -10,6 +10,43 @@ import os
- private func info(_ key: String) -> Any? { Bundle.main.object(forInfoDictionaryKey: key) }
+@@ -10,6 +10,50 @@ import os
  
+ private func info(_ key: String) -> Any? { Bundle.main.object(forInfoDictionaryKey: key) }
  
 +private enum FilePickerTarget {
 +    case gameData
@@ -186,36 +186,43 @@ index b97766c..cd67514 100644
 +/// picker — so a game's RomFS kept on an external drive or in iCloud Drive could not be used at all
 +/// before this. Picking an image (romfs.img) or a folder stores a bookmark (DataBookmark.m), and
 +/// romfs_locate() prefers it from the next launch on.
-+private struct GameDataSection: View {
++private struct IOSGameDataRow: View {
 +    let picked: String
 +    let note: String
 +    let choose: () -> Void
 +    let clear: () -> Void
 +
 +    var body: some View {
-+        Section {
-+            HStack {
-+                Text("Game data")
-+                Spacer()
++        HStack(spacing: 12) {
++            RowLabel(icon: "folder", changed: !picked.isEmpty, changedHelp: "Custom game data selected") {
++                HStack(spacing: 6) {
++                    Text("Game data")
++                    InfoButton(title: "Game data",
++                               text: "Pick the game's romfs.img or its RomFS folder. An external drive or iCloud Drive works. The app remembers the choice, and a re-signed build asks once more.")
++                }
 +                Text(picked.isEmpty ? "This app's folder" : (picked as NSString).lastPathComponent)
-+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
++                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
++                if !note.isEmpty {
++                    Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
++                }
 +            }
-+            Button(picked.isEmpty ? "Choose game data…" : "Choose a different location…", action: choose)
-+            if !picked.isEmpty {
-+                Button("Use the app's own data again", role: .destructive, action: clear)
++            Spacer(minLength: 8)
++            if picked.isEmpty {
++                Button("Choose…", action: choose)
++            } else {
++                Menu("Change…") {
++                    Button("Choose a Different Location…", action: choose)
++                    Button("Use App's Own Data", role: .destructive, action: clear)
++                }
++                .fixedSize()
 +            }
-+        } footer: {
-+            Text(note.isEmpty
-+                 ? "Pick the game's romfs.img or its RomFS folder — an external drive or iCloud Drive works. The app remembers the choice; a re-signed build asks once more."
-+                 : note)
 +        }
 +    }
 +}
-+
  /// Cloud saves: an iCloud Drive folder shared with the Mac app (chosen in its settings window's
- /// Cloud saves too). The host brings the save in from there when the game starts and
+ /// Cloud saves row too). The host brings the save in from there when the game starts and
  /// sends it there after each save (dm/host/save_sync.h); the folder is a bookmark (CloudSaves.m).
-@@ -50,7 +87,10 @@ private struct LauncherView: View {
+@@ -60,7 +104,10 @@ private struct LauncherView: View {
      @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
      @State private var report: SaveSyncReport?
      @State private var asking: SaveSyncReport.Step?
@@ -226,9 +233,9 @@ index b97766c..cd67514 100644
 +    @State private var gameDataNote = ""
      @State private var cloudFolder = ""
      @State private var cloudNote = ""
- 
-@@ -73,16 +113,28 @@ private struct LauncherView: View {
-         }
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+@@ -99,16 +146,28 @@ private struct LauncherView: View {
+         .background(Surface.ground.ignoresSafeArea())
          .preferredColorScheme(.dark)
          // Native fileImporter above the landscape/portrait split: presents UIDocumentPickerViewController directly (not embedded as a child of a SwiftUI sheet host), avoids per-row Section modifiers (LNPANDY/NX2Apple#315), and keeps picker identity across orientation changes (seedds/nxnative#3278).
 -        .fileImporter(isPresented: $pickingCloudFolder, allowedContentTypes: [.folder]) { result in
@@ -260,14 +267,15 @@ index b97766c..cd67514 100644
                  let ns = error as NSError
                  if error is CancellationError || (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) { return }
                  fputs("launcher: cloud-save folder picker failed: \(error.localizedDescription)\n", stderr)
-@@ -113,12 +165,26 @@ private struct LauncherView: View {
+@@ -139,6 +198,7 @@ private struct LauncherView: View {
          }
          // Rotation turns the screen as soon as it is picked, before Play (front_ios.m dm_rotation_set); the saved pick at once when the screen shows
          .onAppear {
 +            refreshGameData()
              refreshCloudSaves()
+             LanPlay.follow(m)
              if let v = m.values["DM_ROTATION"] { dm_rotation_set(v) }
-         }
+@@ -147,6 +207,19 @@ private struct LauncherView: View {
          .onChange(of: m.values["DM_ROTATION"]) { _, v in if let v { dm_rotation_set(v) } }
      }
  
@@ -287,31 +295,30 @@ index b97766c..cd67514 100644
      private func refreshCloudSaves() {
          var stale: ObjCBool = false
          cloudFolder = dm_cloud_saves_path(&stale) ?? ""
-@@ -158,12 +224,18 @@ private struct LauncherView: View {
-             } footer: {
-                 Text("Brings back all settings this game was tested with.")
-             }
-+            GameDataSection(
-+                picked: gameDataPicked,
-+                note: gameDataNote,
-+                choose: { pickerTarget = .gameData; pickingFile = true },
-+                clear: { dm_clear_picked_data(); refreshGameData(); gameDataNote = "" }
-+            )
-             // The background save check reads the selected folder until it returns.
-             CloudSavesSection(
-                 checking: checking,
-                 folder: cloudFolder,
-                 note: cloudNote,
--                choose: { pickingCloudFolder = true },
-+                choose: { pickerTarget = .cloudSaves; pickingFile = true },
-                 clear: { dm_clear_cloud_saves(); refreshCloudSaves(); cloudNote = "" }
-             )
-             if PrewarmManifestUpdate.available || PrewarmUpload.available {
+@@ -184,11 +257,17 @@ private struct LauncherView: View {
+             VStack(spacing: 12) {
+                 Box {
+                     ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
++                    IOSGameDataRow(
++                        picked: gameDataPicked,
++                        note: gameDataNote,
++                        choose: { pickerTarget = .gameData; pickingFile = true },
++                        clear: { dm_clear_picked_data(); refreshGameData(); gameDataNote = "" }
++                    )
+                     IOSCloudSavesRow(
+                         checking: checking,
+                         folder: cloudFolder,
+                         note: cloudNote,
+-                        choose: { pickingCloudFolder = true },
++                        choose: { pickerTarget = .cloudSaves; pickingFile = true },
+                         clear: { dm_clear_cloud_saves(); refreshCloudSaves(); cloudNote = "" }
+                     )
+                 }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index d3711eb..9ce7e09 100644
+index 248fe7c..54c27ac 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -31,6 +31,7 @@
+@@ -36,6 +36,7 @@
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -319,7 +326,7 @@ index d3711eb..9ce7e09 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -102,6 +103,7 @@ @interface DmRootVC : UIViewController
+@@ -106,6 +107,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -327,7 +334,7 @@ index d3711eb..9ce7e09 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -157,6 +159,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -161,6 +163,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
@@ -340,10 +347,10 @@ index d3711eb..9ce7e09 100644
 +        lb.text = @"Game files not found.\nPut the RomFS folder into this App's Documents as \"romfs\" (Files app), then restart.";
 +        [self.view addSubview:lb]; return;
 +    }
-     dm_cloud_saves_env();   // DM_SAVE_SYNC from the launcher's Cloud saves pick, before the game's first save mount reads it (CloudSaves.m, save_sync.h)
-     front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
-     const char *dev = front_ios_device_check();
-@@ -237,7 +248,8 @@ - (void)viewDidAppear:(BOOL)a {
+     const char *net = getenv("DM_NETWORK");
+     if (net && !strcmp(net, "lan")) {
+         dm_lan_apply_saved_peers();
+@@ -243,7 +254,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -354,7 +361,7 @@ index d3711eb..9ce7e09 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 1fa7643..5b03b75 100644
+index f8cb63b..69a0d47 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -9,9 +9,10 @@
@@ -505,8 +512,8 @@ index 1fa7643..5b03b75 100644
  // Add-on content (DLC): each DLC's RomFS image at <dir>/<index>.img (or a legacy <index>/ folder). Like the game files, Documents/aoc comes before <App>/aoc.
  // A DM_AOC_DIR that is already set (env.txt, the launch environment) wins. The host mounts and counts the DLC from DM_AOC_DIR (hle_fs.c, hle_misc.c)
  static void aoc_locate(void) {
-@@ -131,7 +229,7 @@ static void romfs_identity_report(NSString *doc) {
-     fprintf(stderr, "[RED] boot: %s\n", g_boot_message);
+@@ -190,7 +288,7 @@ static bool boot_switches(NSString *doc, NSString *res) {
+     return true;
  }
  
 -static NSString *program_env(void);
@@ -514,7 +521,7 @@ index 1fa7643..5b03b75 100644
  static int boot_env(void) {
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-@@ -193,14 +291,33 @@ static int boot_env(void) {
+@@ -225,15 +323,34 @@ static int boot_env(void) {
      NSString *lang = [NSBundle.mainBundle objectForInfoDictionaryKey:@"DMLanguage"];
      if (!getenv("DM_LANG") && [lang isKindOfClass:NSString.class] && lang.length) setenv("DM_LANG", lang.UTF8String, 0);
      fprintf(stderr, "boot: game language %s\n", getenv("DM_LANG") ?: "en-US");
@@ -533,6 +540,7 @@ index 1fa7643..5b03b75 100644
 +    if (!set_data_env(romfs, NO)) { if (!romfs) romfs_identity_report(doc);   // a slim build says why its romfs.img was not used
 +        fprintf(stderr, "boot: no game data yet (Documents/romfs.img, Documents/romfs or <App>/romfs); the launcher asks for it\n"); }
      setenv("DM_ALBUM_DIR", [doc stringByAppendingPathComponent:@"album"].fileSystemRepresentation, 0);   // local album screenshots (hle_album.c), visible in Files; created lazily on first save
+     setenv("DM_SDCARD", [doc stringByAppendingPathComponent:@"sdmc"].fileSystemRepresentation, 0);   // SD card (hle_fs.c MountSdCard), visible in Files; created lazily on first mount
      setenv("DM_SYSTEM_DIR", [doc stringByAppendingPathComponent:@"system"].fileSystemRepresentation, 0);
      setenv("DM_GUEST_FILE_DIR", NSTemporaryDirectory().fileSystemRepresentation, 0);   // DM_GUEST_FILE (hle_svc.c) keeps the guest's memory in files there
 +    setenv("DM_NVN_SHMAP", [dm stringByAppendingPathComponent:@"shader_map.tsv"].fileSystemRepresentation, 0);
@@ -552,7 +560,7 @@ index 1fa7643..5b03b75 100644
      aoc_locate();   // add-on content: Documents/aoc, else <App>/aoc; an empty Documents/aoc explicitly selects no DLC
      NSString *pso = [res stringByAppendingPathComponent:@"pso"];   // the pipeline archive made offline (build_ipa.sh, dm/gfx/tools/pso_offline.py): the shader pairs' bases, which the device then does not build
      if ([fm fileExistsAtPath:pso]) setenv("DM_PSO_BUNDLE", pso.fileSystemRepresentation, 0);
-@@ -215,7 +332,7 @@ static int boot_env(void) {
+@@ -248,7 +365,7 @@ static int boot_env(void) {
  // The host's profile is the program's (DM_PROGRAM, main.c dm_game_cur). oe::ExecuteProgram records the program and its parameters in Documents/program.bin (DM_EXEC_OUT, hle_oe.c), names it on screen, schedules a
  // notification that opens the app (front_ios.m front_program_handoff) and ends; this start reads the record and takes it away, so a later start, after the player quit the game, is at the launcher as on the Switch.
  // Started from the record, the settings screen stays away (DM_LAUNCHER=0): the player is on the way into a game. Returns the program's dm folder (the host's modules folder), nil when its game files are missing
@@ -561,7 +569,7 @@ index 1fa7643..5b03b75 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
-@@ -236,18 +353,9 @@ static int boot_env(void) {
+@@ -269,18 +386,9 @@ static int boot_env(void) {
          setenv("DM_APP_DM", dmdir.fileSystemRepresentation, 1);   // the launcher's settings (Launcher.swift)
          fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
      }
@@ -582,10 +590,10 @@ index 1fa7643..5b03b75 100644
  }
  static int g_boot_ok;
 diff --git a/dm/ios/project.yml b/dm/ios/project.yml
-index c7db4b1..7548122 100644
+index 23109ef..2029a7d 100644
 --- a/dm/ios/project.yml
 +++ b/dm/ios/project.yml
-@@ -84,7 +84,7 @@ targets:
+@@ -90,7 +90,7 @@ targets:
        OTHER_CFLAGS: $(inherited) -mcpu=apple-m1   # the oldest chip the app supports (an M1 iPad; iPhones from the A17 Pro, as the games need BC textures), the Mac build's default too: it has the LSE atomics the host assembly uses, which the default baseline does not accept. Not newer: dav1d turns on every feature the target promises, and the A18 target (its I8MM) stopped an M1 iPad with SIGILL in the AV1 decoder (dm/ios/tests/test_cpu_target.py)
        CLANG_ENABLE_OBJC_ARC: YES
        SWIFT_VERSION: "5.0"                         # Launcher.swift (SwiftUI)
@@ -816,10 +824,10 @@ index efc36f4..4792b5e 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index f9b7bf8..d3dad45 100755
+index aa18dd0..3c87205 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -289,6 +289,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
+@@ -298,6 +298,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
    done < <(prog_rows); prog_back
  else
  MAPS=()
@@ -829,7 +837,7 @@ index f9b7bf8..d3dad45 100755
  if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
    t "no game files in the IPA (DM_COPY_ROMFS=NO): the app takes Documents/romfs.img (scripts/push_romfs.sh)"
    # The image's identity (dm/host/romfs_identity.h) goes into the app as romfs.id: main.m then uses only a Documents/romfs.img with the same size and index hash, and says so when it is another version or missing.
-@@ -298,7 +301,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
+@@ -307,7 +310,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
      MAPS=("$P/romfs.id=$O/romfs.id"); t "game files identity: $(cat "$O/romfs.id")"
    fi
  elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi

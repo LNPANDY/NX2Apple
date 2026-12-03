@@ -356,7 +356,7 @@ import NXLauncher
         try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
         let settings = [
             #"{"env": "DM_FULLSCREEN", "kind": "toggle", "label": "Full screen", "note": "", "default": "0", "section": "Game", "level": "basic"}"#,
-            #"{"env": "DM_PICTURE_FIT", "kind": "choice", "label": "Picture", "note": "", "default": "fit", "section": "Game", "level": "basic", "options": [["fit", "Fit"], ["fill", "Fill"]]}"#,
+            #"{"env": "DM_NETWORK", "kind": "toggle", "label": "LAN play", "note": "", "default": "off", "on": "lan", "off": "off", "section": "Controls", "level": "basic"}"#,
             #"{"env": "DM_RUMBLE", "kind": "toggle", "label": "Rumble", "note": "", "default": "1", "section": "Game", "level": "basic"}"#,
             #"{"env": "DM_FPS_TARGET", "kind": "choice", "label": "Frame rate", "note": "", "default": "60", "section": "Performance", "level": "basic", "options": [["30", "30"], ["60", "60"]]}"#,
         ].joined(separator: ", ")

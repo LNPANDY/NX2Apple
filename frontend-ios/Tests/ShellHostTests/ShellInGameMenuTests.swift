@@ -29,7 +29,7 @@ import ShellUI
         let profile = try LauncherProfile.parse(Data(Self.mixedProfileJSON.utf8))
         let payload = ShellInGameMenu.build(profile: profile, titleID: Fixtures.orbit, shellDefaults: [:])
         #expect(payload.suiteName == GameDefaults.suitePrefix + Fixtures.orbit)
-        #expect(payload.items.map(\.env) == ["DM_OPMODE", "DM_PICTURE_FIT", "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD"])
+        #expect(payload.items.map(\.env) == ["DM_OPMODE", "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD"])
 
         let excluded: Set<String> = ["DM_TOUCH_HAPTICS", "DM_RUMBLE", "DM_TOUCH_SIZE", "DM_TOUCH_STICK", "DM_LANG", "DM_RENDER_SCALE"]
         #expect(Set(payload.items.map(\.env)).isDisjoint(with: excluded))
@@ -78,9 +78,7 @@ import ShellUI
             #expect(fps.label == entry.fps)
             #expect(fps.label != "Frame-rate counter")
 
-            let picture = try #require(payload.items.first { $0.env == "DM_PICTURE_FIT" })
-            #expect(picture.label != "Picture")
-            #expect(picture.options?.first { $0[0] == "fit" }?[1] != "Fit")
+            #expect(payload.items.first { $0.env == "DM_PICTURE_FIT" } == nil)
 
             let audioMix = try #require(payload.items.first { $0.env == "DM_AUDIO_MIX" })
             #expect(audioMix.label != "Mix with other audio")

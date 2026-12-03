@@ -10,6 +10,7 @@ package enum GameMenuText {
         "ingame.controllerLayout",
         "ingame.tapLayout",
         "ingame.setInEnvFile",
+        "ingame.takeScreenshot",
         "ingame.currentSetInEnvFile",
     ]
 

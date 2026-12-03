@@ -601,6 +601,7 @@ extern int dm_pad_layout(void);
 extern bool dm_pad_layout_offered(int layout);
 extern void dm_pad_layout_set(int layout);
 extern bool dm_setting_live(const char *env, const char *value);
+extern void front_screenshot_take(void);
 extern void *dm_quit_menu(void);
 extern int dm_cheats_found(void);
 extern int dm_cheats_ncheats(void);
@@ -999,7 +1000,7 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     }
     UIMenu *sub = [UIMenu menuWithTitle:s.label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (fixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(4, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1013,7 +1014,6 @@ static NSSet<NSString *> *nspb_shell_menu_allowlist(void) {
     dispatch_once(&once, ^{
         s_allow = [NSSet setWithArray:@[
             @"DM_OPMODE",
-            @"DM_PICTURE_FIT",
             @"DM_ROTATION",
             @"DM_SHOW_FPS",
             @"DM_AUDIO_MIX",
@@ -1121,7 +1121,7 @@ static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *ite
     }
     UIMenu *sub = [UIMenu menuWithTitle:label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (isFixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(4, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1204,6 +1204,13 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     if (cheatsMenu) {
         [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[cheatsMenu]]];
     }
+    UIAction *shot = [UIAction actionWithTitle:nspb_game_menu_text(4, @"Take Screenshot")
+                                         image:[UIImage systemImageNamed:@"camera"]
+                                    identifier:nil
+                                       handler:^(__kindof UIAction *__unused act) {
+        front_screenshot_take();
+    }];
+    [items insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[shot]] atIndex:0];
     void *quit = dm_quit_menu();
     if (quit) {
         UIMenu *qm = CFBridgingRelease(quit);

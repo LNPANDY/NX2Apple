@@ -72,7 +72,7 @@ FRAMEWORKS_BASE = [
     'QuartzCore', 'Metal', 'MetalFX', 'GameController', 'CoreHaptics', 'AudioToolbox',
     'AVFAudio', 'VideoToolbox', 'CoreMedia', 'CoreVideo', 'ImageIO', 'UniformTypeIdentifiers',
     'CoreMotion', 'CoreText', 'UIKit', 'Foundation', 'CoreGraphics', 'CoreFoundation',
-    'Security',
+    'Security', 'Network', 'Photos',
 ]
 
 _IMPORT = re.compile(r'^\s*#\s*(?:import|include)\s*<(\w+)/', re.M)
@@ -166,7 +166,7 @@ def py(*args, env=None, capture=True) -> str:
 WANT_SRC = ('SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m '
             'session_events.c memstat.m '
             'haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m '
-            'dualsense_mic_mac.c pad_switch2_apple.m $(sort $(wildcard hle_*.c)) '
+            'dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m $(sort $(wildcard hle_*.c)) '
             'front_mac.m controllers_mac.m web_apple.m entry.S')
 WANT_GFX = ('GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S '
             '../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))')
@@ -197,7 +197,7 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
 
     src = [host / n for n in 'main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m '
                             'session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m '
-                            'audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m'.split()]
+                            'audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m'.split()]
     src += sorted(host.glob('hle_*.c'), key=lambda p: p.name)
     src += [host / 'front_mac.m', host / 'controllers_mac.m', host / 'web_apple.m', host / 'entry.S']
     gfx: list[Path] = []
@@ -698,6 +698,9 @@ def info_plist(*, bundle_id: str, name: str, version: str, category: str, show_f
         'GCSupportsControllerUserInteraction': True,
         'GCSupportedGameControllers': [{'ProfileName': 'ExtendedGamepad'}],
         'NSBluetoothAlwaysUsageDescription': 'Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.',
+        'NSLocalNetworkUsageDescription': 'Finds other players on this Wi-Fi for local play.',
+        'NSBonjourServices': ['_http._tcp'],
+        'NSPhotoLibraryAddUsageDescription': 'Saves the screenshots you take in the game to your photo library.',
         'CADisableMinimumFrameDurationOnPhone': True,
         'UIApplicationSceneManifest': {
             'UIApplicationSupportsMultipleScenes': False,

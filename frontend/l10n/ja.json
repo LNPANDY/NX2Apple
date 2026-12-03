@@ -1,5 +1,11 @@
 {
-  "_language": {"locales": ["ja", "japanese"], "name": "日本語"},
+  "_language": {
+    "locales": [
+      "ja",
+      "japanese"
+    ],
+    "name": "日本語"
+  },
   "activity.averageSession": "平均 %@",
   "activity.button": "プレイ記録",
   "activity.dayCount": "%lld日間",
@@ -1328,6 +1334,7 @@
   "ingame.currentSetInEnvFile": "%@、env.txt で設定",
   "ingame.moreSettings": "その他の設定は開始画面で",
   "ingame.setInEnvFile": "env.txt で設定",
+  "ingame.takeScreenshot": "スクリーンショットを撮る",
   "ingame.tapLayout": "タップ",
   "install.reveal": "Finder で表示",
   "ios.host.additionalContentPacks": "追加コンテンツ %lld 個",
@@ -1463,6 +1470,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@、env.txt で設定",
   "ios.host.menuMoreSettings": "その他の設定は開始画面で",
   "ios.host.menuSetInEnvFile": "env.txt で設定",
+  "ios.host.menuTakeScreenshot": "スクリーンショットを撮る",
   "ios.host.menuTapLayout": "タップ",
   "ios.host.missingExternalShaders": "このゲームのデータフォルダにシェーダーファイル（msl）がありません。NX2Apple からゲームデータをもう一度送信またはコピーしてください。",
   "ios.host.missingKey": "%@ に \"%@\" がありません。",
@@ -1542,6 +1550,7 @@
   "ios.host.updatedWhileOpen": "アプリを開いている間にこのゲームが更新されました。新しいビルドを読み込むには、アプリを一度閉じて開き直してください。",
   "ios.host.valueFromSettings": "%@（共通設定）",
   "ios.host.wrongValueAt": "%@ の \"%@\" の値が正しくないか、ありません。",
+  "ios.setting.DM_FRAMEGEN.note": "ゲームが 30 fps で描画している間に 2 フレームの中間フレームを合成し、毎秒 60 フレームを表示します。ネイティブ 60 fps より負荷と発熱を抑えられますが、入力遅延はやや増え、速い動きではにじみが出ることがあります。",
   "ios.setting.DM_PSO_MTL4.note": "パイプラインのアーカイブを保持します。メモリを多く使います。",
   "ios.ui.activityAverageTime": "平均 %@",
   "ios.ui.activityDaysCount": "%lld日間",
@@ -2136,7 +2145,7 @@
   "launch.set.DM_FPS_HOLD": "遅れたフレームを保持",
   "launch.set.DM_FPS_TARGET": "フレームレート",
   "launch.set.DM_FRAMEGEN": "フレーム生成",
-  "launch.set.DM_FRAMEGEN.note": "ゲームが毎秒 30 フレーム描画する間に 60 フレーム表示します。MetalFX が 2 フレームごとに中間フレームを生成し、60 fps より負荷と発熱を抑えられますが、入力遅延がわずかに増え、速い動きで残像が出ることがあります。",
+  "launch.set.DM_FRAMEGEN.note": "ゲームが 30 fps で描画している間に 2 フレームの中間フレームを合成し、毎秒 60 フレームを表示します。ネイティブ 60 fps より負荷と発熱を抑えられますが、入力遅延はやや増え、速い動きではにじみが出ることがあります。",
   "launch.set.DM_FULLSCREEN": "表示モード",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "HDR（EDR）画面でより明るい映像を表示します。画面が明るくなると消費電力が増えます。",
@@ -2145,6 +2154,8 @@
   "launch.set.DM_MIC": "マイク",
   "launch.set.DM_MIC.note": "ゲームがマイクの音を使えるようにします。オンで起動すると macOS がアクセスを求めます。",
   "launch.set.DM_MIC_GAIN": "マイクのゲイン",
+  "launch.set.DM_NETWORK": "LAN プレイ",
+  "launch.set.DM_NETWORK.note": "同じ Wi-Fi 上の他のプレイヤーを探します。有線接続の場合は相手のアドレスを入力してください。オンにするとローカルネットワークへのアクセス許可を求められます。相手が見つからない場合はアドレスを追加してください。",
   "launch.set.DM_NVN_ANISO": "テクスチャフィルタリング",
   "launch.set.DM_NVN_ANISO.note": "斜めから見た地面や壁がくっきりします。Mac では 16x でも負荷はほとんど増えません。",
   "launch.set.DM_NVN_ENC_THREAD": "エンコードスレッド",

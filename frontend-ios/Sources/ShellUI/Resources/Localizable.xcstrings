@@ -11329,6 +11329,70 @@
         }
       }
     },
+    "Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Findet andere Spieler im selben WLAN. Gib bei Ethernet die Adressen der Gegenseite ein. Beim Einschalten fragt das System nach dem Zugriff auf das lokale Netzwerk. Erscheint ein Spieler nicht, füge seine Adresse hinzu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca a otros jugadores en la misma red Wi-Fi. Con Ethernet, introduce las direcciones de los pares. El sistema pide acceso a la red local al activar esta opción. Si no aparece un jugador, añade su dirección."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouve les autres joueurs sur le même Wi-Fi. En Ethernet, saisis les adresses des pairs. Le système demande l'accès au réseau local lorsque cette option est activée. Si un joueur n'apparaît pas, ajoute son adresse."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trova altri giocatori sulla stessa rete Wi-Fi. Con Ethernet inserisci gli indirizzi dei peer. Quando è attiva, il sistema chiede l'accesso alla rete locale. Se un giocatore non compare, aggiungi il suo indirizzo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ Wi-Fi 上の他のプレイヤーを探します。有線接続の場合は相手のアドレスを入力してください。オンにするとローカルネットワークへのアクセス許可を求められます。相手が見つからない場合はアドレスを追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 Wi-Fi의 다른 플레이어를 찾습니다. 이더넷에서는 상대 주소를 입력하세요. 켜면 시스템이 로컬 네트워크 접근 권한을 요청합니다. 플레이어가 보이지 않으면 주소를 직접 추가하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontra outros jogadores no mesmo Wi-Fi. No Ethernet, informe os endereços dos pares. O sistema solicita acesso à rede local quando esta opção é ativada. Se um jogador não aparecer, adicione o endereço dele."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hittar andra spelare på samma Wi-Fi. För Ethernet anger du motpartens adresser. Systemet ber om åtkomst till det lokala nätverket när detta slås på. Om en spelare inte dyker upp lägger du till deras adress."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动发现同一 Wi-Fi 下的其他玩家。使用有线网络时可手动输入对方地址。开启后系统会请求本地网络权限。若未看到对方，请手动添加地址。"
+          }
+        }
+      }
+    },
     "First played %@": {
       "localizations": {
         "de": {
@@ -17085,6 +17149,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "韩语"
+          }
+        }
+      }
+    },
+    "LAN play": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN-Spiel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN play"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juego en LAN"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeu en réseau local"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gioco in LAN"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN プレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN 플레이"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jogo em LAN"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN-spel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局域网联机"
           }
         }
       }
@@ -29569,66 +29697,130 @@
         }
       }
     },
-    "Shows 60 frames a second while the game draws 30. MetalFX makes a frame between each two, with less work and heat than 60 fps, slightly more input delay, and possible smearing on fast motion.": {
+    "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60, and fast motion can smear.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigt 60 Bilder pro Sekunde, während das Spiel 30 zeichnet. MetalFX erzeugt zwischen je zwei Bildern ein Zwischenbild, mit weniger Aufwand und Wärme als bei 60 fps, etwas mehr Eingabeverzögerung und möglichen Schlieren bei schnellen Bewegungen."
+            "value": "Zeigt 60 Bilder pro Sekunde an, während das Spiel 30 zeichnet, indem zwischen je zwei Bildern ein Zwischenbild erzeugt wird. Weniger Last und Wärme als echte 60 fps, aber mehr Eingabeverzögerung, und schnelle Bewegungen können schmieren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shows 60 frames a second while the game draws 30. MetalFX makes a frame between each two, with less work and heat than 60 fps, slightly more input delay, and possible smearing on fast motion."
+            "value": "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60, and fast motion can smear."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muestra 60 fotogramas por segundo mientras el juego dibuja 30. MetalFX crea un fotograma entre cada dos, con menos trabajo y calor que a 60 fps, algo más de retraso de entrada y posibles estelas en movimientos rápidos."
+            "value": "Muestra 60 fotogramas por segundo mientras el juego dibuja 30 sintetizando un fotograma intermedio entre cada dos. Genera menos carga y calor que 60 fps reales, con más retardo de entrada, y el movimiento rápido puede emborronarse."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affiche 60 images par seconde pendant que le jeu en dessine 30. MetalFX crée une image entre chaque paire, avec moins d’effort et de chauffe qu’à 60 fps, un peu plus de latence d’entrée et un possible flou de traînée sur les mouvements rapides."
+            "value": "Affiche 60 images par seconde pendant que le jeu en dessine 30 en synthétisant une image entre chaque paire. Moins de charge et de chaleur que du vrai 60 ips, mais plus de latence d'entrée, et les mouvements rapides peuvent baver."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30. MetalFX crea un fotogramma tra ogni coppia, con meno lavoro e calore rispetto ai 60 fps, un leggero aumento del ritardo di input e possibili scie nei movimenti rapidi."
+            "value": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30 sintetizzando un fotogramma intermedio tra ogni coppia. Meno carico e calore rispetto ai 60 fps reali, ma maggiore ritardo di input, e i movimenti rapidi possono lasciare scie."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ゲームが毎秒 30 フレーム描画する間に 60 フレーム表示します。MetalFX が 2 フレームごとに中間フレームを生成し、60 fps より負荷と発熱を抑えられますが、入力遅延がわずかに増え、速い動きで残像が出ることがあります。"
+            "value": "ゲームが 30 fps で描画している間に 2 フレームの中間フレームを合成し、毎秒 60 フレームを表示します。ネイティブ 60 fps より負荷と発熱を抑えられますが、入力遅延はやや増え、速い動きではにじみが出ることがあります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "게임이 초당 30프레임을 그리는 동안 60프레임을 표시합니다. MetalFX가 두 프레임 사이에 새 프레임을 만들어 60 fps보다 부하와 발열이 적지만, 입력 지연이 약간 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다."
+            "value": "게임이 30 fps로 렌더링할 때 두 프레임 사이에 중간 프레임을 합성해 초당 60프레임을 표시합니다. 네이티브 60 fps보다 부하와 발열이 적지만 입력 지연이 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostra 60 quadros por segundo enquanto o jogo desenha 30. O MetalFX cria um quadro entre cada par, com menos trabalho e calor que a 60 fps, um pouco mais de atraso de entrada e possíveis rastros em movimentos rápidos."
+            "value": "Exibe 60 quadros por segundo enquanto o jogo desenha 30 sintetizando um quadro entre cada dois. Menos carga e aquecimento que 60 fps reais, com mais atraso de entrada, e movimentos rápidos podem borrar."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visar 60 bildrutor per sekund medan spelet ritar 30. MetalFX skapar en bildruta mellan varje par, med mindre arbete och värme än 60 fps, något längre inmatningsfördröjning och möjliga släpspår vid snabba rörelser."
+            "value": "Visar 60 bildrutor per sekund medan spelet ritar 30 genom att skapa en bildruta mellan varje par. Mindre belastning och värme än riktiga 60 fps, med mer inmatningsfördröjning, och snabba rörelser kan suddas ut."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在游戏以 30 帧绘制时输出每秒 60 帧。MetalFX 会在每两帧之间插出一帧，比原生 60 帧更省负载和发热，输入延迟略微增加，高速运动时可能出现拖影。"
+            "value": "在游戏以 30 帧绘制时通过在每两帧之间合成一帧来输出每秒 60 帧。比原生 60 帧更省负载和发热，输入延迟高于原生 60 帧，快速运动时可能出现拖影。"
+          }
+        }
+      }
+    },
+    "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt 60 Bilder pro Sekunde an, während das Spiel 30 zeichnet, indem zwischen je zwei Bildern ein Zwischenbild erzeugt wird. Weniger Last und Wärme als echte 60 fps, aber mehr Eingabeverzögerung, und schnelle Bewegungen können schmieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra 60 fotogramas por segundo mientras el juego dibuja 30 sintetizando un fotograma intermedio entre cada dos. Genera menos carga y calor que 60 fps reales, con más retardo de entrada, y el movimiento rápido puede emborronarse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche 60 images par seconde pendant que le jeu en dessine 30 en synthétisant une image entre chaque paire. Moins de charge et de chaleur que du vrai 60 ips, mais plus de latence d'entrée, et les mouvements rapides peuvent baver."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30 sintetizzando un fotogramma intermedio tra ogni coppia. Meno carico e calore rispetto ai 60 fps reali, ma maggiore ritardo di input, e i movimenti rapidi possono lasciare scie."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲームが 30 fps で描画している間に 2 フレームの中間フレームを合成し、毎秒 60 フレームを表示します。ネイティブ 60 fps より負荷と発熱を抑えられますが、入力遅延はやや増え、速い動きではにじみが出ることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임이 30 fps로 렌더링할 때 두 프레임 사이에 중간 프레임을 합성해 초당 60프레임을 표시합니다. 네이티브 60 fps보다 부하와 발열이 적지만 입력 지연이 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exibe 60 quadros por segundo enquanto o jogo desenha 30 sintetizando um quadro entre cada dois. Menos carga e aquecimento que 60 fps reais, com mais atraso de entrada, e movimentos rápidos podem borrar."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visar 60 bildrutor per sekund medan spelet ritar 30 genom att skapa en bildruta mellan varje par. Mindre belastning och värme än riktiga 60 fps, med mer inmatningsfördröjning, och snabba rörelser kan suddas ut."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在游戏以 30 帧绘制时通过在每两帧之间合成一帧来输出每秒 60 帧。比原生 60 帧更省负载和发热，输入延迟高于原生 60 帧，快速运动时可能出现拖影。"
           }
         }
       }
