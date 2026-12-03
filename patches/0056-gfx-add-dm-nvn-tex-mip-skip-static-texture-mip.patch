@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a87c3036475a81890b1502d5974888626045d815 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 04:07:06 +0800
 Subject: [PATCH] gfx: add DM_NVN_TEX_MIP_SKIP static texture mip-level
@@ -19,9 +19,10 @@ Issue: none
  dm/gfx/tests/Makefile                     |   4 +
  dm/gfx/tests/t_mip_skip.m                 | 272 ++++++++++++++++++++++
  dm/gfx/tests/t_sparse_copy.m              |   2 +-
+ dm/ios/Sources/LauncherRow.swift          |   1 +
  dm/ios/tests/launcher_storage_check.swift |   2 +-
  dm/tools/tests/test_launcher_settings.py  |   2 +-
- 9 files changed, 559 insertions(+), 25 deletions(-)
+ 10 files changed, 560 insertions(+), 25 deletions(-)
  create mode 100644 dm/gfx/nvn/nvn_mip_skip.h
  create mode 100644 dm/gfx/tests/t_mip_skip.m
 
@@ -817,6 +818,18 @@ index 8a96f48..cac69b4 100644
          next_sub();
          id<MTLBuffer> out = [g_dev newBufferWithLength:sizeof want options:MTLResourceStorageModeShared];
          id<MTLCommandBuffer> cb = q_cb();
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 70a4124..9ed688b 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -175,6 +175,7 @@ enum Symbols {
+         "DM_NVN_ENC_THREAD": "cpu",
+         "DM_FPS_HOLD": "timer",
+         "DM_METAL_HUD": "chart.xyaxis.line",
++        "DM_NVN_TEX_MIP_SKIP": "square.stack.3d.down.right",
+     ]
+     /// Symbols drawn here: the system has none for a frame rate, and its console symbols are a TV or a controller, not the console
+     enum Drawn {
 diff --git a/dm/ios/tests/launcher_storage_check.swift b/dm/ios/tests/launcher_storage_check.swift
 index 622e593..aaececd 100644
 --- a/dm/ios/tests/launcher_storage_check.swift
@@ -843,3 +856,6 @@ index 2ccca84..d891ab4 100644
          self.assertEqual((rows['DM_NETWORK']['on'], rows['DM_NETWORK']['off'], rows['DM_NETWORK']['default']), ('lan', 'off', 'off'))
          self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
          self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
+-- 
+2.54.0 (Apple Git-157)
+

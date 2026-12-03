@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 7af62fe88234cab8721df5a5b7c150d86ec90b33 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Fri, 30 Oct 2026 16:14:43 +0800
 Subject: [PATCH] front_mac: DM_SCREEN opens the game window on a given screen
@@ -59,3 +59,6 @@ index bac1207..e9b28e7 100644
  - **A sandboxed front end** cannot write another app's preferences domain; this store is for front ends outside the App Sandbox, as NX2Apple is.
  
  ### The cloud saves folder
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ea6b88e9947dd1023edb0f62ae77b8f11ad40dd0 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:45 +0800
 Subject: [PATCH] ios: support external game data folder and slim IPA packaging
@@ -20,9 +20,10 @@ Issue: none
  dm/ios/tests/test_ipa_unsigned.py      |  13 ++-
  dm/ios/tests/test_profile_pack.py      |   3 +-
  dm/ios/tests/test_romfs_startup.py     |  49 +++++++-
+ dm/ios/tests/test_variant_startup.py   |   2 +-
  dm/ios/tools/build_ipa.sh              |   9 +-
  dm/ios/tools/xcode_projects.py         |  34 +++++-
- 13 files changed, 535 insertions(+), 38 deletions(-)
+ 14 files changed, 536 insertions(+), 39 deletions(-)
  create mode 100644 dm/ios/Sources/DataBookmark.h
  create mode 100644 dm/ios/Sources/DataBookmark.m
  create mode 100644 dm/ios/tests/test_aoc_layouts.py
@@ -823,6 +824,19 @@ index efc36f4..4792b5e 100644
 +
  
  if __name__ == '__main__': unittest.main()
+diff --git a/dm/ios/tests/test_variant_startup.py b/dm/ios/tests/test_variant_startup.py
+index 6940019..f115ab6 100644
+--- a/dm/ios/tests/test_variant_startup.py
++++ b/dm/ios/tests/test_variant_startup.py
+@@ -17,7 +17,7 @@ class VariantStartup(unittest.TestCase):
+         cls.addClassCleanup(scratch.cleanup)
+         root = Path(scratch.name)
+         source = (REPO / 'dm/ios/Sources/main.m').read_text()
+-        switches = source[source.index('static bool boot_switches'):source.index('static NSString *program_env(void);')]
++        switches = source[source.index('static bool boot_switches'):source.index('static NSString *program_env(')]
+         fixture = root / 'boot.m'
+         fixture.write_text(
+             '#import <Foundation/Foundation.h>\n#define DM_PLAYER_BUILD 1\n'
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
 index aa18dd0..3c87205 100755
 --- a/dm/ios/tools/build_ipa.sh
@@ -898,3 +912,6 @@ index a832ad5..0f5485d 100644
          if used.lower() == bundle_id.lower():
              raise ValueError(f'bundle ID {bundle_id} is already used by {other}; choose a different --bundle-id for this game')
  
+-- 
+2.54.0 (Apple Git-157)
+

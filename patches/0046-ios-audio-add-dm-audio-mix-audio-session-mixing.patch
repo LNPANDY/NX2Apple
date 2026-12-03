@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a9be289152fa81500f4b4321d432519d2907e83c Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 16:08:34 +0800
 Subject: [PATCH] ios/audio: add DM_AUDIO_MIX audio session mixing option
@@ -17,6 +17,7 @@ Issue: LNPANDY/NX2Apple#1269
  dm/host/hle_audio.c                         | 239 ++++++++++++++++++--
  dm/host/hle_audio_teardown.inc              |   1 +
  dm/host/tests/t_audio_stats.c               | 216 ++++++++++++++++++
+ dm/ios/Sources/LauncherRow.swift            |   1 +
  dm/ios/Sources/audio_session_policy.h       |  41 ++++
  dm/ios/Sources/front_ios.m                  |  22 +-
  dm/ios/tests/duo/Sources/DuoStubsAudioMix.m |   3 +
@@ -25,7 +26,7 @@ Issue: LNPANDY/NX2Apple#1269
  dm/tools/tests/test_launcher_settings.py    |   2 +-
  dm/tools/tests/test_player_env.py           |   2 +-
  docs/settings.md                            |  11 +-
- 12 files changed, 656 insertions(+), 31 deletions(-)
+ 13 files changed, 657 insertions(+), 31 deletions(-)
  create mode 100644 dm/ios/Sources/audio_session_policy.h
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
  create mode 100644 dm/ios/tests/test_audio_session_policy.py
@@ -659,6 +660,18 @@ index dc4370c..f7891cd 100644
      report_entered = dispatch_semaphore_create(0); report_allow = dispatch_semaphore_create(0);
      report_done = dispatch_semaphore_create(0); released_event = dispatch_semaphore_create(0);
      uint32_t out[16] = {0}; uint8_t prm[8] = {0}, ev[64] = {0};
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 349d75d..70a4124 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -167,6 +167,7 @@ enum Symbols {
+         "DM_NETWORK": "wifi",
+         "DM_MIC": "mic",
+         "DM_MIC_GAIN": "mic.and.signal.meter",
++        "DM_AUDIO_MIX": "speaker.wave.2",
+         "DM_PRESENT_SNAP": "square.3.layers.3d",
+         "DM_PSO_MTL4": "bolt",
+         "DM_PSO_PREBUILD": "hammer",
 diff --git a/dm/ios/Sources/audio_session_policy.h b/dm/ios/Sources/audio_session_policy.h
 new file mode 100644
 index 0000000..90bbb28
@@ -1049,3 +1062,6 @@ index 7a9d921..ceedcd6 100644
  | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
  | Touch controls size | `DM_TOUCH_SIZE` | `small`, `medium`, `large` |
  | Left stick of the touch controls | `DM_TOUCH_STICK` | `corner`, `higher`, `inward` |
+-- 
+2.54.0 (Apple Git-157)
+

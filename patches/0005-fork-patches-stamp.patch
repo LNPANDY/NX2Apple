@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 08ec901dfc71cb636dd9a8bd3730bfeab51e2c8e Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@googlemail.com>
 Date: Wed, 28 Oct 2026 13:34:47 +0100
 Subject: [PATCH] Builds record the fork's patches: DMForkPatches in Info.plist
@@ -120,3 +120,6 @@ index 3992573..53042fc 100755
      if icon: p['CFBundleIconFile'] = 'AppIcon'
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
+-- 
+2.54.0 (Apple Git-157)
+

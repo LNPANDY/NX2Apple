@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b02e070e2d39e3a976e4b626115098a7fff1811d Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Mon, 9 Nov 2026 18:48:29 +0800
 Subject: [PATCH] iOS: fade out the settings gear after 3 idle seconds with a
@@ -302,3 +302,6 @@ index 799256e..d5e843c 100644
  
  Console mode changes as on a Switch put in or taken out of its dock. While a TV shows the game it stays **Docked**, and the mode you pick applies when the TV is disconnected. **Docked** removes the Tap layout, as a docked Switch reads no touch screen.
  
+-- 
+2.54.0 (Apple Git-157)
+

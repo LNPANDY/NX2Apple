@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From d888e508eb431a494694196433c0bb87e8c4a067 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:56 +0800
 Subject: [PATCH] ios: customizable touch control size, stick placement,
@@ -2407,3 +2407,6 @@ index 0000000..13e9dba
 +
 +if __name__ == '__main__':
 +    unittest.main()
+-- 
+2.54.0 (Apple Git-157)
+

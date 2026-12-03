@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 363381f894bf558fa6901ff68db73591ae03cb24 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:54 +0800
 Subject: [PATCH] front_mac: keep focus while unfocused, Home menu, and
@@ -929,10 +929,10 @@ index ffc3ab5..d071406 100644
  static NSView *hq_hold_view(NSRect bounds, NSString *label, CAShapeLayer **ring_out) {
      CGFloat k = hq_scale(bounds.size), d = 26 * k, line = 3.5 * k;
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index 8516009..56de049 100644
+index 64d03e7..04d5efa 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -748,6 +748,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
+@@ -749,6 +749,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
  }
  // The real adapter callbacks and prompt state machine, without a window or a
  // wall-clock delay. Only admitted GC/Triton inputs can operate the prompt.
@@ -941,7 +941,7 @@ index 8516009..56de049 100644
  static void test_home_quit_routing(void) {
      hid_fixture_start();
      DMController *raw=[DMController new]; raw.name=raw.model=@"Triton";
-@@ -806,8 +808,23 @@ static void test_home_quit_routing(void) {
+@@ -807,8 +809,23 @@ static void test_home_quit_routing(void) {
      assert(q.phase==HQ_IDLE && received[gc_slot]);
      report(0,1); now+=HQ_HOLD_S; front_home_poll(); report(1,1);
      assert(q.phase==HQ_QUIT && !received[raw_slot]); // wire A quits, regardless of its guest mapping
@@ -1234,3 +1234,6 @@ index e2b369e..981b133 100644
  
  To take a screenshot, press **Capture** (**Share** on an Xbox or PlayStation controller, including Switch 2 controllers over Bluetooth) or ⌘⇧S (**Window › Take Screenshot**). It saves the next presented frame at the game's cropped picture resolution, before window scaling and properly tone-mapped when HDR output is on, in `~/Pictures/nxnative/<title ID>/` (overridable with `DM_ALBUM_DIR`; **Window › Show Screenshots** opens the folder).
  
+-- 
+2.54.0 (Apple Git-157)
+

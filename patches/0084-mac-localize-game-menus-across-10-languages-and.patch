@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 4d00902b58ff01247696fa2eb61d3543dfc24540 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 03:12:12 +0800
 Subject: [PATCH] mac: localize game menus across 10 languages and add live
@@ -18,12 +18,12 @@ Issue: none
  dm/host/mac_menu_l10n.h                 |  852 +++++++++++++
  dm/host/tests/Makefile                  |    7 +-
  dm/host/tests/t_audio_spsc.c            |   41 +-
- dm/host/tests/t_mac_menu_l10n.m         |  599 +++++++++
+ dm/host/tests/t_mac_menu_l10n.m         |  598 +++++++++
  dm/mac/launcher.c                       |   12 +-
  dm/mac/mac_menu_l10n.json               | 1512 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |    3 +-
  dm/tools/tests/test_nsp_mac_app.py      |   15 +-
- 15 files changed, 3592 insertions(+), 45 deletions(-)
+ 15 files changed, 3591 insertions(+), 45 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -1795,7 +1795,7 @@ index e450cbc..ceea9a3 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 0000000..fa8ae32
+index 0000000..f22820c
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
 @@ -0,0 +1,598 @@
@@ -4013,3 +4013,6 @@ index ca74311..d891249 100644
          finally:
              subprocess.run(['defaults', 'delete', domain], capture_output=True)
              Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
+-- 
+2.54.0 (Apple Git-157)
+

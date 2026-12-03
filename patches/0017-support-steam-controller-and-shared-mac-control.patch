@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ca7555d9047873aa53e29f3ef0991de29aa75b21 Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Wed, 4 Nov 2026 20:40:56 -0800
 Subject: [PATCH] Support Steam Controller and shared Mac control mappings
@@ -33,7 +33,7 @@ Issue: seedds/nxnative#221
  dm/host/pad_motion.h                |   36 +
  dm/host/steam_input.h               |   97 +++
  dm/host/tests/Makefile              |   11 +
- dm/host/tests/t_controllers_mac.m   | 1094 ++++++++++++++++++++++++
+ dm/host/tests/t_controllers_mac.m   | 1095 ++++++++++++++++++++++++
  dm/host/tests/t_haptics_apple.m     |   53 +-
  dm/host/tests/t_hid.c               |  245 +++++-
  dm/host/tests/t_input_map.c         |   35 +
@@ -48,7 +48,7 @@ Issue: seedds/nxnative#221
  docs/frontends.md                   |   32 +
  docs/mac-controllers.md             |  250 ++++++
  docs/reference/services.md          |   36 +-
- 33 files changed, 3839 insertions(+), 668 deletions(-)
+ 33 files changed, 3840 insertions(+), 668 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -3307,7 +3307,7 @@ index e9ea424..67ea498 100644
 +	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
 new file mode 100644
-index 0000000..8516009
+index 0000000..64d03e7
 --- /dev/null
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -0,0 +1,1095 @@
@@ -5678,3 +5678,6 @@ index 9546298..6a93d7f 100644
  
  ### A HID entry that sends nothing counted as a second pad
  
+-- 
+2.54.0 (Apple Git-157)
+

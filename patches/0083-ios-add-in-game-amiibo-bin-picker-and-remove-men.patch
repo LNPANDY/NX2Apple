@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b759fadc463b61031fdae6b7e9cacb3e19bb8a20 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 3 Dec 2026 01:44:47 +0800
 Subject: [PATCH] ios: add in-game Amiibo bin picker with safe presentation and
@@ -49,7 +49,7 @@ index e629fa1..610d9df 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b009aab..5a3abeb 100644
+index 81c9ed7..3765b4b 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -74,7 +74,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
@@ -1512,3 +1512,6 @@ index e548f0b..d7fdfda 100644
      private func makeStub(name: String, section: String, why: String, kind: Int32, flags: Int32, on: Int32, baked: Int32) -> DuoHarnessCheatStub {
          var stub = DuoHarnessCheatStub()
          copyCString(name, into: &stub.name)
+-- 
+2.54.0 (Apple Git-157)
+

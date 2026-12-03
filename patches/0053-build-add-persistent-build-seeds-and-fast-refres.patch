@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f1714bec355178b58bf3416effeb61983ce90741 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:58 +0800
 Subject: [PATCH] build: persistent build seeds, GL/Vulkan self-healing, and
@@ -19,7 +19,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4311 +++++++++++++++++
- dm/tools/build_seed_hooks.py                  | 1143 +++++
+ dm/tools/build_seed_hooks.py                  | 1145 +++++
  dm/tools/romfs.py                             |   41 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
@@ -31,8 +31,8 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_build_seed_zstd.py        | 1155 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
- scripts/build_ipa_from_nsp.py                 |  184 +-
- 16 files changed, 9635 insertions(+), 76 deletions(-)
+ scripts/build_ipa_from_nsp.py                 |  185 +-
+ 16 files changed, 9638 insertions(+), 76 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
@@ -4486,10 +4486,10 @@ index 0000000..68e9a47
 +    sys.exit(main())
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
 new file mode 100644
-index 0000000..5761677
+index 0000000..78c06cf
 --- /dev/null
 +++ b/dm/tools/build_seed_hooks.py
-@@ -0,0 +1,1143 @@
+@@ -0,0 +1,1145 @@
 +"""Decoupled --from-seed helpers and build pipeline hooks for scripts/build_ipa_from_nsp.py.
 +
 +All references to symbols on build_ipa_from_nsp go through late-bound `_nsp.<attr>`
@@ -5516,6 +5516,8 @@ index 0000000..5761677
 +    merged = dict(scope)
 +    if extra:
 +        merged.update(extra)
++    if 'gamemod' not in merged and hasattr(_nsp, 'gamemod'):
++        merged['gamemod'] = _nsp.gamemod
 +    kwargs = {k: merged[k] for k in _PIPELINE_REQUIRED}
 +    for k, default in _PIPELINE_OPTIONAL.items():
 +        val = merged.get(k, default)
@@ -9817,7 +9819,7 @@ index f134b4b..de2e8ae 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index f501720..1e60f49 100755
+index f501720..1026f85 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -55,6 +55,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10102,7 +10104,15 @@ index f501720..1e60f49 100755
      nsp_dir = Path(os.path.expanduser(args.nsp_dir or NSP_DIR or ask('NSP folder: ', 'the NSP folder'))).resolve()
      if not nsp_dir.exists(): raise BuildError(f'not a folder: {nsp_dir}')
      nup = nup_file(nsp_dir)   # a NUP file given in place of the folder: its folder is the NSP folder (the build folder and the IPA go there)
-@@ -4766,6 +4806,19 @@ def _main(args, cleanup):
+@@ -4584,6 +4624,7 @@ def _main(args, cleanup):
+     user_icon = icon_file(args.icon or ICON, '--icon / ICON'); spare_icon = icon_file(args.fallback_icon or FALLBACK_ICON, '--fallback-icon / FALLBACK_ICON')
+     if str(repo / 'dm/games') not in sys.path: sys.path.insert(0, str(repo / 'dm/games'))
+     global pg; import profile_guess as pg   # dm/games: a provisional profile's keys from the game files and from the heap check
++    import game as gamemod   # dm/games: reload from sys.modules so tests patching sys.modules['game'] work
+     sys.path.insert(0, str(repo / 'dm/tools')); global nacp; import nacp   # the game name in the NSP's control data
+     lang_in = args.language or LANGUAGE   # checked against the game's languages once its control data is extracted
+     want_lang = language_code(lang_in) if lang_in else 'en-US'
+@@ -4766,6 +4807,19 @@ def _main(args, cleanup):
      base = next((dirs[v] for v in versions if picks[v][1] is None), dirs[versions[0]])   # the folder the base game was extracted to alone
      # the app name comes from the packed version's control data, else the base's, and the bundle ID from the title ID; a setting / the command line overrides them
      app_name = extracted_app_name(args.app_name, APP_NAME, game, base, g.get('name') if (dump or existing) else '')   # a dump, NUP or existing build may have no NACP
@@ -10122,7 +10132,7 @@ index f501720..1e60f49 100755
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
-@@ -4775,8 +4828,10 @@ def _main(args, cleanup):
+@@ -4775,8 +4829,10 @@ def _main(args, cleanup):
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
      # the app version is the packed version's display version (app_display_version): never the base game's when an update is packed (#953)
@@ -10134,7 +10144,7 @@ index f501720..1e60f49 100755
      else:
          app_version = app_version_of(game, None if nup else base, g, pkg_ver, nup_label, nup_base=fam['base'] if nup else None)
      if mac_pack and not (args.out or OUT_IPA): out_ipa = work.parent / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
-@@ -4790,10 +4845,10 @@ def _main(args, cleanup):
+@@ -4790,10 +4846,10 @@ def _main(args, cleanup):
          say_game(app, app_name, app_version or '1.0', bundle_id, None if prepare_xcode else out_ipa, icon)
      # the game language: Horizon gives the game one of the languages its control data lists (the packed version's, which an update may extend), so the one packed must be among them
      control = languages_control(game, base)
@@ -10148,7 +10158,7 @@ index f501720..1e60f49 100755
  
      patched = work / f'patched_{pkg_ver}'
      g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional)
-@@ -4802,36 +4857,43 @@ def _main(args, cleanup):
+@@ -4802,36 +4858,43 @@ def _main(args, cleanup):
      chain_header(py, repo, env, logs)   # before any host is built
      if provisional or derived:   # (provisional) the heap check, then the region check (both only change keys the host is built with, not the rewrite or the shader steps)
          provisional_prep(py, repo, env, logs, g)
@@ -10202,7 +10212,7 @@ index f501720..1e60f49 100755
          # Decoder-backed archives (Trinity, PKZ, GFPAK, UE3, Frostbite, TT Games DAT, Anvil / Scimitar .forge, legacy Unreal paks):
          # the split decodes them with the packed version's own decoder (Oodle, LZ5), in the Mac host built for the profile.
          # Check DLC roots too when the program's own RomFS had none (The Ezio Collection's Brotherhood and Revelations keep their .forge files in DLC).
-@@ -4870,34 +4932,39 @@ def _main(args, cleanup):
+@@ -4870,34 +4933,39 @@ def _main(args, cleanup):
          pkey = split_shaders(py, repo, [rfs.source(dirs[v]) for v in sv], [dirs[v] / 'ExeFS/main' for v in sv], sh / 'pkg', env, logs, g, own, oodle, dlc_roms, derive_dlc, derive_compute, glslc_play=play, write_tables=write_tables)
          if observed_glslc is not None: check_glslc_coverage(observed_glslc, g)
          seen = seen_keys(g, sh, seen_logs(work, app), seen_lists(work, app)) if seen_shaders else None
@@ -10248,7 +10258,7 @@ index f501720..1e60f49 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -4907,9 +4974,10 @@ def _main(args, cleanup):
+@@ -4907,9 +4975,10 @@ def _main(args, cleanup):
          nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
@@ -10260,7 +10270,7 @@ index f501720..1e60f49 100755
          g = finalize_provisional_programs(g, child_runs, provisional)
          merge_games_dir(env, [r.get('profile_dir') for r in child_runs.values()])
          host, font = mac_host(py, repo, work, env, logs, g)
-@@ -4923,6 +4991,7 @@ def _main(args, cleanup):
+@@ -4923,6 +4992,7 @@ def _main(args, cleanup):
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -10268,7 +10278,7 @@ index f501720..1e60f49 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -4931,8 +5000,10 @@ def _main(args, cleanup):
+@@ -4931,8 +5001,10 @@ def _main(args, cleanup):
          return
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
@@ -10281,7 +10291,7 @@ index f501720..1e60f49 100755
      g = finalize_provisional_programs(g, programs, provisional)
      merge_games_dir(env, [r.get('profile_dir') for r in programs.values()])
      if programs and romfs_mode == 'separate': raise BuildError('a game of several programs keeps its files in the app (ROMFS / --romfs bundle): Documents holds one RomFS image, one program\'s')
-@@ -4946,11 +5017,11 @@ def _main(args, cleanup):
+@@ -4946,11 +5018,11 @@ def _main(args, cleanup):
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
@@ -10295,7 +10305,7 @@ index f501720..1e60f49 100755
      if env_file: ipa_env['DM_ENV_FILE'] = str(Path(os.path.expanduser(env_file)).resolve())
      show_fps = SHOW_FPS if args.show_fps is None else args.show_fps
      ipa_env['DM_SHOW_FPS'] = '1' if show_fps else '0'
-@@ -4972,8 +5043,9 @@ def _main(args, cleanup):
+@@ -4972,8 +5044,9 @@ def _main(args, cleanup):
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -10306,7 +10316,7 @@ index f501720..1e60f49 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -4984,6 +5056,7 @@ def _main(args, cleanup):
+@@ -4984,6 +5057,7 @@ def _main(args, cleanup):
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -10314,7 +10324,7 @@ index f501720..1e60f49 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -5003,6 +5076,7 @@ def _main(args, cleanup):
+@@ -5003,6 +5077,7 @@ def _main(args, cleanup):
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
@@ -10322,3 +10332,6 @@ index f501720..1e60f49 100755
      if not keep and not existing:
          for d in [ex] + [r['ex'] for r in programs.values()]: say(f'deleting the extracted game files: {d}'); rmtree(d)
      say(f'done: {out_ipa} ({out_ipa.stat().st_size / 2**30:.1f} GB)')
+-- 
+2.54.0 (Apple Git-157)
+

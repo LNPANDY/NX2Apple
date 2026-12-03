@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ce19e7883522b9366f592cff79480140974ae45b Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 14 Nov 2026 03:46:00 +0800
 Subject: [PATCH] ios: fix bigstack exit crash, guest quit to shell, and - + +
@@ -2204,3 +2204,6 @@ index 19874f7..fe871b4 100644
      return NULL;
  }
  void front_ios_boot(void) {   // front_ios.m, once the game view exists
+-- 
+2.54.0 (Apple Git-157)
+

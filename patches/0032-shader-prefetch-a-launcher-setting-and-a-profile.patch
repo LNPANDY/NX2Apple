@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3a3dde20a4bc16158d05c5f1a61bd52ece8465ed Mon Sep 17 00:00:00 2001
 From: ZhaowTao <zhaowtao@users.noreply.github.com>
 Date: Fri, 6 Nov 2026 01:01:45 +0800
 Subject: [PATCH] Shader prefetch: a launcher setting, and a profile key that
@@ -50,11 +50,12 @@ Issue: LNPANDY/NX2Apple#665
  dm/games/README.md                       |  1 +
  dm/games/game.py                         |  3 +++
  dm/games/settings.tsv                    |  1 +
+ dm/ios/Sources/LauncherRow.swift         |  1 +
  dm/ios/Sources/player_env.h              |  3 ++-
  dm/tools/docs_patches.py                 |  2 ++
  dm/tools/tests/test_launcher_settings.py | 10 +++++++++-
  docs/settings.md                         | 10 +++++++++-
- 8 files changed, 33 insertions(+), 3 deletions(-)
+ 9 files changed, 34 insertions(+), 3 deletions(-)
 
 diff --git a/dm/games/01005CA01580E000/game.tsv b/dm/games/01005CA01580E000/game.tsv
 index c8c221b..40a5027 100644
@@ -117,6 +118,18 @@ index dccf11e..96c9851 100644
 +DM_NVN_PREFETCH	toggle	-	DM_GAME_NVN_PREFETCH|1	gfxapi:nvn	Performance	Shader prefetch	Loads each program's shader libraries in the background, whether a draw uses them or not.
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 256da8a..9172c34 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -166,6 +166,7 @@ enum Symbols {
+         "DM_PRESENT_SNAP": "square.3.layers.3d",
+         "DM_PSO_MTL4": "bolt",
+         "DM_PSO_PREBUILD": "hammer",
++        "DM_NVN_PREFETCH": "tray.and.arrow.down",
+         "DM_NVN_ENC_THREAD": "cpu",
+         "DM_FPS_HOLD": "timer",
+         "DM_METAL_HUD": "chart.xyaxis.line",
 diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
 index f1d5347..129ce47 100644
 --- a/dm/ios/Sources/player_env.h
@@ -201,3 +214,6 @@ index d5e843c..577efad 100644
  ### Hold frames when late
  
  For games whose frame rate the app controls ([Frame rate](#frame-rate)). With 60 fps chosen, each frame is meant to stay on screen for one refresh. When a frame comes late, the app can either slow the game down to 30 fps for a while, or keep 60 and show late frames as they come.
+-- 
+2.54.0 (Apple Git-157)
+

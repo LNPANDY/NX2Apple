@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a5d1eea4c1d9029e24539be8a71e47bcc9fb8f17 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 04:07:05 +0800
 Subject: [PATCH] gfx: adaptive iOS memory-pressure convergence for RT heaps
@@ -969,3 +969,6 @@ index 255a6c1..60cf82b 100644
      {   // more finalized serials than NGHOST resolved every frame (Ocarina of Time streaming an area in): none goes while in use and none is put again; once idle they go,
          // GHOST_TRIM a commit at most, until the table is back at NGHOST
          enum { BASE = 941000, N = 4 * NGHOST };
+-- 
+2.54.0 (Apple Git-157)
+

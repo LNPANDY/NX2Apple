@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b8f307fd03be971575aa5cdf1637ccbff7b34c3e Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:55 +0800
 Subject: [PATCH] gfx: decode BC textures across CPU for older devices and
@@ -23,6 +23,7 @@ Issue: none
  dm/gfx/tex/tests/.gitignore              |    1 +
  dm/gfx/tex/tests/Makefile                |   16 +-
  dm/gfx/tex/tests/t_bcdec.c               |  237 ++++
+ dm/ios/Sources/LauncherRow.swift         |    1 +
  dm/ios/Sources/main.m                    |    3 +-
  dm/third_party/bcdec/LICENSE             |   52 +
  dm/third_party/bcdec/README.md           |    2 +
@@ -31,7 +32,7 @@ Issue: none
  dm/tools/tests/test_launcher_settings.py |    8 +
  docs/reference/rendering.md              |    9 +
  docs/settings.md                         |    9 +-
- 21 files changed, 2279 insertions(+), 55 deletions(-)
+ 22 files changed, 2280 insertions(+), 55 deletions(-)
  create mode 100644 dm/gfx/tests/t_bc_cpu.m
  create mode 100644 dm/gfx/tex/nvn_bcdec.c
  create mode 100644 dm/gfx/tex/nvn_bcdec.h
@@ -1053,6 +1054,18 @@ index 0000000..222630e
 +    printf("bc decode: BC1 matches an independent DXT1 decoder, format map, edge trimming, BC4 - all OK\n");
 +    return 0;
 +}
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 1460135..9e11d4f 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -150,6 +150,7 @@ enum Symbols {
+         "DM_UPSCALER": "sparkles",
+         "DM_HDR": "sun.max",
+         "DM_NVN_ANISO": "square.grid.3x3",
++        "DM_BC6H_RGB9E5": "photo",
+         "DM_LANG": "globe",
+         "DM_FULLSCREEN": "macwindow",
+         "DM_ROTATION": "rotate.right",
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
 index 8723043..83930a1 100644
 --- a/dm/ios/Sources/main.m
@@ -2734,3 +2747,6 @@ index 97df257..31fb9aa 100644
  ### Hold frames when late
  
  For games whose frame rate the app controls ([Frame rate](#frame-rate)). With 60 fps chosen, each frame is meant to stay on screen for one refresh. When a frame comes late, the app can either slow the game down to 30 fps for a while, or keep 60 and show late frames as they come.
+-- 
+2.54.0 (Apple Git-157)
+

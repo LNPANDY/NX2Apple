@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f1bd6f1a36bb4fbeaa80b397bae5f22cc2360c9c Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Wed, 4 Nov 2026 21:09:10 -0800
 Subject: [PATCH] Keep the selected Python when generating the Mac host
@@ -163,3 +163,6 @@ index e0484e0..a9aa0a1 100755
      part, dsym = out.with_name(out.name + '.partial'), Path(f'{out}.dSYM')
      shutil.copy2(built, part); os.replace(part, out)
      rmtree(dsym)
+-- 
+2.54.0 (Apple Git-157)
+

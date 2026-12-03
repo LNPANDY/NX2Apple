@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c15d520657a775b0512e6c7f7662b65bffe8f248 Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Mon, 2 Nov 2026 17:58:55 +0900
 Subject: [PATCH] ios: apply controller button mappings to physical gamepads
@@ -56,3 +56,6 @@ index d423a8b..4d931c1 100644
      if (g_merge) dm_pad_set(m, st[0], st[1], st[2], st[3]); else dm_pad_set_player(p, m, st[0], st[1], st[2], st[3]);
  }
  static int s2pad_attach(s2_pad *d) {   // 1: kept (a player, or waiting for its first button press); 0: no free player (pad_switch2_apple.h)
+-- 
+2.54.0 (Apple Git-157)
+

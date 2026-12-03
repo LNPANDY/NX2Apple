@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 808ad16fd9b23bf90d5dbf90e8b8d20a1b8df093 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@gmail.com>
 Date: Thu, 5 Nov 2026 13:03:51 +0100
 Subject: [PATCH] NSP script: hand the extraction and the shader split to
@@ -534,3 +534,6 @@ index 1f8b1bc..e0484e0 100755
          if not nup and not dump and not existing: extract_html(nx, keys, dirs[ver], b, u, logs, app, repo)
      check_formats(dirs)
      check_versions_aarch64(dirs, logs, g, nacp.name(dirs[versions[0]] / 'control.nacp') or f'{app:016X}')   # before build_mismatch, derive_profile and build_sources read the modules
+-- 
+2.54.0 (Apple Git-157)
+

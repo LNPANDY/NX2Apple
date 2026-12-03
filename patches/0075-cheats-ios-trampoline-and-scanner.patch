@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 42b78645dbeb612789fa8e6909e7b2088bba22d5 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:17:24 +0800
 Subject: [PATCH] cheats/ios: add offline trampolines, VM-driven conditional
@@ -5556,3 +5556,6 @@ index 1e60f49..61acd66 100755
      ios_variant = prepare_acnh_ios_variant(work, pkg_ver, game, patched, speedfix, env) if speedfix is not None else None
      if nd := captured_nros(patched): env = dict(env, DM_NRO_DIR=str(nd))
      chain_header(py, repo, env, logs)   # before any host is built
+-- 
+2.54.0 (Apple Git-157)
+

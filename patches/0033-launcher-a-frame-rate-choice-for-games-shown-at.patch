@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 065451daa1ce5d68224d3e434addec2175612659 Mon Sep 17 00:00:00 2001
 From: TeeJayBaker <Tom_John_baker@yahoo.com>
 Date: Sun, 1 Nov 2026 14:46:19 +0000
 Subject: [PATCH] Launcher: a Frame rate choice for games shown at every
@@ -32,9 +32,10 @@ Issue: LNPANDY/NX2Apple#1043
  dm/games/010051701FB46000/game.tsv       |  2 +-
  dm/games/README.md                       |  2 +-
  dm/games/settings.tsv                    |  3 ++-
+ dm/ios/Sources/LauncherRow.swift         |  1 +
  dm/tools/tests/test_launcher_settings.py | 10 ++++++++++
  docs/settings.md                         |  3 ++-
- 6 files changed, 17 insertions(+), 5 deletions(-)
+ 7 files changed, 18 insertions(+), 5 deletions(-)
 
 diff --git a/dm/games/010051701FB46000/README.md b/dm/games/010051701FB46000/README.md
 index 25b5304..4b0c806 100644
@@ -96,6 +97,18 @@ index 96c9851..339e57d 100644
  DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
  DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 9172c34..1460135 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -140,6 +140,7 @@ struct GameIcon: View {
+ enum Symbols {
+     static let rows: [String: String] = [
+         "DM_FPS_TARGET": "fps.bitmap",
++        "DM_PRESENT_INTERVAL": "metronome",
+         "DM_FRAMEGEN": "film.stack",
+         "DM_DYNAMIC_RESOLUTION": "square.resize",
+         "DM_RENDER_SCALE": "arrow.up.left.and.arrow.down.right",
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
 index cf9e1d3..d2095a6 100644
 --- a/dm/tools/tests/test_launcher_settings.py
@@ -138,3 +151,6 @@ index 577efad..97df257 100644
  | Render scale | `DM_RENDER_SCALE` | `0.5` to `1.0` (Hades II: to `3.0`) |
  | Console mode | `DM_OPMODE` | `1` docked, `0` handheld |
  | TV resolution | `DM_DISPLAY_RES` | `auto`, `720`, `1080`, `1440`, `2160` |
+-- 
+2.54.0 (Apple Git-157)
+

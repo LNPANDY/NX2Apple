@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c28c7833f8f859bba534eb38c213b253b8877794 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:56 +0800
 Subject: [PATCH] ios: build per-game dynamic frameworks with Team ID, stripped
@@ -2954,3 +2954,6 @@ index b0bf9a2..f501720 100755
      if prepare_xcode:
          PROG.stage('prepare Xcode')
          ipa_env['DM_RESOURCE_AOC_CHECKSUM'] = 'YES' if aoc_dir is not None else 'NO'
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a2e13b45ac7bae204f56f495fffb6d3612a96720 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:57 +0800
 Subject: [PATCH] ios: full host teardown, ObjC class isolation, and async
@@ -13,7 +13,7 @@ Issue: none
  dm/gfx/gl/hle_gl.m                          |  74 +-
  dm/gfx/gl/hle_gl_teardown.inc               | 122 ++++
  dm/gfx/nvn/hle_nvn.c                        | 124 ++--
- dm/gfx/nvn/hle_nvn_teardown.inc             | 143 ++++
+ dm/gfx/nvn/hle_nvn_teardown.inc             | 144 ++++
  dm/gfx/nvn/hle_nvn_teardown_decl.inc        |   3 +
  dm/gfx/nvn/nvn_dirty.c                      |  29 +
  dm/gfx/nvn/nvn_dirty.h                      |   1 +
@@ -116,7 +116,7 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |  12 +-
  dm/ios/tools/compile_check.py               |  16 +-
  dm/ios/tools/gen_objc_namespace.py          | 381 ++++++++++
- 106 files changed, 5562 insertions(+), 882 deletions(-)
+ 106 files changed, 5563 insertions(+), 882 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
@@ -773,7 +773,7 @@ index ce8522c..890b405 100644
 +#include "hle_nvn_teardown.inc"
 diff --git a/dm/gfx/nvn/hle_nvn_teardown.inc b/dm/gfx/nvn/hle_nvn_teardown.inc
 new file mode 100644
-index 0000000..ad2f62c
+index 0000000..993c602
 --- /dev/null
 +++ b/dm/gfx/nvn/hle_nvn_teardown.inc
 @@ -0,0 +1,144 @@
@@ -8887,10 +8887,10 @@ index abd99a7..5c051a0 100644
  #ifndef DM_TEST_THREAD_ENTER
  void dm_thread_enter(uint64_t entry, uint64_t arg, uint64_t sp) { (void)entry; (void)arg; (void)sp; abort(); }
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index 56de049..a2c2fd3 100644
+index 04d5efa..814ae0a 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -166,6 +166,7 @@ static IOReturn fake_write(IOHIDDeviceRef d, IOHIDReportType type, CFIndex id, c
+@@ -167,6 +167,7 @@ static IOReturn fake_write(IOHIDDeviceRef d, IOHIDReportType type, CFIndex id, c
  void dm_motion_clear_joy(int p, int side) { assert(p >= 0 && p < DM_PLAYERS && (side == 0 || side == 1)); ++joy_motion_clears[p][side]; }
  void dm_haptics_apple_set_sink(int p, void (*s)(const dm_haptic_state *)) { (void)p; (void)s; }
  int dm_switch2_start(const dm_switch2_front *f) { (void)f; return 0; }
@@ -9840,7 +9840,7 @@ index 4bc48ff..19874f7 100644
  bool dm_show_launcher(void *view_controller, void (*done)(void)) { (void)view_controller; (void)done; return false; }
 +bool front_ios_hud_enabled_from_saved_choice(void) { return false; }
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 4bbd385..527039c 100644
+index 4bbd385..0cf6131 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
 @@ -11,6 +11,9 @@ options:
@@ -10959,3 +10959,6 @@ index 0000000..0044eb0
 +
 +if __name__ == '__main__':
 +    raise SystemExit(main())
+-- 
+2.54.0 (Apple Git-157)
+

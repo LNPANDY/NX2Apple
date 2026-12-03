@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 02de570b7e9238c239502d774afa202ad04d502e Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:46:11 +0800
 Subject: [PATCH] gfx: GPU BC1-3 to ASTC 4x4 transcode and BC4-5 compute decode
@@ -3236,3 +3236,6 @@ index 5735385..14b61b7 100644
 +
  
  if __name__ == '__main__': unittest.main()
+-- 
+2.54.0 (Apple Git-157)
+

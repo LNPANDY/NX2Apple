@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c977c262f63a605bc7ffd48b8843f4b35a9888d0 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 19:42:23 +0800
 Subject: [PATCH] hid, games/0400A3A01EE4C000: add virtual Switch 2 Nmouse and
@@ -16,7 +16,7 @@ Issue: none
  dm/games/0400A3A01EE4C000/app.entitlements    |   6 +
  dm/games/0400A3A01EE4C000/game.tsv            |  18 +
  dm/games/0400A3A01EE4C000/patches.py          |  59 +++
- dm/games/README.md                            |   1 +
+ dm/games/README.md                            |   3 +-
  dm/games/settings.py                          |  10 +-
  dm/host/dm.h                                  |   1 +
  dm/host/front.h                               |   6 +
@@ -38,7 +38,7 @@ Issue: none
  dm/tools/tests/test_nsp_mac_app.py            |  42 +-
  docs/launcher.schema.json                     |   4 +-
  scripts/build_ipa_from_nsp.py                 |  67 +++-
- 26 files changed, 878 insertions(+), 112 deletions(-)
+ 26 files changed, 879 insertions(+), 113 deletions(-)
  create mode 100644 dm/games/0400A3A01EE4C000/app.entitlements
  create mode 100644 dm/games/0400A3A01EE4C000/patches.py
  create mode 100644 dm/host/tests/t_hid_nmouse.c
@@ -165,9 +165,18 @@ index 0000000..656ecf8
 +     'checked': 'v655360 main on the Mac: the controller runs every frame and holds index 20 (1600x900) handheld; DM_RENDER_SCALE runs (2026-11-15)'},
 +]
 diff --git a/dm/games/README.md b/dm/games/README.md
-index bb572e4..1923297 100644
+index bb572e4..308d273 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
+@@ -289,7 +289,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target` or `fps_max` or
+ | [Pokémon Legends: Z-A](0100F43008C44000/README.md) | `0100F43008C44000` | 2.0.2 | 19.3.11 | Game Freak's Trinity engine | NVN | — |
+ | [Pokémon: Let's Go, Eevee!](0100187003A36000/README.md) | `0100187003A36000` | 1.0.2 | 5.4.151 | Game Freak's engine | NVN | <!-- frame-rate-note --> [60 fps target on matching builds](0100187003A36000/README.md#frame-rate) |
+ | [Pokémon: Let's Go, Pikachu!](010003F003A34000/README.md) | `010003F003A34000` | 1.0.2 (provisional Mac profile) | 5.4.151 | Game Freak's engine | NVN | <!-- frame-rate-note --> [60 fps target on matching builds](010003F003A34000/README.md#frame-rate) |
+-| [Pokémon Pokopia](0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | 20.5.25 (Ounce) | Koei Tecmo's KTGL | NVN2 | — |
++| [Pokémon Pokopia](0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | 20.5.25 (Ounce) | Koei Tecmo's KTGL | NVN2 | 60 fps target |
+ | [Pokémon Scarlet](0100A3D008C5C000/README.md) | `0100A3D008C5C000` | 1.0.0 | 13.3.5 | Game Freak's Trinity engine | NVN | — |
+ | [Pokémon Shield](01008DB008C2C000/README.md) | `01008DB008C2C000` | 1.3.2 | 7.3.2 | Game Freak's engine (before Trinity) | NVN | — |
+ | [Pokémon Shining Pearl](010018E011D92000/README.md) | `010018E011D92000` | 1.3.0 | 11.4.3 | Unity 2019.4.27f1 IL2CPP | NVN | [60 fps target](010018E011D92000/README.md#frame-rate) |
 @@ -497,6 +497,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target` or `fps_max` or
  | `device_api` | Optional override for the NVN API version `major.minor` that `nvnDeviceGetInteger` reports. For SDK 10 and older, the host reads the 53.x minor from a recognized device-info table, with 53.313 as the fallback. Later Switch 1 SDKs use 55.15. Switch 2 SDKs report 231.x. `DM_NVN_API` also overrides the reported version. This key does not affect the shader chain. |
  | `depth_mode` | `gl` (the default, NVN's near = −w) or `zero` (near = 0): the depth mode the game sets with `nvnDeviceSetDepthMode`, for the pipeline bases made before the game runs: the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) for the iPhone (`main0` or `main0_z` vertex entries; built for a game with `pso_mtl4 on` or with `DM_PSO_GPUS`) and the NSP script's Mac prebuild (`DM_PSO_PREBUILD_DEPTH`). The host itself follows the mode the game sets; a wrong value only costs the device its own prebuild. The heap and address region checks of a provisional or derived profile set it when their boot reaches the game's call; without that call they leave it, as no call means unknown, not GL. Keep the key when the profile moves into `dm/games`: it is no shader input. Great Ace Attorney Chronicles, 13 Sentinels (both releases), Big Brain Academy, Link's Awakening, Engage, ASTRAL CHAIN, Luigi's Mansion 3, Octopath Traveler 0 and Kirby Air Riders set `zero` |
@@ -1718,3 +1727,6 @@ index 61acd66..75cb6ca 100755
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  
  
+-- 
+2.54.0 (Apple Git-157)
+

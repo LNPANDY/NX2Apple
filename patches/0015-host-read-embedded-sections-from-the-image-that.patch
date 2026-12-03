@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c073adbb65d8b95d05f31cb0456850957d2fb394 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 5 Nov 2026 23:02:30 +0800
 Subject: [PATCH] host: read embedded sections from the image that holds the
@@ -242,3 +242,6 @@ index aadac59..d1b2bfd 100644
  void dm_set_game_image_header(const void *mh) { g_game_image = mh; }
  #define IMAGE_MH g_game_image
  // The NRO modules (loader.c "NRO modules") are packed instead of getting sections of their own: a Mach-O file has at most 255 sections, and Super Smash Bros. Ultimate's 98 NROs would
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 1b8be6295eeab6e604749e4d6ebd1bf277e76500 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:55 +0800
 Subject: [PATCH] host: read game profile constants at run time for shared host
@@ -34,10 +34,10 @@ Issue: LNPANDY/NX2Apple#226
  dm/host/tests/Makefile                      | 143 ++++-----
  dm/host/tests/t_layout_runtime.c            | 104 +++++++
  dm/host/tests/t_objmap.c                    |   1 -
- dm/host/tests/t_profile_runtime.c           | 100 +++++++
+ dm/host/tests/t_profile_runtime.c           | 103 +++++++
  dm/ios/Sources/DmGamepad.m                  |   2 +-
  dm/tools/tests/test_game_profile_runtime.py |  55 ++++
- 29 files changed, 854 insertions(+), 172 deletions(-)
+ 29 files changed, 857 insertions(+), 172 deletions(-)
  create mode 100644 dm/host/hle_profile.c
  create mode 100644 dm/host/hle_profile.h
  create mode 100644 dm/host/tests/t_layout_runtime.c
@@ -1744,15 +1744,18 @@ index ad1e480..a2d93d0 100644
  void *guest_sym(const char *name) { (void)name; return NULL; }
 diff --git a/dm/host/tests/t_profile_runtime.c b/dm/host/tests/t_profile_runtime.c
 new file mode 100644
-index 0000000..bbf0e32
+index 0000000..e2257f1
 --- /dev/null
 +++ b/dm/host/tests/t_profile_runtime.c
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,103 @@
 +// The runtime profile (hle_profile.c): a DM_PROFILE file whose values differ from the compiled game_profile.h reaches dm_profile(),
 +// and without DM_PROFILE the compiled values come back. One process per case (the profile loads once), the test re-execs itself.
 +// Build: clang -O1 -I.. -I../gen/<game> -o build/t_profile_runtime t_profile_runtime.c ../hle_profile.c
 +#include "../dm.h"
 +#include "../hle_profile.h"
++#ifndef DM_GAME_ENC_THREAD
++#define DM_GAME_ENC_THREAD 0
++#endif
 +#include <assert.h>
 +#include <errno.h>
 +#include <sys/wait.h>
@@ -1922,3 +1925,6 @@ index 0000000..a724f94
 +
 +if __name__ == '__main__':
 +    unittest.main()
+-- 
+2.54.0 (Apple Git-157)
+

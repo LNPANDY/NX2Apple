@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 1256034e952e73d28b59a1284f0ba1593749695c Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Sat, 7 Nov 2026 18:33:10 +0900
 Subject: [PATCH] pack_app: the game's name in each of its languages
@@ -344,3 +344,6 @@ index ebc3fdd..bc2c769 100755
          if v: cmd += [opt, v]
      for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
      if (game / 'html').is_dir(): cmd += ['--html', game / 'html']
+-- 
+2.54.0 (Apple Git-157)
+

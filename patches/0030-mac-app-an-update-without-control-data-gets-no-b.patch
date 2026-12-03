@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 42323e043626b65b3c24bf2cfa5f167f5069e488 Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Sun, 8 Nov 2026 18:47:11 +0900
 Subject: [PATCH] Mac app: an update without control data gets no base game
@@ -234,3 +234,6 @@ index bc2c769..b0bf9a2 100755
          rmtree(work / 'tmp')
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 0e26eb0ec8ca13e6ecba8f2a757ee4addb4f04f4 Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Fri, 6 Nov 2026 10:00:18 +0900
 Subject: [PATCH] build_ipa_from_nsp: reuse the other platform's RomFS image
@@ -359,3 +359,6 @@ index a9aa0a1..ebc3fdd 100755
      global ALLOW_SHADER_REGRESSIONS; ALLOW_SHADER_REGRESSIONS = args.allow_shader_regressions or ALLOW_SHADER_REGRESSIONS
      global ALLOW_OTHER_METAL; ALLOW_OTHER_METAL = args.allow_other_metal or ALLOW_OTHER_METAL
      here = Path(globals().get('__file__') or sys.argv[0]).resolve()
+-- 
+2.54.0 (Apple Git-157)
+

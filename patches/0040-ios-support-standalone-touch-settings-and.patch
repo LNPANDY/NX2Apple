@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 223a30955550c36ee01df0f416b4e7dedaf1fb57 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:59 +0800
 Subject: [PATCH] ios: support standalone touch settings and localized menu
@@ -12,6 +12,7 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/Sources/DmGameMenu.h                   |   39 +
  dm/ios/Sources/GameMenu.swift                 |   80 +-
  dm/ios/Sources/GameMenuCheats.swift           | 1165 +++++++++++++++++
+ dm/ios/Sources/LauncherRow.swift              |    2 +
  dm/ios/Sources/front_ios.m                    |   95 ++
  dm/ios/project-framework.yml                  |    1 +
  dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   19 +
@@ -23,7 +24,7 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
  docs/settings.md                              |   12 +-
- 15 files changed, 1838 insertions(+), 16 deletions(-)
+ 16 files changed, 1840 insertions(+), 16 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
@@ -110,7 +111,7 @@ index bfe8e31..e629fa1 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 131cfce..b009aab 100644
+index 131cfce..81c9ed7 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
@@ -1409,6 +1410,19 @@ index 0000000..2589022
 +        }
 +    }
 +}
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 9e11d4f..349d75d 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -156,6 +156,8 @@ enum Symbols {
+         "DM_ROTATION": "rotate.right",
+         "DM_SHOW_FPS": "gauge.with.dots.needle.67percent",
+         "DM_TOUCH_HAPTICS": "hand.tap",
++        "DM_TOUCH_SIZE": "hand.point.up.left",
++        "DM_TOUCH_STICK": "dpad",
+         "DM_SCREEN_ASPECT": "aspectratio",
+         "DM_RUMBLE": "water.waves",
+         "DM_RUMBLE_GAIN": "dial.medium",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
 index c8d5ba4..3c5320f 100644
 --- a/dm/ios/Sources/front_ios.m
@@ -2185,3 +2199,6 @@ index 31fb9aa..7a9d921 100644
  | Game rumble | `DM_RUMBLE` | `1`, `0` |
  | Rumble strength | `DM_RUMBLE_GAIN` | `0` to `3` |
  | Rumble cutoff | `DM_RUMBLE_MIN` | `0` to `0.9` |
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From d320a1f08e7c4c72826453fcf9beb21637ee9458 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:53 +0800
 Subject: [PATCH] mac: store launcher data in Library folder and migrate latest
@@ -449,3 +449,6 @@ index 75970dc..7108536 100644
      def test_sigterm(self):   # forwarded to the host, whose exit code comes back
          p = self.launch(wait=True)
          for _ in range(100):
+-- 
+2.54.0 (Apple Git-157)
+

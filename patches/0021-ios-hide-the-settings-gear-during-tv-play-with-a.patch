@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c2ef0acd0a55e0b65a3cadde3bb8fd492c8d6d6e Mon Sep 17 00:00:00 2001
 From: thehobbit85 <thehobbit85@gmail.com>
 Date: Fri, 6 Nov 2026 04:21:59 -0800
 Subject: [PATCH] iOS: hide the settings gear during TV play with a controller
@@ -188,3 +188,6 @@ index 87ab83e..799256e 100644
  
  ## Settings in a file
  
+-- 
+2.54.0 (Apple Git-157)
+
