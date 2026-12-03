@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ce19e7883522b9366f592cff79480140974ae45b Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 14 Nov 2026 03:46:00 +0800
 Subject: [PATCH] ios: fix bigstack exit crash, guest quit to shell, and - + +
@@ -37,10 +37,10 @@ Issue: LNPANDY/NX2Apple#1314
  24 files changed, 1186 insertions(+), 136 deletions(-)
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index e496f4f..9cc9984 100644
+index 8952e5f..2d70b95 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
-@@ -374,7 +374,12 @@ static void dev_init_once(void) {
+@@ -385,7 +385,12 @@ static void dev_init_once(void) {
          GLOG("Metal device %s; %d shader table entries", g_dev.name.UTF8String, g_nsh);
      }
  }
@@ -54,7 +54,7 @@ index e496f4f..9cc9984 100644
  
  // ---------- Command buffers ----------
  // Transient memory (converted indices, staging for blits, large uniform blocks): bump allocation in 4 MB shared buffers, each reused once the command buffer that last used it completed
-@@ -2508,7 +2513,15 @@ static int sync_wait(id<MTLSharedEvent> event, uint64_t serial, uint64_t timeout
+@@ -2519,7 +2524,15 @@ static int sync_wait(id<MTLSharedEvent> event, uint64_t serial, uint64_t timeout
      if (event.signaledValue >= serial) return 1;
      if (!timeout_ns || !event) return 0;
      uint64_t ms = timeout_ns / 1000000;
@@ -71,7 +71,7 @@ index e496f4f..9cc9984 100644
  }
  int dm_gl_wait_serial(uint64_t serial, uint64_t timeout_ns) { return sync_wait(g_ev, serial, timeout_ns); }
  GLB(glFenceSync, void *, GLenum cond, GLbitfield flags) {
-@@ -4969,25 +4982,33 @@ static void renderprogs_job(void) {
+@@ -4980,25 +4993,33 @@ static void renderprogs_job(void) {
  static uint64_t g_next_swap;   // pacing without the display link: the earliest time of the next swap
  EGL(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
      (void)d; (void)s;
@@ -137,10 +137,10 @@ index 3f06f0e..f606390 100644
  
  #if TARGET_OS_OSX
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index e04814f..ebc43df 100644
+index 2d219f4..e6ff20f 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -318,5 +318,10 @@ void dm_gfx_shot_at(long k, const char *path);   // graphics side: screenshot of
+@@ -324,5 +324,10 @@ void dm_gfx_capture_cancel(uint64_t id);         // cancel a pending dm_gfx_capt
  void dm_shot_written(const char *path, int ok);   // The graphics side finished writing a screenshot to disk (diag.c: DM_TICK_HOLD=E:SHOT unfreezes on this)
  void dm_host_shutdown_then(const char *why, void (*then)(void *), void *arg);   // The same, then(arg) in place of the last _exit(0) (oe::ExecuteProgram: execve of the next program)
  void dm_host_shutdown(const char *why);   // Graceful exit (hle_lifecycle.c): stop background threads and audio, stop the pipeline prewarm, drain graphics, write the pipeline archive, then _exit(0); used by SIGTERM and oe::ExecuteProgram
@@ -1092,7 +1092,7 @@ index 0aaaf01..7c7ec77 100644
  
  // sp inside the guest address block -> the top of this thread's host stack (16-byte aligned); otherwise 0 (no switch)
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 2aaaa27..ab44fdf 100644
+index a454106..1b16ba1 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -7,6 +7,7 @@
@@ -1159,7 +1159,7 @@ index 2aaaa27..ab44fdf 100644
  __attribute__((weak)) void dm_audren_stop_all(void) {}
  __attribute__((weak)) void dm_audren_teardown_post(void) {}
  __attribute__((weak)) void dm_movie_stop_all(void) {}
-@@ -96,8 +128,8 @@ void dm_host_teardown_for_shell(void) {
+@@ -97,8 +129,8 @@ void dm_host_teardown_for_shell(void) {
      dm_cheats_exit();
      dm_vsync_stop_all();
      dm_sf_stop_all();
@@ -1169,7 +1169,7 @@ index 2aaaa27..ab44fdf 100644
      dm_movie_stop_all();
      dm_codec_video_stop_all();
      dm_save_sync_stop();
-@@ -106,6 +138,8 @@ void dm_host_teardown_for_shell(void) {
+@@ -107,6 +139,8 @@ void dm_host_teardown_for_shell(void) {
      dm_gfx_quit_begin();
      dm_gfx_suspend(1);
      dm_threads_park_all();
@@ -1255,10 +1255,10 @@ index e7b8eba..f2933a9 100644
  // "system" (the system keeps Home whatever the app asks), "app" (the app decides), "off" (the system does nothing with Home in apps),
  // "unavailable" (could not be read)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 92eb368..732d269 100644
+index 3a0c659..7314ad6 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -231,7 +231,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
+@@ -239,7 +239,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
  	TMPDIR="$(abspath $(B))" $(B)/t_save_sync_apple $(QUIET)
  AUDIO_INPUT_STUB = ../audio_input.c audio_input_platform_stub.c
  AUDIO_INPUT_DEPS = $(AUDIO_INPUT_STUB) ../audio_input.h
@@ -1891,7 +1891,7 @@ index 6a8d531..027369e 100644
      if (h_os_Free(stream) != 0 || h_os_Write(stream, pcm, FRAMES) != 0) FAIL("a full stream took more frames");
  
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 6d967a6..91658b7 100644
+index 5f7e7be..d1a77d8 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -180,6 +180,8 @@ @implementation DmGamepad {
@@ -1927,16 +1927,16 @@ index 6d967a6..91658b7 100644
      [self refresh];
  }
  
-@@ -719,7 +731,7 @@ static void read_pad(GCController *c) {
+@@ -720,7 +732,7 @@ static void read_pad(GCController *c) {
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {
 -        // Home held for 2 s opens the quit prompt (front_ios.m): iOS 27 respects the claim when the Home button setting for apps lets the app decide
 +        // Home (or holding both - + + / View + Menu for 2 s) opens the quit prompt (front_ios.m): iOS 27 respects Home claims when the Home button setting for apps lets the app decide
          for (NSString *b in @[GCInputButtonHome, GCInputButtonShare]) c.physicalInputProfile.buttons[b].preferredSystemGestureState = GCSystemGestureStateDisabled;
-         g.buttonHome.pressedChangedHandler = ^(GCControllerButtonInput *b, float v, BOOL down) { (void)b; (void)v; (void)down; front_ios_quit_poll(); };
-         if (g.valueChangedHandler) return NO;
-@@ -834,23 +846,126 @@ static void pads_reread(void) {
+         // Capture / Share takes a clean in-game screenshot (front_ios.m front_screenshot_take) in place of the system gesture
+         GCControllerButtonInput *share = c.physicalInputProfile.buttons[GCInputButtonShare];
+@@ -844,23 +856,126 @@ static void pads_reread(void) {
      else for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p]) read_pad(g_held[p]);
      for (s2_pad *d = dm_switch2_pads(); d; d = d->next) s2pad_read(d);
  }
@@ -2065,7 +2065,7 @@ index 6d967a6..91658b7 100644
          }];
      });
  }
-@@ -863,6 +978,7 @@ - (void)updateControlVisibility {
+@@ -873,6 +988,7 @@ - (void)updateControlVisibility {
      if (_padOff && _layout.onTV) {
          ++_menuGen; [_menu.layer removeAllAnimations];
          _menu.alpha = 1; _menu.hidden = YES;
@@ -2074,10 +2074,10 @@ index 6d967a6..91658b7 100644
          [self wakeMenu];
      }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 0a487d0..2588e62 100644
+index 0dd2552..fee4e8c 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -391,6 +391,12 @@ void front_picture_shape(int w, int h) {   // front.h: the views take the presen
+@@ -398,6 +398,12 @@ void front_picture_shape(int w, int h) {   // front.h: the views take the presen
      });
  }
  
@@ -2090,7 +2090,7 @@ index 0a487d0..2588e62 100644
  // The settings the in-game menu offers (GameMenu.swift, from the gamepad's menu button), each taking effect while the game runs; the launcher's other settings need the next start.
  // value NULL: only whether env is one of them; otherwise apply it (GameMenu.swift has saved it and put it in the environment). Console mode changes as on a Switch put in or taken out of its
  // dock (the operation mode change notification); while a TV shows the picture the game stays docked, and the choice applies when the TV is unplugged
-@@ -419,6 +425,16 @@ bool dm_setting_live(const char *env, const char *value) {
+@@ -422,6 +428,16 @@ bool dm_setting_live(const char *env, const char *value) {
          }
          return true;
      }
@@ -2107,7 +2107,7 @@ index 0a487d0..2588e62 100644
      return false;
  }
  @implementation DmTVSceneDelegate
-@@ -799,8 +815,10 @@ static void save_sync_background(void) {
+@@ -947,8 +963,10 @@ static void save_sync_background(void) {
  }
  
  static _Atomic int g_quitting;
@@ -2119,7 +2119,7 @@ index 0a487d0..2588e62 100644
      switch (ev) {
          case 0: quit_close(); dm_movie_active(0); dm_gamepad_inactive(); dm_focus_set(2); break;
          case 1:
-@@ -820,12 +838,23 @@ void front_ios_focus_event(int ev) {
+@@ -968,12 +986,23 @@ void front_ios_focus_event(int ev) {
              front_ios_audio_apply(); dm_gamepad_active(); dm_focus_set(1); dm_movie_active(1);
              dm_prewarm_upload_schedule();
              break;
@@ -2144,7 +2144,7 @@ index 0a487d0..2588e62 100644
  // while it is held). A tap on Quit or A quits, a tap on Cancel or outside the card, B or a new press of Home closes it. While it is open the game is told it lost
  // the focus, as the Switch's HOME menu does, and gets no touch or controller input.
  // Quitting ends the process: one game runs per process (dm_profile() and the host's early loading run once, the shell's ShellMain.m), so the engine cannot hand
-@@ -880,7 +909,7 @@ static void quit_buttons(int *home, int *a, int *b, GCController *__strong *hold
+@@ -1028,7 +1057,7 @@ static void quit_buttons(int *home, int *a, int *b, GCController *__strong *hold
      *home = *a = *b = 0;
      for (GCController *c in GCController.controllers) {
          GCExtendedGamepad *g = c.extendedGamepad; if (!g) continue;
@@ -2153,7 +2153,7 @@ index 0a487d0..2588e62 100644
          *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed;
      }
  }
-@@ -950,9 +979,21 @@ static void front_ios_teardown(void) {
+@@ -1100,9 +1129,21 @@ static void front_ios_teardown(void) {
      atomic_store(&g_hdr_want, 0);
      g_hdr_mode = 0;
      g_rotation_was[0] = 0;
@@ -2204,3 +2204,6 @@ index 19874f7..fe871b4 100644
      return NULL;
  }
  void front_ios_boot(void) {   // front_ios.m, once the game view exists
+-- 
+2.54.0 (Apple Git-157)
+

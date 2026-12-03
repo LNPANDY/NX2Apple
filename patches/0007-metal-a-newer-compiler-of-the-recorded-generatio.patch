@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From cfc836569572f43e964f66d890b93784c938d22d Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 31 Oct 2026 17:06:17 +0800
 Subject: [PATCH] Metal: a newer compiler of the recorded generation builds
@@ -132,3 +132,6 @@ index e836b30..f20a2c9 100644
  
  class NspScript(unittest.TestCase):
      def setUp(self):
+-- 
+2.54.0 (Apple Git-157)
+

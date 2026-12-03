@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["zh", "chinese"], "name": "中文", "order": 0},
+  "_language": {
+    "locales": [
+      "zh",
+      "chinese"
+    ],
+    "name": "中文",
+    "order": 0
+  },
   "activity.averageSession": "平均 %@",
   "activity.button": "游玩记录",
   "activity.dayCount": "%lld 天",
@@ -1328,6 +1335,7 @@
   "ingame.currentSetInEnvFile": "%@，已在 env.txt 中设置",
   "ingame.moreSettings": "更多设置在开始界面",
   "ingame.setInEnvFile": "已在 env.txt 中设置",
+  "ingame.takeScreenshot": "截取画面",
   "ingame.tapLayout": "触控",
   "install.reveal": "在访达中显示",
   "ios.host.additionalContentPacks": "%lld 个附加内容包",
@@ -1463,6 +1471,7 @@
   "ios.host.menuCurrentSetInEnvFile": "%@，已在 env.txt 中设置",
   "ios.host.menuMoreSettings": "更多设置在开始界面",
   "ios.host.menuSetInEnvFile": "已在 env.txt 中设置",
+  "ios.host.menuTakeScreenshot": "截取画面",
   "ios.host.menuTapLayout": "触控",
   "ios.host.missingExternalShaders": "该游戏的数据文件夹中缺少着色器文件（msl）。请从 NX2Apple 重新发送或复制游戏数据。",
   "ios.host.missingKey": "%@ 缺少 \"%@\"。",
@@ -1542,6 +1551,7 @@
   "ios.host.updatedWhileOpen": "应用打开期间此游戏已更新。请关闭并重新打开应用以加载新版本。",
   "ios.host.valueFromSettings": "%@（来自设置）",
   "ios.host.wrongValueAt": "%@ 的 \"%@\" 值错误或缺失。",
+  "ios.setting.DM_FRAMEGEN.note": "在游戏以 30 帧绘制时通过在每两帧之间合成一帧来输出每秒 60 帧。比原生 60 帧更省负载和发热，输入延迟高于原生 60 帧，快速运动时可能出现拖影。",
   "ios.setting.DM_PSO_MTL4.note": "保留管线存档，占用更多内存。",
   "ios.ui.activityAverageTime": "平均 %@",
   "ios.ui.activityDaysCount": "%lld 天",
@@ -2136,7 +2146,7 @@
   "launch.set.DM_FPS_HOLD": "帧延迟时保持",
   "launch.set.DM_FPS_TARGET": "帧率",
   "launch.set.DM_FRAMEGEN": "帧生成",
-  "launch.set.DM_FRAMEGEN.note": "在游戏以 30 帧绘制时输出每秒 60 帧。MetalFX 会在每两帧之间插出一帧，比原生 60 帧更省负载和发热，输入延迟略微增加，高速运动时可能出现拖影。",
+  "launch.set.DM_FRAMEGEN.note": "在游戏以 30 帧绘制时通过在每两帧之间合成一帧来输出每秒 60 帧。比原生 60 帧更省负载和发热，输入延迟高于原生 60 帧，快速运动时可能出现拖影。",
   "launch.set.DM_FULLSCREEN": "显示模式",
   "launch.set.DM_HDR": "HDR",
   "launch.set.DM_HDR.note": "在 HDR（EDR）屏幕上呈现更明亮的画面。屏幕更亮会消耗更多电量。",
@@ -2145,6 +2155,8 @@
   "launch.set.DM_MIC": "麦克风",
   "launch.set.DM_MIC.note": "让游戏使用你的麦克风。开启后启动游戏时，macOS 会请求访问权限。",
   "launch.set.DM_MIC_GAIN": "麦克风增益",
+  "launch.set.DM_NETWORK": "局域网联机",
+  "launch.set.DM_NETWORK.note": "自动发现同一 Wi-Fi 下的其他玩家。使用有线网络时可手动输入对方地址。开启后系统会请求本地网络权限。若未看到对方，请手动添加地址。",
   "launch.set.DM_NVN_ANISO": "纹理过滤",
   "launch.set.DM_NVN_ANISO.note": "让斜视角下的地面与墙面更清晰。16x 在 Mac 上几乎不增加开销。",
   "launch.set.DM_NVN_ENC_THREAD": "编码线程",

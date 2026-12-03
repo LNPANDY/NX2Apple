@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From d320a1f08e7c4c72826453fcf9beb21637ee9458 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:53 +0800
 Subject: [PATCH] mac: store launcher data in Library folder and migrate latest
@@ -15,7 +15,7 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 40ee3e2..1a7f6ad 100644
+index 28d57c4..8cc060b 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -23,8 +23,12 @@
@@ -29,9 +29,9 @@ index 40ee3e2..1a7f6ad 100644
  #include <sys/wait.h>
 +#include <time.h>
  #include <unistd.h>
+ #include "dm_lan_peers.h"
  #include "romfs_image.h"
- #include "save_sync.h"
-@@ -88,6 +92,161 @@ static void mkdirs(const char *path) {   // mkdir -p
+@@ -89,6 +93,161 @@ static void mkdirs(const char *path) {   // mkdir -p
      mkdir(p, 0755);
  }
  
@@ -193,7 +193,7 @@ index 40ee3e2..1a7f6ad 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -192,17 +351,100 @@ int main(int argc, char **argv) {
+@@ -202,17 +361,100 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -295,10 +295,10 @@ index 40ee3e2..1a7f6ad 100644
      const char *prev_launch = getenv("DM_ENV_LAUNCH_KEYS");
      char *launch_keys = prev_launch && *prev_launch ? strdup(prev_launch) : NULL;
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 866d401..8c49c2f 100644
+index 75970dc..7108536 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1120,6 +1120,150 @@ int main(void) { @autoreleasepool {
+@@ -1125,6 +1125,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  
@@ -449,3 +449,6 @@ index 866d401..8c49c2f 100644
      def test_sigterm(self):   # forwarded to the host, whose exit code comes back
          p = self.launch(wait=True)
          for _ in range(100):
+-- 
+2.54.0 (Apple Git-157)
+

@@ -294,7 +294,7 @@ import Testing
         #expect(EngineLaunchPlan.parseEnvFile(template).isEmpty)
         for key in [
             "DM_LANG", "DM_SHOW_FPS", "DM_METAL_HUD", "DM_FPS_TARGET", "DM_OPMODE",
-            "DM_PICTURE_FIT", "DM_PRESENT_UPSCALE", "DM_RENDER_SCALE", "DM_AUDIO_MIX", "DM_RUMBLE"
+            "DM_NETWORK", "DM_PRESENT_UPSCALE", "DM_RENDER_SCALE", "DM_AUDIO_MIX", "DM_RUMBLE"
         ] {
             #expect(template.contains("# \(key)="), "Expected commented template line for \(key)")
         }

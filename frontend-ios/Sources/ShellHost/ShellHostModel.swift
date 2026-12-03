@@ -2239,13 +2239,14 @@ public struct ShellHostConfig: Sendable {
     }
 
     /// DM_GAME_MENU_TEXT: the in-game menu's own words in the player's language, one per line in the engine's order (GameMenu.swift):
-    /// title, Controller layout, Tap layout, Set in env.txt, and "%@, set in env.txt".
+    /// title, Controller layout, Tap layout, Set in env.txt, Take Screenshot, and "%@, set in env.txt".
     static var gameMenuText: String {
         let currentEnvTemplate = HostStrings.bundle.localizedString(forKey: "%@, set in env.txt", value: "%@, set in env.txt", table: nil)
         return [hostText("More settings on the start screen"),
                 hostText("Controller layout"),
                 hostText("Tap"),
                 hostText("Set in env.txt"),
+                hostText("Take Screenshot"),
                 currentEnvTemplate]
             .map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
     }

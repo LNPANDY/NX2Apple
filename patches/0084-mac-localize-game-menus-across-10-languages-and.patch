@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 4d00902b58ff01247696fa2eb61d3543dfc24540 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 03:12:12 +0800
 Subject: [PATCH] mac: localize game menus across 10 languages and add live
@@ -8,10 +8,9 @@ Upstream-Status: pending
 Reason: Localize the Mac game menu bar and panels across 10 languages and add live in-game settings
 Issue: none
 ---
- dm/gfx/nvn/nvn_mtl.m                    |   13 +-
  dm/host/controllers_mac.m               |    7 +-
- dm/host/front_mac.m                     |  119 +-
- dm/host/front_mac_live_settings_mac.inc |  407 ++++++
+ dm/host/front_mac.m                     |  117 +-
+ dm/host/front_mac_live_settings_mac.inc |  376 ++++++
  dm/host/front_mac_settings.h            |   86 ++
  dm/host/hle.h                           |    2 +
  dm/host/hle_audio.c                     |    7 +-
@@ -19,50 +18,20 @@ Issue: none
  dm/host/mac_menu_l10n.h                 |  852 +++++++++++++
  dm/host/tests/Makefile                  |    7 +-
  dm/host/tests/t_audio_spsc.c            |   41 +-
- dm/host/tests/t_mac_menu_l10n.m         |  599 +++++++++
+ dm/host/tests/t_mac_menu_l10n.m         |  598 +++++++++
  dm/mac/launcher.c                       |   12 +-
  dm/mac/mac_menu_l10n.json               | 1512 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |    3 +-
  dm/tools/tests/test_nsp_mac_app.py      |   15 +-
- 16 files changed, 3632 insertions(+), 51 deletions(-)
+ 15 files changed, 3591 insertions(+), 45 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
  create mode 100644 dm/host/tests/t_mac_menu_l10n.m
  create mode 100644 dm/mac/mac_menu_l10n.json
 
-diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index b17120b..41f6ac5 100644
---- a/dm/gfx/nvn/nvn_mtl.m
-+++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -27023,17 +27023,20 @@ static void present_shape(id<MTLTexture> src, const int crop[4], double *w, doub
- // Picture Fill on the Mac (DM_PICTURE_FIT=fill; on iOS front_ios.m sizes the view larger than the screen instead):
- // the picture covers the whole drawable and its edges are cropped, narrowing the source rectangle r to the drawable's
- // shape about its centre. A 16:9 game on a 16:10 screen loses about 5.5 % at each side and keeps its proportions.
--static int g_present_fill = -1;
-+static _Atomic int g_present_fill = -1;
-+void mtl_set_present_fill(int fill) { atomic_store(&g_present_fill, fill ? 1 : 0); }
- static int present_fill_on(void) {
- #if TARGET_OS_IPHONE
-     return 0;
- #else
--    if (g_present_fill < 0) {
-+    int cur = atomic_load(&g_present_fill);
-+    if (cur < 0) {
-         const char *e = getenv("DM_PICTURE_FIT");
--        g_present_fill = e && !strcmp(e, "fill");
--        if (g_present_fill) MLOG("present: picture Fill (DM_PICTURE_FIT=fill), edges cropped to the window's shape");
-+        cur = e && !strcmp(e, "fill") ? 1 : 0;
-+        atomic_store(&g_present_fill, cur);
-+        if (cur) MLOG("present: picture Fill (DM_PICTURE_FIT=fill), edges cropped to the window's shape");
-     }
--    return g_present_fill;
-+    return cur;
- #endif
- }
- static void present_cover(double w, double h, NSUInteger r[4], double dw, double dh) {
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index 106f0d2..df7ad9e 100644
+index b8eb100..a240599 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -19,6 +19,7 @@
@@ -73,7 +42,7 @@ index 106f0d2..df7ad9e 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -1125,6 +1126,7 @@ - (void)show:(id)sender {
+@@ -1142,6 +1143,7 @@ - (void)show:(id)sender {
              preset.frame=NSMakeRect(20+i*245,18,235,32); preset.tag=i; [v addSubview:preset]; [self.presets addObject:preset];
          }
          [self.panel center];
@@ -81,7 +50,7 @@ index 106f0d2..df7ad9e 100644
      }
      [self refresh]; [self.panel makeKeyAndOrderFront:nil];
  }
-@@ -1149,11 +1151,12 @@ - (void)refresh {
+@@ -1166,11 +1168,12 @@ - (void)refresh {
          int n=self.selected ? self.selected->map[i] : -1;
          [self.buttons[i] selectItemAtIndex:n==63 ? 17 : n+1]; self.buttons[i].enabled=self.selected && (i>=IM_BUTTONS || !g_map_fixed);
      }
@@ -95,7 +64,7 @@ index 106f0d2..df7ad9e 100644
      }
      for (DMController *d in g_devices) {
          controller_publish(d);
-@@ -1193,7 +1196,7 @@ - (void)importPrevious:(id)sender {
+@@ -1210,7 +1213,7 @@ - (void)importPrevious:(id)sender {
      if (!g_panel) g_panel=[DMControllerPanel new];
      NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Controllers"];
      NSMenuItem *item=[menu addItemWithTitle:@"Button Mapping…" action:@selector(show:) keyEquivalent:@""];
@@ -105,10 +74,10 @@ index 106f0d2..df7ad9e 100644
  void front_controllers_start(void) {
      g_devices=[NSMutableArray array]; g_maps=[NSMutableDictionary dictionary];
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 504229c..d8df036 100644
+index c4bf4b9..7cce831 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -14,11 +14,16 @@
+@@ -16,11 +16,16 @@
  #import <QuartzCore/CAMetalLayer.h>
  #import <Metal/Metal.h>
  #import <GameController/GameController.h>
@@ -120,12 +89,12 @@ index 504229c..d8df036 100644
  #import "front_hdr_apple.h"
 +#import "mac_menu_l10n.h"
 +#import "front_mac_settings.h"
-+void mtl_set_present_fill(int fill); uint64_t mtl_present_count(void);
-+static int picture_fill_enabled(void); static void dm_mac_hdr_save_choice(int mode); static void dm_mac_hud_env_init(void); static void dm_mac_hud_init(CAMetalLayer *layer); static void dm_mac_fps_init(void); static NSString *dm_mac_amiibo_dir(void); static void dm_mac_amiibo_scan_path(NSString *path); static void dm_mac_amiibo_open_panel(void); static void dm_mac_menu_finalize(NSMenu *bar);
++uint64_t mtl_present_count(void);
++static void dm_mac_hdr_save_choice(int mode); static void dm_mac_hud_env_init(void); static void dm_mac_hud_init(CAMetalLayer *layer); static void dm_mac_fps_init(void); static NSString *dm_mac_amiibo_dir(void); static void dm_mac_amiibo_scan_path(NSString *path); static void dm_mac_amiibo_open_panel(void); static void dm_mac_menu_finalize(NSMenu *bar);
  #include "dm_input.h"
  #include "front.h"
  #include "hle.h"
-@@ -185,21 +190,7 @@ static int hdr_listed(const char *list) {   // DM_HDR in a space-separated list
+@@ -190,21 +195,7 @@ static int hdr_listed(const char *list) {   // DM_HDR in a space-separated list
      return 0;
  }
  // the launcher's saved choice (dm/mac/launcher.c saved_choices), when the app's settings (Info.plist DMSettings) list this value of DM_HDR: the launcher ignores any other
@@ -148,7 +117,7 @@ index 504229c..d8df036 100644
  static void hdr_menu_log(const char *why) {   // the menu's state, logged when it changes while an HDR mode is chosen (DM_HDR=0 logs nothing new)
      if (!mtl_hdr_requested()) return;
      static int last = -1; int nat = mtl_hdr_game_native(), edr = hdr_screen_edr(), shown = mtl_hdr_mode_shown(mtl_hdr_requested(), nat);
-@@ -471,6 +462,7 @@ static void hq_start(void) {
+@@ -476,6 +467,7 @@ static void hq_start(void) {
      const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel", "Resume", "Back to console mode", dm_profile()->name};
      const char *text = getenv("DM_HOME_QUIT_TEXT");   // a front end's, in the player's language: one line per text, in home_quit.h's order
      for (int i = 0; i < HQ_TEXTS; i++) hq_text_line(text, i, def[i], g_hq_text[i], sizeof g_hq_text[i]);
@@ -156,16 +125,7 @@ index 504229c..d8df036 100644
      LOG("front end: hold the Home button to quit %s", !g_hq.no_hold ? "is on" : "is off (DM_HOME_QUIT=0)");
      LOG("front end: a short press of Home opens the Home menu %s%s", g_hq.menu ? "(on)" : "is off (DM_HOME_MENU=0)",
          g_hq.menu ? (g_hq.launcher ? ", with Back to console mode (DM_HOME_MENU_LAUNCHER=1)" : ", without Back to console mode") : "");
-@@ -897,7 +889,7 @@ - (BOOL)picturePoint:(NSEvent *)e nx:(float *)nx ny:(float *)ny {
-     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; NSSize b = self.bounds.size;
-     double w = b.width, h = b.height;
-     if (w <= 0 || h <= 0) return NO;
--    static int fill = -1; if (fill < 0) { const char *e = getenv("DM_PICTURE_FIT"); fill = e && !strcmp(e, "fill"); }
-+    int fill = picture_fill_enabled();
-     double a = g_picture_aspect;   // the centered picture the present fits into the view (16:9, or a taller one under DM_SCREEN_ASPECT); with Fill it covers the view, edges cropped
-     if ((w / h > a) == !fill) w = h * a; else h = w / a;
-     double x0 = (b.width - w) / 2, y0 = (b.height - h) / 2;
-@@ -968,7 +960,7 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
+@@ -972,7 +964,7 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
  }
  
  // Metal reads MTL_HUD_ENABLED when the process makes its first device, which can be before the window: set from DM_METAL_HUD before main (set in front_run, the HUD did not show)
@@ -174,7 +134,7 @@ index 504229c..d8df036 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -1159,6 +1151,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1163,6 +1155,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      NSMenuItem *op = [menu addItemWithTitle:@"Open cheats folder" action:dir && *dir ? @selector(openCheatsFolder:) : nil keyEquivalent:@""];
      op.target = self;
      op.enabled = dir && *dir != 0;
@@ -182,7 +142,7 @@ index 504229c..d8df036 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1193,21 +1186,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1197,21 +1190,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
@@ -261,7 +221,7 @@ index 504229c..d8df036 100644
  }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
-@@ -1360,6 +1396,7 @@ - (void)makePanel {
+@@ -1475,6 +1511,7 @@ - (void)makePanel {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -269,7 +229,7 @@ index 504229c..d8df036 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1516,6 +1553,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1631,6 +1668,7 @@ - (void)findCheats:(NSButton *)b {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -277,7 +237,7 @@ index 504229c..d8df036 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1535,6 +1573,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1650,6 +1688,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -285,7 +245,7 @@ index 504229c..d8df036 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1546,6 +1585,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1661,6 +1700,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -293,7 +253,7 @@ index 504229c..d8df036 100644
      BOOL r = [a runModal] == NSAlertFirstButtonReturn;
      [self giveKeyBack];
      return r;
-@@ -1692,6 +1732,7 @@ - (void)rebuildRows {
+@@ -1807,6 +1847,7 @@ - (void)rebuildRows {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -301,7 +261,7 @@ index 504229c..d8df036 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -1714,6 +1755,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -1829,6 +1870,7 @@ - (void)copyCompile:(NSButton *)b {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -309,7 +269,7 @@ index 504229c..d8df036 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1725,12 +1767,12 @@ - (void)updateRows {
+@@ -1840,12 +1882,12 @@ - (void)updateRows {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -326,7 +286,7 @@ index 504229c..d8df036 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -1781,6 +1823,7 @@ - (void)fillHeader {
+@@ -1896,6 +1938,7 @@ - (void)fillHeader {
                                                          masters ? [NSString stringWithFormat:@", %d master", masters] : @""];
      else _header.stringValue = [NSString stringWithFormat:@"No cheats for %@", build];
      _header.toolTip = engine_str(dm_cheats_report());
@@ -334,7 +294,7 @@ index 504229c..d8df036 100644
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
  }
-@@ -1888,7 +1931,7 @@ void front_run(void (*guest)(void)) {
+@@ -2008,7 +2051,7 @@ void front_run(void (*guest)(void)) {
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          // Apple's HUD over the game (frame rate, frame and GPU time, memory): front_hud_env turns it on before the first device. The layer's developerHUDProperties
          // stay unset: mode=default forces this layer's HUD on, so the Metal HUD menu's Hide HUD left it on screen
@@ -343,7 +303,7 @@ index 504229c..d8df036 100644
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
          // DM_SCREEN=<NSScreenNumber>: the launcher's display. Moved before the window is shown and before any fullscreen request, so DM_FULLSCREEN enters fullscreen there
-@@ -1906,6 +1949,7 @@ void front_run(void (*guest)(void)) {
+@@ -2026,6 +2069,7 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -351,15 +311,15 @@ index 504229c..d8df036 100644
          // Activated once the run loop below runs, not here: an app that takes the front while its main thread is still busy with the setup below can show
          // the pointer for a frame although it hid it (DM_CURSOR_HIDDEN, issue #380)
          dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; });
-@@ -1963,6 +2007,7 @@ void front_run(void (*guest)(void)) {
-         stickMotion.state = dm_stick_motion_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
-         [[bar insertItemWithTitle:@"Controls" action:nil keyEquivalent:@"" atIndex:bar.numberOfItems - 1] setSubmenu:controls];
+@@ -2088,6 +2132,7 @@ void front_run(void (*guest)(void)) {
+         ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
+         [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
          [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
 +        dm_mac_menu_finalize(bar);
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2169,3 +2214,5 @@ void front_gpu_lost(void) {
+@@ -2294,3 +2339,5 @@ void front_gpu_lost(void) {
          [win toggleFullScreen:nil];
      });
  }
@@ -367,24 +327,13 @@ index 504229c..d8df036 100644
 +#include "front_mac_live_settings_mac.inc"
 diff --git a/dm/host/front_mac_live_settings_mac.inc b/dm/host/front_mac_live_settings_mac.inc
 new file mode 100644
-index 0000000..1cd6b9f
+index 0000000..e43e299
 --- /dev/null
 +++ b/dm/host/front_mac_live_settings_mac.inc
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,376 @@
 +// Live in-game Settings menu, FPS overlay, per-layer Metal HUD toggle, launcher.json HDR persistence,
 +// and validated Amiibo picker for the Mac front end (included at end of front_mac.m).
 +// Filename ends with _mac.inc so gen_objc_namespace.py skips these Mac-only ObjC classes for iOS frameworks.
-+
-+static _Atomic int g_picture_fill = -1;
-+static int picture_fill_enabled(void) {
-+    int v = atomic_load_explicit(&g_picture_fill, memory_order_relaxed);
-+    if (v < 0) {
-+        const char *e = getenv("DM_PICTURE_FIT");
-+        v = e && !strcmp(e, "fill");
-+        atomic_store_explicit(&g_picture_fill, v, memory_order_relaxed);
-+    }
-+    return v;
-+}
 +
 +static void dm_mac_hdr_save_choice(int mode) {
 +    CFBundleRef b = CFBundleGetMainBundle();
@@ -583,16 +532,6 @@ index 0000000..1cd6b9f
 +                          dm_mac_menu_str("settings.handheld", @"Handheld"),
 +                      ]
 +                      action:@selector(pickConsoleMode:)];
-+    [self addChoiceSubmenuTo:menu
-+                       title:dm_mac_menu_str("settings.picture", @"Picture")
-+                         env:"DM_PICTURE_FIT"
-+                     current:picture_fill_enabled() ? 1 : 0
-+                      values:@[@0, @1]
-+                      labels:@[
-+                          dm_mac_menu_str("settings.fit", @"Fit"),
-+                          dm_mac_menu_str("settings.fill", @"Fill"),
-+                      ]
-+                      action:@selector(pickPictureFit:)];
 +    [menu addItem:NSMenuItem.separatorItem];
 +    [self addToggleTo:menu
 +                title:dm_mac_menu_str("settings.showFPS", @"Show Frame Rate")
@@ -630,16 +569,6 @@ index 0000000..1cd6b9f
 +    NSString *def = dm_mac_setting_default_in("DM_OPMODE", dm_profile()->opmode ? @"1" : @"0", nil);
 +    dm_mac_setting_persist_choice(nil, "DM_OPMODE", mode ? @"1" : @"0", def);
 +    LOG("front end: console mode %s (in-game menu)", mode ? "docked" : "handheld");
-+}
-+
-+- (void)pickPictureFit:(NSMenuItem *)item {
-+    if (dm_mac_setting_lock("DM_PICTURE_FIT") != DM_MAC_SETTING_EDITABLE) return;
-+    int fill = item.tag ? 1 : 0;
-+    atomic_store_explicit(&g_picture_fill, fill, memory_order_relaxed);
-+    mtl_set_present_fill(fill);
-+    NSString *def = dm_mac_setting_default_in("DM_PICTURE_FIT", @"fit", nil);
-+    dm_mac_setting_persist_choice(nil, "DM_PICTURE_FIT", fill ? @"fill" : @"fit", def);
-+    LOG("front end: picture %s (in-game menu)", fill ? "Fill" : "Fit");
 +}
 +
 +- (void)toggleShowFPS:(NSMenuItem *)item {
@@ -1780,18 +1709,18 @@ index 0000000..d33c67f
 +}
 +#endif
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 593147d..89320b3 100644
+index c1887a0..8a5833b 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -103,6 +103,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -106,6 +106,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_front_input
  	$(B)/t_front_present
  	$(B)/t_front_hdr
 +	$(B)/t_mac_menu_l10n
  	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
+ 	$(B)/t_fs_archive
  	$(B)/t_nro
- 	$(B)/t_symbols
-@@ -421,9 +422,11 @@ run: $(B)/t_front_present
+@@ -435,9 +436,11 @@ run: $(B)/t_front_present
  $(B)/t_front_present: t_front_present.c ../front_mac_present.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_front_present.c
  # Apple CAMetalLayer SDR <-> HDR color-space round trip (front_hdr_apple.h).
@@ -1804,7 +1733,7 @@ index 593147d..89320b3 100644
  $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
  $(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h ../pad_jc1.h ../pad_pro.h | $(B)
-@@ -661,5 +664,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
+@@ -678,5 +681,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
@@ -1866,12 +1795,11 @@ index e450cbc..ceea9a3 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 0000000..fa8ae32
+index 0000000..f22820c
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
-@@ -0,0 +1,599 @@
+@@ -0,0 +1,598 @@
 +// Unit tests for Mac in-game menu localization (../mac_menu_l10n.h) and live setting provenance/persistence (../front_mac_settings.h).
-+#define DM_GAME_ID "010015100B514000"
 +#import "../front_mac_settings.h"
 +#include <stdio.h>
 +#include <string.h>
@@ -2437,7 +2365,7 @@ index 0000000..fa8ae32
 +            @"schema": @1,
 +            @"settings": @[
 +                @{@"env": @"DM_OPMODE", @"default": @"0"},
-+                @{@"env": @"DM_PICTURE_FIT", @"default": @"fit"},
++                @{@"env": @"DM_HDR", @"default": @"0"},
 +            ]
 +        };
 +        [[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToFile:tmp_json atomically:YES];
@@ -2447,13 +2375,13 @@ index 0000000..fa8ae32
 +
 +        NSString *domain = [@"org.nxnative.test.macmenu." stringByAppendingString:NSUUID.UUID.UUIDString];
 +        unsetenv("DM_SAVED_CHOICES");
-+        CHECK(dm_mac_setting_persist_choice(domain, "DM_PICTURE_FIT", @"fill", @"fit"), "persists non-default choice");
-+        CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("launcher.DM_PICTURE_FIT"), (__bridge CFStringRef)domain);
-+        CHECK(raw && [(__bridge id)raw isEqual:@"fill"], "CFPreferences holds saved choice");
++        CHECK(dm_mac_setting_persist_choice(domain, "DM_OPMODE", @"0", @"1"), "persists non-default choice");
++        CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("launcher.DM_OPMODE"), (__bridge CFStringRef)domain);
++        CHECK(raw && [(__bridge id)raw isEqual:@"0"], "CFPreferences holds saved choice");
 +        if (raw) CFRelease(raw);
 +
-+        CHECK(dm_mac_setting_persist_choice(domain, "DM_PICTURE_FIT", @"fit", @"fit"), "selecting default removes saved key");
-+        raw = CFPreferencesCopyAppValue(CFSTR("launcher.DM_PICTURE_FIT"), (__bridge CFStringRef)domain);
++        CHECK(dm_mac_setting_persist_choice(domain, "DM_OPMODE", @"1", @"1"), "selecting default removes saved key");
++        raw = CFPreferencesCopyAppValue(CFSTR("launcher.DM_OPMODE"), (__bridge CFStringRef)domain);
 +        CHECK(raw == NULL, "default choice cleared from CFPreferences");
 +
 +        setenv("DM_SAVED_CHOICES", "0", 1);
@@ -2470,10 +2398,10 @@ index 0000000..fa8ae32
 +    }
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 1a7f6ad..a6c9c30 100644
+index 8cc060b..5fb96fe 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
-@@ -279,6 +279,16 @@ static void saved_controls(void) {
+@@ -280,6 +280,16 @@ static void saved_controls(void) {
      if (!domain) return;
      if (off && !strcmp(off, "0")) { fprintf(stderr, "launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n"); return; }
      saved_control(domain, "DM_KEYMAP", 0); saved_control(domain, "DM_PAD_MAP", 1);
@@ -2488,9 +2416,9 @@ index 1a7f6ad..a6c9c30 100644
 +        CFRelease(fps);
 +    }
  }
- // Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesSection, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
+ // Cloud saves: the folder chosen in the settings window (Launcher.swift CloudSavesRow, cloudSaves.folder in the app's preferences) becomes DM_SAVE_SYNC
  // (dm/host/save_sync.h), with or without the window; a DM_SAVE_SYNC the launch environment or an env file set wins. A front end may write the key too (docs/frontends.md, The cloud saves folder)
-@@ -448,7 +458,7 @@ int main(int argc, char **argv) {
+@@ -458,7 +468,7 @@ int main(int argc, char **argv) {
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      const char *prev_launch = getenv("DM_ENV_LAUNCH_KEYS");
      char *launch_keys = prev_launch && *prev_launch ? strdup(prev_launch) : NULL;
@@ -4018,19 +3946,19 @@ index 0000000..ab7e71b
 +  }
 +}
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index da41104..40d97b9 100755
+index 7d73aec..0cf8050 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -489,7 +489,7 @@ def pack(a):
+@@ -498,7 +498,7 @@ def pack(a):
          if not codesign: raise SystemExit('codesign is not available')
          codesign = Path(codesign).resolve()
          minos = min_os(a.host)
--        sources = [Path(__file__).resolve(), HERE / 'launcher.c', HERE.parent / 'host/romfs_image.h', HERE.parent / 'host/input_map.h', HERE.parent / 'host/dm_input.h', HERE.parent / 'host/save_sync.c', HERE.parent / 'host/save_sync.h', HERE.parent / 'host/save_sync_apple.m', HERE.parent / 'host/session_events.c', HERE.parent / 'host/session_events.h', HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py', HERE.parent / 'tools/nacp.py'] + swift_sources()
-+        sources = [Path(__file__).resolve(), HERE / 'launcher.c', HERE / 'mac_menu_l10n.json', HERE.parent / 'host/romfs_image.h', HERE.parent / 'host/input_map.h', HERE.parent / 'host/dm_input.h', HERE.parent / 'host/save_sync.c', HERE.parent / 'host/save_sync.h', HERE.parent / 'host/save_sync_apple.m', HERE.parent / 'host/session_events.c', HERE.parent / 'host/session_events.h', HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py', HERE.parent / 'tools/nacp.py'] + swift_sources()
+-        sources = [Path(__file__).resolve(), *launcher_sources(), HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py', HERE.parent / 'tools/nacp.py'] + swift_sources()
++        sources = [Path(__file__).resolve(), *launcher_sources(), HERE / 'mac_menu_l10n.json', HERE.parent / 'tools/romfs.py', HERE.parent / 'tools/nso_syms.py', HERE.parent / 'tools/nacp.py'] + swift_sources()
          large = {*msls, *pso, *(p for x in programs for p in x[5])}   # the shader libraries and pipeline archives (13.5 GB for Ocarina of Time): by stat, as the RomFS trees below
          def tree(p):   # a folder's entries; a RomFS image's one row as a large file's (as_packed)
              rows = inventory(Path(p))
-@@ -543,6 +543,7 @@ def pack(a):
+@@ -552,6 +552,7 @@ def pack(a):
      if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
      if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
      if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
@@ -4039,7 +3967,7 @@ index da41104..40d97b9 100755
      old_app = out if out.is_dir() else None
      took = {f[0]: f[1:] for f in inputs['files']}   # what the app's key took of each selected file
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 15793a7..cb35841 100644
+index ca74311..d891249 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -138,7 +138,7 @@ class PackReuse(unittest.TestCase):
@@ -4051,7 +3979,7 @@ index 15793a7..cb35841 100644
              'host/romfs_image.h': b'validator', 'host/input_map.h': b'maps', 'host/dm_input.h': b'buttons', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols', 'tools/nacp.py': b'names', 'control.nacp': b'nacp',
              'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/SaveSyncReport.swift': b'report',
              'ios/Sources/PrewarmUpload.swift': b'upload',
-@@ -276,7 +276,7 @@ class PackReuse(unittest.TestCase):
+@@ -281,7 +281,7 @@ class PackReuse(unittest.TestCase):
          self.pack()
          names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                   'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
@@ -4060,7 +3988,7 @@ index 15793a7..cb35841 100644
                   'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/SaveSyncReport.swift',   # the settings window's sources
                   'host/input_map.h', 'host/dm_input.h',   # the launcher's headers
                   'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m',   # the cloud-save code the launcher links (its send after the host exits)
-@@ -832,6 +832,8 @@ class App(unittest.TestCase):
+@@ -837,6 +837,8 @@ class App(unittest.TestCase):
          self.assertTrue((c / 'Resources/aoc/1/x').is_file()); self.assertTrue((c / 'Resources/dm/font/nintendo_ext.ttf').is_file())
          self.assertEqual(sorted(p.name for p in (c / 'Resources/pso').iterdir()), ['applegpu_g14s.mtl4a', 'prebuilt.tsv'])   # the pipeline archive and its stamp only
          self.assertEqual((c / 'Resources/AppIcon.icns').read_bytes()[:4], b'icns')
@@ -4069,7 +3997,7 @@ index 15793a7..cb35841 100644
  
      def test_control_metadata_packed_for_cache_limits(self):
          with tempfile.TemporaryDirectory(dir=TEST_ROOT) as d, mock.patch.object(pack_app, "sign", lambda *a: None), mock.patch("sys.stdout"):
-@@ -1019,6 +1021,15 @@ class App(unittest.TestCase):
+@@ -1024,6 +1026,15 @@ class App(unittest.TestCase):
              r, text = run(); self.assertNotIn('DM_PAD_MAP', r); self.assertIn('saved choice DM_PAD_MAP= ignored', text)
              save('DM_PAD_MAP', '-float', '1.5')   # not a string
              r, text = run(); self.assertNotIn('DM_PAD_MAP', r); self.assertIn('saved choice for DM_PAD_MAP ignored: not a string', text)
@@ -4085,3 +4013,6 @@ index 15793a7..cb35841 100644
          finally:
              subprocess.run(['defaults', 'delete', domain], capture_output=True)
              Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
+-- 
+2.54.0 (Apple Git-157)
+

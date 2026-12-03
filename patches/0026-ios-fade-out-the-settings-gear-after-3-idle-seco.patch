@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b02e070e2d39e3a976e4b626115098a7fff1811d Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Mon, 9 Nov 2026 18:48:29 +0800
 Subject: [PATCH] iOS: fade out the settings gear after 3 idle seconds with a
@@ -18,7 +18,7 @@ Issue: LNPANDY/NX2Apple#809
  3 files changed, 167 insertions(+), 8 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 3cb2870..1cf370f 100644
+index f8538f0..0ffd015 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -1,6 +1,6 @@
@@ -103,7 +103,7 @@ index 3cb2870..1cf370f 100644
      BOOL game = NO;
      for (UITouch *t in ts) {
          if (_padOff) { game |= [self gameBegin:t]; continue; }
-@@ -809,9 +833,38 @@ static void pads_reread(void) {
+@@ -819,9 +843,38 @@ static void pads_reread(void) {
      else for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p]) read_pad(g_held[p]);
      for (s2_pad *d = dm_switch2_pads(); d; d = d->next) s2pad_read(d);
  }
@@ -144,7 +144,7 @@ index 3cb2870..1cf370f 100644
  - (void)padsChanged:(NSNotification *)note {
      GCController *c = note.object, *gone = [note.name isEqual:GCControllerDidDisconnectNotification] ? c : nil;
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 52f1917..9a71cde 100644
+index 25cb399..c1aaff7 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -115,6 +115,13 @@ - (GCExtendedGamepad *)extendedGamepad { return nil; }
@@ -197,7 +197,7 @@ index 52f1917..9a71cde 100644
  @interface DuoHarnessTests : XCTestCase
  @property (nonatomic, strong) id savedLayout;
  @property (nonatomic) BOOL controllerListOverridden;
-@@ -1350,7 +1386,8 @@ - (void)testMenuButtonFollowsTheGameViewAndTheController {
+@@ -1252,7 +1288,8 @@ - (void)testMenuButtonFollowsTheGameViewAndTheController {
      GCController *controller = [GCController controllerWithExtendedGamepad];
      @try {
          // The TV scene moves the same game view into its own view hierarchy.
@@ -207,7 +207,7 @@ index 52f1917..9a71cde 100644
          XCTAssertEqual([pad hitTest:menu.center withEvent:nil], menu, @"A touch-only player still has the menu on TV");
          [self setHarnessControllers:@[controller] notification:GCControllerDidConnectNotification];
          [self waitForView:menu hidden:YES];
-@@ -1358,10 +1395,79 @@ - (void)testMenuButtonFollowsTheGameViewAndTheController {
+@@ -1260,10 +1297,79 @@ - (void)testMenuButtonFollowsTheGameViewAndTheController {
          [self deliverSnapshotChangeFor:controller button:controller.extendedGamepad.buttonB value:1];
          XCTAssertEqual(duo_harness_state().players[0].buttons, DM_BTN_A);
  
@@ -290,15 +290,18 @@ index 52f1917..9a71cde 100644
          [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
          [self waitForView:menu hidden:NO];
 diff --git a/docs/settings.md b/docs/settings.md
-index ad7f9e3..9c3acca 100644
+index 799256e..d5e843c 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -283,7 +283,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -293,7 +293,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  
--On the iPhone and iPad the gear at the top centre of the touch controls opens a menu while the game runs. It holds **Console mode**, **Picture**, **Rotation** and the **Frame-rate counter**, then **Controller layout** (**2D**, **3D**, and **Tap**, no controls and every touch to the game, in handheld mode), **Touch feedback** and **Game rumble**: the settings that take effect at once. A choice opens to show its options, the current one ticked. The menu's text keeps one size whatever the system text size, so it stays short over the game. A change is remembered as on the settings screen, which shows it at the next start; a setting `Documents/env.txt` fixes is shown, not changed. The other settings need the game to start again, so they are only on the settings screen: close the app fully and open it again.
-+On the iPhone and iPad the gear at the top centre of the touch controls opens a menu while the game runs. With a physical controller connected on the device screen, the gear fades out after 3 idle seconds and returns for 3 seconds when you touch the screen. It holds **Console mode**, **Picture**, **Rotation** and the **Frame-rate counter**, then **Controller layout** (**2D**, **3D**, and **Tap**, no controls and every touch to the game, in handheld mode), **Touch feedback** and **Game rumble**: the settings that take effect at once. A choice opens to show its options, the current one ticked. The menu's text keeps one size whatever the system text size, so it stays short over the game. A change is remembered as on the settings screen, which shows it at the next start; a setting `Documents/env.txt` fixes is shown, not changed. The other settings need the game to start again, so they are only on the settings screen: close the app fully and open it again.
+-On the iPhone and iPad the gear at the top centre of the touch controls opens a menu while the game runs. It holds **Console mode**, **Rotation** and the **Frame-rate counter**, then **Controller layout** (**2D**, **3D**, and **Tap**, no controls and every touch to the game, in handheld mode), **Touch feedback** and **Game rumble**: the settings that take effect at once. A choice opens to show its options, the current one ticked. The menu's text keeps one size whatever the system text size, so it stays short over the game. A change is remembered as on the settings screen, which shows it at the next start; a setting `Documents/env.txt` fixes is shown, not changed. The other settings need the game to start again, so they are only on the settings screen: close the app fully and open it again.
++On the iPhone and iPad the gear at the top centre of the touch controls opens a menu while the game runs. With a physical controller connected on the device screen, the gear fades out after 3 idle seconds and returns for 3 seconds when you touch the screen. It holds **Console mode**, **Rotation** and the **Frame-rate counter**, then **Controller layout** (**2D**, **3D**, and **Tap**, no controls and every touch to the game, in handheld mode), **Touch feedback** and **Game rumble**: the settings that take effect at once. A choice opens to show its options, the current one ticked. The menu's text keeps one size whatever the system text size, so it stays short over the game. A change is remembered as on the settings screen, which shows it at the next start; a setting `Documents/env.txt` fixes is shown, not changed. The other settings need the game to start again, so they are only on the settings screen: close the app fully and open it again.
  
  Console mode changes as on a Switch put in or taken out of its dock. While a TV shows the game it stays **Docked**, and the mode you pick applies when the TV is disconnected. **Docked** removes the Tap layout, as a docked Switch reads no touch screen.
  
+-- 
+2.54.0 (Apple Git-157)
+

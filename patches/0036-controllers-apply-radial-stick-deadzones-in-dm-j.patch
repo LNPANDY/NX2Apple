@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 6b77a1b3407deae1c769d5693e20cac78bbfb080 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:59 +0800
 Subject: [PATCH] controllers: radial deadzones, Mac followups, prefs domain,
@@ -147,10 +147,10 @@ index b3a2dee..bedb78a 100644
  static BOOL input_preferences_enabled(void) {
      const char *off=getenv("DM_SAVED_CHOICES"); return !off || strcmp(off,"0");
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 732d269..ac3e376 100644
+index 7314ad6..76b363d 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -110,6 +110,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -114,6 +114,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_pad_map
  	$(B)/t_pad_motion
  	$(B)/t_controllers_mac
@@ -158,7 +158,7 @@ index 732d269..ac3e376 100644
  run: $(B)/t_nro
  run: $(B)/t_album
  $(B)/t_album: t_album.c ../hle_album.c ../hle.h ../dm.h $(GAME_H) ../hle_profile.c ../hle_profile.h | $(B)
-@@ -647,8 +648,8 @@ profile-runtime: $(B)/t_profile_runtime
+@@ -664,8 +665,8 @@ profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
  
  run: $(B)/t_pad_map $(B)/t_pad_motion $(B)/t_controllers_mac $(B)/t_stick_deadzone
@@ -170,7 +170,7 @@ index 732d269..ac3e376 100644
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index d1faea1..408e2a4 100644
+index 814ae0a..1760ab0 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -25,6 +25,8 @@ static CFArrayRef test_hid_elements(IOHIDDeviceRef device,CFDictionaryRef match,
@@ -191,7 +191,7 @@ index d1faea1..408e2a4 100644
  #define IOHIDDeviceGetProperty test_hid_property
  #define IOHIDDeviceGetService test_hid_service
  #define IORegistryEntryGetRegistryEntryID test_registry_id
-@@ -335,6 +339,11 @@ static void test_nintendo_labels(void) {
+@@ -337,6 +341,11 @@ static void test_nintendo_labels(void) {
      controller_disconnect(d); [g_devices removeObject:d]; controller_pro_changed();
      g_slots = (pad_slots){0};
  }
@@ -203,7 +203,7 @@ index d1faea1..408e2a4 100644
  static void test_native_motion_integration(void) {
      for (int merged = 0; merged < 2; merged++) {
          g_merge = merged; g_slots = (pad_slots){0};
-@@ -348,14 +357,12 @@ static void test_native_motion_integration(void) {
+@@ -350,14 +359,12 @@ static void test_native_motion_integration(void) {
          assert(d->slot == player && m.sensorsActive && m.valueChangedHandler);
          assert(g_pro_pair[PRO_MODEL_PRO].controllers == 1 && g_pro_pair[PRO_MODEL_PRO].slot == player);
          native_motion_player = -1; native_motion_samples = 0;
@@ -220,7 +220,7 @@ index d1faea1..408e2a4 100644
          assert(native_motion_player == player && native_motion_samples);
          controller_disconnect(d); assert(!m.valueChangedHandler && !m.sensorsActive && g_pro_pair[PRO_MODEL_PRO].slot == -1);
          [g_devices removeObject:d]; controller_pro_changed(); assert(g_pro_pair[PRO_MODEL_PRO].controllers == 0);
-@@ -955,6 +962,32 @@ static void test_generic_unknown_identity(void) {
+@@ -957,6 +964,32 @@ static void test_generic_unknown_identity(void) {
      hidpad_removed(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)puck); hid_fixture_finish();
      puts("Generic HID missing identity and deferred admission recover without duplicate raw routes: OK");
  }
@@ -253,7 +253,7 @@ index d1faea1..408e2a4 100644
  int main(int argc, char **argv) {
      @autoreleasepool {
          g_devices = [NSMutableArray array]; g_maps = [NSMutableDictionary dictionary];
-@@ -983,6 +1016,7 @@ int main(int argc, char **argv) {
+@@ -985,6 +1018,7 @@ int main(int argc, char **argv) {
          test_home_quit_routing();
          test_generic_hid_ownership();
          test_generic_unknown_identity();
@@ -538,3 +538,6 @@ index d9ac75c..76596a6 100644
      puts("t_stick_deadzone: ok");
      return 0;
  }
+-- 
+2.54.0 (Apple Git-157)
+

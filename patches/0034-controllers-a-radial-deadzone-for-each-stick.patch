@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f50c63d6a3f0c7a6b417690b9f1a71a166aea3f5 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@gmail.com>
 Date: Mon, 9 Nov 2026 21:21:43 +0100
 Subject: [PATCH] Controllers: a radial deadzone for each stick
@@ -90,10 +90,10 @@ index 0000000..36fa9e7
 +    *y = (int32_t)lrintf(fmaxf(-1, fminf(1, fy * scale)) * DM_STICK_MAX);
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index c18b680..1d3687c 100644
+index 67ea498..e2973b4 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -643,7 +643,9 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
+@@ -660,7 +660,9 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
  profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
  
@@ -162,3 +162,6 @@ index 0000000..d9ac75c
 +    puts("t_stick_deadzone: ok");
 +    return 0;
 +}
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 42b78645dbeb612789fa8e6909e7b2088bba22d5 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 18:17:24 +0800
 Subject: [PATCH] cheats/ios: add offline trampolines, VM-driven conditional
@@ -14,28 +14,28 @@ Issue: none
  dm/host/front.h                    |   26 +
  dm/host/hle_cheats.c               |  888 +++++++++++-
  dm/host/hle_hid.c                  |   19 +-
- dm/host/loader.c                   |    8 +
+ dm/host/loader.c                   |    9 +
  dm/host/tests/t_cheats.c           |  216 ++-
  dm/host/tests/t_hid.c              |   37 +
  dm/ios/tools/build_ipa.sh          |    2 +
  dm/tools/cheat_bake.py             | 2050 ++++++++++++++++++++++++++++
  dm/tools/cheat_fetch.py            |  553 ++++++++
- dm/tools/patch_nso.py              |   89 +-
+ dm/tools/patch_nso.py              |   87 +-
  dm/tools/tests/test_cheat_bake.py  |  728 ++++++++++
  dm/tools/tests/test_cheat_fetch.py |  311 +++++
  dm/tools/tests/test_ipa_tables.py  |   28 +
  scripts/build_ipa_from_nsp.py      |  101 +-
- 15 files changed, 5047 insertions(+), 37 deletions(-)
+ 15 files changed, 5047 insertions(+), 36 deletions(-)
  create mode 100644 dm/tools/cheat_bake.py
  create mode 100755 dm/tools/cheat_fetch.py
  create mode 100644 dm/tools/tests/test_cheat_bake.py
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index ebc43df..5b4b642 100644
+index e6ff20f..74abf76 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -111,6 +111,7 @@ typedef struct {
+@@ -115,6 +115,7 @@ typedef struct {
      uint64_t unity_qs_ptr;     // Unity's QualitySettings (main's offset of the global pointer); the current level's vSyncCount, an int32, is at
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
@@ -43,7 +43,7 @@ index ebc43df..5b4b642 100644
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-@@ -305,6 +306,33 @@ const char *dm_cheats_skipped_name(int i);
+@@ -309,6 +310,33 @@ const char *dm_cheats_skipped_name(int i);
  const char *dm_cheats_skipped_why(int i);
  int dm_cheats_nsources(void);         // anchored sources (*.cheats.toml) in the cheats folder
  const char *dm_cheats_source(int i);
@@ -1175,7 +1175,7 @@ index 78a3214..af490c2 100644
  // GetNpadStates(out, n, id): newest first, n entries: the current state repeated with consecutive sampling numbers. The host keeps no history, but on hardware the
  // 16-entry history is always full, and games read all of it whatever count comes back: Super Mario Odyssey (main+0x93fc20) polls every controller slot each frame, which advances
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 73953ae..94f8ec9 100644
+index fb9c239..a9bf735 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -524,6 +524,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1186,20 +1186,21 @@ index 73953ae..94f8ec9 100644
          else if (!strcmp(key, "RENDER_SCALE")) m->render_scale_max = (uint32_t)v;
          else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
-@@ -669,6 +670,13 @@ static void install_key_page(module_t *m) {
+@@ -687,6 +688,14 @@ static void install_key_page(module_t *m) {
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
      if (m->fps_state_off) install_fps_state(m);
 +    if (m->cheat_state_off) {
++        uint64_t timing_off = m->fps_state_off ? m->fps_state_off : (m->fps_startup_interval ? m->fps_startup_interval : m->liquid_render_period);
 +        if ((m->cheat_state_off & 0x3FFFull) || m->cheat_state_off < m->key_page_off + m->key_page_size ||
 +            m->cheat_state_off + 0x4000 > m->size ||
-+            (m->fps_state_off && m->cheat_state_off < m->fps_state_off + 0x4000 && m->fps_state_off < m->cheat_state_off + 0x4000))
++            (timing_off && m->cheat_state_off < timing_off + 0x4000 && timing_off < m->cheat_state_off + 0x4000))
 +            die("%s: cheat state page %#llx out of range", m->name, (unsigned long long)m->cheat_state_off);
 +        memset(m->base + m->cheat_state_off, 0, 0x1000);   // all trampoline slots start disabled (original instructions)
 +    }
- }
- 
- static void register_gates(module_t *m, const char *dir) {
+     if (m->fps_startup_interval || m->liquid_render_period) {
+         uint64_t off = m->fps_startup_interval ? m->fps_startup_interval : m->liquid_render_period;
+         uint64_t patch = m->patch_off < 0 ? (m->back_off ? m->back_off : m->image_size) : (uint64_t)m->patch_off;
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
 index 4866afa..7244a1d 100644
 --- a/dm/host/tests/t_cheats.c
@@ -1502,18 +1503,18 @@ index 1696d5d..4cfcaf3 100644
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index c364f6f..be63a6b 100755
+index c43a214..a9d2ca5 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -176,6 +176,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
+@@ -182,6 +182,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
  # One program's tables into TD: the rewriter's, the shader tables and the launcher's settings
  program_tables() {
  cp "$PATCHED"/*.fixups.tsv "$PATCHED"/*.gates.tsv "$PATCHED"/*.cuts.tsv "$PATCHED"/*.obs.tsv $TD/ || die "copy rewriter tables"
 +if [ -d "$PATCHED/cheats" ]; then rm -rf "$TD/cheats" && mkdir -p "$TD/cheats" && cp -R "$PATCHED/cheats/." "$TD/cheats/" || die "copy bundled cheats"; fi   # optional bundled <BID>.txt and .cheats-fetch.json for automatic iOS seeding
 +if [ -f "$PATCHED/cheat_trampolines.tsv" ]; then cp "$PATCHED/cheat_trampolines.tsv" $TD/ || die "copy cheat_trampolines.tsv"; fi   # optional offline-baked iOS cheat trampolines and metadata
+ for f in "$PATCHED"/*.exefs.tsv; do [ -f "$f" ] && cp "$f" $TD/; done   # ExeFS code patches baked into the modules (patch_nso.py), present only when mods were baked in
  if [ -f "$PATCHED/nro.tsv" ]; then cp "$PATCHED/nro.tsv" $TD/ || die "copy the NRO table"; fi   # the NRO modules the game loads with nn::ro (hle_ro.c), embedded by gen_embed.py
  if [ "$GFXAPI" = vulkan ] || [ "$GFXAPI" = gl ]; then
-   if [ -f "$GD/shader_map.tsv" ]; then cp "$GD/shader_map.tsv" $TD/ || die "copy shader tables"; fi   # optional empty NVN table: the NVN layer draws nothing
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
 index 0000000..4193cb5
@@ -4130,15 +4131,15 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 1bda1d6..ab2fb9b 100644
+index 593acbb..5c57c3f 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -23,7 +23,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
      sys.exit(f'[RED] Capstone {capstone.__version__} is unsupported; the rewriter requires Capstone 5.x. Run: {shlex.join([sys.executable, "-m", "pip", "install", "capstone>=5,<6"])}')
  from capstone import *
  from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
--import mod_layout, nso, nso_asm, nso_code, nso_syms
-+import mod_layout, nso, nso_asm, nso_code, nso_syms, cheat_bake
+-import exefs_patch, fps_target, mod_layout, nso, nso_asm, nso_code, nso_syms
++import exefs_patch, fps_target, mod_layout, nso, nso_asm, nso_code, nso_syms, cheat_bake
  from nso_asm import *   # the instruction encoders (B, ADRP, LDRX, ...), shared with the per-build patch files
  
  # The NSP script terminates a failed or cancelled rewrite with SIGTERM. Exit through the pool's context manager so it reaps the workers too.
@@ -4158,8 +4159,8 @@ index 1bda1d6..ab2fb9b 100644
  # An NSO, or an NRO (a module the game loads at run time with nn::ro, Super Smash Bros. Ultimate's fighter code), rewritten as an NSO of the same layout would be. nso.py checks the file
  # against its header before anything is allocated (a damaged module stops here with a [RED] line)
  MOD = nso.cli_read(src)
-@@ -43,6 +52,11 @@ except mod_layout.Error as e: sys.exit(f'[RED] {NAME}: {e}')
- if _relayout_D: print(f'{NAME}: ' + '; '.join(_relayout_notes))
+@@ -63,6 +72,11 @@ if _relayout_D:
+         EXEFS_WRITTEN = {o + _relayout_D if o >= _orig_data_off else o for o in EXEFS_WRITTEN}
  bss = MOD.bss
  DATA_END = len(MOD.image) + bss
 +CHEAT_PATH = cheat_bake.resolve_cheat_file(MOD.build_id[:0x10].hex(), CHEAT_FILE_ARG, CHEAT_DIR_ARG) if NAME == 'main' and (CHEAT_FILE_ARG or CHEAT_DIR_ARG) else None
@@ -4170,7 +4171,7 @@ index 1bda1d6..ab2fb9b 100644
  # Every jump between the patch area and the code is a B (±128 MB). A patch area appended after the image (with bss) cannot reach the code when it would start beyond 112 MB (leaving 16 MB for the patch area): Metroid Dread's main has about 1.8 GB of bss (the engine's static heap); Engage's main starts its patch area at about 103 MB and keeps it after the image.
  # The patch area then sits FRONT bytes before the module base (PATCH_OFF is negative), and the output file holds only text + ro + data (FILE_IMAGE_LEN) followed by the patch area; the loader supplies zero pages for bss and the key page (IMAGE_SIZE is the whole image).
  # The key page stays after bss (the patch area reaches it through ADRP, ±4 GB). Modules below the limit produce output byte-identical to before
-@@ -62,8 +76,9 @@ TWO = BIG_TEXT and MOD.text_end > 0x8000000 - 0x10000
+@@ -82,8 +96,9 @@ TWO = BIG_TEXT and MOD.text_end > 0x8000000 - 0x10000
  # When BACK_MIN is beyond the front area's reach too (GAP: Resident Evil 4 v131072), branches that cannot reach their area go through a hop in function alignment padding.
  # The gap's sites are split between the two areas according to how many hop locations each area can reach. Putting them all at the back exhausts its padding on Minecraft 1.26.62.
  BACK_MIN, GAP = 0, False   # TWO: BACK_OFF (set below) less the reach, plus the margin
@@ -4181,7 +4182,7 @@ index 1bda1d6..ab2fb9b 100644
      GAP = BACK_MIN >= 0x8000000 - 0x200000
      FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x1000000 if GAP else min(0x1000000, (0x8000000 - 0x100000 - BACK_MIN) & ~0xFFFF))
  elif BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x8000000 - 0x10000 - MOD.text_end) & ~0xFFFF
-@@ -76,7 +91,7 @@ if FAR:
+@@ -96,7 +111,7 @@ if FAR:
      FILE_IMAGE_LEN = (len(IMG) + 0x3FFF) & ~0x3FFF
      KEY_PAGE_OFF = (len(IMG) + bss + 0x3FFF) & ~0x3FFF
      IMAGE_SIZE, PATCH_OFF = KEY_PAGE_OFF + 0x4000, -FRONT
@@ -4190,14 +4191,14 @@ index 1bda1d6..ab2fb9b 100644
      assert not TWO or BACK_OFF - 0x8000000 + 0x100000 == BACK_MIN, 'BACK_MIN and BACK_OFF disagree'
  else:
      KEY_PAGE_OFF = (len(IMG) + 0x3FFF) & ~0x3FFF
-@@ -208,6 +223,20 @@ for off, ob, nb, why in cuts:
+@@ -244,6 +259,20 @@ for off, ob, nb, why in cuts:
  # Key page indices are fixed; the key page content is written by the loader as "actual key number × 8".
  KEYS = {'K18': 508, 'KTLS': 509, 'KTLR': 510, 'KGATE': 511}
  KEY_INDEX = {k: i for i, k in enumerate(('K18', 'KTLS', 'KTLR', 'KGATE'))}
 +CHEAT_STATE_OFF = 0
 +if HAS_CHEAT_BAKE and NAME == 'main':
-+    _has_fs = BUILD_ID in PATCHES['FRAME_STEP'] or FS_MATCH
-+    CHEAT_STATE_OFF = KEY_PAGE_OFF + (0x8000 if _has_fs else 0x4000)
++    _has_timing = HAS_FRAME_STEP or bool(LIQUID_SITES) or bool(LEVEL5_STARTUP)
++    CHEAT_STATE_OFF = KEY_PAGE_OFF + (0x8000 if _has_timing else 0x4000)
 +    if not FAR and PATCH_OFF < CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE:
 +        PATCH_OFF = (CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE + 0xFFFF) & ~0xFFFF
 +    if FAR:
@@ -4211,16 +4212,7 @@ index 1bda1d6..ab2fb9b 100644
  
  # ---- Unreal console variables in main (dm/tools/ue_cvar.py finds them by their registered names, without a build ID) ----
  # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
-@@ -1495,7 +1524,7 @@ if (BUILD_ID in FRAME_STEP or FS_MATCH) and NAME == 'main':
-     if FAR:
-         # The loader supplies zero-filled BSS/key pages for a front patch area.
-         # Reserve the frame state after the key page there too; stubs reach it by ADRP.
--        IMAGE_SIZE = FS_STATE_OFF + 0x4000
-+        IMAGE_SIZE = max(IMAGE_SIZE, FS_STATE_OFF + 0x4000)
-     assert FS_STATE_OFF % 0x1000 == 0 and (FAR or FS_STATE_OFF + 0x40 <= PATCH_OFF) and not any(IMG[FS_STATE_OFF:]), 'frame step state page'
- # What frame step and stub code (STUBS below) may write: a site whose original bytes match and that holds no rewrite site, the cuts list (<name>.cuts.tsv) that names it, and
- # data addresses read from the original text
-@@ -1887,6 +1916,52 @@ for g in spin_regions: spin_emit(g)
+@@ -1966,6 +1995,52 @@ for g in spin_regions: spin_emit(g)
  if os.environ.get('DM_SPIN_LIST'):
      for T, bes, n in spin_sites: print(f'{NAME} spin wait {T:#x} ({n} instructions), back-edges ' + ' '.join(f'{b:#x}' for b in bes))
  
@@ -4273,7 +4265,7 @@ index 1bda1d6..ab2fb9b 100644
  os.makedirs(outdir, exist_ok=True)
  P = lambda ext: os.path.join(outdir, f'{NAME}.{ext}')
  patch = patch_front
-@@ -1898,7 +1973,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
+@@ -1977,7 +2052,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
          os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
      assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
      if TWO:
@@ -4282,12 +4274,17 @@ index 1bda1d6..ab2fb9b 100644
          IMAGE_SIZE = BACK_OFF + BACK_LEN
          patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
      open(P('patched.bin'), 'wb').write(IMG + bytearray(FILE_IMAGE_LEN - len(IMG)) + patch)
-@@ -1930,13 +2005,15 @@ def movie_native_color_keys():
+@@ -2009,7 +2084,7 @@ def movie_native_color_keys():
      return RO_OFF <= target < DATA_OFF and IMG[target:target + len(key)] == key
  
  with open(os.path.join(outdir, 'build_src.sha256'), 'w') as f:   # the same for every module: the rewriter and every patch file, by path from dm/tools
--    for src_ in (os.path.abspath(__file__), nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
-+    for src_ in (os.path.abspath(__file__), mod_layout.__file__, nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, cheat_bake.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
+-    for src_ in (os.path.abspath(__file__), exefs_patch.__file__, mod_layout.__file__, nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
++    for src_ in (os.path.abspath(__file__), exefs_patch.__file__, mod_layout.__file__, nso.__file__, nso_code.__file__, nso_asm.__file__, nso_syms.__file__, cheat_bake.__file__, ue_cvar.__file__, ue_malloc.__file__, fps_target.__file__, monolith_fps.__file__, ue_fixed_rate.__file__, unity_fps.__file__, unity_bucket.__file__, ue_region.__file__, ue_ring.__file__, snowdrop_pools.__file__, os.path.join(os.path.dirname(ue_malloc.__file__), 'loader_census.py'), *PATCH_FILES): f.write(hashlib.sha256(open(src_, 'rb').read()).hexdigest() + f'  {os.path.relpath(os.path.abspath(src_), os.path.dirname(os.path.abspath(__file__)))}\n')
+ if EXEFS_BAKED:
+     with open(P('exefs.tsv'), 'w') as f:
+         f.write(f'# {NAME} {MOD.build_id.hex()[:32]}: ExeFS code patches baked in by patch_nso.py (exefs_patch.py): fnv64 of the file, its name, its path\n')
+@@ -2018,10 +2093,12 @@ elif os.path.exists(P('exefs.tsv')):
+     os.unlink(P('exefs.tsv'))
  with open(P('fixups.tsv'), 'w') as f:
      f.write(f'# PATCH_OFF\t{PATCH_OFF:#x}\n# KEY_PAGE_OFF\t{KEY_PAGE_OFF:#x}\n# KEY_PAGE_SIZE\t0x4000\n# TEXT_END\t{TEXT_END:#x}\n# RO_OFF\t{RO_OFF:#x}\n# DATA_OFF\t{DATA_OFF:#x}\n')
 +    if NAME == 'main': f.write(f'# MAIN_RX_END\t{(TEXT_END + 0x3FFF) & ~0x3FFF:#x}\n')   # 16 KB page-rounded read+execute boundary for offline iOS cheat classification
@@ -5389,10 +5386,10 @@ index c26c039..1fe3708 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 64338b4..10f2699 100755
+index 1e60f49..61acd66 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2216,12 +2216,78 @@ def provisional_modules(g, exe_dir, nros):
+@@ -2257,12 +2257,78 @@ def provisional_modules(g, exe_dir, nros):
      return set_keys(g, {'modules': (' '.join(mods), f'the NROs the game loads at run time import from {why}, which main does not')} if add else {}, 'After the NRO collection', edit=row)
  
  
@@ -5472,7 +5469,7 @@ index 64338b4..10f2699 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2234,14 +2300,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2275,16 +2341,22 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      src = {m: exe_dir / m for m in mods} | nros
      names = list(src)
      kf = out.with_name(out.name + '.key')
@@ -5482,11 +5479,13 @@ index 64338b4..10f2699 100755
      # the repository profile's build rows decide which builds the rewriter treats as the game's own (SDK-wide function patches skip those), and its snowdrop_pools the sizes of those cuts, so they are inputs too
      try: own = [l for l in (repo / 'dm/games' / Path(env.get('DM_GAME') or '-').name / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith(('build\t', 'snowdrop_pools\t'))]
      except OSError: own = []
--    key = fingerprint(('files', [repo / 'dm/tools' / f for f in ('patch_nso.py', 'jump_solver.py', 'nso.py', 'mod_layout.py', 'nso_code.py', 'nso_asm.py', 'nso_syms.py', 'nso_match.py', 'ue_cvar.py', 'ue_malloc.py', 'ue_region.py', 'ue_ring.py', 'snowdrop_pools.py', 'loader_census.py', 'fps_target.py', 'monolith_fps.py', 'ue_fixed_rate.py', 'unity_fps.py', 'unity_bucket.py')] + patch_files(repo, exe_dir, mods, env.get('DM_GAME')) + list(src.values()) + ([manifest] if manifest.is_file() else [])), names, capstone.__version__,
--                      {k: env.get(k) for k in ('DM_PATCH_FRONT', 'DM_GAME')}, own)
+     exefs_files, exefs_entries = exefs_patch.folder_fingerprint_inputs(env.get('DM_EXEFS_PATCHES'))
+-    key = fingerprint(('files', [repo / 'dm/tools' / f for f in ('patch_nso.py', 'exefs_patch.py', 'jump_solver.py', 'nso.py', 'mod_layout.py', 'nso_code.py', 'nso_asm.py', 'nso_syms.py', 'nso_match.py', 'ue_cvar.py', 'ue_malloc.py', 'ue_region.py', 'ue_ring.py', 'snowdrop_pools.py', 'loader_census.py', 'fps_target.py', 'monolith_fps.py', 'ue_fixed_rate.py', 'unity_fps.py', 'unity_bucket.py')] + patch_files(repo, exe_dir, mods, env.get('DM_GAME')) + list(src.values()) + ([manifest] if manifest.is_file() else [])), names, capstone.__version__,
++    key = fingerprint(('files', [repo / 'dm/tools' / f for f in ('patch_nso.py', 'exefs_patch.py', 'cheat_bake.py', 'jump_solver.py', 'nso.py', 'mod_layout.py', 'nso_code.py', 'nso_asm.py', 'nso_syms.py', 'nso_match.py', 'ue_cvar.py', 'ue_malloc.py', 'ue_region.py', 'ue_ring.py', 'snowdrop_pools.py', 'loader_census.py', 'fps_target.py', 'monolith_fps.py', 'ue_fixed_rate.py', 'unity_fps.py', 'unity_bucket.py')] + patch_files(repo, exe_dir, mods, env.get('DM_GAME')) + list(src.values()) + ([manifest] if manifest.is_file() else []) + ([resolved_cheat] if resolved_cheat is not None else [])), names, capstone.__version__,
+                       {k: env.get(k) for k in ('DM_PATCH_FRONT', 'DM_GAME', 'DM_EXEFS_PATCHES')}, own,
+-                      ('files', exefs_files), exefs_entries)
 -    if rewrite_outputs_complete(out, names, manifest.is_file()) and reused(kf, key) is not None:
-+    key = fingerprint(('files', [repo / 'dm/tools' / f for f in ('patch_nso.py', 'cheat_bake.py', 'jump_solver.py', 'nso.py', 'mod_layout.py', 'nso_code.py', 'nso_asm.py', 'nso_syms.py', 'nso_match.py', 'ue_cvar.py', 'ue_malloc.py', 'ue_region.py', 'ue_ring.py', 'snowdrop_pools.py', 'loader_census.py', 'fps_target.py', 'monolith_fps.py', 'ue_fixed_rate.py', 'unity_fps.py', 'unity_bucket.py')] + patch_files(repo, exe_dir, mods, env.get('DM_GAME')) + list(src.values()) + ([manifest] if manifest.is_file() else []) + ([resolved_cheat] if resolved_cheat is not None else [])), names, capstone.__version__,
-+                      {k: env.get(k) for k in ('DM_PATCH_FRONT', 'DM_GAME')}, own, bool(resolved_cheat))
++                      ('files', exefs_files), exefs_entries, bool(resolved_cheat))
 +    _cheat_kw = {'cheat_file': cheat_file, 'cheat_dir': cheat_dir, 'title_id': title_id} if (cheat_file or cheat_dir) else {}
 +    if rewrite_outputs_complete(out, names, manifest.is_file()) and (resolved_cheat is None or (out / 'cheat_trampolines.tsv').is_file()) and reused(kf, key) is not None:
 +        if 'main' in src:
@@ -5497,7 +5496,7 @@ index 64338b4..10f2699 100755
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
      if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
      PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
-@@ -2251,7 +2323,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2294,7 +2366,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      try:
          proc_group.run_parallel(
              names, cores,
@@ -5506,7 +5505,7 @@ index 64338b4..10f2699 100755
              lambda m: logs / f'rewrite_{m}.log',
              env=rewrite_env, tool='patch_nso.py',
              on_done=lambda done: PROG.set(done=done),
-@@ -2268,14 +2340,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2311,14 +2383,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
          PROG.end(ok=False)
          raise BuildError(f'patch_nso.py finished without expected outputs: {", ".join(missing)}')
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
@@ -5525,7 +5524,7 @@ index 64338b4..10f2699 100755
      """An NRO its NRR registers and no file holds (nro_collect.py's missing.tsv): the game decodes it at run time, so boot the rewritten modules with DM_NRO_CAPTURE (dm/host/hle_ro.c), which writes the image
      of the first LoadModule the host has no rewritten copy of, by its SHA-256, and ends the run. That image joins the collected NROs, kept for the next build as they are, and the rewrite runs again with it.
      Mario Tennis Fever: main is a boot stub, and the game's code is one NRO in main's data segment. Returns the profile"""
-@@ -2311,7 +2385,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
+@@ -2354,7 +2428,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
      missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
      rmtree(cap); rmtree(rd)
      PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
@@ -5535,7 +5534,7 @@ index 64338b4..10f2699 100755
  
  
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -4170,6 +4245,10 @@ def parse_args(argv):
+@@ -4235,6 +4310,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5546,7 +5545,7 @@ index 64338b4..10f2699 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -4759,7 +4838,9 @@ def _run_build_pipeline(
+@@ -4851,7 +4930,9 @@ def _run_build_pipeline(
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
  
      patched = work / f'patched_{pkg_ver}'
@@ -5554,6 +5553,9 @@ index 64338b4..10f2699 100755
 +    _eff_cheat_dir = _maybe_fetch_cheats(args, app, game / 'ExeFS', work)
 +    _cheat_kw = {'cheat_file': getattr(args, 'cheat_file', None), 'cheat_dir': _eff_cheat_dir, 'title_id': f'{app:016X}'} if (getattr(args, 'cheat_file', None) or _eff_cheat_dir) else {}
 +    g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional, **_cheat_kw)
+     ios_variant = prepare_acnh_ios_variant(work, pkg_ver, game, patched, speedfix, env) if speedfix is not None else None
      if nd := captured_nros(patched): env = dict(env, DM_NRO_DIR=str(nd))
      chain_header(py, repo, env, logs)   # before any host is built
-     if provisional or derived:   # (provisional) the heap check, then the region check (both only change keys the host is built with, not the rewrite or the shader steps)
+-- 
+2.54.0 (Apple Git-157)
+

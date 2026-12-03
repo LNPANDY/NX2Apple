@@ -171,9 +171,10 @@ class WinCheatsPackagingTests(unittest.TestCase):
         self.assertIsNotNone(m, 'could not locate ShellInGameMenu.allowedEnvs')
         assert m is not None
         allowed_envs = re.findall(r'"(DM_[A-Z0-9_]+)"', m.group(1))
-        self.assertGreaterEqual(len(allowed_envs), 6)
+        self.assertGreaterEqual(len(allowed_envs), 5)
         for env in allowed_envs:
             self.assertIn(f'@"{env}"', src, f'Launcher.m missing DM_SHELL_MENU allowlist env {env}')
+        self.assertIn('front_screenshot_take', src, 'Launcher.m missing in-game screenshot bridge')
 
     def test_launcher_m_exposes_in_game_amiibo_submenu_and_keeps_bridge(self) -> None:
         src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
