@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Fri, 4 Dec 2026 21:08:01 +0800
+Subject: [PATCH] ios: localize in-game screenshot toast messages via
+ DM_SCREENSHOT_TEXT
+
+Upstream-Status: fork-only
+
+Read optional newline-separated localized toast strings from DM_SCREENSHOT_TEXT
+(0: Saving screenshot, 1: Saved to Photos, 2: Saved to Files, 3: Not saved),
+accepting both real newlines and literal \n escapes for env.txt compatibility,
+with English defaults when unset.
+
+Reason: Localize iOS in-game screenshot toast notifications across 10 languages via DM_SCREENSHOT_TEXT
+Issue: LNPANDY/NX2Apple#1770
+
+---
+ dm/ios/Sources/front_ios.m | 23 ++++++++++++++++++-----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 5e29af5..29e0061 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -717,6 +717,19 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
+ // Saves directly to the Photos library (add-only permission requested on first use), falling back to DM_ALBUM_DIR (Documents/album/, visible in Files) if Photos is unavailable or denied.
+ static UIView *g_shot_toast;
+ static uint64_t g_shot_seq;
++// Front ends supply DM_SCREENSHOT_TEXT as 4 newline-separated (or literal \n-escaped) lines:
++// 0: Saving screenshot…, 1: Screenshot saved to Photos, 2: Screenshot saved to Files, 3: Screenshot not saved.
++static NSString *shot_text(NSUInteger index, NSString *fallback) {
++    const char *raw = getenv("DM_SCREENSHOT_TEXT");
++    if (!raw || !*raw) return fallback;
++    NSString *payload = [NSString stringWithUTF8String:raw];
++    if (!payload.length) return fallback;
++    NSString *normalized = [payload stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
++    NSArray<NSString *> *lines = [normalized componentsSeparatedByString:@"\n"];
++    if (index >= lines.count) return fallback;
++    NSString *trimmed = [lines[index] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++    return trimmed.length ? trimmed : fallback;
++}
+ static NSString *shot_fallback_dir(void) {
+     const char *env = getenv("DM_ALBUM_DIR");
+     if (env && *env) return @(env);
+@@ -788,7 +801,7 @@ static void shot_finish_fallback(NSString *tmp, const char *why, int is_error) {
+     NSString *saved = shot_save_fallback(tmp);
+     if (saved) LOG("%sfront end: screenshot saved to Files (%s): %s", is_error ? "[RED] " : "", why, saved.fileSystemRepresentation);
+     else LOG("[RED] front end: screenshot not saved (%s; fallback write failed)", why);
+-    shot_toast_main(saved ? @"Screenshot saved to Files" : @"Screenshot not saved", 0);
++    shot_toast_main(saved ? shot_text(2, @"Screenshot saved to Files") : shot_text(3, @"Screenshot not saved"), 0);
+ }
+ static void shot_import_photos(CGImageRef img) {
+     size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+@@ -801,7 +814,7 @@ static void shot_import_photos(CGImageRef img) {
+     if (!wrote) {
+         unlink(tmp.fileSystemRepresentation);
+         LOG("[RED] front end: screenshot PNG encode failed (%zux%zu)", w, h);
+-        shot_toast_main(@"Screenshot not saved", 0);
++        shot_toast_main(shot_text(3, @"Screenshot not saved"), 0);
+         return;
+     }
+     // Guard against TCC SIGABRT in custom front ends or harnesses that omit NSPhotoLibraryAddUsageDescription
+@@ -821,7 +834,7 @@ static void shot_import_photos(CGImageRef img) {
+             if (success) {
+                 unlink(tmp.fileSystemRepresentation);
+                 LOG("front end: screenshot saved to Photos (%zux%zu)", w, h);
+-                shot_toast_main(@"Screenshot saved to Photos", 0);
++                shot_toast_main(shot_text(1, @"Screenshot saved to Photos"), 0);
+             } else {
+                 shot_finish_fallback(tmp, error.localizedDescription.UTF8String ?: "Photos import failed", 1);
+             }
+@@ -835,7 +848,7 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
+     uint64_t seq = (uint64_t)(uintptr_t)ctx;
+     if (!cgimage) {
+         dispatch_async(dispatch_get_main_queue(), ^{
+-            if (seq == g_shot_seq) shot_toast(@"Screenshot not saved", 0);
++            if (seq == g_shot_seq) shot_toast(shot_text(3, @"Screenshot not saved"), 0);
+         });
+         return;
+     }
+@@ -849,7 +862,7 @@ void front_screenshot_take(void) {
+     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ front_screenshot_take(); }); return; }
+     if (!g_root || !g_layer || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+     uint64_t seq = ++g_shot_seq;
+-    shot_toast(@"Saving screenshot…", 1);
++    shot_toast(shot_text(0, @"Saving screenshot…"), 1);
+     uint64_t cap = dm_gfx_capture_next(shot_capture_cb, (void *)(uintptr_t)seq);
+     // Cancel only if no frame presents within 3 s; once grab_capture pops the callback, cancel is a no-op and never races with the Photos permission alert.
+     if (cap) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

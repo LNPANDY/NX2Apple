@@ -288,4 +288,42 @@ import ShellUI
         #expect(decoded.menuTitle == "Amiibo")
         #expect(decoded.removeAction.contains("%@"))
     }
+
+    @Test func screenshotTextEncodesEveryLineAcrossAllShellLocales() throws {
+        let locales = ["en", "zh-Hans", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "sv"]
+        for code in locales {
+            let lprojURL = try #require(HostStrings.bundle.url(forResource: code, withExtension: "lproj"))
+            let bundle = try #require(Bundle(url: lprojURL))
+            let lines = ShellHostModel.screenshotText(bundle: bundle).components(separatedBy: "\n")
+            #expect(lines.count == 4, "expected 4 screenshot toast lines for \(code)")
+            for line in lines {
+                #expect(!line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                #expect(!line.contains(";") && !line.contains("；"))
+            }
+            if code == "zh-Hans" {
+                #expect(lines == ["正在保存截图…", "截图已保存到相册", "截图已保存到“文件”", "截图保存失败"])
+            } else if code == "en" {
+                #expect(lines == ["Saving screenshot…", "Screenshot saved to Photos", "Screenshot saved to Files", "Screenshot not saved"])
+            }
+        }
+    }
+
+    @Test func launchEnvironmentInjectsScreenshotText() async throws {
+        let box = try Sandbox()
+        try box.giveAppData()
+        let shell = ShellSettingsStore(defaults: TestDefaults.make("t-screenshot-toast"))
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher, shellSettings: shell)
+        await model.waitForDataChecks()
+
+        await model.playNow(Fixtures.orbit)
+        let launch = try #require(launcher.launched.last)
+        let raw = try #require(launch.environment["DM_SCREENSHOT_TEXT"])
+        let lines = raw.components(separatedBy: "\n")
+        #expect(lines.count == 4)
+        #expect(lines[0] == "Saving screenshot…")
+        #expect(lines[1] == "Screenshot saved to Photos")
+        #expect(lines[2] == "Screenshot saved to Files")
+        #expect(lines[3] == "Screenshot not saved")
+    }
 }

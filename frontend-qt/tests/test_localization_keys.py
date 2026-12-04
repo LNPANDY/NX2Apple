@@ -107,5 +107,51 @@ class LocalizationKeys(unittest.TestCase):
             self.assertFalse(self.covered(entry['key']), f'{entry["key"]} is covered by a dynamicKeys entry')
 
 
+class IosScreenshotToastContract(unittest.TestCase):
+    """Cross-frontend contract for DM_GAME_MENU_TEXT and DM_SCREENSHOT_TEXT."""
+
+    def test_qt_and_swift_env_file_keys_match(self):
+        import sys
+        qt_root = str(ROOT / 'frontend-qt')
+        if qt_root not in sys.path:
+            sys.path.insert(0, qt_root)
+        from nspb_qt import l10n as qt_l10n
+
+        swift_src = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'GameMenuText.swift').read_text(encoding='utf-8')
+        menu_m = re.search(r'static let keys = \[(.*?)\]', swift_src, re.S)
+        shot_m = re.search(r'static let screenshotKeys = \[(.*?)\]', swift_src, re.S)
+        self.assertIsNotNone(menu_m, 'GameMenuText.keys missing')
+        self.assertIsNotNone(shot_m, 'GameMenuText.screenshotKeys missing')
+        swift_menu_keys = tuple(re.findall(r'"([^"]+)"', menu_m.group(1)))
+        swift_shot_keys = tuple(re.findall(r'"([^"]+)"', shot_m.group(1)))
+        self.assertEqual(qt_l10n.IOS_GAME_MENU_TEXT_KEYS, swift_menu_keys)
+        self.assertEqual(qt_l10n.IOS_SCREENSHOT_TEXT_KEYS, swift_shot_keys)
+
+    def test_qt_screenshot_env_text_covers_all_languages(self):
+        import sys
+        qt_root = str(ROOT / 'frontend-qt')
+        if qt_root not in sys.path:
+            sys.path.insert(0, qt_root)
+        from nspb_qt import l10n as qt_l10n
+        from nspb_qt.i18n import Lang
+
+        for lang_info in qt_l10n.LANGUAGES:
+            env_text = qt_l10n.ios_env_file_text(Lang(lang_info.code), bc_on_cpu=False)
+            lines = env_text.splitlines()
+            self.assertEqual(len(lines), 2, f'unexpected line count for {lang_info.code}')
+            self.assertTrue(lines[0].startswith('DM_GAME_MENU_TEXT='))
+            self.assertTrue(lines[1].startswith('DM_SCREENSHOT_TEXT='))
+            shot_parts = lines[1].removeprefix('DM_SCREENSHOT_TEXT=').split('\\n')
+            self.assertEqual(len(shot_parts), 4, f'DM_SCREENSHOT_TEXT must have 4 entries for {lang_info.code}')
+            for part in shot_parts:
+                self.assertTrue(part.strip(), f'empty screenshot toast in {lang_info.code}')
+                self.assertNotIn(';', part)
+                self.assertNotIn('\uff1b', part)
+
+        bc_text = qt_l10n.ios_env_file_text(Lang('zh'), bc_on_cpu=True)
+        self.assertTrue(bc_text.startswith('DM_TEX_BC_CPU=1\n'))
+        self.assertIn('截图已保存到相册', bc_text)
+
+
 if __name__ == '__main__':
     unittest.main()
