@@ -128,11 +128,15 @@ public enum SaveArchiveService {
 
     // MARK: - Local save summary
 
-    public static func localSummary(in appFolder: URL) -> LocalSummary {
+    private static func activeSaveFolders(for slot: Int) -> [String] {
+        slot == 1 ? saveFolders : ["save"]
+    }
+
+    public static func localSummary(in appFolder: URL, slot: Int = 1) -> LocalSummary {
         var files = 0
         var totalBytes: UInt64 = 0
-        for folder in saveFolders {
-            let dir = appFolder.appendingPathComponent(folder, isDirectory: true)
+        for folder in activeSaveFolders(for: slot) {
+            let dir = targetFolder(folder, appFolder: appFolder, slot: slot)
             guard hasEntries(dir.path) else { continue }
             _ = walk(dir.path, folder) { _, _, st in
                 if (st.st_mode & S_IFMT) == S_IFREG {
@@ -145,12 +149,13 @@ public enum SaveArchiveService {
         return LocalSummary(fileCount: files, totalBytes: totalBytes)
     }
 
-    public static func hasLocalSaveEntries(in appFolder: URL) -> Bool {
-        saveFolders.contains { hasEntries(appFolder.appendingPathComponent($0, isDirectory: true).path) }
+    public static func hasLocalSaveEntries(in appFolder: URL, slot: Int = 1) -> Bool {
+        activeSaveFolders(for: slot).contains { hasEntries(targetFolder($0, appFolder: appFolder, slot: slot).path) }
     }
 
-    public static func hasPendingPullJournal(in appFolder: URL, fileManager fm: FileManager = .default) -> Bool {
-        fm.fileExists(atPath: appFolder.appendingPathComponent("save.pull", isDirectory: false).path)
+    public static func hasPendingPullJournal(in appFolder: URL, slot: Int = 1, fileManager fm: FileManager = .default) -> Bool {
+        let name = ShellPlayerValidation.saveFolderName(slot: slot) + ".pull"
+        return fm.fileExists(atPath: appFolder.appendingPathComponent(name, isDirectory: false).path)
     }
 
     // MARK: - Preview (folder / JKSV .zip / standard .zip / single file)
@@ -470,6 +475,7 @@ public enum SaveArchiveService {
     public static func performImport(
         _ preview: Preview,
         into appFolder: URL,
+        slot: Int = 1,
         mode: SaveImportMode,
         gameRunning: Bool,
         now: Date = Date(),
@@ -477,22 +483,23 @@ public enum SaveArchiveService {
         faultHook: ((String) throws -> Void)? = nil
     ) throws -> URL? {
         if gameRunning { throw SaveArchiveFailure.gameRunning }
-        if hasPendingPullJournal(in: appFolder, fileManager: fm) { throw SaveArchiveFailure.pendingPullJournal }
+        if hasPendingPullJournal(in: appFolder, slot: slot, fileManager: fm) { throw SaveArchiveFailure.pendingPullJournal }
 
-        let save = appFolder.appendingPathComponent("save", isDirectory: true)
+        let save = CloudSaveSyncCheck.saveURL(in: appFolder, slot: slot)
+        let folders = activeSaveFolders(for: slot)
         try fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
 
-        let staging = appFolder.appendingPathComponent("save.import-stage-\(UUID().uuidString)", isDirectory: true)
+        let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).import-stage-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: staging) }
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
 
         var trackers: [String: CaseDirectoryTracker] = [:]
         switch mode {
         case .replace:
-            for folder in saveFolders {
+            for folder in folders {
                 let stagedFolder = staging.appendingPathComponent(folder, isDirectory: true)
                 if !preview.folders.contains(folder) {
-                    let existing = targetFolder(folder, appFolder: appFolder)
+                    let existing = targetFolder(folder, appFolder: appFolder, slot: slot)
                     if hasEntries(existing.path) {
                         try fm.copyItem(at: existing, to: stagedFolder)
                     }
@@ -500,9 +507,9 @@ public enum SaveArchiveService {
                 trackers[folder] = CaseDirectoryTracker(root: stagedFolder, overwriteExisting: false)
             }
         case .merge:
-            for folder in saveFolders {
+            for folder in folders {
                 let stagedFolder = staging.appendingPathComponent(folder, isDirectory: true)
-                let existing = targetFolder(folder, appFolder: appFolder)
+                let existing = targetFolder(folder, appFolder: appFolder, slot: slot)
                 if hasEntries(existing.path) {
                     try fm.copyItem(at: existing, to: stagedFolder)
                 }
@@ -521,9 +528,10 @@ public enum SaveArchiveService {
             defer { try? handle.close() }
             var remainingBudget = maxTotalBytes
             for item in plannedFiles {
-                guard var tracker = trackers[item.targetFolder] else { continue }
+                let mappedFolder = folders.contains(item.targetFolder) ? item.targetFolder : "save"
+                guard var tracker = trackers[mappedFolder] else { continue }
                 let destURL = try tracker.prepareFileDestination(relativePath: item.relativePath, fileManager: fm)
-                trackers[item.targetFolder] = tracker
+                trackers[mappedFolder] = tracker
                 try SaveZipCodec.extractToFile(
                     handle: handle,
                     entry: item.entry,
@@ -539,9 +547,10 @@ public enum SaveArchiveService {
             for item in plannedFiles {
                 entryCount += 1
                 guard entryCount <= maxEntries else { throw SaveArchiveFailure.quotaExceeded }
-                guard var tracker = trackers[item.targetFolder] else { continue }
+                let mappedFolder = folders.contains(item.targetFolder) ? item.targetFolder : "save"
+                guard var tracker = trackers[mappedFolder] else { continue }
                 let destURL = try tracker.prepareFileDestination(relativePath: item.relativePath, fileManager: fm)
-                trackers[item.targetFolder] = tracker
+                trackers[mappedFolder] = tracker
                 try copyRegularFileNoFollow(from: item.fileURL, to: destURL, remainingBudget: &remainingBytes)
             }
         }
@@ -550,12 +559,12 @@ public enum SaveArchiveService {
         try verifyStagedQuota(staging: staging)
 
         var backupURL: URL?
-        if hasLocalSaveEntries(in: appFolder) {
-            let backupsRoot = CloudSaveSyncCheck.backupsRoot(in: appFolder)
+        if hasLocalSaveEntries(in: appFolder, slot: slot) {
+            let backupsRoot = CloudSaveSyncCheck.backupsRoot(in: appFolder, slot: slot)
             backupURL = try makeImportBackupDirectory(in: backupsRoot, now: now, fileManager: fm)
             do {
-                for folder in saveFolders {
-                    let src = targetFolder(folder, appFolder: appFolder)
+                for folder in folders {
+                    let src = targetFolder(folder, appFolder: appFolder, slot: slot)
                     if hasEntries(src.path) {
                         try fm.copyItem(at: src, to: backupURL!.appendingPathComponent(folder, isDirectory: true))
                     }
@@ -566,34 +575,35 @@ public enum SaveArchiveService {
             }
         }
 
-        try replaceSaveFolders(in: appFolder, from: staging, fileManager: fm, faultHook: faultHook)
+        try replaceSaveFolders(in: appFolder, from: staging, slot: slot, fileManager: fm, faultHook: faultHook)
         CloudSaveSyncCheck.clearBase(save: save)
         return backupURL
     }
 
     // MARK: - Export (JKSV compatible .zip)
 
-    /// Packs `<appFolder>/save` and `<appFolder>/save_device` into a standard JKSV-compatible `.zip`
+    /// Packs the player's local save into a standard JKSV-compatible `.zip`
     /// with 86B `.nx_save_meta.bin` and restored `org.d2rmobile.guest-name` case-collision filenames.
     @discardableResult
     public static func exportJKSV(
         from appFolder: URL,
         titleID: String,
         to zipURL: URL,
+        slot: Int = 1,
         fileManager fm: FileManager = .default
     ) throws -> (file: URL, files: Int) {
-        let save = appFolder.appendingPathComponent("save", isDirectory: true)
+        let save = CloudSaveSyncCheck.saveURL(in: appFolder, slot: slot)
         let saveDevice = appFolder.appendingPathComponent("save_device", isDirectory: true)
         let resolvedDest = zipURL.standardizedFileURL.path
         let resolvedSave = save.standardizedFileURL.path
         let resolvedDevice = saveDevice.standardizedFileURL.path
         if resolvedDest == resolvedSave || resolvedDest.hasPrefix(resolvedSave + "/")
-            || resolvedDest == resolvedDevice || resolvedDest.hasPrefix(resolvedDevice + "/") {
+            || (slot == 1 && (resolvedDest == resolvedDevice || resolvedDest.hasPrefix(resolvedDevice + "/"))) {
             throw SaveArchiveFailure.destinationInsideSave
         }
 
         let hasSave = hasEntries(save.path)
-        let hasDevice = hasEntries(saveDevice.path)
+        let hasDevice = slot == 1 && hasEntries(saveDevice.path)
         guard hasSave || hasDevice else { throw SaveArchiveFailure.nothingToExport }
 
         let includeFolderPrefix = hasSave && hasDevice
@@ -609,8 +619,8 @@ public enum SaveArchiveService {
             )
         ]
 
-        for folder in saveFolders {
-            let dir = targetFolder(folder, appFolder: appFolder).path
+        for folder in activeSaveFolders(for: slot) {
+            let dir = targetFolder(folder, appFolder: appFolder, slot: slot).path
             guard hasEntries(dir) else { continue }
             var entries: [(archivePath: String, fileURL: URL, modDate: Date)] = []
             let ok = collectExportFiles(root: dir, folderPrefix: includeFolderPrefix ? folder : "", out: &entries)
@@ -651,20 +661,23 @@ public enum SaveArchiveService {
 
     // MARK: - Atomic folder swap & helpers
 
-    private static func targetFolder(_ folder: String, appFolder: URL) -> URL {
-        appFolder.appendingPathComponent(folder, isDirectory: true)
+    private static func targetFolder(_ folder: String, appFolder: URL, slot: Int = 1) -> URL {
+        folder == "save" ? CloudSaveSyncCheck.saveURL(in: appFolder, slot: slot) : appFolder.appendingPathComponent(folder, isDirectory: true)
     }
 
-    /// Replaces `appFolder/save` and `appFolder/save_device` from `stagedRoot`, keeping rollback `.old` until complete
+    /// Replaces the player's save folder(s) from `stagedRoot`, keeping rollback `.old` until complete
     /// swap succeeds, unconditionally removing partial targets and restoring prior folders on any error.
     static func replaceSaveFolders(
         in appFolder: URL,
         from stagedRoot: URL,
+        slot: Int = 1,
         fileManager fm: FileManager = .default,
         faultHook: ((String) throws -> Void)? = nil
     ) throws {
         try fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
-        let rollbackRoot = appFolder.appendingPathComponent("save.rollback-\(UUID().uuidString)", isDirectory: true)
+        let mainSave = CloudSaveSyncCheck.saveURL(in: appFolder, slot: slot)
+        let folders = activeSaveFolders(for: slot)
+        let rollbackRoot = appFolder.appendingPathComponent("\(mainSave.lastPathComponent).rollback-\(UUID().uuidString)", isDirectory: true)
         var movedOld: [String] = []
         var swappedOK = false
         defer {
@@ -675,8 +688,8 @@ public enum SaveArchiveService {
 
         do {
             try fm.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
-            for folder in saveFolders {
-                let target = targetFolder(folder, appFolder: appFolder)
+            for folder in folders {
+                let target = targetFolder(folder, appFolder: appFolder, slot: slot)
                 if fm.fileExists(atPath: target.path) {
                     let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
                     try fm.moveItem(at: target, to: backup)
@@ -684,27 +697,26 @@ public enum SaveArchiveService {
                 }
             }
             try faultHook?("afterMoveOld")
-            for folder in saveFolders {
+            for folder in folders {
                 let incoming = stagedRoot.appendingPathComponent(folder, isDirectory: true)
-                let target = targetFolder(folder, appFolder: appFolder)
+                let target = targetFolder(folder, appFolder: appFolder, slot: slot)
                 if fm.fileExists(atPath: incoming.path) {
                     try fm.moveItem(at: incoming, to: target)
                 }
             }
             try faultHook?("afterMoveIncoming")
-            let mainSave = appFolder.appendingPathComponent("save", isDirectory: true)
             if !fm.fileExists(atPath: mainSave.path) {
                 try fm.createDirectory(at: mainSave, withIntermediateDirectories: true)
             }
             swappedOK = true
         } catch {
-            for folder in saveFolders {
-                try? fm.removeItem(at: targetFolder(folder, appFolder: appFolder))
+            for folder in folders {
+                try? fm.removeItem(at: targetFolder(folder, appFolder: appFolder, slot: slot))
             }
             var restoredAll = true
             for folder in movedOld {
                 let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
-                let target = targetFolder(folder, appFolder: appFolder)
+                let target = targetFolder(folder, appFolder: appFolder, slot: slot)
                 do {
                     try fm.moveItem(at: backup, to: target)
                 } catch {

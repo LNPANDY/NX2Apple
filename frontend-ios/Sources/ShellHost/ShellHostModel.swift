@@ -188,7 +188,10 @@ public struct ShellHostConfig: Sendable {
     public private(set) var sideloadCertificate: SideloadCertificateSummary?
 
     public private(set) var globalPadMap = PadMap()
+    public private(set) var globalKeyMap = KeyMap()
     public private(set) var padMerge = false
+    public private(set) var players: [ShellPlayerProfile] = [ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: "")]
+    public private(set) var activePlayerSlot: Int = 1
     /// The last controller state, sent only while the button test is open.
     public private(set) var padSnapshot: PadSnapshot?
 
@@ -196,6 +199,7 @@ public struct ShellHostConfig: Sendable {
         var generation: UInt64
         var game: LaunchableGame
         var report: CloudSaveSyncCheck.Report
+        var playerSlot: Int
     }
 
     @ObservationIgnored let config: ShellHostConfig
@@ -284,7 +288,10 @@ public struct ShellHostConfig: Sendable {
         shellCloud = BookmarkStore(defaults: shellSettings.defaults, key: ShellSettingsStore.cloudSavesKey)
         shellChoices = Self.choices(of: shellSettings)
         globalPadMap = shellSettings.padMap
+        globalKeyMap = shellSettings.keyMap
         padMerge = shellSettings.padMerge
+        players = shellSettings.players
+        activePlayerSlot = shellSettings.activePlayerSlot
         reload(afterClaim: true)
         // Off the main actor, it lists folders and may write GB: a file the Mac launcher sent in parts is joined first (#899), then
         // the game files are kept out of the iCloud backup (#618), also what an earlier version put there. A joined file can make a
@@ -350,21 +357,58 @@ public struct ShellHostConfig: Sendable {
 
     /// Shell choices that change the displayed game defaults.
     private static func choices(of settings: ShellSettingsStore) -> [String] {
-        [settings.gameDefaults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ","), settings.padMap.envValue ?? ""]
+        [
+            settings.gameDefaults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ","),
+            settings.padMap.envValue ?? "",
+            settings.keyMap.envValue ?? "",
+            String(settings.activePlayerSlot),
+            settings.players.map { "\($0.slot):\($0.name)" }.joined(separator: "|"),
+        ]
     }
 
-    /// Rebuilds the details in place after a shell folder, overlay or controller mapping changes.
+    /// Rebuilds the details in place after a shell folder, overlay, player, or controller/keyboard mapping changes.
     public func refreshAll() {
+        let previousSlot = activePlayerSlot
         globalPadMap = shellSettings.padMap
+        globalKeyMap = shellSettings.keyMap
         padMerge = shellSettings.padMerge
+        players = shellSettings.players
+        activePlayerSlot = shellSettings.activePlayerSlot
         shellChoices = Self.choices(of: shellSettings)
         startShellScan()
+        if previousSlot != activePlayerSlot {
+            startBackupScan()
+        }
         details = entries.map(detail(for:))
         rebuildActivityLog()
     }
 
     public func setPadMerge(_ on: Bool) {
         shellSettings.storePadMerge(on)
+        refreshAll()
+    }
+
+    public func selectPlayer(slot: Int) {
+        shellSettings.selectPlayer(slot: slot)
+        refreshAll()
+    }
+
+    @discardableResult
+    public func createPlayer(name: String) -> Bool {
+        let created = shellSettings.createPlayer(name: name, defaultName: hostText("Player 1")) != nil
+        if created { refreshAll() }
+        return created
+    }
+
+    @discardableResult
+    public func renamePlayer(slot: Int, to name: String) -> Bool {
+        let ok = shellSettings.renamePlayer(slot: slot, to: name, defaultName: hostText("Player 1"))
+        if ok { refreshAll() }
+        return ok
+    }
+
+    public func removePlayer(slot: Int) {
+        shellSettings.removePlayer(slot: slot)
         refreshAll()
     }
 
@@ -548,6 +592,7 @@ public struct ShellHostConfig: Sendable {
         backupScanGeneration &+= 1
         let generation = backupScanGeneration
         let targets = entries.map { ($0.id, appFolder(for: $0.id)) }
+        let slot = activePlayerSlot
         guard !targets.isEmpty else {
             latestBackups.removeAll()
             localSaveSummaries.removeAll()
@@ -558,10 +603,10 @@ public struct ShellHostConfig: Sendable {
                 var foundBackups: [String: String] = [:]
                 var foundSaves: [String: SaveArchiveService.LocalSummary] = [:]
                 for (id, folder) in targets where !Task.isCancelled {
-                    if let backup = CloudSaveSyncCheck.latestBackup(in: folder) {
+                    if let backup = CloudSaveSyncCheck.latestBackup(in: folder, slot: slot) {
                         foundBackups[id] = backup.label
                     }
-                    foundSaves[id] = SaveArchiveService.localSummary(in: folder)
+                    foundSaves[id] = SaveArchiveService.localSummary(in: folder, slot: slot)
                 }
                 return (foundBackups, foundSaves)
             }.value
@@ -732,10 +777,12 @@ public struct ShellHostConfig: Sendable {
         let fromShell = Set(profile.settings.filter(store.isFromShell).map(\.env))
         let fromEnvFile = Set(profile.settings.filter(store.isFromEnvFile).map(\.env))
         let pad = GamePadMapStore(defaults: config.defaults(id))
+        let key = GameKeyMapStore(defaults: config.defaults(id))
         let sections = SettingsPresenter.sections(profile: profile, values: store.values(), fromShell: fromShell, fromEnvFile: fromEnvFile)
-        // A profile-provided DM_PAD_MAP row owns the mapping, so do not offer conflicting shell overrides.
+        // Profile-provided DM_PAD_MAP / DM_KEYMAP rows own those mappings, so do not offer conflicting shell overrides.
         let padSections = profile.settings.contains { $0.env == "DM_PAD_MAP" } ? [] : [pad.section()]
-        return (sections + padSections, store.hasModifiedSettings || !pad.entries.isEmpty)
+        let keySections = profile.settings.contains { $0.env == "DM_KEYMAP" } ? [] : [key.section()]
+        return (sections + padSections + keySections, store.hasModifiedSettings || !pad.entries.isEmpty || !key.entries.isEmpty)
     }
 
     /// Updates only settings rows and the modified flag in place so tapping a control never re-runs disk or bookmark I/O.
@@ -1051,6 +1098,16 @@ public struct ShellHostConfig: Sendable {
                 self.refreshAll()
             },
             onGlobalPadMapReset: { [weak self] in self?.shellSettings.resetPadMap(); self?.refreshAll() },
+            onGlobalKeyMapChange: { [weak self] fn, target in
+                guard let self else { return }
+                self.shellSettings.setKeyFunction(fn, to: target)
+                self.refreshAll()
+            },
+            onGlobalKeyMapReset: { [weak self] in self?.shellSettings.resetKeyMap(); self?.refreshAll() },
+            onSelectPlayer: { [weak self] slot in self?.selectPlayer(slot: slot) },
+            onCreatePlayer: { [weak self] name in self?.createPlayer(name: name) ?? false },
+            onRenamePlayer: { [weak self] slot, name in self?.renamePlayer(slot: slot, to: name) ?? false },
+            onRemovePlayer: { [weak self] slot in self?.removePlayer(slot: slot) },
             onButtonTest: { [weak self] open in self?.buttonTest(open) },
             onPadMergeChange: { [weak self] on in self?.setPadMerge(on) },
             onRestoreSaveBackup: { [weak self] id in self?.restoreLatestSaveBackup(id) },
@@ -1320,6 +1377,8 @@ public struct ShellHostConfig: Sendable {
         guard let profile = cachedOrResolvedProfile(for: id) else { return }
         if setting.hasPrefix("pad.") {
             GamePadMapStore(defaults: config.defaults(id)).change(setting, value: value)
+        } else if setting.hasPrefix("key.") {
+            GameKeyMapStore(defaults: config.defaults(id)).change(setting, value: value)
         } else {
             let store = makeSettingsStore(for: id, profile: profile)
             if store.set(setting, to: value) {
@@ -1334,6 +1393,7 @@ public struct ShellHostConfig: Sendable {
         GameSettingsStore(profile: profile, defaults: config.defaults(id)).reset()
         GameEnvFileSync.clearKeys(Set(profile.settings.map(\.env)), in: gameEnvURL(for: id))
         GamePadMapStore(defaults: config.defaults(id)).reset()
+        GameKeyMapStore(defaults: config.defaults(id)).reset()
         refreshSettings(id, profile: profile)
     }
 
@@ -1931,6 +1991,21 @@ public struct ShellHostConfig: Sendable {
         case .own(let url), .shell(let url): cloud = url
         case .off, .stale, .none: break
         }
+        let currentPlayers = shellSettings.players
+        let activePlayer = shellSettings.activePlayer
+        let envOverrides = gameEnvOverrides(for: id)
+        let effectivePlayerSlot: Int = {
+            if let raw = envOverrides["DM_USER"], let parsed = Int(raw), (1...ShellPlayerValidation.maxUsers).contains(parsed) {
+                return parsed
+            }
+            return activePlayer.slot
+        }()
+        let saveURLForSync = gameAppFolder.appendingPathComponent("save", isDirectory: true)
+        await Task.detached(priority: .userInitiated) {
+            _ = ShellAccountUsersRegistry.sync(saveURL: saveURLForSync, profiles: currentPlayers)
+        }.value
+        guard cloudCheckGeneration == checkGeneration, self.entry(id)?.manifest == manifest else { return .failed(nil) }
+
         var game = LaunchableGame(
             titleID: id, name: entry.title, manifest: manifest, directory: entry.directory, frameworkURL: framework, dataURL: dataURL,
             romfsURL: resolved.romfsURL, appFolder: gameAppFolder, environment: launchEnvironment(profile: profile, id: id),
@@ -1944,13 +2019,13 @@ public struct ShellHostConfig: Sendable {
 
         if let cloudFolder = cloud {
             let report = await Task.detached(priority: .userInitiated) {
-                CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder)
+                CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder, slot: effectivePlayerSlot)
             }.value
             guard cloudCheckGeneration == checkGeneration, self.entry(id)?.manifest == manifest else { return .failed(nil) }
             if report.outcome.requiresPrompt {
                 let rawDevice = (report.cloud?.device ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let shownDevice = (rawDevice.isEmpty || rawDevice == "unknown") ? hostText("Another device") : rawDevice
-                pendingCloudLaunch = PendingCloudLaunch(generation: checkGeneration, game: game, report: report)
+                pendingCloudLaunch = PendingCloudLaunch(generation: checkGeneration, game: game, report: report, playerSlot: effectivePlayerSlot)
                 cloudConflict = CloudSavePrompt(
                     gameID: id,
                     gameTitle: entry.title,
@@ -2033,8 +2108,9 @@ public struct ShellHostConfig: Sendable {
         let now = config.now()
         let report = pending.report
         let folder = pending.game.appFolder
+        let slot = pending.playerSlot
         let choiceResult = await Task.detached(priority: .userInitiated) { () -> Result<[String: String], Error> in
-            Result { try CloudSaveSyncCheck.applyChoice(syncChoice, report: report, appFolder: folder, now: now) }
+            Result { try CloudSaveSyncCheck.applyChoice(syncChoice, report: report, appFolder: folder, slot: slot, now: now) }
         }.value
 
         guard cloudCheckGeneration == pending.generation,
@@ -2086,9 +2162,10 @@ public struct ShellHostConfig: Sendable {
         cloudCheckGeneration &+= 1
         let checkGeneration = cloudCheckGeneration
         let folder = appFolder(for: id)
+        let slot = activePlayerSlot
         let now = config.now()
         let result = await Task.detached(priority: .userInitiated) { () -> CloudSaveSyncCheck.BackupInfo? in
-            try? CloudSaveSyncCheck.restoreLatestBackup(in: folder, now: now)
+            try? CloudSaveSyncCheck.restoreLatestBackup(in: folder, slot: slot, now: now)
         }.value
         guard cloudCheckGeneration == checkGeneration, entry(id) != nil else { return }
         guard let restored = result else {
@@ -2302,10 +2379,27 @@ public struct ShellHostConfig: Sendable {
         if let shellMenu = ShellInGameMenu.encode(profile: profile, titleID: id, shellDefaults: shellSettings.gameDefaults, envFileOverrides: envOverrides) {
             env["DM_SHELL_MENU"] = shellMenu
         }
-        // A launcher.json DM_PAD_MAP row is authoritative, including an empty value.
+        // A launcher.json DM_PAD_MAP / DM_KEYMAP row is authoritative, including an empty value.
         if !profile.settings.contains(where: { $0.env == "DM_PAD_MAP" }) {
             env["DM_PAD_MAP"] = PadMap.merged(global: shellSettings.padMap,
                                             game: GamePadMapStore(defaults: config.defaults(id)).entries).envValue
+        }
+        if !profile.settings.contains(where: { $0.env == "DM_KEYMAP" }) {
+            env["DM_KEYMAP"] = KeyMap.merged(global: shellSettings.keyMap,
+                                             game: GameKeyMapStore(defaults: config.defaults(id)).entries).envValue
+        }
+        // Native multi-user preselection (`DM_USER` / `DM_NICK`), honoring explicit per-game `env.txt` overrides.
+        let activePlayer = shellSettings.activePlayer
+        if envOverrides["DM_USER"] == nil && env["DM_USER"] == nil {
+            if activePlayer.slot > 1 {
+                env["DM_USER"] = String(activePlayer.slot)
+            } else {
+                let trimmedNick = activePlayer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedNick.isEmpty, ShellPlayerValidation.isValidNickname(trimmedNick),
+                   envOverrides["DM_NICK"] == nil, env["DM_NICK"] == nil {
+                    env["DM_NICK"] = trimmedNick
+                }
+            }
         }
         return env
     }

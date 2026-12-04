@@ -89,13 +89,16 @@ struct SaveDeviceTransferSection: View {
         .onChange(of: saveSettings.revision) { _ in
             guard let game else { return }
             let resolved = resolvedMacSave(for: game)
+            let slot = model.template.userSlot
+            let effectiveMacSave = slot > 1 ? AccountUsersRegistry.saveFolder(base: resolved.save, slot: slot) : resolved.save
             let updated = SaveTransfer(
                 titleID: game.titleID,
-                macSave: resolved.save,
-                legacySave: resolved.legacy,
+                macSave: effectiveMacSave,
+                legacySave: slot == 1 ? resolved.legacy : nil,
                 device: model.template.device,
                 bundle: model.template.bundle,
-                devicectl: model.template.devicectl
+                devicectl: model.template.devicectl,
+                userSlot: slot
             )
             model.updateTemplate(updated)
         }

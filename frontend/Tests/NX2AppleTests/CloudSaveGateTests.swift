@@ -256,6 +256,26 @@ private final class FakeFetch: CloudFileFetching, @unchecked Sendable {
         XCTAssertFalse(CloudSaveStart.takesChoice(app: root.appendingPathComponent("Hades.app").path))
     }
 
+    func testSecondaryDmUserRoutesToSlotFolderAndArchiveWithoutDeviceSave() throws {
+        let app = root.appendingPathComponent("HadesUser2.app")
+        let macOS = app.appendingPathComponent("Contents/MacOS")
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        for exe in ["nxnative", "dmhost"] {
+            try FileManager.default.createSymbolicLink(at: macOS.appendingPathComponent(exe), withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+        }
+        let info: [String: Any] = ["DMTitleID": titleID, "CFBundleExecutable": "nxnative", "CFBundleIdentifier": "test.user2", "DMSaveSyncChoice": 1]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let cloudRoot = root.appendingPathComponent("Cloud")
+        let game = LibraryGame(titleID: titleID, name: "Hades", appPath: app.path)
+        let plan = try XCTUnwrap(CloudSaveStart.plan(
+            for: game,
+            environment: ["DM_SAVE": save.path, "DM_SAVE_SYNC": cloudRoot.path, "DM_USER": "2"]
+        ))
+        XCTAssertFalse(plan.includeDevice)
+        XCTAssertEqual(plan.save.path, save.path + "_user2")
+        XCTAssertEqual(plan.cloudFile.lastPathComponent, "save_user2.dmsync")
+    }
+
     // ---- an app nxkit built: nxkit-host --save-sync-report answers ----
 
     /// A stand-in for nxkit-host: prints `line` and exits with `status`, and keeps the environment it ran with beside it.

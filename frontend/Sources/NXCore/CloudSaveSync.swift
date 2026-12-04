@@ -62,10 +62,12 @@ package enum CloudSaveSync {
         return Setting(source: .none, value: nil, folder: nil)
     }
 
-    /// `<folder>/<TITLE ID>/save.dmsync`, or `<folder>/save.dmsync` when the folder is the game's own.
-    package static func saveFile(folder: String, titleID: String) -> String {
+    /// `<folder>/<TITLE ID>/save.dmsync` (slot 1) or `save_user<slot>.dmsync` (slots 2...8),
+    /// or `<folder>/<archive>` when the folder is already named after the title ID.
+    package static func saveFile(folder: String, titleID: String, slot: Int = 1) -> String {
         let id = titleID.uppercased()
-        return (folder as NSString).lastPathComponent.uppercased() == id ? folder + "/save.dmsync" : folder + "/" + id + "/save.dmsync"
+        let name = AccountUsersRegistry.cloudArchiveName(slot: slot)
+        return (folder as NSString).lastPathComponent.uppercased() == id ? folder + "/" + name : folder + "/" + id + "/" + name
     }
 
     /// The player's env.txt with its first `DM_SAVE_SYNC` line set to `value`, or the line added at the end when it has none.
@@ -84,10 +86,10 @@ package enum CloudSaveSync {
     /// What the folder holds for the game: a notice before the first play, so a wrong folder shows (#490).
     package enum FolderCheck: Equatable { case missing, noSave, hasSave(Date?) }
 
-    package static func check(folder: String, titleID: String, fm: FileManager = .default) -> FolderCheck {
+    package static func check(folder: String, titleID: String, slot: Int = 1, fm: FileManager = .default) -> FolderCheck {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else { return .missing }
-        let file = saveFile(folder: folder, titleID: titleID)
+        let file = saveFile(folder: folder, titleID: titleID, slot: slot)
         guard fm.fileExists(atPath: file) else { return .noSave }
         return .hasSave((try? fm.attributesOfItem(atPath: file))?[.modificationDate] as? Date)
     }

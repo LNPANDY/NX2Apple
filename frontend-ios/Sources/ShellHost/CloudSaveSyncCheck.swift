@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import ShellUI
 
 /// Pre-launch cloud save inspection, backup creation and backup restoration for `ShellHost`, matching the binary format and
 /// three-way comparison rules of `engine/dm/host/save_sync.c`.
@@ -125,22 +126,24 @@ public enum CloudSaveSyncCheck {
 
     // MARK: - Paths & `.sync` base
 
-    public static func saveURL(in appFolder: URL) -> URL {
-        appFolder.appendingPathComponent("save", isDirectory: true)
+    public static func saveURL(in appFolder: URL, slot: Int = 1) -> URL {
+        appFolder.appendingPathComponent(ShellPlayerValidation.saveFolderName(slot: slot), isDirectory: true)
     }
 
-    public static func backupsRoot(in appFolder: URL) -> URL {
-        appFolder.appendingPathComponent("save-backups", isDirectory: true)
+    public static func backupsRoot(in appFolder: URL, slot: Int = 1) -> URL {
+        appFolder.appendingPathComponent(ShellPlayerValidation.saveFolderName(slot: slot) + "-backups", isDirectory: true)
     }
 
-    /// Mirrors `cloud_file` in `save_sync.c`: `<folder>/save.dmsync` when `folder` is already named `<titleID>`, else `<folder>/<TITLEID>/save.dmsync`.
-    public static func cloudFileURL(folder: URL, titleID: String) -> URL {
+    /// Mirrors `cloud_path_user` in `save_sync.c`: `<folder>/save.dmsync` (slot 1) or `save_user<slot>.dmsync` (slots 2...8),
+    /// under `<folder>/<TITLEID>/` unless `folder` is already named `<TITLEID>`.
+    public static func cloudFileURL(folder: URL, titleID: String, slot: Int = 1) -> URL {
         let upper = titleID.uppercased()
+        let fileName = ShellPlayerValidation.cloudArchiveName(slot: slot)
         if folder.lastPathComponent.caseInsensitiveCompare(upper) == .orderedSame {
-            return folder.appendingPathComponent("save.dmsync", isDirectory: false)
+            return folder.appendingPathComponent(fileName, isDirectory: false)
         }
         return folder.appendingPathComponent(upper, isDirectory: true)
-            .appendingPathComponent("save.dmsync", isDirectory: false)
+            .appendingPathComponent(fileName, isDirectory: false)
     }
 
     public static func base(save: URL) -> String? {
@@ -185,12 +188,13 @@ public enum CloudSaveSyncCheck {
     /// Inspects the cloud folder and local save off the main actor. Triggers download of an undownloaded `.save.dmsync.icloud`
     /// placeholder with a bounded wait so launch never hangs indefinitely.
     public static func inspect(cloudFolder: URL, titleID: String, appFolder: URL,
+                               slot: Int = 1,
                                downloadTimeout: TimeInterval = 4.0,
                                fileManager fm: FileManager = .default) -> Report {
-        let save = saveURL(in: appFolder)
-        let local = localSave(save: save) ?? .empty
+        let save = saveURL(in: appFolder, slot: slot)
+        let local = localSave(save: save, includeDevice: slot == 1) ?? .empty
         let baseHash = base(save: save)
-        let cloudFile = cloudFileURL(folder: cloudFolder, titleID: titleID)
+        let cloudFile = cloudFileURL(folder: cloudFolder, titleID: titleID, slot: slot)
 
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: cloudFolder.path, isDirectory: &isDir), isDir.boolValue else {
@@ -241,9 +245,11 @@ public enum CloudSaveSyncCheck {
     /// - `.local`: unpacks the verified cloud archive into `save-backups/<timestamp> cloud` so it is never lost, updates `save.sync`
     ///   to the cloud hash so `save_sync.c` pushes local without duplicating the backup, and returns `DM_SAVE_SYNC_CHOICE=local:<hash>`.
     /// - `.offline`: leaves local and cloud untouched and returns `DM_SAVE_SYNC_CHOICE=offline`.
-    public static func applyChoice(_ choice: Choice, report: Report, appFolder: URL, now: Date = Date(),
+    public static func applyChoice(_ choice: Choice, report: Report, appFolder: URL, slot: Int = 1, now: Date = Date(),
                                    fileManager fm: FileManager = .default) throws -> [String: String] {
-        let save = saveURL(in: appFolder)
+        let save = saveURL(in: appFolder, slot: slot)
+        let includeDevice = slot == 1
+        let folders = includeDevice ? saveFolders : ["save"]
         switch choice {
         case .offline:
             return choiceEnvironment(.offline, cloud: nil)
@@ -252,33 +258,33 @@ public enum CloudSaveSyncCheck {
             guard let cloud = report.cloud, let cloudHash = cloud.hash, !cloudHash.isEmpty else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            let staging = appFolder.appendingPathComponent("save.sync-stage-\(UUID().uuidString)", isDirectory: true)
+            let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).sync-stage-\(UUID().uuidString)", isDirectory: true)
             defer { try? fm.removeItem(at: staging) }
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             guard let unpacked = readArchive(at: report.cloudFileURL, into: staging),
                   unpacked.hash == cloudHash else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            if hasLocalSaveEntries(in: appFolder) {
-                _ = try backupLocalSave(in: appFolder, now: now, fileManager: fm)
+            if hasLocalSaveEntries(in: appFolder, slot: slot) {
+                _ = try backupLocalSave(in: appFolder, slot: slot, now: now, fileManager: fm)
             }
-            try replaceSaveFolders(in: appFolder, from: staging, fileManager: fm)
+            try replaceSaveFolders(in: appFolder, from: staging, slot: slot, fileManager: fm)
             _ = writeBase(save: save, hash: cloudHash)
             return choiceEnvironment(.cloud, cloud: cloud)
 
         case .local:
             if let cloud = report.cloud, let cloudHash = cloud.hash, !cloudHash.isEmpty,
                fm.fileExists(atPath: report.cloudFileURL.path) {
-                let staging = appFolder.appendingPathComponent("save.sync-stage-\(UUID().uuidString)", isDirectory: true)
+                let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).sync-stage-\(UUID().uuidString)", isDirectory: true)
                 defer { try? fm.removeItem(at: staging) }
                 try fm.createDirectory(at: staging, withIntermediateDirectories: true)
                 guard let unpacked = readArchive(at: report.cloudFileURL, into: staging),
                       unpacked.hash == cloudHash else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
-                let backupDir = try makeBackupDirectory(in: appFolder, side: "cloud", now: now, fileManager: fm)
+                let backupDir = try makeBackupDirectory(in: appFolder, slot: slot, side: "cloud", now: now, fileManager: fm)
                 do {
-                    for folder in saveFolders {
+                    for folder in folders {
                         let src = staging.appendingPathComponent(folder, isDirectory: true)
                         if fm.fileExists(atPath: src.path) {
                             try fm.moveItem(at: src, to: backupDir.appendingPathComponent(folder, isDirectory: true))
@@ -296,11 +302,12 @@ public enum CloudSaveSyncCheck {
 
     // MARK: - Local save scanning & packing (`ss_scan` / `ss_pack`)
 
-    public static func localSave(save: URL) -> Save? {
+    public static func localSave(save: URL, includeDevice: Bool = true) -> Save? {
         var sha = SHA256()
         var files = 0
         var newest: Int64 = 0
-        for (index, folder) in saveFolders.enumerated() {
+        let folders = includeDevice ? saveFolders : ["save"]
+        for (index, folder) in folders.enumerated() {
             let dir = index == 0 ? save.path : save.path + "_device"
             guard hasEntries(dir) else { continue }
             guard walk(dir, folder, { abs, rel, st in
@@ -341,9 +348,10 @@ public enum CloudSaveSyncCheck {
         return Save(hash: hash, saved: newest > 0 ? Date(timeIntervalSince1970: TimeInterval(newest)) : nil)
     }
 
-    /// Packs `<save>` and `<save>_device` into a `DMSYNC1` archive matching `ss_pack` in `save_sync.c`.
+    /// Packs `<save>` (and `<save>_device` when `includeDevice` is true) into a `DMSYNC1` archive matching `ss_pack` in `save_sync.c`.
     @discardableResult
     public static func packSave(save: URL, titleID: String, device: String = "iPhone", to destination: URL,
+                                includeDevice: Bool = true,
                                 fileManager fm: FileManager = .default) -> Save? {
         try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fm.removeItem(at: destination)
@@ -355,10 +363,11 @@ public enum CloudSaveSyncCheck {
         var files = 0
         var newest: Int64 = 0
         var failed = false
+        let folders = includeDevice ? saveFolders : ["save"]
 
         do {
             try out.write(contentsOf: Data(repeating: 0, count: headerBytes))
-            for (index, folder) in saveFolders.enumerated() {
+            for (index, folder) in folders.enumerated() {
                 let dir = index == 0 ? save.path : save.path + "_device"
                 guard hasEntries(dir) else { continue }
                 let ok = walk(dir, folder) { abs, rel, st in
@@ -608,14 +617,14 @@ public enum CloudSaveSyncCheck {
 
     // MARK: - Local backup listing & restoration (`save-backups/`)
 
-    /// Returns the newest restorable backup in `<appFolder>/save-backups/`, or nil when none exists.
-    public static func latestBackup(in appFolder: URL, fileManager fm: FileManager = .default) -> BackupInfo? {
-        listBackups(in: appFolder, fileManager: fm).first
+    /// Returns the newest restorable backup in `<appFolder>/<save>-backups/`, or nil when none exists.
+    public static func latestBackup(in appFolder: URL, slot: Int = 1, fileManager fm: FileManager = .default) -> BackupInfo? {
+        listBackups(in: appFolder, slot: slot, fileManager: fm).first
     }
 
-    /// Lists restorable backups under `<appFolder>/save-backups/` newest-first.
-    public static func listBackups(in appFolder: URL, fileManager fm: FileManager = .default) -> [BackupInfo] {
-        let root = backupsRoot(in: appFolder)
+    /// Lists restorable backups under `<appFolder>/<save>-backups/` newest-first.
+    public static func listBackups(in appFolder: URL, slot: Int = 1, fileManager fm: FileManager = .default) -> [BackupInfo] {
+        let root = backupsRoot(in: appFolder, slot: slot)
         guard let names = namesInByteOrder(root.path) else { return [] }
         var backups: [BackupInfo] = []
         for name in names where !name.hasPrefix(".") {
@@ -628,45 +637,47 @@ public enum CloudSaveSyncCheck {
         return backups.reversed()
     }
 
-    /// Restores the latest backup in `<appFolder>/save-backups/`:
-    /// 1. Stages a clean copy of the chosen backup first (verifying it is readable before touching current saves).
-    /// 2. Backs up any non-empty current local save into `save-backups/<timestamp> local` (protecting the source backup from pruning).
-    /// 3. Atomically replaces `save` and `save_device` with full cleanup and rollback on any failure.
-    /// 4. Clears `save.sync` so the next cloud launch compares fairly instead of letting cloud silently overwrite the restored save.
-    public static func restoreLatestBackup(in appFolder: URL, now: Date = Date(),
+    public static func restoreLatestBackup(in appFolder: URL, slot: Int = 1, now: Date = Date(),
                                            fileManager fm: FileManager = .default) throws -> BackupInfo {
-        guard let chosen = latestBackup(in: appFolder, fileManager: fm) else {
+        guard let chosen = latestBackup(in: appFolder, slot: slot, fileManager: fm) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        try restoreBackup(chosen, in: appFolder, now: now, fileManager: fm)
+        try restoreBackup(chosen, in: appFolder, slot: slot, now: now, fileManager: fm)
         return chosen
     }
 
-    public static func restoreBackup(_ backup: BackupInfo, in appFolder: URL, now: Date = Date(),
+    public static func restoreBackup(_ backup: BackupInfo, in appFolder: URL, slot: Int = 1, now: Date = Date(),
                                      fileManager fm: FileManager = .default) throws {
         guard backupHasSavePayload(backup.url) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let staging = appFolder.appendingPathComponent("save.restore-stage-\(UUID().uuidString)", isDirectory: true)
+        let save = saveURL(in: appFolder, slot: slot)
+        let folders = slot == 1 ? saveFolders : ["save"]
+        let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).restore-stage-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: staging) }
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        for folder in saveFolders {
+        for folder in folders {
             let src = backup.url.appendingPathComponent(folder, isDirectory: true)
             if hasEntries(src.path) {
                 try fm.copyItem(at: src, to: staging.appendingPathComponent(folder, isDirectory: true))
             }
         }
-        if hasLocalSaveEntries(in: appFolder) {
-            _ = try backupLocalSave(in: appFolder, now: now, protectedNames: [backup.name], fileManager: fm)
+        if hasLocalSaveEntries(in: appFolder, slot: slot) {
+            _ = try backupLocalSave(in: appFolder, slot: slot, now: now, protectedNames: [backup.name], fileManager: fm)
         }
-        try replaceSaveFolders(in: appFolder, from: staging, fileManager: fm)
-        clearBase(save: saveURL(in: appFolder))
+        try replaceSaveFolders(in: appFolder, from: staging, slot: slot, fileManager: fm)
+        clearBase(save: save)
     }
 
     // MARK: - Atomic folder swap & backup helpers
 
-    private static func hasLocalSaveEntries(in appFolder: URL) -> Bool {
-        saveFolders.contains { hasEntries(appFolder.appendingPathComponent($0, isDirectory: true).path) }
+    private static func targetFolder(_ folder: String, in appFolder: URL, slot: Int) -> URL {
+        folder == "save" ? saveURL(in: appFolder, slot: slot) : appFolder.appendingPathComponent(folder, isDirectory: true)
+    }
+
+    private static func hasLocalSaveEntries(in appFolder: URL, slot: Int = 1) -> Bool {
+        let folders = slot == 1 ? saveFolders : ["save"]
+        return folders.contains { hasEntries(targetFolder($0, in: appFolder, slot: slot).path) }
     }
 
     private static func backupHasSavePayload(_ dir: URL) -> Bool {
@@ -674,13 +685,14 @@ public enum CloudSaveSyncCheck {
     }
 
     @discardableResult
-    static func backupLocalSave(in appFolder: URL, now: Date, protectedNames: Set<String> = [],
+    static func backupLocalSave(in appFolder: URL, slot: Int = 1, now: Date, protectedNames: Set<String> = [],
                                 fileManager fm: FileManager = .default) throws -> URL {
-        let backupDir = try makeBackupDirectory(in: appFolder, side: "local", now: now,
+        let backupDir = try makeBackupDirectory(in: appFolder, slot: slot, side: "local", now: now,
                                                 protectedNames: protectedNames, fileManager: fm)
+        let folders = slot == 1 ? saveFolders : ["save"]
         do {
-            for folder in saveFolders {
-                let src = appFolder.appendingPathComponent(folder, isDirectory: true)
+            for folder in folders {
+                let src = targetFolder(folder, in: appFolder, slot: slot)
                 if hasEntries(src.path) {
                     try fm.copyItem(at: src, to: backupDir.appendingPathComponent(folder, isDirectory: true))
                 }
@@ -692,55 +704,53 @@ public enum CloudSaveSyncCheck {
         }
     }
 
-    /// Replaces `appFolder/save` and `appFolder/save_device` from `stagedRoot` with unconditional partial-target cleanup and
-    /// rollback on both initial install (no prior save) and overwrite (existing save).
-    static func replaceSaveFolders(in appFolder: URL, from stagedRoot: URL, fileManager fm: FileManager = .default) throws {
+    /// Replaces the slot's committed save folder(s) from `stagedRoot` with unconditional partial-target cleanup and rollback.
+    static func replaceSaveFolders(in appFolder: URL, from stagedRoot: URL, slot: Int = 1, fileManager fm: FileManager = .default) throws {
         try fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
-        let rollbackRoot = appFolder.appendingPathComponent("save.rollback-\(UUID().uuidString)", isDirectory: true)
+        let mainSave = saveURL(in: appFolder, slot: slot)
+        let folders = slot == 1 ? saveFolders : ["save"]
+        let rollbackRoot = appFolder.appendingPathComponent("\(mainSave.lastPathComponent).rollback-\(UUID().uuidString)", isDirectory: true)
         var movedOld: [String] = []
         defer { try? fm.removeItem(at: rollbackRoot) }
 
         do {
             try fm.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
-            for folder in saveFolders {
-                let target = appFolder.appendingPathComponent(folder, isDirectory: true)
+            for folder in folders {
+                let target = targetFolder(folder, in: appFolder, slot: slot)
                 if fm.fileExists(atPath: target.path) {
                     let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
                     try fm.moveItem(at: target, to: backup)
                     movedOld.append(folder)
                 }
             }
-            for folder in saveFolders {
+            for folder in folders {
                 let incoming = stagedRoot.appendingPathComponent(folder, isDirectory: true)
-                let target = appFolder.appendingPathComponent(folder, isDirectory: true)
+                let target = targetFolder(folder, in: appFolder, slot: slot)
                 if fm.fileExists(atPath: incoming.path) {
                     try fm.moveItem(at: incoming, to: target)
                 }
             }
-            // Match engine folder invariant: `<appFolder>/save` exists even when only `save_device` had files.
-            let mainSave = saveURL(in: appFolder)
             if !fm.fileExists(atPath: mainSave.path) {
                 try fm.createDirectory(at: mainSave, withIntermediateDirectories: true)
             }
         } catch {
-            // Unconditionally remove any half-moved target directories first, then restore prior folders when present.
-            for folder in saveFolders {
-                let target = appFolder.appendingPathComponent(folder, isDirectory: true)
+            for folder in folders {
+                let target = targetFolder(folder, in: appFolder, slot: slot)
                 try? fm.removeItem(at: target)
             }
             for folder in movedOld {
                 let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
-                let target = appFolder.appendingPathComponent(folder, isDirectory: true)
+                let target = targetFolder(folder, in: appFolder, slot: slot)
                 try? fm.moveItem(at: backup, to: target)
             }
             throw error
         }
     }
 
-    private static func makeBackupDirectory(in appFolder: URL, side: String, now: Date,
+    private static func makeBackupDirectory(in appFolder: URL, slot: Int = 1, side: String, now: Date,
                                             protectedNames: Set<String> = [],
                                             fileManager fm: FileManager) throws -> URL {
-        let root = backupsRoot(in: appFolder)
+        let root = backupsRoot(in: appFolder, slot: slot)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let stamp = backupTimestamp(now)
         var candidateName = "\(stamp) \(side)"

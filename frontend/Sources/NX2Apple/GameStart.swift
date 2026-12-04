@@ -10,6 +10,7 @@ import NXLauncher
 enum GameStart {
     @MainActor static func environment(for game: LibraryGame, library: GameLibrary, controls: ControlLayout, repo: String,
                                        labels: (String) -> String, lang: Lang = Lang.initial(), fullscreen: Bool = false, player: PlayerProfile? = nil,
+                                       allPlayers: [PlayerProfile]? = nil,
                                        saves: (global: SaveGlobalSettings, game: SaveGameOverride)? = nil,
                                        sticks: StickDeadzoneSettings? = nil, homeMenu: Bool = false, launcherBundleID: String? = Bundle.main.bundleIdentifier,
                                        screen: NSScreen? = NSApp?.keyWindow?.screen ?? NSScreen.main,
@@ -63,8 +64,16 @@ enum GameStart {
                 environment.merge(saveEnv) { $1 }
                 base = save.path
             }
-            // The player's own save folder (PlayerProfile.swift); the default player adds nothing, so their saves stay where they were
+            // Native multi-user sync + legacy save migration for nxnative (`DM_USER` + `<DM_SAVE>.users`);
+            // non-DmSaveEngine engines keep per-player isolated save folders.
             if let player {
+                if engine is DmSaveEngine {
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(
+                        baseSave: base,
+                        profiles: allPlayers ?? [player],
+                        active: player
+                    )
+                }
                 let playerEnv = player.environment(base: base, existing: environment, engine: engine)
                 if let save = playerEnv[engine.saveKey] { try? FileManager.default.createDirectory(atPath: save, withIntermediateDirectories: true) }
                 environment.merge(playerEnv) { $1 }

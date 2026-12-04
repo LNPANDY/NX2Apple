@@ -107,7 +107,7 @@ struct StickDeadzoneCard: View {
                 .opacity(settings.custom ? 1 : 0.45)
             Text("\(percent)%").font(DS.Font.bodyStrong).monospacedDigit().foregroundStyle(.secondary)
                 .frame(width: 44, alignment: .trailing)
-            StickVisualizer(input: input, percent: settings.custom ? percent : 0)
+            StickVisualizer(input: input, percent: settings.custom ? percent : 10)
                 .accessibilityLabel(title)
         }
         .padding(.horizontal, 18).padding(.vertical, 13)

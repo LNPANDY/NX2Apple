@@ -500,6 +500,12 @@ public struct ShellActions {
     public var onClearShellCloud: () -> Void
     public var onGlobalPadMapChange: (String, String) -> Void
     public var onGlobalPadMapReset: () -> Void
+    public var onGlobalKeyMapChange: (String, String) -> Void
+    public var onGlobalKeyMapReset: () -> Void
+    public var onSelectPlayer: (Int) -> Void
+    public var onCreatePlayer: (String) -> Bool
+    public var onRenamePlayer: (Int, String) -> Bool
+    public var onRemovePlayer: (Int) -> Void
     /// The button test opened (true) or closed: the host sends `PadSnapshot`s only in between.
     public var onButtonTest: (Bool) -> Void
     /// Toggles `DM_PAD_MERGE` so every connected controller and touch controls drive player 1 together.
@@ -605,7 +611,14 @@ public struct ShellActions {
                 onUseShellCloud: @escaping (String) -> Void = { _ in }, onClearShellData: @escaping () -> Void = {},
                 onClearShellCloud: @escaping () -> Void = {},
                 onGlobalPadMapChange: @escaping (String, String) -> Void = { _, _ in },
-                onGlobalPadMapReset: @escaping () -> Void = {}, onButtonTest: @escaping (Bool) -> Void = { _ in },
+                onGlobalPadMapReset: @escaping () -> Void = {},
+                onGlobalKeyMapChange: @escaping (String, String) -> Void = { _, _ in },
+                onGlobalKeyMapReset: @escaping () -> Void = {},
+                onSelectPlayer: @escaping (Int) -> Void = { _ in },
+                onCreatePlayer: @escaping (String) -> Bool = { _ in false },
+                onRenamePlayer: @escaping (Int, String) -> Bool = { _, _ in false },
+                onRemovePlayer: @escaping (Int) -> Void = { _ in },
+                onButtonTest: @escaping (Bool) -> Void = { _ in },
                 onPadMergeChange: @escaping (Bool) -> Void = { _ in },
                 onRestoreSaveBackup: @escaping (String) -> Void = { _ in },
                 onDeleteGame: @escaping (String, Bool) -> Void = { _, _ in },
@@ -660,6 +673,12 @@ public struct ShellActions {
         self.onClearShellCloud = onClearShellCloud
         self.onGlobalPadMapChange = onGlobalPadMapChange
         self.onGlobalPadMapReset = onGlobalPadMapReset
+        self.onGlobalKeyMapChange = onGlobalKeyMapChange
+        self.onGlobalKeyMapReset = onGlobalKeyMapReset
+        self.onSelectPlayer = onSelectPlayer
+        self.onCreatePlayer = onCreatePlayer
+        self.onRenamePlayer = onRenamePlayer
+        self.onRemovePlayer = onRemovePlayer
         self.onButtonTest = onButtonTest
         self.onPadMergeChange = onPadMergeChange
         self.onRestoreSaveBackup = onRestoreSaveBackup

@@ -40,6 +40,9 @@ public struct LibraryView: View {
     public let activityLog: ActivityLogSnapshot
     public let controllers: [ControllerInfo]
     public let globalPadMap: PadMap
+    public let globalKeyMap: KeyMap
+    public let players: [ShellPlayerProfile]
+    public let activePlayerSlot: Int
     public let padMerge: Bool
     /// The controller's state while the button test is open, from the host.
     public let padSnapshot: PadSnapshot?
@@ -66,6 +69,7 @@ public struct LibraryView: View {
     @State var shellSettingsOpen: Bool
     @State var activityLogOpen: Bool
     @State var controllersOpen: Bool
+    @State var playersOpen: Bool = false
     /// The game whose How to fix or How to update explanation is open.
     @State var helpGameID: String?
     /// The game whose save-backup restore confirmation is open, and its backup timestamp label.
@@ -96,6 +100,8 @@ public struct LibraryView: View {
     @State var choice: ChoiceRequest?
     /// The button-mapping card, while open.
     @State var padMapping: PadMappingState?
+    /// The keyboard-mapping card, while open.
+    @State var keyMapping: KeyMappingState?
     @State var buttonTestOpen: Bool
     /// The touch controls' layout editor, while open (over the shell settings).
     @State var touchLayout: TouchLayoutEditorModel?
@@ -126,7 +132,10 @@ public struct LibraryView: View {
     public init(games: [GameDetail], controllers: [ControllerInfo] = [], actions: ShellActions = ShellActions(),
                 input: ShellInputLog = ShellInputLog(), initialSelection: String? = nil, initialDetailOpen: Bool = false,
                 initialControllersOpen: Bool = false, initialShellSettingsOpen: Bool = false, initialFocusVisible: Bool = false,
-                globalPadMap: PadMap = PadMap(), padMerge: Bool = false, padSnapshot: PadSnapshot? = nil,
+                globalPadMap: PadMap = PadMap(), globalKeyMap: KeyMap = KeyMap(),
+                players: [ShellPlayerProfile] = [ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: "")],
+                activePlayerSlot: Int = 1,
+                padMerge: Bool = false, padSnapshot: PadSnapshot? = nil,
                 signingWarning: SigningWarning? = nil, onDismissSigningWarning: @escaping () -> Void = {},
                 bundleIDMismatch: BundleIDMismatchWarning? = nil,
                 sideloadCertificate: SideloadCertificateSummary? = nil,
@@ -141,6 +150,9 @@ public struct LibraryView: View {
         self.activityLog = activityLog
         self.controllers = controllers
         self.globalPadMap = globalPadMap
+        self.globalKeyMap = globalKeyMap
+        self.players = players.isEmpty ? [ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: "")] : players
+        self.activePlayerSlot = activePlayerSlot
         self.padMerge = padMerge
         self.padSnapshot = padSnapshot
         self.signingWarning = signingWarning
@@ -241,14 +253,14 @@ public struct LibraryView: View {
                         coverCropModal(session)
                     }
                     #endif
-                    .presentationSizing(LauncherMenuSizing(mapping: padMapping != nil))
+                    .presentationSizing(LauncherMenuSizing(mapping: padMapping != nil || keyMapping != nil))
                     .presentationDetents(horizontalDivision ? [.medium, .large] : [.large])
                     .presentationCompactAdaptation(divisionAxis == nil ? .automatic : .sheet)
                     .presentationDragIndicator(.visible)
                     .presentationBackground(ShellPalette.background)
                     .presentationContentInteraction(touchLayout != nil ? .scrolls : .automatic)
                     .interactiveDismissDisabled(touchLayout != nil)
-                    .modifier(MenuPlacement(divided: divisionAxis == .vertical, secondary: controllersOpen || shellSettingsOpen || activityLogOpen))
+                    .modifier(MenuPlacement(divided: divisionAxis == .vertical, secondary: controllersOpen || shellSettingsOpen || activityLogOpen || playersOpen))
                     .alert(
                         Text(verbatim: noticeTitle),
                         isPresented: Binding(
@@ -268,7 +280,7 @@ public struct LibraryView: View {
                     } message: {
                         Text(menuShowsNotice ? (notice ?? "") : (saveFeedbackMessage ?? ""))
                     }
-                    .modifier(ShellKeyboardNavigation(active: touchLayout == nil && padMapping?.row == nil && coverCropInSheetSession == nil && !childModalPresented && !menuShowsNotice && saveFeedbackMessage == nil) { handle($0, from: .keyboard) })
+                    .modifier(ShellKeyboardNavigation(active: touchLayout == nil && padMapping?.row == nil && keyMapping?.row == nil && coverCropInSheetSession == nil && !childModalPresented && !menuShowsNotice && saveFeedbackMessage == nil) { handle($0, from: .keyboard) })
             }
 
             .environment(\.shellOpenTouchLayout, { openTouchLayout(whole, insets) })
@@ -289,6 +301,7 @@ public struct LibraryView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: controllersOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: shellSettingsOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: activityLogOpen)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: playersOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: helpGameID)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: restoreBackupGameID)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: saveImportPrompt?.token)
@@ -297,10 +310,13 @@ public struct LibraryView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: deleteGameID)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: choice)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: padMapping)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: keyMapping)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: buttonTestOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: touchLayout != nil)
         .environment(\.shellPickChoice, { request in openChoice(request) })
         .environment(\.shellOpenPadMapping, { id in openPadMapping(id) })
+        .environment(\.shellOpenKeyMapping, { id in openKeyMapping(id) })
+        .environment(\.shellOpenPlayers, { openPlayers() })
         .environment(\.shellOpenButtonTest, { openButtonTest() })
         .environment(\.shellIgnoresPress, { [gate] in gate.isSystemEcho })
         .environment(\.shellShowHelp, { game in openHelp(game.id) })
@@ -372,9 +388,15 @@ public struct LibraryView: View {
         values.filter { $0.frame.width > 1 }
     }
 
+    var activePlayerDisplayName: String {
+        let current = players.first(where: { $0.slot == activePlayerSlot }) ?? players.first
+        guard let current, !current.name.isEmpty else { return ShellStrings.text("Player 1") }
+        return current.name
+    }
+
     var menuPresented: Bool {
-        touchLayout != nil || settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen || cheatsGameID != nil || helpGameID != nil
-            || saveImportPrompt != nil || restoreBackupGameID != nil || homeScreenGameID != nil || deleteGameID != nil || choice != nil || padMapping != nil || buttonTestOpen
+        touchLayout != nil || settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen || playersOpen || cheatsGameID != nil || helpGameID != nil
+            || saveImportPrompt != nil || restoreBackupGameID != nil || homeScreenGameID != nil || deleteGameID != nil || choice != nil || padMapping != nil || keyMapping != nil || buttonTestOpen
     }
 
     var libraryModalPresented: Bool {
@@ -425,6 +447,7 @@ public struct LibraryView: View {
         if buttonTestOpen { closeButtonTest() }
         choice = nil
         padMapping = nil
+        keyMapping = nil
         coverPickerInSheetPresented = false
         coverCropInSheetSession = nil
         helpGameID = nil
@@ -437,7 +460,8 @@ public struct LibraryView: View {
         homeScreenGameID = nil
         cheatsGameID = nil
         deleteGameID = nil
-        let leaving: PanelRetention.Panel? = activityLogOpen ? .activityLog : controllersOpen ? .controllers : shellSettingsOpen ? .shellSettings : nil
+        let leaving: PanelRetention.Panel? = playersOpen ? .players : activityLogOpen ? .activityLog : controllersOpen ? .controllers : shellSettingsOpen ? .shellSettings : nil
+        playersOpen = false
         activityLogOpen = false
         controllersOpen = false
         shellSettingsOpen = false
@@ -484,7 +508,8 @@ public struct LibraryView: View {
                     }
                     GameDetailView(detail: selected, actions: menuActions,
                                    showsPrimaryAction: false,
-                                   showsHeader: false, nativeSections: true)
+                                   showsHeader: false, nativeSections: true,
+                                   activePlayerName: activePlayerDisplayName)
                 }
                 .formStyle(.grouped)
                 .contentMargins(.top, 0, for: .scrollContent)
@@ -531,7 +556,7 @@ public struct LibraryView: View {
                     .buttonStyle(.borderedProminent).tint(ShellPalette.cream).foregroundStyle(.black)
             }
         }
-        if settingsOpen, !controllersOpen, !shellSettingsOpen, !activityLogOpen, let selected {
+        if settingsOpen, !controllersOpen, !shellSettingsOpen, !activityLogOpen, !playersOpen, let selected {
             ToolbarItem(placement: .primaryAction) {
                 toolbarButton(selected.game.state.actionTitle, selected.game.state.actionSymbol, "state.action", "set.play") { primary(selected, fromSettings: true) }
                     .labelStyle(.iconOnly)
@@ -581,6 +606,44 @@ public struct LibraryView: View {
             .sharedBackgroundVisibility(.hidden)
         }
 
+        if !games.isEmpty || players.count > 1 {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ForEach(players) { profile in
+                        let name = profile.name.isEmpty ? ShellStrings.text("Player 1") : profile.name
+                        Button {
+                            if !fromSystemEcho { actions.onSelectPlayer(profile.slot) }
+                        } label: {
+                            if profile.slot == activePlayerSlot {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button {
+                        if !fromSystemEcho { openPlayers() }
+                    } label: {
+                        Label(ShellStrings.text("Manage players…"), systemImage: "person.2")
+                    }
+                } label: {
+                    if players.count > 1 || activePlayerSlot != 1 {
+                        Label(activePlayerDisplayName, systemImage: "person.crop.circle")
+                            .labelStyle(.titleAndIcon)
+                    } else {
+                        Label(ShellStrings.text("Players"), systemImage: "person.crop.circle")
+                    }
+                }
+                .accessibilityLabel(ShellStrings.text("Players") + ", " + activePlayerDisplayName)
+                .accessibilityIdentifier("players.picker")
+                .shellTarget("lib.players", radius: 22) { openPlayers() }
+                .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.players", action: openPlayers))
+                .disabled(menuPresented).accessibilityHidden(menuPresented)
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
+
         if let item = libraryActions.first(where: { $0.id == "activityLog.open" }) {
             ToolbarItem(placement: .primaryAction) {
                 toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
@@ -610,6 +673,9 @@ public struct LibraryView: View {
 
     var rootMenuToolbarActions: [ToolbarAction] {
         guard hasRootMenu else { return toolbarActions }
+        if playersOpen && !settingsOpen && !controllersOpen && !shellSettingsOpen && !activityLogOpen {
+            return [.init(title: "Close", symbol: "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
+        }
         if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
         if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
         if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
@@ -623,6 +689,10 @@ public struct LibraryView: View {
             return [.init(title: "Controllers", symbol: "chevron.left", id: "buttonTest.close", target: "test.close", placement: .close, action: closeButtonTest)]
         case .padMapping:
             return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
+        case .keyMapping:
+            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
+        case .players:
+            return [.init(title: "Back", symbol: "chevron.left", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
         case .choice:
             return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)]
         case .help:
@@ -641,6 +711,9 @@ public struct LibraryView: View {
         if padMapping != nil {
             return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
         }
+        if keyMapping != nil {
+            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
+        }
         if choice != nil { return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)] }
         if touchLayout != nil {
             return [.init(title: "Cancel", symbol: "xmark", id: "touchLayout.back", target: "lay.back", placement: .close, action: closeTouchLayout),
@@ -652,6 +725,10 @@ public struct LibraryView: View {
         if homeScreenGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "homeScreen.close", target: "hsc.close", placement: .close, action: closeHomeScreen)] }
         if restoreBackupGameID != nil { return [] }
         if deleteGameID != nil { return [] }
+        if playersOpen {
+            let pushed = settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen
+            return [.init(title: pushed ? "Back" : "Close", symbol: pushed ? "chevron.left" : "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
+        }
         if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
         if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
         if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
@@ -661,6 +738,9 @@ public struct LibraryView: View {
 
     var libraryActions: [ToolbarAction] {
         var items: [ToolbarAction] = []
+        if !games.isEmpty || players.count > 1 {
+            items.append(.init(title: "Players", symbol: "person.crop.circle", id: "players.picker", target: "lib.players", placement: .actions, action: openPlayers))
+        }
         items.append(.init(title: "Activity log", symbol: "chart.bar.xaxis", id: "activityLog.open", target: "lib.activityLog", placement: .actions, action: openActivityLog))
         items.append(.init(title: "Controllers", symbol: controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill", id: "controllers.open", target: "lib.controllers", placement: .actions, action: openControllers))
         items.append(.init(title: "Settings", symbol: "gearshape", id: "shellSettings.open", target: "lib.shellSettings", placement: .actions, action: openShellSettings))
@@ -686,6 +766,7 @@ public struct LibraryView: View {
         if activeCoverCrop != nil { prefix = "crp." }
         else if buttonTestOpen { prefix = "test." }
         else if padMapping != nil { prefix = "map." }
+        else if keyMapping != nil { prefix = "kmap." }
         else if choice != nil { prefix = "pick." }
         else if touchLayout != nil { prefix = "lay." }
         else if cheatsGameID != nil { prefix = "cht." }
@@ -694,6 +775,7 @@ public struct LibraryView: View {
         else if restoreBackupGameID != nil { prefix = "rst." }
         else if homeScreenGameID != nil { prefix = "hsc." }
         else if deleteGameID != nil { prefix = "del." }
+        else if playersOpen { prefix = "ply." }
         else if activityLogOpen { prefix = "act." }
         else if controllersOpen { prefix = "ctl." }
         else if shellSettingsOpen { prefix = "shs." }

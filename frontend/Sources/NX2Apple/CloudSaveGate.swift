@@ -22,6 +22,8 @@ struct CloudSaveStart: Equatable {
     var environment: [String: String] = [:]
     /// True when the launcher itself runs `CloudSaveNow` pre-launch sync/conflict resolution (e.g. MNG #2375).
     var syncsInLauncher: Bool = false
+    /// User 1 syncs account + device saves; users 2...8 sync account save only (`save_sync.c`).
+    var includeDevice: Bool = true
 
     var backups: URL { URL(fileURLWithPath: save.path + "-backups") }
     var unasked: [String: String] { unaskedChoice.map { [choiceKey: $0] } ?? [:] }
@@ -32,7 +34,8 @@ struct CloudSaveStart: Equatable {
             save: scanned,
             legacySave: scanned == save ? nil : save,
             cloudFile: cloudFile,
-            isDefaultPlayer: true
+            isDefaultPlayer: true,
+            includeDevice: includeDevice
         )
     }
 
@@ -60,17 +63,25 @@ struct CloudSaveStart: Equatable {
             if envSyncValue == "0" { return nil }
             let saves = saves ?? GameCloudSaves(titleID: game.titleID, appPath: game.appPath)
             guard let folder = CloudSaveSync.folder(for: envSyncValue) ?? saves.setting.folder else { return nil }
-            let save = environment[engine.saveKey].map { URL(fileURLWithPath: $0) } ?? mac.save
+            let rootSave = environment[engine.saveKey].map { URL(fileURLWithPath: $0) } ?? mac.save
+            let slot: Int = {
+                guard engine is DmSaveEngine, let raw = environment["DM_USER"], let n = Int(raw), (1...AccountUsersRegistry.maxUsers).contains(n) else { return 1 }
+                return n
+            }()
+            let save = slot > 1 ? AccountUsersRegistry.saveFolder(base: rootSave, slot: slot) : rootSave
+            let includeDevice = slot == 1
             var scanned = save
             if environment[engine.saveKey] == nil,
+               slot == 1,
                let legacy = mac.legacy,
-               CloudSaveCheck.localSave(save: mac.save)?.hash == nil,
-               CloudSaveCheck.localSave(save: legacy)?.hash != nil {
+               CloudSaveCheck.localSave(save: mac.save, includeDevice: true)?.hash == nil,
+               CloudSaveCheck.localSave(save: legacy, includeDevice: true)?.hash != nil {
                 scanned = legacy
             }
             start = CloudSaveStart(titleID: game.titleID, gameName: game.name,
-                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID)),
+                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID, slot: slot)),
                                    save: save, scanned: scanned, takesChoice: engine.takesChoice(app: game.appPath))
+            start.includeDevice = includeDevice
         }
         start.choiceKey = engine.choiceKey
         start.unaskedChoice = engine.unaskedChoice
@@ -184,7 +195,7 @@ enum CloudSaveStep: Equatable {
             if cloud == nil { reason = "The file in the cloud is not a whole save." }
             else if CloudSaveCheck.cloudTitle(file: start.cloudFile).uppercased() != start.titleID.uppercased() { cloud = nil; reason = "The file in the cloud is another game’s save." }
         }
-        let local = CloudSaveCheck.localSave(save: start.scanned)
+        let local = CloudSaveCheck.localSave(save: start.scanned, includeDevice: start.includeDevice)
         return (CloudSaveCheck.decide(local: local ?? .empty, base: CloudSaveCheck.base(save: start.save), cloud: cloud), local, cloud, reason)
     }
 

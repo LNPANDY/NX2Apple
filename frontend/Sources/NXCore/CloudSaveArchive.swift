@@ -33,13 +33,14 @@ package enum CloudSaveArchive {
 
     // MARK: - Packing & atomic `.nosync` cloud write
 
-    /// Packs `save` (`DM_SAVE`) and its `_device` sibling into a `DMSYNC1` archive matching `ss_pack` in `save_sync.c`.
+    /// Packs `save` (`DM_SAVE`) and optionally its `_device` sibling (`includeDevice = true` for user 1) into a `DMSYNC1` archive matching `ss_pack` in `save_sync.c`.
     @discardableResult
     package static func packSave(
         save: URL,
         titleID: String,
         device: String = CloudSaveCheck.currentDeviceModel(),
         to destination: URL,
+        includeDevice: Bool = true,
         fileManager fm: FileManager = .default
     ) -> ArchiveResult? {
         try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -55,10 +56,11 @@ package enum CloudSaveArchive {
         var totalBytes: UInt64 = 0
         var newest: Int64 = 0
         var failed = false
+        let folders = includeDevice ? saveFolders : ["save"]
 
         do {
             try out.write(contentsOf: Data(repeating: 0, count: headerBytes))
-            for (index, folder) in saveFolders.enumerated() {
+            for (index, folder) in folders.enumerated() {
                 let dir = index == 0 ? save.path : save.path + "_device"
                 guard let has = CloudSaveCheck.hasEntriesChecked(dir) else {
                     failed = true
@@ -156,13 +158,14 @@ package enum CloudSaveArchive {
         return nil
     }
 
-    /// Writes `save.dmsync` to the cloud folder atomically via `<cloudFile>.<pid>.nosync` then `rename()`.
+    /// Writes `save.dmsync` (or `save_user<N>.dmsync`) to the cloud folder atomically via `<cloudFile>.<pid>.nosync` then `rename()`.
     @discardableResult
     package static func writeCloudAtomically(
         save: URL,
         titleID: String,
         device: String = CloudSaveCheck.currentDeviceModel(),
         to cloudFile: URL,
+        includeDevice: Bool = true,
         fileManager fm: FileManager = .default
     ) -> ArchiveResult? {
         let dir = cloudFile.deletingLastPathComponent()
@@ -172,7 +175,7 @@ package enum CloudSaveArchive {
             return nil
         }
         let tempURL = URL(fileURLWithPath: "\(cloudFile.path).\(getpid()).nosync")
-        guard let packed = packSave(save: save, titleID: titleID, device: device, to: tempURL, fileManager: fm) else {
+        guard let packed = packSave(save: save, titleID: titleID, device: device, to: tempURL, includeDevice: includeDevice, fileManager: fm) else {
             return nil
         }
         if rename(tempURL.path, cloudFile.path) != 0 {
@@ -371,11 +374,12 @@ package enum CloudSaveArchive {
         folder == "save" ? save : URL(fileURLWithPath: save.path + "_device", isDirectory: true)
     }
 
-    package static func hasLocalSaveEntries(save: URL) -> Bool {
-        saveFolders.contains { CloudSaveCheck.hasEntries(targetFolder($0, save: save).path) }
+    package static func hasLocalSaveEntries(save: URL, includeDevice: Bool = true) -> Bool {
+        let folders = includeDevice ? saveFolders : ["save"]
+        return folders.contains { CloudSaveCheck.hasEntries(targetFolder($0, save: save).path) }
     }
 
-    /// Copies the current local `save` and `save_device` into `<save>-backups/YYYY-MM-DD HH.MM.SS local`.
+    /// Copies the current local `save` (and `save_device` when `includeDevice` is true) into `<save>-backups/YYYY-MM-DD HH.MM.SS local`.
     /// Pruning can be deferred until after atomic swap succeeds so failed pulls never discard older backups.
     @discardableResult
     package static func backupLocalSave(
@@ -384,11 +388,13 @@ package enum CloudSaveArchive {
         side: String = "local",
         prune: Bool = true,
         protectedNames: Set<String> = [],
+        includeDevice: Bool = true,
         fileManager fm: FileManager = .default
     ) throws -> URL {
         let backupDir = try makeBackupDirectory(for: save, side: side, now: now, prune: prune, protectedNames: protectedNames, fileManager: fm)
+        let folders = includeDevice ? saveFolders : ["save"]
         do {
-            for folder in saveFolders {
+            for folder in folders {
                 let src = targetFolder(folder, save: save)
                 if CloudSaveCheck.hasEntries(src.path) {
                     try fm.copyItem(at: src, to: backupDir.appendingPathComponent(folder, isDirectory: true))
@@ -432,16 +438,18 @@ package enum CloudSaveArchive {
         }
     }
 
-    /// Atomically replaces `save` and `save_device` from `stagedRoot/{save,save_device}` on the same volume.
+    /// Atomically replaces `save` (and `save_device` when `includeDevice` is true) from `stagedRoot` on the same volume.
     /// On any failure, unconditionally removes half-written target directories first and then restores prior backups.
     package static func replaceSaveFolders(
         save: URL,
         from stagedRoot: URL,
+        includeDevice: Bool = true,
         fileManager fm: FileManager = .default,
         faultHook: ((String) throws -> Void)? = nil
     ) throws {
         try fm.createDirectory(at: save.deletingLastPathComponent(), withIntermediateDirectories: true)
         let rollbackRoot = URL(fileURLWithPath: save.path + ".rollback-\(UUID().uuidString)", isDirectory: true)
+        let folders = includeDevice ? saveFolders : ["save"]
         var movedOld: [String] = []
         var swappedOK = false
         defer {
@@ -452,7 +460,7 @@ package enum CloudSaveArchive {
 
         do {
             try fm.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
-            for folder in saveFolders {
+            for folder in folders {
                 let target = targetFolder(folder, save: save)
                 if fm.fileExists(atPath: target.path) {
                     let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
@@ -461,7 +469,7 @@ package enum CloudSaveArchive {
                 }
             }
             try faultHook?("afterMoveOld")
-            for folder in saveFolders {
+            for folder in folders {
                 let incoming = stagedRoot.appendingPathComponent(folder, isDirectory: true)
                 let target = targetFolder(folder, save: save)
                 if fm.fileExists(atPath: incoming.path) {
@@ -475,7 +483,7 @@ package enum CloudSaveArchive {
             swappedOK = true
         } catch {
             // Unconditionally clear partial target directories first before restoring any prior saves.
-            for folder in saveFolders {
+            for folder in folders {
                 try? fm.removeItem(at: targetFolder(folder, save: save))
             }
             var restoredAll = true

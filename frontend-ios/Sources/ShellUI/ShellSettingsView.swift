@@ -64,9 +64,12 @@ struct ShellSettingsView: View {
     @Environment(\.shellNativeBars) private var nativeBars
     var store: ShellSettingsStore = .current
     var actions: ShellActions
+    var players: [ShellPlayerProfile] = [ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: "")]
+    var activePlayerSlot: Int = 1
     var sideloadCertificate: SideloadCertificateSummary? = nil
     var bundleIDMismatch: BundleIDMismatchWarning? = nil
     var onOpenActivityLog: (() -> Void)? = nil
+    var onOpenPlayers: (() -> Void)? = nil
     var onClose: () -> Void
     var onModalPresentedChange: ((Bool) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -97,6 +100,30 @@ struct ShellSettingsView: View {
                                 .shellTarget("shs.close", action: onClose)
                         }
                     }.id("shs.top")
+                }
+
+                if let onOpenPlayers {
+                    Section {
+                        Button(action: onOpenPlayers) {
+                            LabeledContent {
+                                HStack(spacing: 6) {
+                                    Text(activePlayerName)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                            } label: {
+                                Label(ShellStrings.text("Players"), systemImage: "person.2")
+                                    .labelStyle(SettingsRowLabelStyle())
+                            }
+                        }
+                        .accessibilityIdentifier("shellSettings.players")
+                        .shellTarget("shs.players", action: onOpenPlayers)
+                    } footer: {
+                        Text(ShellStrings.text("Each player keeps separate saves and cloud sync. Games with an in-game user picker see all players together."))
+                    }
                 }
 
                 if let onOpenActivityLog {
@@ -244,6 +271,74 @@ struct ShellSettingsView: View {
                     .shellTarget("shs.row.\(ShellSettingsRows.showFPS)") {
                         store.storeShowFPS(store.showFPS != true)
                         revision += 1
+                    }
+                    Picker(selection: Binding(get: { store.menuButton }, set: { store.storeMenuButton($0); revision += 1 })) {
+                        Text(ShellStrings.text("Dim")).tag("dim")
+                        Text(ShellStrings.text("Fade")).tag("fade")
+                        Text(ShellStrings.text("Off")).tag("off")
+                    } label: {
+                        Label(ShellStrings.text("Menu button"), systemImage: "ellipsis.circle")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .accessibilityIdentifier("setting.shell.menuButton")
+
+                    Toggle(isOn: Binding(get: { store.viewportCustom }, set: { store.storeViewportCustom($0); revision += 1 })) {
+                        Label(ShellStrings.text("Custom viewport"), systemImage: "aspectratio")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .toggleStyle(NativeCreamToggleStyle())
+                    .accessibilityIdentifier("setting.shell.viewportCustom")
+                    .shellTarget("shs.row.viewportCustom") {
+                        store.storeViewportCustom(!store.viewportCustom)
+                        revision += 1
+                    }
+
+                    if store.viewportCustom {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(ShellStrings.text("Picture size"))
+                                Spacer()
+                                Text("\(Int((store.viewportScale * 100).rounded()))%")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(
+                                value: Binding(get: { store.viewportScale }, set: { store.storeViewportScale($0); revision += 1 }),
+                                in: 0.60...1.00,
+                                step: 0.05
+                            )
+                            .accessibilityIdentifier("setting.shell.viewportScale")
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(ShellStrings.text("Horizontal position"))
+                                Spacer()
+                                Text(String(format: "%+.2f", store.viewportX))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(
+                                value: Binding(get: { store.viewportX }, set: { store.storeViewportX($0); revision += 1 }),
+                                in: -1.00...1.00,
+                                step: 0.25
+                            )
+                            .accessibilityIdentifier("setting.shell.viewportX")
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(ShellStrings.text("Vertical position"))
+                                Spacer()
+                                Text(String(format: "%+.2f", store.viewportY))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(
+                                value: Binding(get: { store.viewportY }, set: { store.storeViewportY($0); revision += 1 }),
+                                in: -1.00...1.00,
+                                step: 0.25
+                            )
+                            .accessibilityIdentifier("setting.shell.viewportY")
+                        }
                     }
                 } header: {
                     Text(ShellStrings.text("Interface"))
@@ -576,6 +671,12 @@ struct ShellSettingsView: View {
         pendingCertFileName = nil
         certPromptPresented = false
         actions.onCancelSideloadCertificateImport?()
+    }
+
+    private var activePlayerName: String {
+        let current = players.first(where: { $0.slot == activePlayerSlot }) ?? players.first
+        guard let current, !current.name.isEmpty else { return ShellStrings.text("Player 1") }
+        return current.name
     }
 
     private static func formatCertificateDate(_ date: Date) -> String {

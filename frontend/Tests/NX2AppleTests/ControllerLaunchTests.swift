@@ -100,4 +100,18 @@ import AppKit
         XCTAssertNil(layout.key(ControlLayout.functions.first { $0.id == "A" }!))
         XCTAssertEqual(NSDictionary(dictionary: testDefaults.dictionaryRepresentation()), NSDictionary(dictionary: before))
     }
+    func testModifierKeyCodesAreRejectedAndSLSRSupported() {
+        XCTAssertFalse(ControllerMap.valid("A=55", pad: false))
+        XCTAssertFalse(ControllerMap.valid("B=56", pad: false))
+        XCTAssertFalse(ControllerMap.valid("X=63", pad: false))
+        XCTAssertTrue(ControllerMap.valid("Y=40,SL=33,SR=30", pad: false))
+        let parsed = ControllerMap.keys("SL=33,SR=30")
+        XCTAssertEqual(parsed["SL"], 33)
+        XCTAssertEqual(parsed["SR"], 30)
+        let layout = ControlLayout(defaults: testDefaults)
+        let aFn = ControlLayout.functions.first { $0.id == "A" }!
+        let before = layout.key(aFn)
+        layout.assign(aFn, key: 56) // Left Shift (modifier 54...63) must be ignored
+        XCTAssertEqual(layout.key(aFn), before)
+    }
 }

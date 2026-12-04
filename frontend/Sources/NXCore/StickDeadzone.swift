@@ -1,11 +1,11 @@
 import Foundation
 
 /// The stick deadzones of the Controls settings (#1025): "Use custom deadzones", then a left and a right stick in whole percent of the
-/// travel (0 to 50). Off keeps what the engine does today, which is nothing beyond the controller's own report. On, the launcher starts
-/// the game with DM_STICK_DEADZONE_L and DM_STICK_DEADZONE_R (dm/host/stick_deadzone.h, applied to every physical controller).
+/// travel (0 to 50). Off keeps the engine's backend default (10% radial deadzone for GameController). On, the launcher starts
+/// the game with explicit `DM_STICK_DEADZONE_L` and `DM_STICK_DEADZONE_R` (including `"0"` to disable the host deadzone).
 package struct StickDeadzoneSettings: Codable, Equatable, Sendable {
     package static let range = 0...50
-    /// What the engine applies to a stick when nothing is set: no deadzone of its own, the controller's report goes through as it is.
+    /// What the engine applies to GameController sticks when unset (`STICK_DEADZONE_GC_DEFAULT` = 10%).
     package static let engineDefault = 0
 
     package var custom: Bool
@@ -20,13 +20,14 @@ package struct StickDeadzoneSettings: Codable, Equatable, Sendable {
 
     package static func clamp(_ percent: Int) -> Int { min(max(percent, range.lowerBound), range.upperBound) }
 
-    /// The launch environment. Nothing while custom deadzones are off or both are 0, so a start without them is the start of today.
+    /// The launch environment. Empty while custom deadzones are off (keeping upstream's default 10% GameController deadzone);
+    /// when custom is on, emits both `DM_STICK_DEADZONE_L` and `DM_STICK_DEADZONE_R` explicitly (including `"0"` to turn off deadzone).
     package var environment: [String: String] {
         guard custom else { return [:] }
-        var env: [String: String] = [:]
-        if left > 0 { env["DM_STICK_DEADZONE_L"] = String(left) }
-        if right > 0 { env["DM_STICK_DEADZONE_R"] = String(right) }
-        return env
+        return [
+            "DM_STICK_DEADZONE_L": String(left),
+            "DM_STICK_DEADZONE_R": String(right),
+        ]
     }
 
     /// Back to the engine's behaviour: custom off and both sticks at the default.

@@ -177,4 +177,36 @@ import ShellUI
         #expect(store.gameDefaults["DM_TOUCH_SIZE"] == nil)
         #expect(store.gameDefaults["DM_TOUCH_SIZE_PORTRAIT"] == nil)
     }
+
+    @Test func deadzonesMenuButtonRumbleGainAndViewportExportToGameDefaults() {
+        let store = shell()
+        #expect(store.gameDefaults["DM_STICK_DEADZONE_L"] == nil)
+        #expect(store.gameDefaults["DM_STICK_DEADZONE_R"] == nil)
+        #expect(store.gameDefaults["DM_MENU_BUTTON"] == nil)
+        #expect(store.gameDefaults["DM_RUMBLE_GAIN"] == nil)
+        #expect(store.gameDefaults["DM_VIEWPORT_CUSTOM"] == nil)
+
+        store.storeStickDeadzoneLeft("0")
+        store.storeStickDeadzoneRight("20")
+        store.storeMenuButton("fade")
+        store.storeRumbleGain(16.0)
+        store.storeViewportCustom(true)
+        store.storeViewportScale(0.85)
+        store.storeViewportX(-0.25)
+        store.storeViewportY(0.50)
+
+        let env = store.gameDefaults
+        #expect(env["DM_STICK_DEADZONE_L"] == "0")
+        #expect(env["DM_STICK_DEADZONE_R"] == "20")
+        #expect(env["DM_MENU_BUTTON"] == "fade")
+        #expect(env["DM_RUMBLE_GAIN"] == "16.0")
+        #expect(env["DM_VIEWPORT_CUSTOM"] == "1")
+        #expect(env["DM_VIEWPORT_SCALE"] == "0.85")
+        #expect(env["DM_VIEWPORT_X"] == "-0.25")
+        #expect(env["DM_VIEWPORT_Y"] == "0.50")
+
+        store.storeViewportCustom(false)
+        #expect(store.gameDefaults["DM_VIEWPORT_CUSTOM"] == nil)
+        #expect(store.gameDefaults["DM_VIEWPORT_SCALE"] == nil)
+    }
 }

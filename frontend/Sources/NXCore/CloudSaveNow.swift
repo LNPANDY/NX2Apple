@@ -11,6 +11,8 @@ package enum CloudSaveNow {
         package var legacySave: URL?
         package var cloudFile: URL
         package var isDefaultPlayer: Bool
+        /// User 1 syncs account + device saves (`save` + `save_device`); users 2...8 sync account save only (`save_sync.c`).
+        package var includeDevice: Bool
 
         package init(
             titleID: String,
@@ -18,7 +20,8 @@ package enum CloudSaveNow {
             save: URL,
             legacySave: URL? = nil,
             cloudFile: URL,
-            isDefaultPlayer: Bool = true
+            isDefaultPlayer: Bool = true,
+            includeDevice: Bool = true
         ) {
             self.titleID = titleID
             self.gameName = gameName
@@ -26,6 +29,7 @@ package enum CloudSaveNow {
             self.legacySave = legacySave
             self.cloudFile = cloudFile
             self.isDefaultPlayer = isDefaultPlayer
+            self.includeDevice = includeDevice
         }
     }
 
@@ -67,16 +71,16 @@ package enum CloudSaveNow {
 
     /// Resolves which local save directory holds the active files (library save vs legacy `~/Library` save).
     package static func sourceSave(for plan: SyncPlan) -> URL {
-        if CloudSaveCheck.localSave(save: plan.save)?.hash != nil {
+        if CloudSaveCheck.localSave(save: plan.save, includeDevice: plan.includeDevice)?.hash != nil {
             return plan.save
         }
-        if let legacy = plan.legacySave, CloudSaveCheck.localSave(save: legacy)?.hash != nil {
+        if let legacy = plan.legacySave, CloudSaveCheck.localSave(save: legacy, includeDevice: plan.includeDevice)?.hash != nil {
             return legacy
         }
         return plan.save
     }
 
-    /// Evaluates current local, base (`.sync`), and cloud (`save.dmsync`) state without modifying anything.
+    /// Evaluates current local, base (`.sync`), and cloud (`save.dmsync` / `save_user<N>.dmsync`) state without modifying anything.
     package static func inspect(
         plan: SyncPlan,
         fetcher: any CloudFileFetching = CoordinatedCloudFetch(),
@@ -87,7 +91,7 @@ package enum CloudSaveNow {
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .pendingPullRecovery }
 
         let scanSave = sourceSave(for: plan)
-        guard let local = CloudSaveCheck.localSave(save: scanSave) else {
+        guard let local = CloudSaveCheck.localSave(save: scanSave, includeDevice: plan.includeDevice) else {
             return .failed(.unpackFailed)
         }
         let baseHash = CloudSaveCheck.base(save: plan.save)
@@ -129,7 +133,7 @@ package enum CloudSaveNow {
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .failure(.pendingPullJournal) }
 
         let scanSave = sourceSave(for: plan)
-        guard let local = CloudSaveCheck.localSave(save: scanSave) else { return .failure(.unpackFailed) }
+        guard let local = CloudSaveCheck.localSave(save: scanSave, includeDevice: plan.includeDevice) else { return .failure(.unpackFailed) }
         let baseHash = CloudSaveCheck.base(save: plan.save)
 
         switch fetchAndVerifyCloud(plan: plan, fetcher: fetcher, cancelled: cancelled) {
@@ -189,7 +193,7 @@ package enum CloudSaveNow {
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .failure(.pendingPullJournal) }
 
         let scanSave = sourceSave(for: plan)
-        guard let currentLocal = CloudSaveCheck.localSave(save: scanSave) else { return .failure(.unpackFailed) }
+        guard let currentLocal = CloudSaveCheck.localSave(save: scanSave, includeDevice: plan.includeDevice) else { return .failure(.unpackFailed) }
         guard currentLocal.hash == expectedLocalHash else { return .failure(.changedDuringOperation) }
 
         switch fetchAndVerifyCloud(plan: plan, fetcher: fetcher, cancelled: cancelled) {
@@ -282,13 +286,14 @@ package enum CloudSaveNow {
         guard !isRunning() else { return .failure(.gameRunning) }
 
         var backupURL: URL?
-        if CloudSaveArchive.hasLocalSaveEntries(save: plan.save) {
+        if CloudSaveArchive.hasLocalSaveEntries(save: plan.save, includeDevice: plan.includeDevice) {
             do {
                 backupURL = try CloudSaveArchive.backupLocalSave(
                     save: plan.save,
                     now: now(),
                     side: "local",
                     prune: false,
+                    includeDevice: plan.includeDevice,
                     fileManager: fm
                 )
             } catch {
@@ -297,7 +302,7 @@ package enum CloudSaveNow {
         }
 
         do {
-            try CloudSaveArchive.replaceSaveFolders(save: plan.save, from: staging, fileManager: fm)
+            try CloudSaveArchive.replaceSaveFolders(save: plan.save, from: staging, includeDevice: plan.includeDevice, fileManager: fm)
         } catch {
             return .failure(.writeFailed)
         }
@@ -327,7 +332,7 @@ package enum CloudSaveNow {
     ) -> Result<SyncOutcome, SyncFailure> {
         guard !isRunning() else { return .failure(.gameRunning) }
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .failure(.pendingPullJournal) }
-        guard let currentHash = CloudSaveCheck.localSave(save: sourceSave)?.hash,
+        guard let currentHash = CloudSaveCheck.localSave(save: sourceSave, includeDevice: plan.includeDevice)?.hash,
               currentHash == expectedLocalHash else {
             return .failure(.changedDuringOperation)
         }
@@ -351,6 +356,7 @@ package enum CloudSaveNow {
             save: sourceSave,
             titleID: plan.titleID,
             to: plan.cloudFile,
+            includeDevice: plan.includeDevice,
             fileManager: fm
         ), let packedHash = packed.save.hash else {
             return .failure(.packFailed)

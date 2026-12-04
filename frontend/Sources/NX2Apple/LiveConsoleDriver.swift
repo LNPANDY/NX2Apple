@@ -24,6 +24,7 @@ import NXModel
     private let saves: (String) -> (global: SaveGlobalSettings, game: SaveGameOverride)?   // the save settings (SaveSettingsStore)
     private let sticks: () -> StickDeadzoneSettings?   // StickDeadzoneStore
     private let player: () -> PlayerProfile?   // whose saves the game plays with (PlayerProfileStore)
+    private let allPlayers: () -> [PlayerProfile]
     let shellRoot: () -> String
     private let pads: () -> [ConsolePadSnapshot]
     private let steamPads: () -> [ConsolePadSnapshot]
@@ -70,6 +71,7 @@ import NXModel
          launch: ((LibraryGame, [String: String], @escaping (Int32?, Error?) -> Void) -> Void)? = nil,
          artwork: ((LibraryGame, String) -> NSImage?)? = nil, startingTimeout: TimeInterval = 20, observeSystem: Bool = true, playerOutput: ((String, Int) -> Void)? = nil,
          player: @escaping () -> PlayerProfile? = { nil },
+         allPlayers: @escaping () -> [PlayerProfile] = { [] },
          saves: @escaping (String) -> (global: SaveGlobalSettings, game: SaveGameOverride)? = { _ in nil },
          sticks: @escaping () -> StickDeadzoneSettings? = { nil },
          shellRoot: @escaping () -> String = { "" },
@@ -82,6 +84,7 @@ import NXModel
         self.sendPlayerOutput = playerOutput
         self.launchGracePeriod = launchGracePeriod
         self.player = player
+        self.allPlayers = allPlayers
         self.library = library; self.controls = controls; self.repo = repo; self.lang = lang; self.labels = labels
         self.mngMigration = MngSaveMigrationCoordinator(defaults: library.defaults)
         self.startingTimeout = startingTimeout
@@ -291,7 +294,8 @@ import NXModel
     private func beginLaunch(_ gameID: String, generation: UInt64) {
         guard launchGeneration == generation, state.startingGameID == gameID,
               let game = resolvedLaunchGame(for: gameID) else { return }
-        let environment = GameStart.environment(for: game, library: library, controls: controls, repo: repo(), labels: labels, lang: lang(), fullscreen: true, player: player(), saves: saves(game.titleID), sticks: sticks(), homeMenu: true)   // the Home menu's way back here (#952)
+        let profiles = allPlayers()
+        let environment = GameStart.environment(for: game, library: library, controls: controls, repo: repo(), labels: labels, lang: lang(), fullscreen: true, player: player(), allPlayers: profiles.isEmpty ? nil : profiles, saves: saves(game.titleID), sticks: sticks(), homeMenu: true)   // the Home menu's way back here (#952)
             .merging(pointerHidden() ? ["DM_CURSOR_HIDDEN": "1", "NXKIT_CURSOR_HIDDEN": "1"] : [:]) { $1 }   // the game is a new process: without this its pointer shows until its own idle wait ends (nxkit reads its own name)
             .merging(FrameTimes.recordingEnvironment(for: game, library: library.folder)) { $1 }   // a frame-time recording, as the desktop Play adds (FrameTimes.swift)
         state.starting = .preparing

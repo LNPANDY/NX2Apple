@@ -204,10 +204,12 @@ package enum CloudSaveCheck {
         return String(decoding: head.subdata(in: 56..<80).prefix { $0 != 0 }, as: UTF8.self)
     }
 
-    /// This Mac's committed save (`save` and `save` + `_device`), hashed as the engine's `ss_scan`. nil when it cannot be read.
-    package static func localSave(save: URL) -> Save? {
+    /// This Mac's committed save (`save`, plus `save` + `_device` when `includeDevice` is true — matching `folder_count(user)` in `save_sync.c`),
+    /// hashed as the engine's `ss_scan`. nil when it cannot be read.
+    package static func localSave(save: URL, includeDevice: Bool = true) -> Save? {
         var sha = SHA256(), files = 0, newest: Int64 = 0
-        for (i, folder) in ["save", "save_device"].enumerated() {
+        let folders = includeDevice ? ["save", "save_device"] : ["save"]
+        for (i, folder) in folders.enumerated() {
             let dir = i == 0 ? save.path : save.path + "_device"
             guard let has = hasEntriesChecked(dir) else { return nil }
             guard has else { continue }

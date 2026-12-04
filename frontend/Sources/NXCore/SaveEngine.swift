@@ -214,17 +214,18 @@ package enum CloudSaveSend {
 /// The game's users beside a save, in the registry both engines write (dm/host/hle_account.c, nxkit R68): user 1 plays in the
 /// save itself, user `n` (2 to 8) in `<save>_user<n>`.
 package enum SaveUsers {
-    /// The game's users from `<save>.users` (`nxnative-users-1 <hex mask>`, bit 0 is user 1): 1 to 8, in order. A missing or
-    /// unreadable file is user 1 alone, as the host reads it.
+    /// The game's users from `<save>.users` (`nxnative-users-1` or `nxnative-users-2`, bit 0 is user 1): 1 to 8, in order.
+    /// A missing or unreadable file is user 1 alone, as the host reads it.
     package static func users(save: URL) -> [Int] {
-        guard let text = try? String(contentsOfFile: save.path + ".users", encoding: .utf8) else { return [1] }
-        let parts = text.split(whereSeparator: \.isWhitespace)
-        guard parts.count >= 2, parts[0] == "nxnative-users-1", let mask = UInt32(parts[1], radix: 16) else { return [1] }
-        return (1...8).filter { $0 == 1 || mask & (1 << ($0 - 1)) != 0 }
+        switch AccountUsersRegistry.read(baseSave: save) {
+        case .valid(let registry): return registry.slots
+        case .missing, .corrupt: return [1]
+        }
     }
 
     /// The folders and files of the save beside `save` that a user other than 1 and the registry add.
     package static func userPaths(save: URL) -> [String] {
-        users(save: save).filter { $0 > 1 }.map { save.path + "_user\($0)" } + [save.path + ".users"]
+        let base = AccountUsersRegistry.normalizedSavePath(save)
+        return users(save: save).filter { $0 > 1 }.map { base + "_user\($0)" } + [base + ".users"]
     }
 }

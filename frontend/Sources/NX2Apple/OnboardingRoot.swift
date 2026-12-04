@@ -17,6 +17,7 @@ import NXLauncher
     lazy var console: LiveConsoleDriver = {
         let driver = LiveConsoleDriver(library: library, controls: controls, repo: { [stores] in stores.repo.path }, lang: { [stores] in stores.localizer.lang },
                                        labels: { [stores] in stores.localizer.t($0) }, player: { [stores] in stores.players.active },
+                                       allPlayers: { [stores] in stores.players.profiles },
                                        saves: { [stores] in (stores.saveSettings.global, stores.saveSettings.game($0)) },
                                        sticks: { [stores] in stores.sticks.settings },
                                        shellRoot: { [stores] in stores.build.shellCachePath },

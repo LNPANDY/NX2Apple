@@ -9,28 +9,51 @@ final class PlayerProfileTests: XCTestCase {
         XCTAssertEqual(PlayerProfile.slug(for: "Default", taken: []), "player")
     }
 
-    func testDefaultPlayerAddsNothing() {
+    func testDefaultPlayerAddsNothingUnlessRenamed() {
         let base = URL(fileURLWithPath: "/Users/x/Library/Application Support/nxnative/0100000000010000/save")
-        let player = PlayerProfile(id: PlayerProfile.defaultID, name: "")
+        let player = PlayerProfile(id: PlayerProfile.defaultID, name: "", slot: 1)
         XCTAssertEqual(player.saveFolder(base: base), base)
         XCTAssertEqual(player.environment(base: base), [:])
+
+        let renamed = PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1)
+        XCTAssertEqual(renamed.saveFolder(base: base), base)
+        XCTAssertEqual(renamed.environment(base: base), ["DM_NICK": "Link"])
     }
 
-    func testOtherPlayerGetsOwnSaveSharedPipelinesAndNoCloud() {
+    func testDmOtherPlayerUsesNativeSlotAndKeepsCloudSyncEnabled() {
         let base = URL(fileURLWithPath: "/Users/x/Library/Application Support/nxnative/0100000000010000/save")
-        let env = PlayerProfile(id: "ana", name: "Ana").environment(base: base)
-        XCTAssertEqual(env["DM_SAVE"], "/Users/x/Library/Application Support/nxnative/0100000000010000/profiles/ana/save")
-        XCTAssertEqual(env["DM_PSO_USER"], "/Users/x/Library/Application Support/nxnative/0100000000010000/pso_user.tsv")
-        XCTAssertEqual(env["DM_SAVE_SYNC"], "0")
+        let ana = PlayerProfile(id: "ana", name: "Ana", slot: 2)
+        XCTAssertEqual(ana.saveFolder(base: base).path, base.path + "_user2")
+        let env = ana.environment(base: base)
+        XCTAssertEqual(env["DM_USER"], "2")
+        XCTAssertNil(env["DM_SAVE"], "native multi-user keeps the root DM_SAVE path")
+        XCTAssertNil(env["DM_SAVE_SYNC"], "native multi-user allows independent cloud sync")
+        XCTAssertNil(env["DM_PSO_USER"])
+    }
+
+    func testNxkitOtherPlayerPreservesLegacyProfileIsolation() {
+        let base = URL(fileURLWithPath: "/Users/x/Library/Application Support/nxkit/0100000000010000/save")
+        let ana = PlayerProfile(id: "ana", name: "Ana", slot: 2)
+        let nxkit = NxkitSaveEngine()
+        XCTAssertEqual(ana.saveFolder(base: base, engine: nxkit).path,
+                       "/Users/x/Library/Application Support/nxkit/0100000000010000/profiles/ana/save")
+        let env = ana.environment(base: base, engine: nxkit)
+        XCTAssertEqual(env["NXKIT_SAVE"], "/Users/x/Library/Application Support/nxkit/0100000000010000/profiles/ana/save")
+        XCTAssertEqual(env["NXKIT_SAVE_SYNC"], "0")
     }
 
     func testLibraryFolderSave() {
         let base = URL(fileURLWithPath: "/Games/save/0100000000010000")
-        XCTAssertEqual(PlayerProfile(id: "ana", name: "Ana").saveFolder(base: base).path, "/Games/save/profiles/ana/0100000000010000")
+        let ana = PlayerProfile(id: "ana", name: "Ana", slot: 3)
+        XCTAssertEqual(ana.saveFolder(base: base).path, "/Games/save/0100000000010000_user3")
+        XCTAssertEqual(ana.legacySaveFolder(base: base).path, "/Games/save/profiles/ana/0100000000010000")
     }
 
-    func testExistingPipelineListWins() {
-        let env = PlayerProfile(id: "ana", name: "Ana").environment(base: URL(fileURLWithPath: "/s/save"), existing: ["DM_PSO_USER": "/elsewhere"])
-        XCTAssertNil(env["DM_PSO_USER"])
+    func testExistingExplicitDmUserWins() {
+        let env = PlayerProfile(id: "ana", name: "Ana", slot: 2).environment(
+            base: URL(fileURLWithPath: "/s/save"),
+            existing: ["DM_USER": "5"]
+        )
+        XCTAssertNil(env["DM_USER"])
     }
 }

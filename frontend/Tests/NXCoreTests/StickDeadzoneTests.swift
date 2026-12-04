@@ -8,11 +8,15 @@ final class StickDeadzoneTests: XCTestCase {
         XCTAssertTrue(StickDeadzoneSettings().isDefault)
     }
 
-    func testOnWritesOnlyTheSticksThatHaveAValue() {
-        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 15, right: 0).environment, ["DM_STICK_DEADZONE_L": "15"])
-        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 0, right: 7).environment, ["DM_STICK_DEADZONE_R": "7"])
-        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 20, right: 50).environment, ["DM_STICK_DEADZONE_L": "20", "DM_STICK_DEADZONE_R": "50"])
-        XCTAssertEqual(StickDeadzoneSettings(custom: true).environment, [:])
+    func testOnWritesExplicitValuesIncludingZeroToOverrideControllerDefault() {
+        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 15, right: 0).environment,
+                       ["DM_STICK_DEADZONE_L": "15", "DM_STICK_DEADZONE_R": "0"])
+        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 0, right: 7).environment,
+                       ["DM_STICK_DEADZONE_L": "0", "DM_STICK_DEADZONE_R": "7"])
+        XCTAssertEqual(StickDeadzoneSettings(custom: true, left: 20, right: 50).environment,
+                       ["DM_STICK_DEADZONE_L": "20", "DM_STICK_DEADZONE_R": "50"])
+        XCTAssertEqual(StickDeadzoneSettings(custom: true).environment,
+                       ["DM_STICK_DEADZONE_L": "0", "DM_STICK_DEADZONE_R": "0"])
     }
 
     func testValuesStayInZeroToFifty() {

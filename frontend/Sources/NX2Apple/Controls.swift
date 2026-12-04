@@ -51,7 +51,9 @@ final class ControlLayout: ObservableObject {
         self.persist = nil
         padMerge = defaults.bool(forKey: Self.padMergeKey)
         if let data = defaults.data(forKey: "controlLayout"), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            keys = saved.keys.filter { k, code in Self.functions.contains { $0.id == k } && code < 128 }.mapValues { $0 < 0 ? nil : $0 }
+            keys = saved.keys.filter { k, code in
+                Self.functions.contains { $0.id == k } && code < 128 && (code < 0 || !ControllerMap.isModifierKeyCode(code))
+            }.mapValues { $0 < 0 ? nil : $0 }
             pad = saved.pad.filter { b, to in Self.buttons.contains(b) && (to == "none" || Self.buttons.contains(to)) }
             padMode = saved.mode.flatMap(PadMode.init(rawValue:)) ?? (pad.isEmpty ? .standard : .custom)
         }
@@ -88,8 +90,9 @@ final class ControlLayout: ObservableObject {
     func key(_ f: Function) -> Int? { keys[f.id] ?? f.defaultKey }
 
     /// Puts a function on a key, or on none. One key holds one function, as in the host: the function the key held
-    /// before is left on no key.
+    /// before is left on no key. Rejects modifier-only macOS key codes (54...63) rejected by `input_map.h`.
     func assign(_ f: Function, key: Int?) {
+        if let key, (key < 0 || key >= 128 || ControllerMap.isModifierKeyCode(key)) { return }
         var next = keys
         if let key { for g in Self.functions where g.id != f.id && self.key(g) == key { next[g.id] = .some(nil) } }
         next[f.id] = key == f.defaultKey ? nil : .some(key)

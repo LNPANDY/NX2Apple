@@ -47,4 +47,32 @@ import NXCore
         XCTAssertTrue(store.active.isDefault)
         XCTAssertEqual(store.profiles.count, 1)
     }
+
+    func testCapsAtEightPlayersAndRejectsInvalidNicknames() {
+        let store = PlayerProfileStore(defaults: defaults)
+        for i in 2...8 {
+            let p = store.create(name: "P\(i)")
+            XCTAssertEqual(p?.slot, i)
+        }
+        XCTAssertTrue(store.isFull)
+        XCTAssertNil(store.create(name: "P9"))
+        store.remove("p3")
+        XCTAssertFalse(store.isFull)
+        let reused = store.create(name: "Reused")
+        XCTAssertEqual(reused?.slot, 3)
+
+        XCTAssertFalse(store.canUse(name: String(repeating: "a", count: 33)))
+        XCTAssertFalse(store.canUse(name: "Bad\u{0007}Name"))
+        XCTAssertTrue(store.canUse(name: String(repeating: "あ", count: 10)))
+        XCTAssertFalse(store.canUse(name: String(repeating: "あ", count: 11)))
+    }
+
+    func testLegacyPlayersJSONUpgradesWithStableSlots() throws {
+        let legacyJSON = #"[{"id":"default","name":""},{"id":"ana","name":"Ana"},{"id":"bob","name":"Bob"}]"#
+        defaults.set(Data(legacyJSON.utf8), forKey: "players.list")
+        let store = PlayerProfileStore(defaults: defaults)
+        XCTAssertEqual(store.profiles.map(\.effectiveSlot), [1, 2, 3])
+        let reloaded = PlayerProfileStore(defaults: defaults)
+        XCTAssertEqual(reloaded.profiles.map(\.slot), [1, 2, 3])
+    }
 }
