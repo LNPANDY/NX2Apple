@@ -22,10 +22,14 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
+    QDialogButtonBox,
     QFileDialog,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -325,6 +329,10 @@ class MainWindow(QMainWindow):
             ('upstreamStateChanged', self._on_upstream_state_changed),
             ('queueChanged', self._refresh_queue_card),
             ('queueBatchCompleted', self._on_queue_batch_completed),
+            ('deviceStateChanged', self._refresh_install_card),
+            ('deviceProgress', self._on_device_progress),
+            ('deviceFinished', self._on_device_finished),
+            ('deviceCodeRequested', self._on_device_code_requested),
         ):
             sig = getattr(self.m, sig_name, None)
             if sig is not None:
@@ -2388,6 +2396,92 @@ class MainWindow(QMainWindow):
         rs2_lay.addLayout(s2_col, 1)
         grp.add_row(r_s2)
 
+        # One-click Windows -> iPhone/iPad install & .img push (shared app mode)
+        self.device_container = QWidget()
+        dev_outer = QVBoxLayout(self.device_container)
+        dev_outer.setContentsMargins(0, 0, 0, 0)
+        dev_outer.setSpacing(0)
+        dev_outer.addWidget(make_divider())
+
+        r_dev = QWidget()
+        rdev_lay = QVBoxLayout(r_dev)
+        rdev_lay.setContentsMargins(18, 11, 18, 11)
+        rdev_lay.setSpacing(8)
+
+        dev_top = QHBoxLayout()
+        dev_top.setSpacing(8)
+        dev_col = QVBoxLayout()
+        dev_col.setSpacing(2)
+        self.device_title = QLabel(self.m.t('device.sectionTitle'))
+        self.device_title.setObjectName('rowTitle')
+        self.device_status_lbl = QLabel(self.m.t('device.none'))
+        self.device_status_lbl.setObjectName('muted')
+        self.device_status_lbl.setWordWrap(True)
+        dev_col.addWidget(self.device_title)
+        dev_col.addWidget(self.device_status_lbl)
+        dev_top.addLayout(dev_col, 1)
+
+        self.device_combo = QComboBox()
+        self.device_combo.setMinimumWidth(180)
+        self.device_combo.currentIndexChanged.connect(self._on_device_combo_changed)
+        dev_top.addWidget(self.device_combo)
+
+        self.device_refresh_btn = QPushButton(self.m.t('device.refresh'))
+        self.device_refresh_btn.clicked.connect(self._refresh_devices_clicked)
+        dev_top.addWidget(self.device_refresh_btn)
+        rdev_lay.addLayout(dev_top)
+
+        self.device_progress_bar = QProgressBar()
+        self.device_progress_bar.setRange(0, 100)
+        self.device_progress_bar.setValue(0)
+        self.device_progress_bar.setTextVisible(False)
+        self.device_progress_bar.hide()
+        rdev_lay.addWidget(self.device_progress_bar)
+
+        dev_btns = QHBoxLayout()
+        dev_btns.setSpacing(8)
+        self.device_plumesign_btn = QPushButton(self.m.t('device.locatePlumesign'))
+        self.device_plumesign_btn.clicked.connect(self._pick_plumesign_exe)
+        dev_btns.addWidget(self.device_plumesign_btn)
+
+        self.device_account_btn = QPushButton(self.m.t('device.signIn'))
+        self.device_account_btn.clicked.connect(self._open_apple_login_dialog)
+        dev_btns.addWidget(self.device_account_btn)
+
+        dev_btns.addStretch(1)
+
+        self.device_push_btn = QPushButton(self.m.t('device.pushImg'))
+        self.device_push_btn.clicked.connect(self._device_push_clicked)
+        dev_btns.addWidget(self.device_push_btn)
+
+        self.device_install_btn = QPushButton(self.m.t('device.installApp'))
+        self.device_install_btn.setObjectName('creamPill')
+        self.device_install_btn.clicked.connect(self._device_install_clicked)
+        dev_btns.addWidget(self.device_install_btn)
+        rdev_lay.addLayout(dev_btns)
+        dev_outer.addWidget(r_dev)
+
+        dev_outer.addWidget(make_divider())
+        r_auto = QWidget()
+        rauto_lay = QHBoxLayout(r_auto)
+        rauto_lay.setContentsMargins(18, 11, 18, 11)
+        rauto_lay.setSpacing(12)
+        acol = QVBoxLayout()
+        acol.setSpacing(2)
+        self.device_auto_title = QLabel(self.m.t('device.autoTitle'))
+        self.device_auto_title.setObjectName('rowTitle')
+        self.device_auto_note = QLabel(self.m.t('device.autoNote'))
+        self.device_auto_note.setObjectName('muted')
+        self.device_auto_note.setWordWrap(True)
+        acol.addWidget(self.device_auto_title)
+        acol.addWidget(self.device_auto_note)
+        rauto_lay.addLayout(acol, 1)
+        self.device_auto_sw = LauncherSwitch(bool(getattr(self.m, 'device_auto', False)))
+        self.device_auto_sw.toggled.connect(self._on_device_auto_toggled)
+        rauto_lay.addWidget(self.device_auto_sw)
+        dev_outer.addWidget(r_auto)
+        grp.add_row(self.device_container)
+
         # Step 3: Send game data to drive or folder (shown when shared app mode)
         self.step3_container = QWidget()
         s3_outer = QVBoxLayout(self.step3_container)
@@ -2555,6 +2649,7 @@ class MainWindow(QMainWindow):
             else ('shell.frameworkStep2Sub' if fw else 'shell.step2Sub')
         )
         self.step2_sub.setText(self.m.t(s2_sub_key))
+        self._refresh_device_section(show=not one and not fw and bool(getattr(self.m, 'device_supported', lambda: False)()))
         self.step3_title.setText('③  ' + self.m.t('shell.step3Title') + ' · ' + self.m.t('shell.whereDrive'))
         self.drive_path_lbl.setText(self._drive_folder or self.m.t('shell.driveNone'))
         self.step3_open_romfs_btn.setText(self.m.t('shell.showInFinder'))
@@ -2639,6 +2734,167 @@ class MainWindow(QMainWindow):
             self._drive_status = (fin_tid, 'cancelled', '')
         else:
             self._drive_status = (fin_tid, 'failed', info)
+        self._refresh_install_card()
+
+    def _refresh_device_section(self, *, show: bool) -> None:
+        if not hasattr(self, 'device_container'):
+            return
+        self.device_container.setVisible(show)
+        if not show:
+            return
+        t = self.m.t
+        self.device_title.setText(t('device.sectionTitle'))
+        self.device_refresh_btn.setText(t('device.refresh'))
+        self.device_plumesign_btn.setText(t('device.locatePlumesign'))
+        self.device_auto_title.setText(t('device.autoTitle'))
+        self.device_auto_note.setText(t('device.autoNote'))
+
+        auto_on = bool(getattr(self.m, 'device_auto', False))
+        if self.device_auto_sw.isChecked() != auto_on:
+            self.device_auto_sw.blockSignals(True)
+            self.device_auto_sw.setChecked(auto_on)
+            self.device_auto_sw.blockSignals(False)
+
+        devs = list(getattr(self.m, 'devices', []) or [])
+        cur_udid = str(getattr(self.m, 'device_udid', '') or '')
+        self.device_combo.blockSignals(True)
+        self.device_combo.clear()
+        if devs:
+            sel_idx = 0
+            for idx, d in enumerate(devs):
+                self.device_combo.addItem(d.label(), d.udid)
+                if cur_udid and d.udid.replace('-', '').upper() == cur_udid.replace('-', '').upper():
+                    sel_idx = idx
+            self.device_combo.setCurrentIndex(sel_idx)
+        else:
+            self.device_combo.addItem(t('device.none'), '')
+        self.device_combo.blockSignals(False)
+
+        has_plume = bool(self.m.find_plumesign())
+        self.device_plumesign_btn.setVisible(not has_plume)
+
+        acct = self.m.apple_account()
+        if acct:
+            self.device_account_btn.setText(t('device.accountSignedIn', acct[0]))
+        else:
+            self.device_account_btn.setText(t('device.signIn'))
+
+        busy = bool(getattr(self.m, 'device_busy', False))
+        phase = str(getattr(self.m, 'device_phase', '') or '')
+        status = str(getattr(self.m, 'device_status', '') or '')
+        if status:
+            self.device_status_lbl.setText(status)
+        elif devs:
+            self.device_status_lbl.setText(t('device.ready', devs[self.device_combo.currentIndex()].label()))
+        else:
+            self.device_status_lbl.setText(t('device.none'))
+
+        self.device_combo.setEnabled(not busy and bool(devs))
+        self.device_refresh_btn.setEnabled(not busy)
+        self.device_plumesign_btn.setEnabled(not busy)
+        self.device_account_btn.setEnabled(not busy and has_plume)
+
+        has_ipa = bool(self.m.shell_ipa_for_device())
+        has_arch = bool(self._effective_archive_path() and os.path.isdir(self._effective_archive_path()))
+        if busy:
+            self.device_install_btn.setText(t('transfer.cancel'))
+            self.device_install_btn.setEnabled(True)
+            self.device_push_btn.setEnabled(False)
+            if phase == 'push':
+                done = int(getattr(self.m, 'device_done', 0) or 0)
+                total = int(getattr(self.m, 'device_total', 0) or 0)
+                pct = int(min(100, (done * 100) // total)) if total > 0 else 0
+                self.device_progress_bar.setValue(pct)
+                self.device_progress_bar.show()
+            else:
+                self.device_progress_bar.hide()
+        else:
+            self.device_install_btn.setText(t('device.installApp'))
+            self.device_install_btn.setEnabled(has_ipa and has_plume)
+            self.device_push_btn.setText(t('device.pushImg'))
+            self.device_push_btn.setEnabled(has_arch)
+            self.device_progress_bar.hide()
+
+    def _on_device_combo_changed(self, idx: int) -> None:
+        if idx < 0:
+            return
+        udid = str(self.device_combo.itemData(idx) or '')
+        if udid:
+            self.m.set_device_udid(udid)
+
+    def _refresh_devices_clicked(self) -> None:
+        self.m.refresh_devices()
+
+    def _on_device_auto_toggled(self, checked: bool) -> None:
+        self.m.set_device_auto(checked)
+
+    def _pick_plumesign_exe(self) -> None:
+        filt = 'plumesign (*.exe);;All files (*)' if pu.IS_WIN else 'plumesign (*)'
+        path, _ = QFileDialog.getOpenFileName(self, self.m.t('device.locatePlumesign'), str(Path.home()), filt)
+        if path:
+            self.m.set_plumesign_path(path)
+
+    def _open_apple_login_dialog(self) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.m.t('device.signIn'))
+        lay = QVBoxLayout(dlg)
+        form = QFormLayout()
+        email_edit = QLineEdit()
+        acct = self.m.apple_account()
+        if acct:
+            email_edit.setText(acct[0])
+        pwd_edit = QLineEdit()
+        pwd_edit.setEchoMode(QLineEdit.Password)
+        form.addRow(self.m.t('device.appleId'), email_edit)
+        form.addRow(self.m.t('device.password'), pwd_edit)
+        lay.addLayout(form)
+        note = QLabel(self.m.t('device.loginNote'))
+        note.setWordWrap(True)
+        note.setObjectName('muted')
+        lay.addWidget(note)
+        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        lay.addWidget(btns)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        email = email_edit.text().strip()
+        pwd = pwd_edit.text()
+        if email and pwd:
+            self.m.start_apple_login(email, pwd)
+
+    def _on_device_code_requested(self, can_sms: bool) -> None:
+        prompt = self.m.t('device.2faPromptSms' if can_sms else 'device.2faPrompt')
+        code, ok = QInputDialog.getText(self, self.m.t('device.2faTitle'), prompt)
+        self.m.provide_device_code(code.strip() if ok and code.strip() else None)
+
+    def _device_install_clicked(self) -> None:
+        if getattr(self.m, 'device_busy', False):
+            self.m.cancel_device_job()
+            return
+        if not self.m.apple_account():
+            self._open_apple_login_dialog()
+            return
+        tid = (getattr(self.m, 'packed_title_id', '') or '').strip().upper()
+        self.m.start_device_deploy(install=True, title_ids=[tid] if tid else [])
+
+    def _device_push_clicked(self) -> None:
+        if getattr(self.m, 'device_busy', False):
+            return
+        tid = (getattr(self.m, 'packed_title_id', '') or '').strip().upper()
+        self.m.start_device_deploy(install=False, title_ids=[tid] if tid else [], push_all=not tid)
+
+    def _on_device_progress(self, done: int, total: int) -> None:
+        if not getattr(self.m, 'device_busy', False):
+            return
+        pct = int(min(100, (int(done) * 100) // int(total))) if int(total) > 0 else 0
+        self.device_progress_bar.setValue(pct)
+        self.device_progress_bar.show()
+        self.device_status_lbl.setText(
+            self.m.t('device.progress', pct, lib.format_bytes(int(done)), lib.format_bytes(int(total)))
+        )
+
+    def _on_device_finished(self, _ok: bool, _cancelled: bool, _info: str) -> None:
         self._refresh_install_card()
 
     def _pick_drive_folder(self) -> None:
