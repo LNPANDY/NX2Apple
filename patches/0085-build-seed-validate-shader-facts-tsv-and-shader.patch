@@ -1,0 +1,276 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Fri, 4 Dec 2026 16:48:03 +0800
+Subject: [PATCH] build-seed: validate shader_facts.tsv and shader_pairs.tsv on
+ refresh
+
+Upstream-Status: fork-only
+Reason: Validate and restore shader_facts.tsv and shader_pairs.tsv during persistent build-seed fast refresh after upstream removed committed per-game shader tables
+Issue: https://github.com/LNPANDY/NX2Apple/issues/1777
+
+---
+ dm/tools/build_seed.py                        |  11 +-
+ dm/tools/build_seed_hooks.py                  |  43 ++++++-
+ .../tests/test_build_seed_profile_version.py  |   4 +
+ .../tests/test_build_seed_rc2_regressions.py  | 106 ++++++++++++++++++
+ 4 files changed, 156 insertions(+), 8 deletions(-)
+
+diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
+index 68e9a47..a3b4577 100755
+--- a/dm/tools/build_seed.py
++++ b/dm/tools/build_seed.py
+@@ -2481,11 +2481,18 @@ def save_seed(
+         dst_tables = os.path.join(dst_shader, 'tables')
+         os.makedirs(dst_tables, exist_ok=True)
+         table_search_dirs = []
+-        cand_table_dirs = [os.path.join(src_shader, 'tables'), _extra_tables_dir, eff_profile_dir]
++        work_prof_cand = os.path.join(work_path, 'profile', profile_id) if profile_id else ''
++        if work_prof_cand and os.path.isdir(work_prof_cand) and not os.path.islink(work_prof_cand):
++            wp_builds = _read_game_tsv_build_versions(os.path.join(work_prof_cand, 'game.tsv'))
++            if wp_builds and pkg_ver not in wp_builds:
++                work_prof_cand = ''
++        else:
++            work_prof_cand = ''
++        cand_table_dirs = [os.path.join(src_shader, 'tables'), _extra_tables_dir, eff_profile_dir, work_prof_cand]
+         if profile_kind not in ('provisional', 'derived'):
+             cand_table_dirs.append(reg_dir)
+         for tdir in cand_table_dirs:
+-            if tdir and os.path.isdir(tdir) and not os.path.islink(tdir):
++            if tdir and os.path.isdir(tdir) and not os.path.islink(tdir) and tdir not in table_search_dirs:
+                 table_search_dirs.append(tdir)
+ 
+         for tname in ('c1_full.tsv', 'cb_extent.tsv', 'shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'geo_pairs.tsv'):
+diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
+index 78c06cf..92f51ed 100644
+--- a/dm/tools/build_seed_hooks.py
++++ b/dm/tools/build_seed_hooks.py
+@@ -525,6 +525,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env
+     }
+ 
+ 
++_REQUIRED_SPLIT_TABLES = ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv')
++
++
++def _table_present(path):
++    """Returns True when path is an existing regular file rather than a symlink or synthetic empty placeholder."""
++    if path is None:
++        return False
++    p = Path(path)
++    return p.is_file() and not p.is_symlink() and not _nsp.build_seed._is_empty_table_placeholder(p)
++
++
+ def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
+     """Returns (reason_code, detail) if a seeded NVN shader/pkg must be re-split, else None."""
+     pkg_dir = work / 'shader/pkg'
+@@ -556,6 +567,14 @@ def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
+         if len(pkg_check['missing_bins']) > 3:
+             missing += f', ... ({len(pkg_check["missing_bins"])} total)'
+         return 'missing_bins', missing
++    for req_name, reason_code in (('shader_facts.tsv', 'missing_shader_facts'), ('shader_pairs.tsv', 'missing_shader_pairs')):
++        cands = (
++            g.table(req_name),
++            work / 'shader/tables' / req_name,
++            (seed_dir / 'shader/tables' / req_name) if seed_dir else None,
++        )
++        if not any(_table_present(p) for p in cands):
++            return reason_code, g.id
+     return None
+ 
+ 
+@@ -588,14 +607,19 @@ def _seed_resplit_messages(pkg_dir, g, reason, detail):
+             'Rebuild the game from game packages to regenerate the build seed',
+             f'build seed shader_map.tsv differs from {g.id}: will re-split shader package from available RomFS and refresh the seed',
+         )
+-    if reason == 'missing_shader_map':
++    if reason in ('missing_shader_map', 'missing_shader_facts', 'missing_shader_pairs'):
++        table_name = {
++            'missing_shader_map': 'shader_map.tsv',
++            'missing_shader_facts': 'shader_facts.tsv',
++            'missing_shader_pairs': 'shader_pairs.tsv',
++        }[reason]
+         return (
+-            f'build seed for {g.id} has no shader_map.tsv for this engine version, '
++            f'build seed for {g.id} has no {table_name} for this engine version, '
+             'and no matching RomFS image is available to re-split its shaders. '
+             'Pass --romfs-from with the game RomFS image or rebuild from game packages to refresh the build seed',
+-            f'build seed for {g.id} has no shader_map.tsv for this engine version and needs a full GLSLC capture. '
++            f'build seed for {g.id} has no {table_name} for this engine version and needs a full GLSLC capture. '
+             'Rebuild the game from game packages to regenerate the build seed',
+-            f'build seed for {g.id} has no shader_map.tsv: will re-split shaders from available RomFS and refresh the seed',
++            f'build seed for {g.id} has no {table_name}: will re-split shaders from available RomFS and refresh the seed',
+         )
+     return (
+         f'build seed shader package ({pkg_dir}) is empty or missing required shader data ({detail}), '
+@@ -1038,17 +1062,18 @@ def call_pipeline(fn, scope, extra=None):
+ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, provisional, derived, seed_dir):
+     """Reuse seeded NVN shader/pkg and restore split tables when no re-split is required."""
+     _nsp.PROG.stage('shader split', step='using build seed')
++    missing_req = any(not g.table(n).is_file() for n in _REQUIRED_SPLIT_TABLES)
+     if (
+         not provisional
+         and not derived
+-        and not g.table('shader_map.tsv').is_file()
++        and missing_req
+         and g.dir.resolve() == (repo / 'dm/games' / g.id).resolve()
+     ):
+         pdir = Path(os.path.expanduser(args.profile_out or _nsp.PROFILE_OUT)).resolve() if (args.profile_out or _nsp.PROFILE_OUT) else work / 'profile'
+         _nsp.derive_profile(g, pdir / g.id, pkg_ver, game, g.words('modules'), app, shader_only=True)
+         _nsp._add_games_dir(env, pdir, prioritize=True)
+         g = gamemod.load(g.id)
+-    if provisional or derived or not g.table('shader_map.tsv').is_file():
++    if provisional or derived or any(not g.table(n).is_file() for n in _REQUIRED_SPLIT_TABLES):
+         _nsp._restore_seeded_split_tables((sh / 'tables', seed_dir / 'shader/tables' if seed_dir else None), g)
+     if not _nsp.shader_keys(g):
+         has_pkg_bins = (sh / 'pkg').is_dir() and any(f.endswith('.bin') for f, _ in _nsp.files_under(sh / 'pkg'))
+@@ -1062,6 +1087,12 @@ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, pr
+             f'game profile {g.id} lists no shaders in {g.table("shader_map.tsv")}. '
+             'Rebuild the game from game packages to split the shaders again'
+         )
++    if not g.table('shader_facts.tsv').is_file():
++        _nsp.PROG.end(ok=False)
++        raise _nsp.BuildError(
++            f'game profile {g.id} is missing {g.table("shader_facts.tsv")}. '
++            'Rebuild the game from game packages to regenerate the shader tables'
++        )
+     pkey = _nsp.package_key(sh / 'pkg')
+     _nsp.PROG.end('seeded, reused (from build seed)')
+     return g, pkey
+diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
+index 7f0c60b..33b0607 100644
+--- a/dm/tools/tests/test_build_seed_profile_version.py
++++ b/dm/tools/tests/test_build_seed_profile_version.py
+@@ -890,6 +890,8 @@ class BuildSeedProfileVersionTests(unittest.TestCase):
+         (seed_dir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-89f44f9b6bb0 inputs old\n', encoding='utf-8')
+         if shader_map_text is not None:
+             (seed_dir / 'shader' / 'tables' / 'shader_map.tsv').write_text(shader_map_text, encoding='utf-8')
++            (seed_dir / 'shader' / 'tables' / 'shader_facts.tsv').write_text('# Answer table\n', encoding='utf-8')
++            (seed_dir / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('# Shader pairs\n', encoding='utf-8')
+         if with_provisional_dir:
+             prof = seed_dir / 'profile' / tid
+             prof.mkdir(parents=True, exist_ok=True)
+@@ -1088,6 +1090,8 @@ class BuildSeedProfileVersionTests(unittest.TestCase):
+                     os.environ[k] = v
+         self.assertFalse((REPO / 'dm' / 'games' / tid / 'shader_map.tsv').exists())
+         self.assertTrue((work_reg / 'profile' / tid / 'shader_map.tsv').is_file())
++        self.assertTrue((work_reg / 'profile' / tid / 'shader_facts.tsv').is_file())
++        self.assertTrue((work_reg / 'profile' / tid / 'shader_pairs.tsv').is_file())
+ 
+     def test_from_seed_shader_map_mismatch_against_committed_repo_map_triggers_resplit(self):
+         nsp = _load_nsp_script()
+diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
+index b858262..e7907d7 100644
+--- a/dm/tools/tests/test_build_seed_rc2_regressions.py
++++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
+@@ -764,6 +764,112 @@ class BuildSeedRc2RegressionTests(unittest.TestCase):
+         self.assertEqual((shader_lib.view(staged_mac) / f'{stem}.metal').read_bytes(), b'// metal source\n')
+         self.assertEqual((staged_ios / f'{stem}.metallib').read_bytes(), b'IOS_OLD_METALLIB')
+ 
++    # ---- Issue #1777: missing shader_facts.tsv / shader_pairs.tsv after upstream fa07c09f1 ----
++
++    def test_issue1777_missing_shader_facts_triggers_resplit_and_empty_facts_reuses_and_restores(self):
++        nsp = _load_nsp_script()
++        key = '0123456789abcdef'
++        tid = '0100BC0018138000'
++
++        # Registered profile without committed shader tables (mirrors upstream post-fa07c09f1 layout)
++        fake_repo = self.root / 'repo_1777'
++        reg_prof = fake_repo / 'dm' / 'games' / tid
++        reg_prof.mkdir(parents=True)
++        (reg_prof / 'game.tsv').write_text(
++            f'# Test game\ntitle_id\t{tid}\nprogram_id\t{tid}\nname\tSMRPG\nipa\tSMRPG.ipa\n'
++            'modules\tmain\nbuild\tv0\t1.0.0\tmain=11223344\n',
++            encoding='utf-8',
++        )
++        g_reg = gamemod.Game(reg_prof)
++
++        # Case A: legacy seed has shader_map.tsv and shader/pkg, but lacks shader_facts.tsv -> must trigger resplit
++        map_row = f'global.bin\t0\t16\t0\t{key}\n'
++        work_a = self.root / 'work_a'
++        (work_a / 'shader' / 'pkg').mkdir(parents=True)
++        (work_a / 'shader' / 'pkg' / 'global.bin').write_bytes(b'KEYED_BIN_PAYLOAD')
++        (work_a / 'shader' / 'tables').mkdir(parents=True)
++        (work_a / 'shader' / 'tables' / 'shader_map.tsv').write_text(map_row, encoding='utf-8')
++        (work_a / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('# pairs\n', encoding='utf-8')
++        seed_a = self.root / 'seed_a'
++        (seed_a / 'shader' / 'tables').mkdir(parents=True)
++        (seed_a / 'shader' / 'tables' / 'shader_map.tsv').write_text(map_row, encoding='utf-8')
++        (seed_a / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('# pairs\n', encoding='utf-8')
++
++        with mock.patch.object(build_seed, 'shader_pkg_has_unkeyed_records', return_value=False):
++            reason = nsp._seed_pkg_resplit_reason(work_a, g_reg, seed_a, {'profile_kind': 'registered'}, {})
++        self.assertEqual(reason, ('missing_shader_facts', tid))
++        no_rom, glslc_err, notice = nsp._seed_resplit_messages(work_a / 'shader/pkg', g_reg, *reason)
++        self.assertIn('shader_facts.tsv', no_rom)
++        self.assertIn('shader_facts.tsv', glslc_err)
++        self.assertIn('shader_facts.tsv', notice)
++
++        # Case B: seed has a valid comment-only (empty) shader_facts.tsv -> must NOT force resplit,
++        # and seed_nvn_split must still restore shader_facts.tsv even when shader_map.tsv already exists
++        (seed_a / 'shader' / 'tables' / 'shader_facts.tsv').write_text('# empty facts\n', encoding='utf-8')
++        with mock.patch.object(build_seed, 'shader_pkg_has_unkeyed_records', return_value=False):
++            reason_ok = nsp._seed_pkg_resplit_reason(work_a, g_reg, seed_a, {'profile_kind': 'registered'}, {})
++        self.assertIsNone(reason_ok)
++
++        work_b = self.root / 'work_b'
++        prof_b = work_b / 'profile' / tid
++        prof_b.mkdir(parents=True)
++        (prof_b / 'game.tsv').write_text((reg_prof / 'game.tsv').read_text(encoding='utf-8'), encoding='utf-8')
++        (prof_b / 'shader_map.tsv').write_text(map_row, encoding='utf-8')
++        (work_b / 'shader' / 'pkg').mkdir(parents=True)
++        (work_b / 'shader' / 'pkg' / 'global.bin').write_bytes(b'KEYED_BIN_PAYLOAD')
++        (work_b / 'shader' / 'tables').mkdir(parents=True)
++        (work_b / 'shader' / 'tables' / 'shader_facts.tsv').write_text('# empty facts\n', encoding='utf-8')
++        (work_b / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('# empty pairs\n', encoding='utf-8')
++        g_work = gamemod.Game(prof_b)
++
++        args = nsp.parse_args(['--from-seed', '--title-id', tid, '--work-dir', str(work_b)])
++        env = {}
++        g_out, _ = nsp._seed_hooks.seed_nvn_split(
++            args, fake_repo, work_b, work_b / 'extract' / 'v0', work_b / 'shader',
++            env, gamemod, int(tid, 16), g_work, 'v0', False, False, seed_a,
++        )
++        self.assertTrue(g_out.table('shader_facts.tsv').is_file())
++        self.assertTrue(g_out.table('shader_pairs.tsv').is_file())
++
++    def test_issue1777_save_seed_recovers_tables_from_matching_work_profile_dir(self):
++        tid = '0100BC0018138000'
++        work = self.root / 'work_recover'
++        (work / 'extract' / 'v0' / 'ExeFS').mkdir(parents=True)
++        self._make_minimal_valid_nso(work / 'extract' / 'v0' / 'ExeFS' / 'main')
++        (work / 'shader' / 'pkg').mkdir(parents=True)
++        (work / 'shader' / 'pkg' / 'global.bin').write_bytes(b'SPLIT_DATA')
++        (work / 'shader' / 'ios' / 'b-111122223333').mkdir(parents=True)
++        (work / 'shader' / 'ios' / 'b-111122223333' / 'inputs.tsv').write_text('inputs\ttest\n', encoding='utf-8')
++        work_prof = work / 'profile' / tid
++        work_prof.mkdir(parents=True)
++        (work_prof / 'game.tsv').write_text(
++            f'# Derived shader tables\ntitle_id\t{tid}\nprogram_id\t{tid}\nname\tSMRPG\nipa\tSMRPG.ipa\n'
++            'modules\tmain\nbuild\tv0\t1.0.0\tmain=11223344\n',
++            encoding='utf-8',
++        )
++        (work_prof / 'shader_map.tsv').write_text('global.bin\t0\t10\t0\t0123456789abcdef\n', encoding='utf-8')
++        (work_prof / 'shader_facts.tsv').write_text('# recovered facts\n', encoding='utf-8')
++        (work_prof / 'shader_pairs.tsv').write_text('# recovered pairs\n', encoding='utf-8')
++
++        seed_root = self.root / 'seeds_recover'
++        meta = {
++            'title_id': tid,
++            'base_title_id': tid,
++            'pkg_ver': 'v0',
++            'app_name': 'SMRPG',
++            'app_version': '1.0.0',
++            'gfx_api': 'nvn',
++            'chain': '111122223333',
++            'profile_id': tid,
++            'profile_kind': 'registered',
++        }
++        res = build_seed.save_seed(seed_root, tid, meta, work, exefs_dir=work / 'extract' / 'v0' / 'ExeFS')
++        self.assertIsInstance(res, dict)
++        saved_tables = seed_root / tid / 'shader' / 'tables'
++        self.assertTrue((saved_tables / 'shader_facts.tsv').is_file())
++        self.assertTrue((saved_tables / 'shader_pairs.tsv').is_file())
++        self.assertIn('recovered facts', (saved_tables / 'shader_facts.tsv').read_text(encoding='utf-8'))
++
+ 
+ if __name__ == '__main__':
+     unittest.main()
