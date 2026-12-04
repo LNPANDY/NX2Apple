@@ -4161,6 +4161,134 @@
         }
       }
     },
+    "All keyboards and the first controller play as one player.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Tastaturen und der erste Controller spielen als ein Spieler."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All keyboards and the first controller play as one player."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los teclados y el primer mando juegan como un solo jugador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les claviers et la première manette jouent comme un seul joueur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutte le tastiere e il primo controller giocano come un solo giocatore."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのキーボードと1台目のコントローラーで1人のプレイヤーになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 키보드와 첫 번째 컨트롤러가 한 명의 플레이어로 플레이합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os teclados e o primeiro controle jogam como um só jogador."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alla tangentbord och den första handkontrollen spelar som en spelare."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有键盘和第一只手柄共用一个席位。"
+          }
+        }
+      }
+    },
+    "All keyboards share one separate player, joining on their first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Tastaturen teilen sich einen eigenen Spielerplatz und treten beim ersten Drücken einer belegten Taste bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge über Tastaturen und Controller hinweg wählen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All keyboards share one separate player, joining on their first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los teclados comparten un jugador aparte y se unen al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden entre teclados y mandos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのキーボードが1つの独立したプレイヤー枠を共有し、割り当てられたキーを最初に押した時点で参加します。「ボタンを押して参加」と組み合わせると、キーボードとコントローラーの参加順を選べます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 키보드가 하나의 별도 플레이어 슬롯을 공유하며 매핑된 키를 처음 누를 때 참가합니다. 버튼을 눌러 참가와 함께 사용하면 키보드와 컨트롤러의 참가 순서를 정할 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有键盘共占一个独立席位，按下映射按键时加入。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。"
+          }
+        }
+      }
+    },
     "Allow other apps to keep playing audio alongside games.": {
       "localizations": {
         "de": {
@@ -11773,6 +11901,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "动态分辨率"
+          }
+        }
+      }
+    },
+    "Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order.\nRequires macOS Input Monitoring (applied after restarting the app, and uses Separate until granted).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede physische Tastatur tritt beim ersten Drücken einer belegten Taste als eigener Spieler bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge wählen.\nErfordert macOS-Eingabeüberwachung (wirksam nach einem Neustart des Spiels, bis zur Freigabe wird Getrennt verwendet)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order.\nRequires macOS Input Monitoring (applied after restarting the app, and uses Separate until granted)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada teclado físico se une como su propio jugador al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden de los jugadores.\nRequiere Monitorización de entrada de macOS (se aplica al reiniciar la app y usa Separado hasta concederlo)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre des joueurs.\nNécessite Surveillance de l'entrée sous macOS (appliqué au prochain lancement, le mode Séparé est utilisé jusque-là)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine dei giocatori.\nRichiede Monitoraggio input di macOS (applicato dopo il riavvio dell'app e usa Separata finché non viene concesso)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各物理キーボードが、割り当てられたキーを最初に押した時点でそれぞれ独立したプレイヤーとして参加します。「ボタンを押して参加」と組み合わせると参加順を選べます。\nmacOSの「入力監視」の許可が必要です（アプリの次回起動時に反映され、許可されるまでは「個別」で動作します）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "각 물리 키보드가 매핑된 키를 처음 누를 때 개별 플레이어로 참가합니다. 버튼을 눌러 참가와 함께 사용하면 참가 순서를 정할 수 있습니다.\nmacOS 입력 모니터링 권한이 필요합니다(앱을 다시 시작한 후 적용되며 허용 전까지는 개별로 동작합니다)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem dos jogadores.\nRequer Monitoramento de Entrada do macOS (aplicado após reiniciar o app e usa Separado até ser concedido)."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja spelarordningen.\nKräver Inmatningsövervakning i macOS (tillämpas när appen startas om och använder Separat tills behörighet ges)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定席位。\n需要 macOS「输入监控」权限（授权后重启游戏生效，生效前按「独立」运行）。"
           }
         }
       }
@@ -19649,6 +19841,70 @@
         }
       }
     },
+    "Keyboard mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastaturmodus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard mode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de teclado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode clavier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modalità tastiera"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーボードモード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키보드 모드"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de teclado"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tangentbordsläge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘模式"
+          }
+        }
+      }
+    },
     "Keypad": {
       "localizations": {
         "de": {
@@ -26817,6 +27073,70 @@
         }
       }
     },
+    "Per keyboard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Tastatur"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per keyboard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por teclado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par clavier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per tastiera"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーボードごと"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키보드마다 따로"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por teclado"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per tangentbord"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多键盘"
+          }
+        }
+      }
+    },
     "Performance": {
       "localizations": {
         "de": {
@@ -33921,6 +34241,70 @@
         }
       }
     },
+    "Separate": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getrennt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Séparé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별도"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separado"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独立"
+          }
+        }
+      }
+    },
     "Set in this game’s env.txt": {
       "localizations": {
         "de": {
@@ -34365,6 +34749,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先将此 .txt 文件分享到电脑端运行一次快刷写入，即可解锁并在手机随时开关此指令金手指。"
+          }
+        }
+      }
+    },
+    "Shared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condivisa"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공유"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhado"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合用"
+          }
+        }
+      }
+    },
+    "Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app, and uses Separate until granted).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsam: Alle Tastaturen und der erste Controller spielen als ein Spieler. Getrennt: Alle Tastaturen teilen sich einen eigenen Spielerplatz und treten beim ersten Drücken einer belegten Taste bei. Pro Tastatur: Jede physische Tastatur tritt beim ersten Drücken einer belegten Taste als eigener Spieler bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge über Tastaturen und Controller hinweg wählen. Pro Tastatur erfordert macOS-Eingabeüberwachung (wirksam nach einem Neustart des Spiels, bis zur Freigabe wird Getrennt verwendet)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app, and uses Separate until granted)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido: Todos los teclados y el primer mando juegan como un solo jugador. Separado: Todos los teclados comparten un jugador aparte y se unen al pulsar la primera tecla asignada. Por teclado: Cada teclado físico se une como su propio jugador al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden entre teclados y mandos. Por teclado requiere Monitorización de entrada de macOS (se aplica al reiniciar la app y usa Separado hasta concederlo)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagé : Tous les claviers et la première manette jouent comme un seul joueur. Séparé : Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Par clavier : Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes. Par clavier nécessite Surveillance de l'entrée sous macOS (appliqué au prochain lancement, le mode Séparé est utilisé jusque-là)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condivisa: Tutte le tastiere e il primo controller giocano come un solo giocatore. Separata: Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Per tastiera: Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller. Per tastiera richiede Monitoraggio input di macOS (applicato dopo il riavvio dell'app e usa Separata finché non viene concesso)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有：すべてのキーボードと1台目のコントローラーが1人のプレイヤーとして操作します。個別：すべてのキーボードが1つの独立したプレイヤー枠を共有し、割り当てられたキーを最初に押した時点で参加します。キーボードごと：各物理キーボードが、割り当てられたキーを最初に押した時点でそれぞれ独立したプレイヤーとして参加します。「ボタンを押して参加」と組み合わせるとキーボードとコントローラーの参加順を選べます。キーボードごとにはmacOSの「入力監視」の許可が必要です（アプリの次回起動時に反映され、許可されるまでは「個別」で動作します）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공유: 모든 키보드와 첫 번째 컨트롤러가 한 플레이어로 플레이합니다. 개별: 모든 키보드가 하나의 별도 플레이어 슬롯을 공유하며 매핑된 키를 처음 누를 때 참가합니다. 키보드별: 각 물리 키보드가 매핑된 키를 처음 누를 때 개별 플레이어로 참가합니다. 버튼을 눌러 참가와 함께 사용하면 키보드와 컨트롤러의 참가 순서를 정할 수 있습니다. 키보드별 모드는 macOS 입력 모니터링 권한이 필요합니다(앱을 다시 시작한 후 적용되며 허용 전까지는 개별로 동작합니다)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhado: Todos os teclados e o primeiro controle jogam como um só jogador. Separado: Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Por teclado: Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles. Por teclado requer Monitoramento de Entrada do macOS (aplicado após reiniciar o app e usa Separado até ser concedido)."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delat: Alla tangentbord och den första handkontrollen spelar som en spelare. Separat: Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Per tangentbord: Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller. Per tangentbord kräver Inmatningsövervakning i macOS (tillämpas när appen startas om och använder Separat tills behörighet ges)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合用：所有键盘和第一只手柄共用一个席位。独立：所有键盘共占一个独立席位，按下映射按键时加入。多键盘：每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。多键盘需要 macOS「输入监控」权限（授权后重启游戏生效，生效前按「独立」运行）。"
           }
         }
       }

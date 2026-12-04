@@ -14,7 +14,7 @@ enum LaunchCategory: String, CaseIterable, Identifiable {
                                         "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y", "DM_ROTATION",
                                         "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_TOUCH_HAPTICS", "DM_TOUCH_SIZE", "DM_TOUCH_STICK", "DM_MENU_BUTTON",
                                         "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN",
-                                        "DM_PAD_PRESS_TO_JOIN", "DM_PAD_BACKGROUND", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R",
+                                        "DM_PAD_PRESS_TO_JOIN", "DM_KBD_PLAYER", "DM_PAD_BACKGROUND", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R",
                                         "DM_SW2", "DM_NETWORK", "DM_MIC", "DM_MIC_GAIN"]
     /// Frame rate, resolution, console mode, upscaling and the engine's tuning switches.
     static let performanceEnvs: Set<String> = ["DM_FPS_TARGET", "DM_VARIABLE_STEP", "DM_PRESENT_INTERVAL", "DM_FRAMEGEN", "DM_DYNAMIC_RESOLUTION",
