@@ -84,6 +84,23 @@ public struct LauncherProfile: Decodable, Equatable, Sendable {
                 throw GameProblem(cause: .settingsDamaged, reason: reason, detail: hostText("\(s.env) has the unknown kind \"\(s.kind)\"."))
             }
         }
-        return profile
+        return profile.withShellPictureFit()
+    }
+
+    /// The shell draws Stretch itself (ShellMain.m: the game view is scaled so the engine's fitted 16:9 picture covers the
+    /// screen), so it adds the choice to the engine's Picture row (Fit, Fill) when the row doesn't have it yet.
+    public static let stretchOption = ["stretch", "Stretch"]
+    public static let stretchNote = "Stretch fills the screen without cropping, but the picture is stretched to the screen's shape."
+
+    func withShellPictureFit() -> LauncherProfile {
+        var copy = self
+        for i in copy.settings.indices where copy.settings[i].env == "DM_PICTURE_FIT" && copy.settings[i].kind == "choice" {
+            guard var options = copy.settings[i].options, !options.contains(where: { $0.first == Self.stretchOption[0] }) else { continue }
+            options.append(Self.stretchOption)
+            copy.settings[i].options = options
+            if !copy.settings[i].note.isEmpty { copy.settings[i].note += " " }
+            copy.settings[i].note += Self.stretchNote
+        }
+        return copy
     }
 }

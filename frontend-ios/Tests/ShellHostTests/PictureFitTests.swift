@@ -33,10 +33,27 @@ import ShellUI
         let model = ShellHostModel(config: box.config())
         let row = try pictureRow(model)
         #expect(row.value == "fit", "Fit is today's picture and stays the default")
-        #expect(row.label == "Picture" && row.note == Self.note)
+        #expect(row.label == "Picture" && row.note == Self.note + " " + LauncherProfile.stretchNote)
         guard case .choice(let options) = row.kind else { Issue.record("not a choice"); return }
-        #expect(options.map(\.id) == ["fit", "fill"] && options.map(\.label) == ["Fit", "Fill"])
+        #expect(options.map(\.id) == ["fit", "fill", "stretch"] && options.map(\.label) == ["Fit", "Fill", "Stretch"], "the shell adds Stretch")
         #expect(!row.note.contains(";"))
+    }
+
+    @Test func stretchIsAddedOnceAndPassedToTheEngine() async throws {
+        let box = try box()
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher)
+        model.change(Fixtures.orbit, setting: "DM_PICTURE_FIT", value: "stretch")
+        #expect(try pictureRow(model).value == "stretch")
+        await model.playNow(Fixtures.orbit)
+        #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "stretch")
+
+        // An engine that already lists Stretch keeps its own row as it is.
+        var row = Self.row
+        row["options"] = [["fit", "Fit"], ["fill", "Fill"], ["stretch", "Stretch"]]
+        let data = try JSONSerialization.data(withJSONObject: ["schema": 1, "game": Fixtures.orbit, "settings": [row]])
+        let profile = try LauncherProfile.parse(data)
+        #expect(profile.settings[0].options?.count == 3 && profile.settings[0].note == Self.note)
     }
 
     @Test func fillIsKeptPerGameAndPassedToTheEngine() async throws {
@@ -66,7 +83,7 @@ import ShellUI
         let box = try box()
         let profile = try LauncherProfile.parse(Data(contentsOf: box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")))
         let store = GameSettingsStore(profile: profile, defaults: box.defaults(Fixtures.orbit))
-        #expect(!store.set("DM_PICTURE_FIT", to: "stretch"), "only the two values the engine reads")
+        #expect(!store.set("DM_PICTURE_FIT", to: "zoom"), "only Fit, Fill and the shell's Stretch")
         #expect(store.values()["DM_PICTURE_FIT"] == "fit")
     }
 
@@ -204,5 +221,25 @@ import ShellUI
             let explicitPlan = EngineLaunchPlan.make(game: explicitGame, appResources: box.root, documents: box.root, envFileText: nil)
             #expect(explicitPlan.environment["DM_SCREEN_ASPECT"] == explicit)
         }
+    }
+
+    @Test func stretchOptionAndNotesAreLocalized() throws {
+        let box = try box()
+        let data = try Data(contentsOf: box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json"))
+        let profile = try LauncherProfile.parse(data)
+        let pictureSetting = try #require(profile.settings.first { $0.env == "DM_PICTURE_FIT" })
+        #expect(pictureSetting.options?.map { $0[0] } == ["fit", "fill", "stretch"])
+
+        // Non-English ShellUI string catalog translates "Stretch", the combined Picture note, and standalone stretchNote
+        let zhPath = try #require(ShellStrings.bundle.path(forResource: "zh-Hans", ofType: "lproj"))
+        let zhBundle = try #require(Bundle(path: zhPath))
+        #expect(ShellStrings.setting("Stretch", bundle: zhBundle) == "拉伸")
+        let combined = Self.note + " " + LauncherProfile.stretchNote
+        let localizedNote = ShellStrings.setting(combined, bundle: zhBundle)
+        #expect(localizedNote != combined)
+        #expect(localizedNote.contains("拉伸"))
+        let localizedStretchOnly = ShellStrings.setting(LauncherProfile.stretchNote, bundle: zhBundle)
+        #expect(localizedStretchOnly != LauncherProfile.stretchNote)
+        #expect(localizedStretchOnly.contains("拉伸"))
     }
 }
