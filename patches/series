@@ -44,3 +44,5 @@
 0082-host-nfc-use-nx2apple-as-the-default-amiibo-nick.patch
 0083-ios-add-in-game-amiibo-bin-picker-and-remove-men.patch
 0084-mac-localize-game-menus-across-10-languages-and.patch
+0085-build-seed-validate-shader-facts-tsv-and-shader.patch
+0086-host-prefer-macos-sdk-usr-lib-ahead-of-usr-local.patch
