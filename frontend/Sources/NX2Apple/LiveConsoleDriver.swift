@@ -8,53 +8,6 @@ import NXCore
 import NXLauncher
 import NXModel
 
-/// A controller as GameController reports it, reduced to what the console mode shows. Tests build these instead of hardware.
-/// What a controller reports about its battery.
-enum PadBatteryState: Equatable { case unknown, discharging, charging, full }
-
-/// What Identify can use on a controller, in the order it is tried: the player lights, the light bar, a rumble.
-struct IdentifyPlan: Equatable {
-    enum Action: Equatable { case playerLights, lightBar, rumble }
-    static func actions(playerLights: Bool, lightBar: Bool, rumble: Bool) -> [Action] {
-        (playerLights ? [.playerLights] : []) + (lightBar ? [.lightBar] : []) + (rumble ? [.rumble] : [])
-    }
-}
-
-struct ConsolePadSnapshot: Equatable {
-    var id: String
-    var name: String
-    var category: String?
-    var playerIndex: Int?   // 1...4, nil when unset
-    var battery: Double?
-    var charging = false
-    var canIdentify = true
-    var kindOverride: ConsoleController.Kind? = nil
-
-    /// The level to show, or nil when the controller has not really reported one. GameController gives 0 with an unknown state for a
-    /// DualShock 4 over Bluetooth and before the first report, and some pads over USB report no battery or an unknown one: those are
-    /// never guessed (no number, outline only). Charging is a real state and shows the bolt, full is a level and does not.
-    static func batteryReading(level: Double, state: PadBatteryState) -> (level: Double?, charging: Bool) {
-        switch state {
-        case .unknown: return (nil, false)
-        case .charging: return (level.isFinite ? min(max(level, 0), 1) : nil, true)   // the real level, with the bolt
-        case .full: return (1, false)   // full says nothing about a cable (#1033): the full battery, no bolt
-        case .discharging: return (level.isFinite ? min(max(level, 0), 1) : nil, false)
-        }
-    }
-
-    var controller: ConsoleController {
-        let family = ConsoleGlyphs.Family(category: category)
-        let c = (category ?? "").lowercased().replacingOccurrences(of: "-", with: "")
-        let kind: ConsoleController.Kind
-        if let kindOverride { kind = kindOverride }
-        else if c.contains("joycon") { kind = .paired }
-        else if family == .nintendo { kind = .fullSize }
-        else if family == .xbox { kind = .xbox }
-        else { kind = .gamepad }
-        return ConsoleController(id: id, name: name, player: playerIndex, kind: kind, battery: battery, charging: charging, canIdentify: canIdentify)
-    }
-}
-
 /// The console mode over the launcher's real data. It reuses what the desktop launcher uses and keeps no second copy of anything:
 /// the games and their status come from `GameLibrary`, covers from `GameLibrary.artwork`, launch options from `SavedChoices` and the
 /// library (as LaunchOptionsView reads and writes them), Play from `GameStart.environment`, the player-mode setting from
@@ -107,9 +60,13 @@ struct ConsolePadSnapshot: Equatable {
     let tracking = ConsoleGameTracking()
     let toolsAge = ToolsAge()
 
+    /// Joy-Con HID battery by product name (pair → min of L/R). Tests inject a fake; production uses `JoyConBattery`.
+    private let joyBattery: (String) -> (level: Double, charging: Bool)?
+
     init(launchGracePeriod: TimeInterval = 1.75, library: GameLibrary, controls: ControlLayout, repo: @escaping () -> String, lang: @escaping () -> Lang, labels: @escaping (String) -> String,
          pads: (() -> [ConsolePadSnapshot])? = nil, steamPads: (() -> [ConsolePadSnapshot])? = nil,
          hidPads: (() -> [ConsolePadSnapshot])? = nil,
+         joyBattery: ((String) -> (level: Double, charging: Bool)?)? = nil,
          launch: ((LibraryGame, [String: String], @escaping (Int32?, Error?) -> Void) -> Void)? = nil,
          artwork: ((LibraryGame, String) -> NSImage?)? = nil, startingTimeout: TimeInterval = 20, observeSystem: Bool = true, playerOutput: ((String, Int) -> Void)? = nil,
          player: @escaping () -> PlayerProfile? = { nil },
@@ -131,11 +88,16 @@ struct ConsolePadSnapshot: Equatable {
         self.pads = pads ?? { [] }
         self.steamPads = steamPads ?? { pads == nil ? SteamLinkGamepads.shared.snapshots : [] }
         self.hidPads = hidPads ?? { pads == nil ? HIDGamepads.shared.snapshots : [] }
+        self.joyBattery = joyBattery ?? { name in
+            guard observeSystem else { return nil }
+            return JoyConBattery.shared.reading(forProductName: name).map { (level: $0.level, charging: $0.charging) }
+        }
         self.launch = launch ?? Self.openApplication
         self.artwork = artwork ?? { [banners = library.artworkDirectory] game, repo in
             GameLibrary.artwork(for: game, slot: .thumbnail, repo: repo, banners: banners, maxPixel: Self.tilePixels)
         }
         if pads == nil { self.devicePads = true }
+        if observeSystem { _ = JoyConBattery.shared }   // start the HID reader with the console
         state.padMerge = controls.padMerge
         library.objectWillChange.sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
         self.sessions.$sessions.dropFirst().sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
@@ -158,6 +120,9 @@ struct ConsolePadSnapshot: Equatable {
                 MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
             },
             center.addObserver(forName: .hidPadsChanged, object: HIDGamepads.shared, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
+            },
+            center.addObserver(forName: .joyConBatteryChanged, object: JoyConBattery.shared, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
             },
             center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
@@ -738,7 +703,7 @@ struct ConsolePadSnapshot: Equatable {
                 if let battery = c.battery { watchBattery(id: id, object: battery) }
                 let reading = c.battery.map { b -> (level: Double?, charging: Bool) in
                     let state: PadBatteryState = b.batteryState == .charging ? .charging : b.batteryState == .full ? .full : b.batteryState == .discharging ? .discharging : .unknown
-                    return ConsolePadSnapshot.batteryReading(level: Double(b.batteryLevel), state: state)
+                    return ConsolePadSnapshot.batteryReading(level: Double(b.batteryLevel), state: state, category: c.productCategory)
                 }
                 let index = c.playerIndex.rawValue
                 Self.hidLog.debug("battery read \(id, privacy: .public) \(c.vendorName ?? c.productCategory, privacy: .public): object \(c.battery != nil), level \(c.battery.map { Double($0.batteryLevel) } ?? -1), state \(c.battery.map { "\($0.batteryState.rawValue)" } ?? "none", privacy: .public)")
@@ -748,7 +713,16 @@ struct ConsolePadSnapshot: Equatable {
             }
         }
         snapshots += steamPads()
-        snapshots += hidPads()
+        // HID is a fallback for pads GameController never lists. Drop Joy-Con halves (and any other HID
+        // entry) that a GameController snapshot already covers, so a merged Joy-Con (L/R) is not joined by
+        // two Xbox-labelled "Joy-Con (L)" / "(R)" rows from the raw reader.
+        let covered = snapshots.map { (vendor: $0.name as String?, category: $0.category ?? "") }
+        snapshots += hidPads().filter { !HIDGamepads.coveredByGameController(productName: $0.name, controllers: covered) }
+        // Joy-Con: prefer HID report 0x30 (pair → min of L/R). GameController's merge stays at default 0 (#1811).
+        snapshots = snapshots.map { snap in
+            guard let hid = joyBattery(snap.name) else { return snap }
+            var s = snap; s.battery = hid.level; s.charging = hid.charging; return s
+        }
         let live = Set(snapshots.map(\.id))
         batteryWatchers = batteryWatchers.filter { live.contains($0.key) || !devicePads }
         overrides = overrides.filter { live.contains($0.key) }

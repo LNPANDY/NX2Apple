@@ -311,6 +311,8 @@ import NXModel
         XCTAssertEqual(xbox.batteryPercent, 76)
         XCTAssertEqual(ConsolePadSnapshot(id: "b", name: "p", category: "Switch Pro Controller", playerIndex: nil).controller.kind, .fullSize)
         XCTAssertEqual(ConsolePadSnapshot(id: "c", name: "j", category: "Nintendo Switch JoyCon (L/R)", playerIndex: 1).controller.kind, .paired)
+        XCTAssertEqual(ConsolePadSnapshot(id: "l", name: "Joy-Con (L)", category: "Joy-Con (L)", playerIndex: 3).controller.kind, .gamepad,
+                       "a lone half is not the paired kind and not Xbox")
         let ps = ConsolePadSnapshot(id: "d", name: "DualSense", category: "DualSense", playerIndex: 4, battery: 0.1, charging: true).controller
         XCTAssertEqual(ps.kind, .gamepad)
         XCTAssertTrue(ps.charging)
@@ -651,6 +653,56 @@ import NXModel
         let pad = ConsolePadSnapshot(id: "a", name: "DUALSHOCK 4", category: "DualShock 4", playerIndex: 1, battery: nil).controller
         XCTAssertNil(pad.battery)
         XCTAssertNil(pad.batteryPercent, "no percentage, so no red 0%")
+    }
+
+    /// HID report 0x30 byte 2 → quarter steps; a pair shows the lower half (#1811).
+    func testJoyConHIDBatteryNibbleAndPairedMinimum() {
+        XCTAssertEqual(JoyConBattery.reading(fromBatteryByte: 0x80).level, 1)
+        XCTAssertEqual(JoyConBattery.reading(fromBatteryByte: 0x60).level, 0.75)
+        XCTAssertEqual(JoyConBattery.reading(fromBatteryByte: 0x40).level, 0.5)
+        XCTAssertEqual(JoyConBattery.reading(fromBatteryByte: 0x20).level, 0.25)
+        XCTAssertEqual(JoyConBattery.reading(fromBatteryByte: 0x00).level, 0)
+        XCTAssertTrue(JoyConBattery.reading(fromBatteryByte: 0x41).charging)
+        XCTAssertFalse(JoyConBattery.reading(fromBatteryByte: 0x40).charging)
+        XCTAssertEqual(JoyConBattery.side(productID: 0x2006), .left)
+        XCTAssertEqual(JoyConBattery.side(productID: 0x2007), .right)
+        XCTAssertNil(JoyConBattery.side(productID: 0x2009))
+        var levels: [String: (level: Double, charging: Bool)] = [
+            "Joy-Con (L)": (0.5, false),
+            "Joy-Con (R)": (0.25, true),
+        ]
+        levels["Joy-Con (L/R)"] = (min(0.5, 0.25), true)
+        let driver = LiveConsoleDriver(
+            library: GameLibrary(file: temporary.appendingPathComponent("library.json")),
+            controls: ControlLayout(defaults: TestDefaults.make("ConsoleLiveTests")),
+            repo: { "" }, lang: { .en }, labels: { L10n.string($0, .en) },
+            pads: { [ConsolePadSnapshot(id: "pair", name: "Joy-Con (L/R)", category: "Nintendo Switch Joy-Con (L/R)",
+                                        playerIndex: 1, battery: nil)] },
+            joyBattery: { name in levels[name] },
+            observeSystem: false)
+        XCTAssertEqual(driver.state.controllers.first?.batteryPercent, 25, "pair shows the lower half")
+        XCTAssertTrue(driver.state.controllers.first?.charging == true)
+    }
+
+    /// A paired Joy-Con (L/R): GameController leaves batteryLevel at its default 0 with .discharging forever (confirmed on macOS
+    /// against a live pair next to a Pro Controller that reports 100 % charging). That must not draw a red 0%.
+    func testPairedJoyConDefaultZeroIsTreatedAsUnknown() {
+        XCTAssertTrue(ConsolePadSnapshot.isPairedJoyCon("Nintendo Switch Joy-Con (L/R)"))
+        XCTAssertTrue(ConsolePadSnapshot.isPairedJoyCon("Nintendo Switch JoyCon (L/R)"))
+        XCTAssertFalse(ConsolePadSnapshot.isPairedJoyCon("Nintendo Switch Joy-Con (L)"))
+        XCTAssertFalse(ConsolePadSnapshot.isPairedJoyCon("Switch Pro Controller"))
+        XCTAssertNil(ConsolePadSnapshot.batteryReading(level: 0, state: .discharging, category: "Nintendo Switch Joy-Con (L/R)").level,
+                     "paired Joy-Con default 0 + discharging is not a real empty battery")
+        XCTAssertNil(ConsolePadSnapshot.batteryReading(level: 0, state: .discharging, category: "Nintendo Switch JoyCon (L/R)").level)
+        XCTAssertEqual(ConsolePadSnapshot.batteryReading(level: 0, state: .discharging, category: "Nintendo Switch Joy-Con (L)").level, 0,
+                       "a lone Joy-Con keeps an explicit empty reading")
+        XCTAssertEqual(ConsolePadSnapshot.batteryReading(level: 0.75, state: .discharging, category: "Nintendo Switch Joy-Con (L/R)").level, 0.75,
+                       "a real paired reading still shows")
+        XCTAssertEqual(ConsolePadSnapshot.batteryReading(level: 0, state: .charging, category: "Nintendo Switch Joy-Con (L/R)").level, 0,
+                       "charging keeps its level")
+        let hidden = ConsolePadSnapshot(id: "jc", name: "Joy-Con (L/R)", category: "Nintendo Switch Joy-Con (L/R)",
+                                        playerIndex: 2, battery: nil).controller
+        XCTAssertNil(hidden.batteryPercent, "ConsoleBattery draws nothing: no red 0%")
     }
 
     func testIdentifyUsesWhatTheControllerHasInOrder() {
