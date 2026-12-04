@@ -768,4 +768,65 @@ import NXCore
         XCTAssertEqual(q.entries.first?.status, .done)
     }
 
+    func testUpdateGameEditsWaitingInputsOutputTargetsAndPreservesQueueOrder() throws {
+        let q = store()
+        q.enqueue([entry("0100000000010000"), entry("0100000000020000"), entry("0100000000030000")])
+        q.start()
+        // Game A is running: editing it must be rejected without mutating.
+        let runningID = q.games[0].id
+        XCTAssertFalse(q.updateGame(runningID, with: QueueGameEdit(
+            inputs: ["base": ["/changed.nsp"]], outputDirectory: "/new-out", targets: [BuildTarget.mac]
+        )))
+        XCTAssertEqual(q.entries[0].outputDirectory, "/out")
+
+        // Game B is waiting in slot 2: editing its files, output, targets (Mac + iOS), and cheats keeps its position.
+        let waitingID = q.games[1].id
+        XCTAssertTrue(q.updateGame(waitingID, with: QueueGameEdit(
+            inputs: ["base": ["/new-base.nsp"], "update": ["/new-upd.nsp"], "dlc": ["/dlc1.nsp"]],
+            gameFolder: nil,
+            outputDirectory: "/custom-out",
+            targets: [BuildTarget.mac, BuildTarget.ios],
+            upstream: .nxnative,
+            autoFetchCheats: false,
+            iosSeenShaders: true,
+            fastRefresh: false
+        )))
+        XCTAssertEqual(q.games.map(\.titleID), ["0100000000010000", "0100000000020000", "0100000000030000"])
+        XCTAssertEqual(q.games[1].entries.map(\.target), [BuildTarget.mac, BuildTarget.ios])
+        XCTAssertEqual(q.games[1].entries[0].inputs["update"], ["/new-upd.nsp"])
+        XCTAssertEqual(q.games[1].entries[0].outputDirectory, "/custom-out")
+        XCTAssertEqual(q.games[1].entries[0].autoFetchCheats, false)
+        XCTAssertNil(q.games[1].entries[0].iosSeenShaders)
+        XCTAssertEqual(q.games[1].entries[1].iosSeenShaders, true)
+        XCTAssertTrue(q.games[1].entries.allSatisfy(\.locksTarget))
+
+        // Changes survive persistence.
+        let reloaded = store()
+        XCTAssertEqual(reloaded.games[1].entries[0].inputs["base"], ["/new-base.nsp"])
+        XCTAssertEqual(reloaded.games[1].entries.map(\.target), [BuildTarget.mac, BuildTarget.ios])
+    }
+
+    func testUpdateGamePreservesCompletedSiblingAndRequeuesFailedEntry() {
+        let q = store()
+        q.enqueue([entry("0100000000010000", target: BuildTarget.mac), entry("0100000000010000", target: BuildTarget.ios)])
+        q.start()
+        busy = false; q.buildEnded(succeeded: true)
+        busy = false; q.buildEnded(succeeded: false, reason: "bad update")
+        XCTAssertEqual(q.entries.map(\.status), [.done, .failed])
+
+        let gameID = q.games[0].id
+        XCTAssertTrue(q.updateGame(gameID, with: QueueGameEdit(
+            inputs: ["base": ["/fixed-base.nsp"], "update": ["/fixed-upd.nsp"]],
+            outputDirectory: "/fixed-out",
+            targets: [BuildTarget.ios],
+            upstream: .nxnative,
+            fastRefresh: false
+        )))
+        XCTAssertEqual(q.entries.map(\.status), [.done, .queued])
+        XCTAssertEqual(q.entries[0].outputDirectory, "/out")
+        XCTAssertEqual(q.entries[1].outputDirectory, "/fixed-out")
+        XCTAssertEqual(q.entries[1].inputs["update"], ["/fixed-upd.nsp"])
+        XCTAssertNil(q.entries[1].reason)
+    }
+
 }

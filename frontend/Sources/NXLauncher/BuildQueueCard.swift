@@ -7,6 +7,7 @@ import NXModel
 package struct BuildQueueCard: View {
     @ObservedObject var queue: BuildQueueStore
     let onSelectGames: () -> Void
+    let onEdit: ((QueueGame) -> Void)?
     let playEnabled: Bool
     let canPlay: (QueueGame) -> Bool
     let onPlay: (QueueGame) -> Void
@@ -26,13 +27,14 @@ package struct BuildQueueCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var focus: PadFocus
 
-    package init(queue: BuildQueueStore, showsHeading: Bool = true, artwork: @escaping (QueueEntry) -> NSImage? = { _ in nil }, onSelectGames: @escaping () -> Void, playEnabled: Bool = true, canPlay: @escaping (QueueGame) -> Bool = { _ in false }, onPlay: @escaping (QueueGame) -> Void = { _ in }) {
+    package init(queue: BuildQueueStore, showsHeading: Bool = true, artwork: @escaping (QueueEntry) -> NSImage? = { _ in nil }, onSelectGames: @escaping () -> Void, onEdit: ((QueueGame) -> Void)? = nil, playEnabled: Bool = true, canPlay: @escaping (QueueGame) -> Bool = { _ in false }, onPlay: @escaping (QueueGame) -> Void = { _ in }) {
         self.playEnabled = playEnabled
         self.canPlay = canPlay; self.onPlay = onPlay
         self.queue = queue
         self.showsHeading = showsHeading
         self.artwork = artwork
         self.onSelectGames = onSelectGames
+        self.onEdit = onEdit
     }
 
     package var body: some View {
@@ -201,6 +203,10 @@ package struct BuildQueueCard: View {
                     .padTarget("set.build.queue.retry." + game.id.uuidString, scope: "main") { retry(game) }
             }
             if !game.running && !game.waiting {
+                if game.retryable, let onEdit {
+                    queueButton("pencil", title: String(format: loc.t("queue.editNamed"), entry.name),
+                                id: "edit", entry: entry) { onEdit(game) }
+                }
                 queueButton("xmark", title: String(format: loc.t("queue.removeNamed"), entry.name), id: "remove", entry: entry) { queue.remove(game.id) }
             }
             if game.waiting && !game.running {
@@ -210,6 +216,10 @@ package struct BuildQueueCard: View {
                                 id: "up", entry: entry, enabled: queue.canMoveUp(entry.id)) { queue.moveUp(entry.id) }
                     queueButton("arrow.down", title: String(format: loc.t("queue.moveDownNamed"), entry.name),
                                 id: "down", entry: entry, enabled: queue.canMoveDown(entry.id)) { queue.moveDown(entry.id) }
+                    }
+                    if let onEdit {
+                        queueButton("pencil", title: String(format: loc.t("queue.editNamed"), entry.name),
+                                    id: "edit", entry: entry) { onEdit(game) }
                     }
                     queueButton("xmark", title: String(format: loc.t("queue.removeNamed"), entry.name),
                                 id: "remove", entry: entry) { queue.remove(entry.id) }

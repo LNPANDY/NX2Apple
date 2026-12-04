@@ -4,9 +4,9 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-349 scenes.
+350 scenes.
 
-## Views: 244 of 254 in a scene
+## Views: 245 of 255 in a scene
 
 | View | Scenes |
 |---|---|
@@ -232,6 +232,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `Popped` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `ProgressCard` | `buildsRunning`, `nxkitFailed` |
 | `QueueArtworkStack` | `desktop-queueRunning`, `buildsQueued` |
+| `QueueEntryEditSheet` | `queueEdit` |
 | `RebuildModeSheet` | `rebuildMode` |
 | `RefreshCompletionSheet` | `refreshCompletion` |
 | `RefreshDevicesButton` | `wizardInstall` |
@@ -265,7 +266,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 36 of 43 in a scene
+## Presentations: 37 of 44 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -274,6 +275,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `BuildPage.swift .sheet BuildProcessStepsSheet` | `buildSteps` |
 | `BuildPage.swift .sheet LauncherConfirmSheet` | `confirmCancelDraft` |
 | `BuildPage.swift .sheet LauncherConfirmSheet 2` | `confirmCancelQueue` |
+| `BuildPage.swift .sheet QueueEntryEditSheet` | `queueEdit` |
 | `CheatsView.swift .sheet CheatsFetchPreviewSheet` | `cheatsFetchPreview` |
 | `CheatsView.swift .sheet CheatSlipsTokenSheet` | `cheatSlipsToken` |
 | `CheatsView.swift .alert Text` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |

@@ -281,6 +281,22 @@ final class LauncherHeroActionTests: IsolatedDefaultsTestCase {
         XCTAssertFalse(lowerDesc.enabled)
         XCTAssertEqual(lowerDesc.title, queuedTitle)
 
+        // 6. When the queue already has waiting games (even while idle), another unbuilt game with sources shows Add to build queue.
+        let stagedDesc = LauncherView.heroPrimaryDescriptor(
+            for: switch2Game,
+            macStarting: false,
+            launching: false,
+            running: false,
+            queueHasWaiting: true,
+            isBuilding: false,
+            isQueued: false,
+            canEnqueue: true,
+            deviceName: "",
+            t: stores.localizer.t
+        )
+        XCTAssertTrue(stagedDesc.enabled)
+        XCTAssertEqual(stagedDesc.title, addTitle)
+
         stores.queue.cancelQueued()
         stores.build.running = false
     }

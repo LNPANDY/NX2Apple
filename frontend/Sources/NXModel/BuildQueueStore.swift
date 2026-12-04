@@ -259,6 +259,114 @@ import NXCore
         persist()
     }
 
+    /// Updates a waiting or retryable game's snapshotted inputs, output folder, targets, engine, and options in place.
+    /// Returns false without mutating if the game is missing or has already started running.
+    @discardableResult
+    package func updateGame(_ id: UUID, with edit: QueueGameEdit) -> Bool {
+        guard let group = games.first(where: { $0.entries.contains { $0.id == id } }),
+              !group.running,
+              group.waiting || group.retryable else { return false }
+        let editable = group.entries.filter {
+            $0.packagePending == nil && ($0.status == .queued || $0.status == .failed || $0.status == .skipped || $0.status == .stopped)
+        }
+        guard let template = editable.first else { return false }
+        let editableIDs = Set(editable.map(\.id))
+        let lockedTargets = Set(group.entries.filter { !editableIDs.contains($0.id) }.map { BuildTarget.normalized($0.target) })
+
+        var desiredTargets: [String] = []
+        for raw in edit.targets {
+            let normalized = BuildTarget.normalized(raw)
+            if macOnly() && normalized != BuildTarget.mac && !edit.fastRefresh { continue }
+            if lockedTargets.contains(normalized) || desiredTargets.contains(normalized) { continue }
+            desiredTargets.append(normalized)
+        }
+        if desiredTargets.isEmpty {
+            let fallback = BuildTarget.normalized(template.target)
+            if !lockedTargets.contains(fallback) && !(macOnly() && fallback != BuildTarget.mac && !edit.fastRefresh) {
+                desiredTargets = [fallback]
+            } else if !lockedTargets.contains(BuildTarget.mac) {
+                desiredTargets = [BuildTarget.mac]
+            } else {
+                return false
+            }
+        }
+        // Keep Mac before iOS when both targets are editable, matching enqueue order.
+        desiredTargets.sort { ($0 == BuildTarget.mac ? 0 : 1) < ($1 == BuildTarget.mac ? 0 : 1) }
+
+        let oldEditableTargets = editable.map { BuildTarget.normalized($0.target) }
+        let targetsChanged = desiredTargets != oldEditableTargets
+        let fallbackKeys = defaultKeysPath()
+        let batchUpstream = edit.upstream ?? currentUpstream()
+        let currentEngine = engineID()
+
+        let updated: [QueueEntry] = desiredTargets.map { target in
+            var entry = editable.first(where: { BuildTarget.normalized($0.target) == target }) ?? template
+            if BuildTarget.normalized(entry.target) != target {
+                entry.id = UUID()
+                entry.target = target
+            } else {
+                entry.target = target
+            }
+            entry.inputs = edit.inputs
+            entry.gameFolder = edit.gameFolder
+            entry.outputDirectory = edit.outputDirectory
+            entry.fastRefresh = edit.fastRefresh
+            if !edit.fastRefresh {
+                entry.rebuildsShaders = false
+                if MacNativeGamesBuilder.normalizedHex16(entry.titleID) == nil,
+                   let base = entry.inputs["base"]?.first, !base.isEmpty {
+                    if let parsed = TitleID.parse(base) {
+                        entry.titleID = String(format: "%016llX", parsed)
+                    } else {
+                        let entryKeys = entry.inputs["keys"]?.first ?? ""
+                        let effectiveKeys = entryKeys.isEmpty ? fallbackKeys : entryKeys
+                        if !effectiveKeys.isEmpty,
+                           let headerID = readPackageTitleID(base, effectiveKeys),
+                           let normalized = MacNativeGamesBuilder.normalizedHex16(headerID) {
+                            entry.titleID = normalized
+                        }
+                    }
+                }
+            }
+            entry.autoFetchCheats = edit.autoFetchCheats
+            entry.iosSeenShaders = target != BuildTarget.mac ? edit.iosSeenShaders : nil
+            entry.separateRomfs = target != BuildTarget.mac ? edit.separateRomfs : nil
+            entry.upstream = edit.upstream
+            entry.upstream = resolvedEntryUpstream(for: entry, batchUpstream: batchUpstream)
+            if target == BuildTarget.mac {
+                entry.packageAfter = false
+                entry.exportIPA = nil
+                entry.exportFramework = nil
+                entry.destinationName = nil
+                entry.separateRomfs = nil
+            } else if entry.upstream?.buildsIOSStandaloneOnly == true {
+                entry.packageAfter = false
+                entry.exportIPA = true
+                entry.exportFramework = false
+                entry.destinationName = nil
+                if entry.upstream != .kidWithSword {
+                    entry.separateRomfs = nil
+                }
+            } else {
+                entry.separateRomfs = nil
+            }
+            if targetsChanged || desiredTargets.count > 1 {
+                entry.locksTarget = true
+            }
+            entry.engineID = currentEngine
+            entry.status = .queued
+            entry.reason = nil
+            entry.imgStatus = nil
+            return entry
+        }
+
+        guard let insertAt = entries.firstIndex(where: { editableIDs.contains($0.id) }) else { return false }
+        entries.removeAll { editableIDs.contains($0.id) }
+        entries.insert(contentsOf: updated, at: min(insertAt, entries.count))
+        persist()
+        return true
+    }
+
     /// Clears settled history without removing queued or shared-app packaging work.
     package func clearFinished() {
         let settled = settledEntryIDs
