@@ -9,6 +9,9 @@ struct LaunchSetting: Decodable, Identifiable {
     var def: String
     let section: String?
     var options: [[String]]?   // choice: [value, label]
+    /// A choice's notes for single values (launch.opt.<VAR>.<value>.note), filled by localized(): the row shows the chosen value's
+    /// note in place of the setting's note. Empty for a row the table has none for.
+    var optionNotes: [String: String] = [:]
     let min, max, step: Double?   // range
     let on, off: String?   // toggle: the values the variable takes
     /// "basic" for a setting shown first (settings.tsv's level column, seedds/nxnative#399); without it, `basicByDefault` decides.
@@ -153,9 +156,9 @@ struct LaunchSetting: Decodable, Identifiable {
         return list
     }
 
-    /// The row in the launcher's language: launch.set.<VAR> for the label, launch.set.<VAR>.note for the note and
-    /// launch.opt.<VAR>.<value> for a choice. launcher.json carries English only; a key the table does not have (a row
-    /// a newer build adds) keeps the build's own text rather than showing the key.
+    /// The row in the launcher's language: launch.set.<VAR> for the label, launch.set.<VAR>.note for the note,
+    /// launch.opt.<VAR>.<value> for a choice and launch.opt.<VAR>.<value>.note for a choice's own note. launcher.json carries English
+    /// only; a key the table does not have (a row a newer build adds) keeps the build's own text rather than showing the key.
     func localized(_ labels: (String) -> String) -> LaunchSetting {
         func text(_ key: String, _ fallback: String) -> String {
             let s = labels(key)
@@ -165,6 +168,12 @@ struct LaunchSetting: Decodable, Identifiable {
         s.label = text("launch.set." + env, label)
         if !note.isEmpty { s.note = text("launch.set.\(env).note", note) }
         s.options = options?.map { $0.count > 1 ? [$0[0], text("launch.opt.\(env).\($0[0])", $0[1])] : $0 }
+        if kind == "choice" {
+            for value in (options ?? []).compactMap(\.first) {
+                let own = text("launch.opt.\(env).\(value).note", "")
+                if !own.isEmpty { s.optionNotes[value] = own }
+            }
+        }
         return s
     }
 
