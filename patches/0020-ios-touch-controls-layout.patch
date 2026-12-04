@@ -20,8 +20,8 @@ Issue: LNPANDY/NX2Apple#347
  dm/ios/tests/pad_geometry/UIKit/UIKit.h       |  20 +
  .../tests/pad_geometry/pad_geometry_check.m   | 387 +++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
- dm/tools/tests/test_botw_screen_shape.py      | 240 +++++++++
- 13 files changed, 1799 insertions(+), 185 deletions(-)
+ dm/tools/tests/test_botw_screen_shape.py      | 241 +++++++++
+ 13 files changed, 1800 insertions(+), 185 deletions(-)
  create mode 100644 dm/ios/Sources/DmPadGeometry.h
  create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
  create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
@@ -2235,10 +2235,10 @@ index 0000000..44d0344
 +    unittest.main()
 diff --git a/dm/tools/tests/test_botw_screen_shape.py b/dm/tools/tests/test_botw_screen_shape.py
 new file mode 100644
-index 0000000..13e9dba
+index 0000000..6d6025e
 --- /dev/null
 +++ b/dm/tools/tests/test_botw_screen_shape.py
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,241 @@
 +"""Breath of the Wild (01007EF00011E000) narrow-portrait screen-shape stubs (dm/games/01007EF00011E000/patches.py):
 +assembled as the rewriter places them and executed natively on an arm64 Mac against a state page across 16:9 (oh=0),
 +wide taller (ow=1920, oh=1344, lh=896), unset-ow taller (ow=0, oh=1344, lh=896), narrow portrait-full (ow=1280,
@@ -2336,7 +2336,8 @@ index 0000000..13e9dba
 +            others={},
 +            capabilities=caps,
 +        )
-+        m.frame_step(ctx)
++        self.assertIs(m.STUBS.get('cd57b23fa4bbad65803d9788c01821ee'), m.render_step)
++        m.render_step(ctx)
 +        self.assertIn('SCREEN_ASPECT', caps)
 +        for off, orig in ASPECT_SITES.items():
 +            self.assertEqual(sites.get(off), orig, f'site {off:#x}')
@@ -2381,7 +2382,7 @@ index 0000000..13e9dba
 +            others={},
 +            capabilities=set(),
 +        )
-+        load_patches().frame_step(ctx)
++        load_patches().render_step(ctx)
 +        cls.puts = puts
 +
 +        libc.pthread_jit_write_protect_np(0)
