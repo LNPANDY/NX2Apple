@@ -145,7 +145,7 @@ extension ShellHostModel {
             return .failed(localizedSaveFailure(error, expectedTitleID: id))
         case .success(let backupURL):
             startBackupScan()
-            await backupScanTask?.value
+            await awaitBackupScan()
             refresh(id)
 
             let baseMessage: String

@@ -458,7 +458,7 @@ public struct ShellHostConfig: Sendable {
         }
         await signingCheckTask?.value
         await certificateLoadTask?.value
-        await backupScanTask?.value
+        await awaitBackupScan()
         await cheatsScanTask?.value
         await bannerFetchTask?.value
         for task in romfsChecks.values.compactMap(\.task) {
@@ -587,6 +587,14 @@ public struct ShellHostConfig: Sendable {
         }
     }
 
+    /// Waits for the latest backup/local-save scan to finish, looping if a concurrent reload or directory event supersedes it.
+    func awaitBackupScan() async {
+        while let task = backupScanTask {
+            await task.value
+            if backupScanTask == task { break }
+        }
+    }
+
     func startBackupScan() {
         backupScanTask?.cancel()
         backupScanGeneration &+= 1
@@ -670,7 +678,7 @@ public struct ShellHostConfig: Sendable {
         await shellScan?.value
         await signingCheckTask?.value
         await certificateLoadTask?.value
-        await backupScanTask?.value
+        await awaitBackupScan()
         await cheatsScanTask?.value
         await bannerFetchTask?.value
         for entry in entries { _ = await verifiedData(for: entry) }
@@ -2139,7 +2147,7 @@ public struct ShellHostConfig: Sendable {
                 game.environment[k] = v
             }
             startBackupScan()
-            await backupScanTask?.value
+            await awaitBackupScan()
             let wasDeepLink = deepLinkCloudPending
             let errorURL = pendingDeepLinkErrorURL
             deepLinkCloudPending = false
@@ -2173,7 +2181,7 @@ public struct ShellHostConfig: Sendable {
             return
         }
         startBackupScan()
-        await backupScanTask?.value
+        await awaitBackupScan()
         refresh(id)
         notice = hostText("Restored the save backup from \(restored.label). Your previous save was backed up first.")
     }

@@ -455,7 +455,11 @@ import Testing
         var runningID: String? = nil
         var config = sandbox.config()
         config.activeRunningGameID = { runningID }
-        let model = ShellHostModel(config: config, savePresenter: presenter)
+        let model = ShellHostModel(
+            config: config,
+            savePresenter: presenter,
+            shellSettings: ShellSettingsStore(defaults: TestDefaults.make("save-archive-roundtrip-shell"))
+        )
         await model.waitForDataChecks()
 
         let pickOutcome = await model.pickSaveImportNow(for: Fixtures.orbit)
