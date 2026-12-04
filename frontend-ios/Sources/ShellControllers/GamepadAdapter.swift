@@ -176,10 +176,21 @@ public struct ConnectedController: Equatable, Sendable {
         let pads = GCController.controllers()
         onControllersChange(pads.enumerated().map { index, pad in
             let battery = pad.battery
-            let level = battery.map { Int(($0.batteryLevel * 100).rounded()) }
+            let category = pad.productCategory
+            // Same rule as ConsolePadSnapshot.batteryReading: unknown, or a paired Joy-Con stuck at the default 0 + discharging.
+            let pairedJoyCon: Bool = {
+                let c = category.lowercased().replacingOccurrences(of: "-", with: "")
+                return c.contains("joycon") && c.contains("l/r")
+            }()
+            let level: Int? = {
+                guard let battery else { return nil }
+                if battery.batteryState == .unknown { return nil }
+                if battery.batteryState == .discharging, battery.batteryLevel == 0, pairedJoyCon { return nil }
+                return Int((battery.batteryLevel * 100).rounded())
+            }()
             return ConnectedController(id: Self.id(of: pad), name: pad.vendorName ?? pad.productCategory,
-                                       player: index + 1, family: ControllerFamily(productCategory: pad.productCategory),
-                                       batteryPercent: battery?.batteryState == .unknown ? nil : level,
+                                       player: index + 1, family: ControllerFamily(productCategory: category),
+                                       batteryPercent: level,
                                        charging: battery?.batteryState == .charging)
         })
     }

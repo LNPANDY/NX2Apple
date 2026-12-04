@@ -15,7 +15,9 @@ extension Notification.Name {
 /// restricted before any device is opened: gamepads only (usage page 1, usage 5), never a virtual device
 /// (Steam's virtual pads keep `SteamLinkGamepads`), never a GC synthetic device, and a device that
 /// `GCController.supportsHIDDevice` claims is left alone unless a re-check confirms GameController
-/// still lists no pad of this name (the call is a hint, not a claim: seedds/nxnative#965). Games have
+/// still lists no pad of this name (the call is a hint, not a claim: seedds/nxnative#965). A Joy-Con
+/// half is also left alone when GameController already lists the merged Joy-Con (L/R): the names do not
+/// substring-match, so without that rule the halves showed up again as Xbox-labelled HID pads. Games have
 /// their own controller reader, so this supplies launcher and console input only.
 final class HIDGamepads {
     static let shared = HIDGamepads()
@@ -37,6 +39,7 @@ final class HIDGamepads {
     private var status: [String: String] = [:]
     private var waiting: [String: DispatchWorkItem] = [:]
     private var managerResult: IOReturn = kIOReturnSuccess
+    private var observers: [NSObjectProtocol] = []
 
     init(observeSystem: Bool = true) {
         guard observeSystem else { return }
@@ -56,9 +59,16 @@ final class HIDGamepads {
         }, context)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         managerResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        // A Joy-Con pair can appear in GameController after HID already claimed the halves: drop them then.
+        observers = [
+            NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in
+                self?.dropCoveredDevices()
+            }
+        ]
     }
 
     deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
         for device in devices.values { close(device.hid) }
         for item in waiting.values { item.cancel() }
         if let manager {
@@ -71,8 +81,11 @@ final class HIDGamepads {
 
     var snapshots: [ConsolePadSnapshot] {
         devices.keys.sorted().compactMap { id in
-            devices[id].map { ConsolePadSnapshot(id: id, name: $0.name.isEmpty ? "Game controller" : $0.name,
-                                                 category: "Xbox", playerIndex: nil, battery: nil, canIdentify: false) }
+            devices[id].map {
+                let name = $0.name.isEmpty ? "Game controller" : $0.name
+                return ConsolePadSnapshot(id: id, name: name, category: Self.category(forProductName: name),
+                                          playerIndex: nil, battery: nil, canIdentify: false)
+            }
         }
     }
 
@@ -84,6 +97,27 @@ final class HIDGamepads {
         }
     }
 
+    /// Product category for the console list: keep a Joy-Con name so it is not labelled Xbox; other HID pads
+    /// (8BitDo and similar) keep the Xbox layout that the launcher already maps.
+    static func category(forProductName name: String) -> String {
+        let n = name.lowercased().replacingOccurrences(of: "-", with: "")
+        if n.contains("joycon") { return name }
+        return "Xbox"
+    }
+
+    /// Whether GameController already covers this HID product: the same name, or a Joy-Con half under a listed pair.
+    static func coveredByGameController(productName: String, controllers: [(vendor: String?, category: String)]) -> Bool {
+        guard !productName.isEmpty else { return false }
+        if controllers.contains(where: { ($0.vendor ?? "").contains(productName) || productName.contains($0.vendor ?? "\u{0}") }) {
+            return true
+        }
+        let n = productName.lowercased().replacingOccurrences(of: "-", with: "")
+        guard n.contains("joycon"), !n.contains("l/r"), n.contains("(l)") || n.contains("(r)") else { return false }
+        return controllers.contains {
+            ConsolePadSnapshot.isPairedJoyCon($0.category) || ConsolePadSnapshot.isPairedJoyCon($0.vendor)
+        }
+    }
+
     private func id(_ hid: IOHIDDevice) -> String {
         "hid-" + String(UInt(bitPattern: Unmanaged.passUnretained(hid).toOpaque()), radix: 16)
     }
@@ -92,11 +126,8 @@ final class HIDGamepads {
         (IOHIDDeviceGetProperty(hid, kIOHIDProductKey as CFString) as? String) ?? ""
     }
 
-    /// GameController owns every pad it lists under this device's name: only when it lists none of that
-    /// name does the raw reader take the device.
-    private func listedByGameController(_ name: String) -> Bool {
-        guard !name.isEmpty else { return false }
-        return GCController.controllers().contains { ($0.vendorName ?? "").contains(name) || name.contains($0.vendorName ?? "\u{0}") }
+    private func gameControllerListing() -> [(vendor: String?, category: String)] {
+        GCController.controllers().map { (vendor: $0.vendorName, category: $0.productCategory) }
     }
 
     private func found(_ hid: IOHIDDevice) {
@@ -140,7 +171,7 @@ final class HIDGamepads {
     private func claim(_ hid: IOHIDDevice, id: String, prefix: String) {
         guard devices[id] == nil, let manager else { return }
         waiting.removeValue(forKey: id)
-        guard !listedByGameController(name(hid)) else {
+        guard !Self.coveredByGameController(productName: name(hid), controllers: gameControllerListing()) else {
             status[id] = prefix + ": skipped, GameController lists a pad of this name"
             return
         }
@@ -156,6 +187,23 @@ final class HIDGamepads {
             Unmanaged<HIDGamepads>.fromOpaque(context).takeUnretainedValue().read(value)
         }, Unmanaged.passUnretained(self).toOpaque())
         IOHIDDeviceScheduleWithRunLoop(hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        NotificationCenter.default.post(name: .hidPadsChanged, object: self)
+    }
+
+    /// Drop HID entries that GameController has since taken over (a merged Joy-Con pair after the halves).
+    func dropCoveredDevices() {
+        let listing = gameControllerListing()
+        var removed: [String] = []
+        for (id, device) in devices where Self.coveredByGameController(productName: device.name, controllers: listing) {
+            close(device.hid)
+            devices.removeValue(forKey: id)
+            status[id] = (status[id] ?? device.name) + ": released, GameController now covers it"
+            removed.append(id)
+        }
+        guard !removed.isEmpty else { return }
+        for id in removed {
+            NotificationCenter.default.post(name: .hidPadsChanged, object: self, userInfo: ["removed": id])
+        }
         NotificationCenter.default.post(name: .hidPadsChanged, object: self)
     }
 

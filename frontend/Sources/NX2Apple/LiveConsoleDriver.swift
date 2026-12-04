@@ -8,53 +8,6 @@ import NXCore
 import NXLauncher
 import NXModel
 
-/// A controller as GameController reports it, reduced to what the console mode shows. Tests build these instead of hardware.
-/// What a controller reports about its battery.
-enum PadBatteryState: Equatable { case unknown, discharging, charging, full }
-
-/// What Identify can use on a controller, in the order it is tried: the player lights, the light bar, a rumble.
-struct IdentifyPlan: Equatable {
-    enum Action: Equatable { case playerLights, lightBar, rumble }
-    static func actions(playerLights: Bool, lightBar: Bool, rumble: Bool) -> [Action] {
-        (playerLights ? [.playerLights] : []) + (lightBar ? [.lightBar] : []) + (rumble ? [.rumble] : [])
-    }
-}
-
-struct ConsolePadSnapshot: Equatable {
-    var id: String
-    var name: String
-    var category: String?
-    var playerIndex: Int?   // 1...4, nil when unset
-    var battery: Double?
-    var charging = false
-    var canIdentify = true
-    var kindOverride: ConsoleController.Kind? = nil
-
-    /// The level to show, or nil when the controller has not really reported one. GameController gives 0 with an unknown state for a
-    /// DualShock 4 over Bluetooth and before the first report, and some pads over USB report no battery or an unknown one: those are
-    /// never guessed (no number, outline only). Charging is a real state and shows the bolt, full is a level and does not.
-    static func batteryReading(level: Double, state: PadBatteryState) -> (level: Double?, charging: Bool) {
-        switch state {
-        case .unknown: return (nil, false)
-        case .charging: return (level.isFinite ? min(max(level, 0), 1) : nil, true)   // the real level, with the bolt
-        case .full: return (1, false)   // full says nothing about a cable (#1033): the full battery, no bolt
-        case .discharging: return (level.isFinite ? min(max(level, 0), 1) : nil, false)
-        }
-    }
-
-    var controller: ConsoleController {
-        let family = ConsoleGlyphs.Family(category: category)
-        let c = (category ?? "").lowercased().replacingOccurrences(of: "-", with: "")
-        let kind: ConsoleController.Kind
-        if let kindOverride { kind = kindOverride }
-        else if c.contains("joycon") { kind = .paired }
-        else if family == .nintendo { kind = .fullSize }
-        else if family == .xbox { kind = .xbox }
-        else { kind = .gamepad }
-        return ConsoleController(id: id, name: name, player: playerIndex, kind: kind, battery: battery, charging: charging, canIdentify: canIdentify)
-    }
-}
-
 /// The console mode over the launcher's real data. It reuses what the desktop launcher uses and keeps no second copy of anything:
 /// the games and their status come from `GameLibrary`, covers from `GameLibrary.artwork`, launch options from `SavedChoices` and the
 /// library (as LaunchOptionsView reads and writes them), Play from `GameStart.environment`, the player-mode setting from
@@ -738,7 +691,7 @@ struct ConsolePadSnapshot: Equatable {
                 if let battery = c.battery { watchBattery(id: id, object: battery) }
                 let reading = c.battery.map { b -> (level: Double?, charging: Bool) in
                     let state: PadBatteryState = b.batteryState == .charging ? .charging : b.batteryState == .full ? .full : b.batteryState == .discharging ? .discharging : .unknown
-                    return ConsolePadSnapshot.batteryReading(level: Double(b.batteryLevel), state: state)
+                    return ConsolePadSnapshot.batteryReading(level: Double(b.batteryLevel), state: state, category: c.productCategory)
                 }
                 let index = c.playerIndex.rawValue
                 Self.hidLog.debug("battery read \(id, privacy: .public) \(c.vendorName ?? c.productCategory, privacy: .public): object \(c.battery != nil), level \(c.battery.map { Double($0.batteryLevel) } ?? -1), state \(c.battery.map { "\($0.batteryState.rawValue)" } ?? "none", privacy: .public)")
@@ -748,7 +701,11 @@ struct ConsolePadSnapshot: Equatable {
             }
         }
         snapshots += steamPads()
-        snapshots += hidPads()
+        // HID is a fallback for pads GameController never lists. Drop Joy-Con halves (and any other HID
+        // entry) that a GameController snapshot already covers, so a merged Joy-Con (L/R) is not joined by
+        // two Xbox-labelled "Joy-Con (L)" / "(R)" rows from the raw reader.
+        let covered = snapshots.map { (vendor: $0.name as String?, category: $0.category ?? "") }
+        snapshots += hidPads().filter { !HIDGamepads.coveredByGameController(productName: $0.name, controllers: covered) }
         let live = Set(snapshots.map(\.id))
         batteryWatchers = batteryWatchers.filter { live.contains($0.key) || !devicePads }
         overrides = overrides.filter { live.contains($0.key) }

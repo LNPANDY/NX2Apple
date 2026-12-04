@@ -93,6 +93,39 @@ import GameController
         XCTAssertTrue(driver.state.controllers.isEmpty)
     }
 
+    /// "Joy-Con (L)" is not a substring of "Joy-Con (L/R)", so a plain name match would let HID list both halves next to the
+    /// merged pair as Xbox pads. A listed L/R pair must cover the physical halves.
+    func testJoyConHalvesAreCoveredByAListedPair() {
+        let pair: [(vendor: String?, category: String)] = [(vendor: "Joy-Con (L/R)", category: "Nintendo Switch Joy-Con (L/R)")]
+        XCTAssertTrue(HIDGamepads.coveredByGameController(productName: "Joy-Con (L)", controllers: pair))
+        XCTAssertTrue(HIDGamepads.coveredByGameController(productName: "Joy-Con (R)", controllers: pair))
+        XCTAssertTrue(HIDGamepads.coveredByGameController(productName: "Joy-Con (L/R)", controllers: pair), "the pair itself")
+        XCTAssertFalse(HIDGamepads.coveredByGameController(productName: "Joy-Con (L)", controllers: [(vendor: "Pro Controller", category: "Switch Pro Controller")]))
+        XCTAssertFalse(HIDGamepads.coveredByGameController(productName: "8BitDo Ultimate 2C Wireless", controllers: pair))
+        XCTAssertEqual(HIDGamepads.category(forProductName: "Joy-Con (L)"), "Joy-Con (L)")
+        XCTAssertEqual(HIDGamepads.category(forProductName: "8BitDo Ultimate 2C Wireless"), "Xbox")
+    }
+
+    /// When HID wrongly listed the halves, the console inventory kept the pair and showed two Xbox-labelled Joy-Cons.
+    /// The driver now drops covered HID rows even if the raw reader still holds them.
+    func testPairedJoyConHidesHIDHalvesFromTheConsoleInventory() {
+        let pads = [ConsolePadSnapshot(id: "pair", name: "Joy-Con (L/R)", category: "Nintendo Switch Joy-Con (L/R)", playerIndex: 1)]
+        let hid = [
+            ConsolePadSnapshot(id: "hid-l", name: "Joy-Con (L)", category: HIDGamepads.category(forProductName: "Joy-Con (L)"),
+                               playerIndex: nil, battery: nil, canIdentify: false),
+            ConsolePadSnapshot(id: "hid-r", name: "Joy-Con (R)", category: HIDGamepads.category(forProductName: "Joy-Con (R)"),
+                               playerIndex: nil, battery: nil, canIdentify: false),
+        ]
+        XCTAssertEqual(hid.map { $0.controller.kind }, [.gamepad, .gamepad], "lone halves are not Xbox and not the paired kind")
+        XCTAssertEqual(pads[0].controller.kind, .paired)
+        let library = GameLibrary(file: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json"))
+        let driver = LiveConsoleDriver(library: library, controls: ControlLayout(defaults: testDefaults), repo: { "" },
+                                       lang: { .en }, labels: { L10n.string($0, .en) }, pads: { pads },
+                                       steamPads: { [] }, hidPads: { hid }, observeSystem: false)
+        XCTAssertEqual(driver.state.controllers.map(\.name), ["Joy-Con (L/R)"])
+        XCTAssertEqual(driver.state.controllers.map(\.kind), [.paired])
+    }
+
     func testRemovedHIDPadClearsHeldButtons() async {
         let source = HIDGamepads(observeSystem: false)
         var active = false
