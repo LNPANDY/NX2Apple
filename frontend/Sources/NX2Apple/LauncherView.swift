@@ -327,13 +327,14 @@ struct LauncherView: View {
         .tint(LauncherPalette.accent)
         .font(DS.Font.body)   // the default for text without a font of its own
         .frame(minWidth: 900, idealWidth: 1280, minHeight: 680, idealHeight: 900)
-        .onDisappear { gamepad.deactivate(); stores.seedAutoPromptHost.isReady = { false } }
+        .onDisappear { gamepad.deactivate(); library.stopFolderWatching(); stores.seedAutoPromptHost.isReady = { false } }
         .onAppear {
             gamepad.perform = padAction
             gamepad.capture = { [consoleDriver] id, action in consoleDriver.consumePress(controllerID: id, isBack: action == .b) }
             if performStartupChecks {
                 library.migrateLaunchOptions(); library.migrateArtwork(); CloudSavesMigration.run()
                 library.syncSharedApp(root: m.shellCachePath, fallbackDevice: stores.deviceStore.installDevice)
+                library.enableFolderWatching(shouldRescan: { [weak m] in !(m?.running ?? false) })
             }
             if let slot = qaArtwork, artworkEditor == nil, let game = library.selected { openArtwork(game, slot: slot) }
             if qaManage.open {
@@ -410,6 +411,7 @@ struct LauncherView: View {
             if phase == .active {
                 library.invalidateArtworkStates()
                 library.objectWillChange.send()
+                if performStartupChecks && !m.running { library.discoverIfStale() }
             }
         }
         .alert(loc.t("library.error"), isPresented: Binding(

@@ -53,6 +53,9 @@ extension LauncherView {
             HStack(spacing: 8) {
                 PlayerPicker(players: stores.players, compact: searching)   // whose saves Play uses (PlayerPicker.swift)
                 searchField
+                if page == .library && !library.folders.isEmpty {
+                    libraryRefreshButton
+                }
                 // A newer release is out: a small icon, last in the bar, opens the update sheet. Without one the bar
                 // stays as it is.
                 if let update = updates.update {
@@ -126,6 +129,27 @@ extension LauncherView {
         search = ""
         searchFocused = false
         searching = false
+    }
+
+    private var libraryRefreshButton: some View {
+        let hasScannable = !LibraryRoots.scannable(library.folders).isEmpty
+        let enabled = !library.scanning && hasScannable
+        return Button { library.rescan() } label: {
+            if library.scanning {
+                DSSpinner()
+            } else {
+                Image(systemName: "arrow.clockwise")
+            }
+        }
+        .buttonStyle(LauncherIconButtonStyle())
+        .disabled(!enabled)
+        .keyboardShortcut("r", modifiers: .command)
+        .help(library.scanning ? loc.t("library.scanning") : loc.t("library.rescan") + " (\u{2318}R)")
+        .accessibilityLabel(loc.t("library.rescan"))
+        .accessibilityHint(loc.t("library.rescanShortcut"))
+        .padTarget("top.rescan", scope: "main", enabled: enabled) {
+            if enabled { library.rescan() }
+        }
     }
 
 }
