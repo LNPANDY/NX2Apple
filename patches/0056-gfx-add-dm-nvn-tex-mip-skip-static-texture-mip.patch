@@ -1,4 +1,4 @@
-From a87c3036475a81890b1502d5974888626045d815 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 04:07:06 +0800
 Subject: [PATCH] gfx: add DM_NVN_TEX_MIP_SKIP static texture mip-level
@@ -27,7 +27,7 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_mip_skip.m
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 7787368..a4fbca5 100644
+index 5181c4d..5e222a2 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -17,6 +17,7 @@
@@ -36,8 +36,8 @@ index 7787368..a4fbca5 100644
  #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
 +DM_NVN_TEX_MIP_SKIP	choice	0=Original,1=Recommended,2=Smooth	0	gfxapi:nvn	Game	Texture quality	Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.	level=basic
  DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
+ DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
  DM_PRESENT_INTERVAL	choice	game=30 fps,display=60 fps	display	DM_GAME_PRESENT_DISPLAY==1&DM_GAME_FPS_TARGET==0	Game	Frame rate		level=basic
- DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
 diff --git a/dm/gfx/nvn/nvn_mip_skip.h b/dm/gfx/nvn/nvn_mip_skip.h
 new file mode 100644
 index 0000000..c636fba
@@ -222,7 +222,7 @@ index 0000000..c636fba
 +
 +#endif
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 62d1266..49c7a94 100644
+index 385e3ec..894ebef 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -52,6 +52,7 @@
@@ -233,7 +233,7 @@ index 62d1266..49c7a94 100644
  #include "msl_image.h"
  #include "../msl_mount.h"
  static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer); static int msl_trailer_has_path(NSString *path);
-@@ -4305,7 +4306,7 @@ int mtl_tex_init_gl(tex_t *t, uint32_t name) {
+@@ -4370,7 +4371,7 @@ int mtl_tex_init_gl(tex_t *t, uint32_t name) {
  // used_tu: g_tu_now at its last resolution outside a pool walk (tex_mtl_); mem / size: its storage (pkg_evict_idle). spare_t: when the spare became one (spare_trim)
  typedef struct vc_set vc_set;
  static void vc_set_free(void *p);
@@ -242,7 +242,7 @@ index 62d1266..49c7a94 100644
  // sparse: in a sparse virtual pool, read through its page table (hle_nvn.c nvn_sparse_*), vgen the page table's generation at the upload and vseen at the last look; view: what it is bound as (sparse_view)
  // ps: its placement sparse texture (NvSparse, sparse_make), which tex is: mapped and uploaded tile by tile (sparse_sync)
  // edge: the uploaded bytes of the storage's first and last host pages where other data shares them (pkg_edges_take); in eb from the first GPU store into its storage on (pkg_edges_gpu),
-@@ -5216,7 +5217,9 @@ static void up_copy_add(id<MTLTexture> src, MTLSize size, id<MTLTexture> dst, NS
+@@ -5289,7 +5290,9 @@ static void up_copy_add(id<MTLTexture> src, MTLSize size, id<MTLTexture> dst, NS
  static void up_blit_add(id<MTLBuffer> src, size_t off, size_t row, size_t image, MTLSize size,
                          id<MTLTexture> dst, NSUInteger slice, NSUInteger level) { up_blit_add_at(src, off, row, image, size, dst, slice, level, MTLOriginMake(0, 0, 0)); }
  
@@ -253,7 +253,7 @@ index 62d1266..49c7a94 100644
  static int g_direct_upload_on = -1; static uint64_t g_direct_uploads, g_direct_dispatches;
  static int direct_upload_on(void) { if (g_direct_upload_on < 0) { const char *e=getenv("DM_NVN_DIRECT_UPLOAD"); g_direct_upload_on=!e||atoi(e); } return g_direct_upload_on; }
  int nvn_host_readable(uint64_t a, uint64_t n);   // hle_nvn.c: guest memory and sparse pools
-@@ -5316,11 +5319,12 @@ static void sp_store_wait(const tex_t *t) {
+@@ -5389,11 +5392,12 @@ static void sp_store_wait(const tex_t *t) {
  // second texture and a copy of every level for each re-upload, and its spare (of other usage) was never reused
  // prev: the texture this upload replaces, made of the same storage as it was at stamp `since` (span: its tracked range). Only the images written since are read from guest memory
  // (pkg_written); the others are copied from prev on the GPU, *taken of them (0: read whole)
@@ -268,7 +268,7 @@ index 62d1266..49c7a94 100644
      clock_gettime(CLOCK_MONOTONIC, &b); uint64_t d_ = (uint64_t)((b.tv_sec - a.tv_sec) * 1000000000ll + b.tv_nsec - a.tv_nsec);
      atomic_fetch_add(&g_upload_ns, d_); g_up_total_ns += d_;
      return r;
-@@ -5437,15 +5441,47 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5510,15 +5514,47 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      if (n) memcpy(dst, src + off, n);
      if (n < bytes) memset(dst + n, 0, bytes - n);
  }
@@ -318,7 +318,7 @@ index 62d1266..49c7a94 100644
      if (direct) d.usage |= MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView;
      id<MTLTexture> mt = reuse && reuse.pixelFormat == d.pixelFormat && reuse.width == d.width && reuse.height == d.height && reuse.mipmapLevelCount == d.mipmapLevelCount && reuse.textureType == d.textureType
                          && (reuse.usage & d.usage) == d.usage
-@@ -5463,16 +5499,17 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5536,16 +5572,17 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
          if (sparse) nvn_sparse_protect(t->pool, (uint64_t)(uintptr_t)t->mem, t->L.size); else nvn_dirty_protect(t->mem, t->L.size); }
      int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
      unsigned layers = (t->d.target == 4 || t->d.target == 9) ? t->d.depth : t->d.target == 8 ? 6 : t->d.target == 3 ? t->d.height : 1;   // a cube array's depth counts layer-faces (tex_desc)
@@ -338,7 +338,7 @@ index 62d1266..49c7a94 100644
          unsigned n = layers; if (need) { n = 0; for (unsigned y = 0; y < layers; y++) n += need[l * layers + y]; }
          total += (size_t)((w + bw - 1) / bw) * bpb * ((h + bh - 1) / bh) * z * n;
      }
-@@ -5534,12 +5571,13 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5607,12 +5644,13 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
          }
          size_t off = 0; int enc_ok = g_up_ce != nil && mb != NULL, nb0 = g_nup_blits;
          for (unsigned l = 0; enc_ok && l < d.mipmapLevelCount; l++) {
@@ -354,7 +354,7 @@ index 62d1266..49c7a94 100644
                  up_blit_add(stg, stg_off + off, pitch, pitch * rows, MTLSizeMake(w, h, z), mt, y, l);
                  off += pitch * rows * z;
              }
-@@ -5578,7 +5616,8 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5651,7 +5689,8 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      if (bc_cpu) {
          total_bc = 0;
          for (unsigned l = 0; l < d.mipmapLevelCount; l++) {
@@ -364,7 +364,7 @@ index 62d1266..49c7a94 100644
              unsigned n = layers; if (need) { n = 0; for (unsigned y = 0; y < layers; y++) n += need[l * layers + y]; }
              total_bc += (size_t)w * h * z * n * (size_t)bc_bpp;
          }
-@@ -5591,14 +5630,15 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5664,14 +5703,15 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      // CPU-side scratch for the compressed block data when bc_cpu (one level-slice at a time)
      uint8_t *bc_tmp = NULL; size_t bc_tmp_sz = 0;
      for (unsigned l = 0; l < d.mipmapLevelCount; l++) {
@@ -382,7 +382,7 @@ index 62d1266..49c7a94 100644
                  size_t dst_pitch = (size_t)w * bc_bpp;
                  for (uint32_t zz = 0; zz < z; zz++)
                      nvn_bc_decode_par(t->d.format, bc_tmp + (size_t)zz * pitch * rows, pitch, w, h,
-@@ -5611,7 +5651,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -5684,7 +5724,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
                  size_t srow = tex_linear_row(t);
                  if (l || y || z != 1 || !srow || rows > t->L.size / srow) { RED_ONCE(153, "linear texture upload: %ux%u format %#x target %d levels %u is not one 2D level of rows (stride %zu)", t->d.width, t->d.height, t->d.format, t->d.target, t->d.levels, srow); break; }
                  for (size_t r = 0; r < rows; r++) linear_copy_row((uint8_t *)stg.contents + off + r * pitch, src, t->L.size, r * srow, pitch);
@@ -391,7 +391,7 @@ index 62d1266..49c7a94 100644
              if (rb_shift) rb_swap_rows((uint8_t *)stg.contents + off, pitch, rows, z, pitch, pitch * rows, rb_shift);
              if (zb && l < 16) { const uint64_t *q = (const uint64_t *)((const uint8_t *)stg.contents + off); size_t nb = pitch * rows * z / 16;
                  for (size_t i = 0; i < nb; i++) g_zb[l] += !(q[2 * i] | q[2 * i + 1]);
-@@ -6373,7 +6413,7 @@ static int tex_init_fill(const tex_t *t, id<MTLTexture> mt) {
+@@ -6446,7 +6486,7 @@ static int tex_init_fill(const tex_t *t, id<MTLTexture> mt) {
                                                 (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.format, (unsigned long long)ns);
          return 0;
      }
@@ -400,7 +400,7 @@ index 62d1266..49c7a94 100644
      int why = no_cpu ? 0 : uncached ? 1 : 2;
      static uint64_t n[3]; if (n[why]++ < 4) MLOG("initial content: ser=%llu %ux%ux%u format %#x filled from its storage, %s (%llu so far)", (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.format,
                                                   (const char *[]){"a CPU_NO_ACCESS pool's", "a CPU_UNCACHED pool's", "flushed by the CPU before its first use"}[why], (unsigned long long)n[why]);
-@@ -7576,12 +7616,44 @@ static void fam_prepare_write(id<MTLTexture> t, int full) {
+@@ -7652,12 +7692,44 @@ static void fam_prepare_write(id<MTLTexture> t, int full) {
  static unsigned tex_level_shift(const tex_t *t, id<MTLTexture> base) {
      id have = tex_get(t->serial);
      if (![have isKindOfClass:[NvPkg class]]) return 0;
@@ -447,7 +447,7 @@ index 62d1266..49c7a94 100644
  // NVN formats whose Metal format is the other one of an sRGB / linear pair (g_pfv_srgb) of a format's Metal format: up to 4, zero-terminated (an RGBA8 texture has RGBA8_SRGB and RGBX8_SRGB)
  static const uint8_t *srgb_twins(uint32_t f) {
      static uint8_t tw[256][5] __attribute__((section("__DATA,__dm_keep")));
-@@ -7821,14 +7893,15 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
+@@ -7897,14 +7969,15 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
              id<MTLTexture> reuse = nil;
              if (pk->spare) { pthread_mutex_lock(&g_mu); uint64_t done = g_done; pthread_mutex_unlock(&g_mu); if (pk->spare_fence <= done && pk->spare.usage == pk->tex.usage) reuse = pk->spare; }
              if (reuse && !own_object_free(reuse)) reuse = nil;   // serials that took it over (cpu_unc_drop) still draw it
@@ -467,7 +467,7 @@ index 62d1266..49c7a94 100644
                  }
                  if (pk->sparse) sparse_view(pk, t);
                  zb_report(t, pk->sparse ? (unsigned)pk->vbase : 0, "re-upload");
-@@ -7840,7 +7913,9 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
+@@ -7916,7 +7989,9 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
          pk->sparse = t->pool && nvn_sparse_pool(t->pool); pk->vgen = pk->vseen = nvn_sparse_gen(); pk->used_tu = g_tu_now; pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size;
          pk->lost_gen = atomic_load(&g_up_lost_gen);
          pk->sub = g_sub_serial; pk->own = nvn_dirty_own_writes();
@@ -478,7 +478,7 @@ index 62d1266..49c7a94 100644
          if (!pk->tex) return NULL;
          pk->span = nvn_dirty_span(t->mem, t->L.size);
          pk->seen = pk->stamp; g_pkg_uploads++; pkg_hash_take(pk, t);   // "nothing written since" starts at the stamp: a write that faulted during the upload moved "now" past it
-@@ -7993,6 +8068,8 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
+@@ -8086,6 +8161,8 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
        MLOG("texture views by Metal texture (vc_get): %u textures hold cached views; %llu views reused, %llu made in total (%llu could not be cached); texture buffers bound as 2D rows for wrapped 1D fetches %llu times, %llu made, %llu failed, %llu copied into aligned rows (%llu MB) "
             "(tbuf_as_2d); texture type mismatches no view bridges %llu in total (tex_mis_note)",
             vn, (unsigned long long)vh, (unsigned long long)vm, (unsigned long long)vu, (unsigned long long)tb, (unsigned long long)tm, (unsigned long long)tf, (unsigned long long)tc, (unsigned long long)(tcb >> 20), (unsigned long long)mtl_tex_mis_count()); }
@@ -487,7 +487,7 @@ index 62d1266..49c7a94 100644
      if (g_allocprof > 0) { char ab[256]; int o = 0; for (int i = 0; i < g_alloc_n && o < 200; i++) o += snprintf(ab + o, sizeof ab - o, " #%d %llu MB", i, (unsigned long long)(g_alloc4[i].allocatedSize >> 20));
          for (int i = 0; i < 3 && o < 240; i++) o += snprintf(ab + o, sizeof ab - o, " up%d %llu pres%d %llu", i, (unsigned long long)(g_up_alloc4[i].allocatedSize >> 20), i, (unsigned long long)(g_present_alloc4[i].allocatedSize >> 20));
          MLOG("command allocator usage:%s", ab);
-@@ -24484,6 +24561,7 @@ static void bcp_after_to(const tex_t *t, const tex_t *op, unsigned level, unsign
+@@ -25500,6 +25577,7 @@ static void bcp_after_to(const tex_t *t, const tex_t *op, unsigned level, unsign
      tex_t o = *op;
      id<MTLTexture> m = bcp_have(t); if (!m) return;
      int to_bc = bcp_kind(&o) < 0;
@@ -495,7 +495,7 @@ index 62d1266..49c7a94 100644
      id<MTLTexture> om = to_bc ? tex_mtl_replay(&o) : bcp_have(&o);   // the compressed side is made (shaders sample it); an uncompressed one follows only a texture it has
      while (om.parentTexture) om = om.parentTexture;
      if (!om || om == m) return;
-@@ -24555,6 +24633,7 @@ static int bc_alias_copy(const p_copy_t2t *c, id<MTLTexture> s, unsigned sl, uns
+@@ -25571,6 +25649,7 @@ static int bc_alias_copy(const p_copy_t2t *c, id<MTLTexture> s, unsigned sl, uns
      if (c->sr.width != c->dr.width || c->sr.height != c->dr.height || (c->sr.depth ? c->sr.depth : 1) != 1 || c->sr.width <= 0 || c->sr.height <= 0 || c->sr.xoffset < 0 || c->sr.yoffset < 0
          || c->dr.xoffset < 0 || c->dr.yoffset < 0) return 0;
      if (dt->d.target != NVN_TEXTURE_TARGET_2D || bcp_kind(dt) <= 0 || !bcp_find(dt, &o) || bcp_have(dt)) return 0;   // a layered or already backed alias takes the copy (bcp_after)
@@ -504,7 +504,7 @@ index 62d1266..49c7a94 100644
      bcp_geo g;
      if (!bc || !bcp_geom(s, sl, (NSUInteger)c->sr.xoffset, (NSUInteger)c->sr.yoffset, (NSUInteger)c->sr.width, (NSUInteger)c->sr.height, bc, dl, (NSUInteger)c->dr.xoffset, (NSUInteger)c->dr.yoffset, &g)
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 821ac6b..387d72e 100644
+index 62fd4c1..492a015 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
 @@ -614,6 +614,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
@@ -516,10 +516,10 @@ index 821ac6b..387d72e 100644
      atomic_fetch_add(&g_defer_gen, 1);
      atomic_store(&g_image_heap_n, 0);
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index a277682..40ce384 100644
+index 3d172c7..4c27e76 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -1222,3 +1222,7 @@ yaz0-asan: t_yaz0_asan
+@@ -1260,3 +1260,7 @@ yaz0-asan: t_yaz0_asan
  t_bc_cpu: t_bc_cpu.m $(MTL_T_DEP)
  	clang $(CFLAGS) -fobjc-arc -o $@ t_bc_cpu.m $(MTL_T_SRC) $(FW)
  check_t_bc_cpu: RUN_ENV = MTL_DEBUG_LAYER=1
@@ -819,10 +819,10 @@ index 8a96f48..cac69b4 100644
          id<MTLBuffer> out = [g_dev newBufferWithLength:sizeof want options:MTLResourceStorageModeShared];
          id<MTLCommandBuffer> cb = q_cb();
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 70a4124..9ed688b 100644
+index a3a8e03..cec1bde 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -175,6 +175,7 @@ enum Symbols {
+@@ -185,6 +185,7 @@ enum Symbols {
          "DM_NVN_ENC_THREAD": "cpu",
          "DM_FPS_HOLD": "timer",
          "DM_METAL_HUD": "chart.xyaxis.line",
@@ -831,10 +831,10 @@ index 70a4124..9ed688b 100644
      /// Symbols drawn here: the system has none for a frame rate, and its console symbols are a TV or a controller, not the console
      enum Drawn {
 diff --git a/dm/ios/tests/launcher_storage_check.swift b/dm/ios/tests/launcher_storage_check.swift
-index 622e593..aaececd 100644
+index fb00b22..055a365 100644
 --- a/dm/ios/tests/launcher_storage_check.swift
 +++ b/dm/ios/tests/launcher_storage_check.swift
-@@ -118,7 +118,7 @@ private func gzipTest(_ text: String) -> Data {
+@@ -162,7 +162,7 @@ private func gzipTest(_ text: String) -> Data {
          setenv("DM_ENV_FILE_KEYS", "", 1); unsetenv("DM_FULLSCREEN"); unsetenv("DM_OPMODE")
          let mm = LauncherModel(mac.settings, defaults: d)
          expect(mm.sections(basic: true) == ["Game", "Controls"] && mm.sections(basic: false) == ["Game", "Controls", "Performance"], "Basic and Advanced keep the list's sections")
@@ -844,10 +844,10 @@ index 622e593..aaececd 100644
          mm.values["DM_FULLSCREEN"] = "1"; mm.apply()
          expect(String(cString: getenv("DM_FULLSCREEN")) == "1" && d.string(forKey: "launcher.DM_FULLSCREEN") == "1", "Fullscreen goes into the environment and is saved")
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 2ccca84..d891ab4 100644
+index e85f53a..1e2a7bd 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -281,7 +281,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -321,7 +321,7 @@ class LauncherSettingsTests(unittest.TestCase):
              listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
          rows = {s['env']: s for s in listed['settings']}
          self.assertEqual(listed['schema'], 1)
@@ -856,6 +856,3 @@ index 2ccca84..d891ab4 100644
          self.assertEqual((rows['DM_NETWORK']['on'], rows['DM_NETWORK']['off'], rows['DM_NETWORK']['default']), ('lan', 'off', 'off'))
          self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
          self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
--- 
-2.54.0 (Apple Git-157)
-

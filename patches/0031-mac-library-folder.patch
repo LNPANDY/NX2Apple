@@ -1,4 +1,4 @@
-From d320a1f08e7c4c72826453fcf9beb21637ee9458 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:53 +0800
 Subject: [PATCH] mac: store launcher data in Library folder and migrate latest
@@ -15,7 +15,7 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 28d57c4..8cc060b 100644
+index 313e122..fb62192 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -23,8 +23,12 @@
@@ -29,9 +29,9 @@ index 28d57c4..8cc060b 100644
  #include <sys/wait.h>
 +#include <time.h>
  #include <unistd.h>
+ #include "account_users.h"
  #include "dm_lan_peers.h"
- #include "romfs_image.h"
-@@ -89,6 +93,161 @@ static void mkdirs(const char *path) {   // mkdir -p
+@@ -87,6 +91,161 @@ static void mkdirs(const char *path) {   // mkdir -p
      mkdir(p, 0755);
  }
  
@@ -193,7 +193,7 @@ index 28d57c4..8cc060b 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -202,17 +361,100 @@ int main(int argc, char **argv) {
+@@ -250,17 +409,100 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -292,13 +292,13 @@ index 28d57c4..8cc060b 100644
 +    if (*moved) fprintf(stderr, "%s\n", moved);
 +    if (*library_not_apfs) fprintf(stderr, "[RED] launcher: the game library %s is not on an APFS volume, which saves need: saves stay in %s\n", library_not_apfs, save);
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
-     const char *prev_launch = getenv("DM_ENV_LAUNCH_KEYS");
-     char *launch_keys = prev_launch && *prev_launch ? strdup(prev_launch) : NULL;
+     snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
+     snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 75970dc..7108536 100644
+index 711b30e..e9f9c4c 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1125,6 +1125,150 @@ int main(void) { @autoreleasepool {
+@@ -1253,6 +1253,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  
@@ -449,6 +449,3 @@ index 75970dc..7108536 100644
      def test_sigterm(self):   # forwarded to the host, whose exit code comes back
          p = self.launch(wait=True)
          for _ in range(100):
--- 
-2.54.0 (Apple Git-157)
-

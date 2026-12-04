@@ -205,7 +205,7 @@ class HostTestRules(unittest.TestCase):
                 self.assertIn('-fsanitize=address,undefined', command)
         rules = (SRC / 'dm/host/tests/Makefile').read_text().splitlines()
         prerequisites = ' '.join(line for line in rules if line.startswith('run:'))
-        for name in ('t_language', 't_input_map', 't_launcher_contract'):
+        for name in ('t_language', 't_input_map'):
             self.assertIn(f'$(B)/{name}', prerequisites)
             self.assertIn(f'\t$(B)/{name}', rules)
 

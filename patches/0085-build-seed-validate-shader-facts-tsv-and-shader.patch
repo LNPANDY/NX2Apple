@@ -7,7 +7,6 @@ Subject: [PATCH] build-seed: validate shader_facts.tsv and shader_pairs.tsv on
 Upstream-Status: fork-only
 Reason: Validate and restore shader_facts.tsv and shader_pairs.tsv during persistent build-seed fast refresh after upstream removed committed per-game shader tables
 Issue: https://github.com/LNPANDY/NX2Apple/issues/1777
-
 ---
  dm/tools/build_seed.py                        |  11 +-
  dm/tools/build_seed_hooks.py                  |  43 ++++++-

@@ -1,4 +1,4 @@
-From dc3e9b3cb8cdf6c9623c786b94b4020341464e26 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@googlemail.com>
 Date: Wed, 28 Oct 2026 13:33:55 +0100
 Subject: [PATCH] Hades II: register the 1.0.137848 update's builds
@@ -65,6 +65,3 @@ index 728ddfe..5945532 100644
  # ---- Shader split ----
  shader_groups	/Shaders/=shaders
  shader_note	Hades II shaders (Shaders/NVN/bin)
--- 
-2.54.0 (Apple Git-157)
-

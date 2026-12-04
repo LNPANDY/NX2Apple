@@ -7,6 +7,10 @@ import ShellUI
 public enum ShellInGameMenu {
     public static let allowedEnvs: [String] = [
         "DM_OPMODE",
+        "DM_VIEWPORT_CUSTOM",
+        "DM_VIEWPORT_SCALE",
+        "DM_VIEWPORT_X",
+        "DM_VIEWPORT_Y",
         "DM_ROTATION",
         "DM_SHOW_FPS",
         "DM_AUDIO_MIX",
@@ -21,9 +25,14 @@ public enum ShellInGameMenu {
         public let onValue: String?
         public let offValue: String?
         public let options: [[String]]?
+        public let min: Double?
+        public let max: Double?
+        public let step: Double?
+        public let needs: String?
 
         public init(env: String, kind: String, label: String, effectiveDefault: String,
-                    onValue: String? = nil, offValue: String? = nil, options: [[String]]? = nil) {
+                    onValue: String? = nil, offValue: String? = nil, options: [[String]]? = nil,
+                    min: Double? = nil, max: Double? = nil, step: Double? = nil, needs: String? = nil) {
             self.env = env
             self.kind = kind
             self.label = label
@@ -31,6 +40,10 @@ public enum ShellInGameMenu {
             self.onValue = onValue
             self.offValue = offValue
             self.options = options
+            self.min = min
+            self.max = max
+            self.step = step
+            self.needs = needs
         }
 
         public var resolvedOnValue: String { onValue ?? "1" }
@@ -42,6 +55,10 @@ public enum ShellInGameMenu {
                 return options?.contains { $0.count >= 2 && $0[0] == value } ?? false
             case "toggle":
                 return value == resolvedOnValue || value == resolvedOffValue
+            case "range":
+                guard !value.contains(where: { $0 == "x" || $0 == "X" }),
+                      let n = Double(value), n.isFinite, let lo = min, let hi = max else { return false }
+                return n >= lo - 1e-6 && n <= hi + 1e-6
             default:
                 return false
             }
@@ -63,7 +80,7 @@ public enum ShellInGameMenu {
                              bundle: Bundle = ShellStrings.bundle) -> Payload {
         let items: [Item] = allowedEnvs.compactMap { env in
             guard let setting = profile.settings.first(where: { $0.env == env }),
-                  setting.kind == "choice" || setting.kind == "toggle" else {
+                  setting.kind == "choice" || setting.kind == "toggle" || setting.kind == "range" else {
                 return nil
             }
             let effectiveDefault = envFileOverrides[setting.env].flatMap { setting.accepts($0) ? $0 : nil }
@@ -78,7 +95,21 @@ public enum ShellInGameMenu {
                     effectiveDefault: effectiveDefault,
                     onValue: setting.onValue,
                     offValue: setting.offValue,
-                    options: nil
+                    options: nil,
+                    needs: setting.needs
+                )
+            }
+            if setting.kind == "range" {
+                guard let lo = setting.min, let hi = setting.max, let st = setting.step, st > 0 else { return nil }
+                return Item(
+                    env: setting.env,
+                    kind: setting.kind,
+                    label: label,
+                    effectiveDefault: effectiveDefault,
+                    min: lo,
+                    max: hi,
+                    step: st,
+                    needs: setting.needs
                 )
             }
             let localizedOptions = (setting.options ?? [])
@@ -91,7 +122,8 @@ public enum ShellInGameMenu {
                 effectiveDefault: effectiveDefault,
                 onValue: nil,
                 offValue: nil,
-                options: localizedOptions
+                options: localizedOptions,
+                needs: setting.needs
             )
         }
         return Payload(suiteName: GameDefaults.suitePrefix + titleID, items: items)

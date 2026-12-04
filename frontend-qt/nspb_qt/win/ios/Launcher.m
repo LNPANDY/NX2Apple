@@ -29,6 +29,7 @@
 //   * rows are grouped into sections, in the order they first appear.
 #import <UIKit/UIKit.h>
 #import <os/proc.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,7 @@
 #pragma mark - model
 
 @interface NspbSetting : NSObject
-@property (copy) NSString *env, *kind, *label, *note, *def, *section;
+@property (copy) NSString *env, *kind, *label, *note, *def, *section, *needs;
 @property (copy) NSArray<NSArray<NSString *> *> *options;   // choice: [value, label]
 @property (copy) NSString *on, *off;                        // toggle values, resolved
 @property double min, max, step;
@@ -94,6 +95,7 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
         s.note = nspb_str(d, @"note");
         s.def = nspb_str(d, @"default");
         s.section = nspb_str(d, @"section");
+        s.needs = nspb_str(d, @"needs");
         s.on = nspb_str(d, @"on");
         s.off = nspb_str(d, @"off");
         // env, kind, label, note and default are all required by the Swift Decodable
@@ -158,6 +160,17 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
 
 - (NSString *)value:(NspbSetting *)s { return self.values[s.env] ?: s.def; }
 - (BOOL)locked:(NspbSetting *)s { return [self.fromFile containsObject:s.env]; }
+
+- (BOOL)visible:(NspbSetting *)s {
+    if (!s.needs.length) return YES;
+    NSRange eq = [s.needs rangeOfString:@"="];
+    if (eq.location == NSNotFound) return YES;
+    NSString *key = [s.needs substringToIndex:eq.location];
+    NSString *want = [s.needs substringFromIndex:eq.location + 1];
+    NSString *cur = self.values[key];
+    if (!cur) return YES;
+    return [cur isEqualToString:want];
+}
 
 - (NSString *)noteFor:(NspbSetting *)s {
     if (![self locked:s]) return s.note;
@@ -253,7 +266,7 @@ static UILabel *nspb_value(NSString *text) {
     NSString *title = self.m.sections[(NSUInteger)sec];
     NSMutableArray<NspbSetting *> *rows = [NSMutableArray array];
     for (NspbSetting *s in self.m.settings)
-        if ([s.sectionTitle isEqualToString:title]) [rows addObject:s];
+        if ([s.sectionTitle isEqualToString:title] && [self.m visible:s]) [rows addObject:s];
     return rows;
 }
 
@@ -413,9 +426,7 @@ static UILabel *nspb_value(NSString *text) {
             cfg.title = o[1];
             wb.configuration = cfg;
             wb.menu = [me menuFor:s button:wb];
-            // the reset row becomes enabled as soon as something differs from the default
-            [me.tableView reloadSections:[NSIndexSet indexSetWithIndex:(NSUInteger)me.m.sections.count]
-                        withRowAnimation:UITableViewRowAnimationNone];
+            [me.tableView reloadData];
         }];
         a.state = [o[0] isEqualToString:cur] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [items addObject:a];
@@ -441,6 +452,7 @@ static UILabel *nspb_value(NSString *text) {
     NspbSetting *s = [self settingAt:sw.tag];
     if (!s) return;
     self.m.values[s.env] = sw.on ? [s onValue] : [s offValue];
+    [self.tableView reloadData];
 }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
@@ -1008,12 +1020,80 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     return sub;
 }
 
+static BOOL nspb_parse_double(NSString *v, double *out) {
+    if (!v.length) return NO;
+    if ([v rangeOfString:@"x" options:NSCaseInsensitiveSearch].location != NSNotFound) return NO;
+    const char *s = v.UTF8String;
+    if (!s || !*s) return NO;
+    char *end = NULL;
+    double n = strtod(s, &end);
+    if (end == s || !isfinite(n)) return NO;
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') end++;
+    if (*end != '\0') return NO;
+    if (out) *out = n;
+    return YES;
+}
+
+static NSString *nspb_range_label(double v) {
+    if (!isfinite(v)) return [NSString stringWithFormat:@"%g", v];
+    return [NSString stringWithFormat:@"%ld %%", (long)lround(v * 100.0)];
+}
+
+static UIMenuElement *nspb_game_menu_range(NspbModel *m, NspbSetting *s) {
+    if (!s.hasMin || !s.hasMax) return nil;
+    double lo = s.min, hi = s.max, step = s.hasStep ? s.step : 0.05;
+    if (!isfinite(lo) || !isfinite(hi) || !isfinite(step) || hi <= lo || step <= 0) return nil;
+    NSString *now = [m value:s];
+    if ([m locked:s]) {
+        double parsed = 0;
+        NSString *lbl = nspb_parse_double(now, &parsed) ? nspb_range_label(parsed) : now;
+        UIAction *a = [UIAction actionWithTitle:s.label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
+        a.attributes = UIMenuElementAttributesDisabled;
+        if ([a respondsToSelector:@selector(setSubtitle:)]) {
+            NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+            a.subtitle = [tpl containsString:@"%@"]
+                ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
+                : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
+        }
+        return a;
+    }
+    double span = (hi - lo) / step;
+    if (!isfinite(span)) return nil;
+    long steps = lround(span);
+    if (fabs(span - (double)steps) > 1e-6 || steps < 1 || steps > 100) return nil;
+    double curNum = NAN;
+    nspb_parse_double(now, &curNum);
+    NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:(NSUInteger)(steps + 1)];
+    for (long i = 0; i <= steps; i++) {
+        double raw = fmin(hi, lo + (double)i * step);
+        double n = fabs(raw) < 1e-9 ? 0.0 : raw;
+        NSString *val = [NSString stringWithFormat:@"%.2f", n];
+        BOOL selected = isfinite(curNum) && fabs(curNum - n) < 1e-6;
+        UIAction *a = [UIAction actionWithTitle:nspb_range_label(n) image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            m.values[s.env] = val;
+            NSString *key = [@"launcher." stringByAppendingString:s.env];
+            if ([s isDefault:val]) [m.defaults removeObjectForKey:key];
+            else [m.defaults setObject:val forKey:key];
+            setenv(s.env.UTF8String, val.UTF8String, 1);
+            fprintf(stderr, "launcher: %s=%s (in-game menu)\n", s.env.UTF8String, val.UTF8String);
+            dm_setting_live(s.env.UTF8String, val.UTF8String);
+        }];
+        a.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:a];
+    }
+    return [UIMenu menuWithTitle:s.label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
+}
+
 static NSSet<NSString *> *nspb_shell_menu_allowlist(void) {
     static NSSet<NSString *> *s_allow;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         s_allow = [NSSet setWithArray:@[
             @"DM_OPMODE",
+            @"DM_VIEWPORT_CUSTOM",
+            @"DM_VIEWPORT_SCALE",
+            @"DM_VIEWPORT_X",
+            @"DM_VIEWPORT_Y",
             @"DM_ROTATION",
             @"DM_SHOW_FPS",
             @"DM_AUDIO_MIX",
@@ -1032,6 +1112,20 @@ static NSDictionary *nspb_current_shell_menu(void) {
     id items = obj[@"items"];
     if (![items isKindOfClass:NSArray.class]) return nil;
     return (NSDictionary *)obj;
+}
+
+static BOOL nspb_shell_range_spec(NSDictionary *item, double *loOut, double *hiOut, double *stepOut) {
+    if (![item[@"kind"] isKindOfClass:NSString.class] || ![item[@"kind"] isEqualToString:@"range"]) return NO;
+    id loObj = item[@"min"], hiObj = item[@"max"], stObj = item[@"step"];
+    if (![loObj isKindOfClass:NSNumber.class] || ![hiObj isKindOfClass:NSNumber.class] || ![stObj isKindOfClass:NSNumber.class]) {
+        return NO;
+    }
+    double lo = [loObj doubleValue], hi = [hiObj doubleValue], st = [stObj doubleValue];
+    if (!isfinite(lo) || !isfinite(hi) || !isfinite(st) || hi <= lo || st <= 0) return NO;
+    if (loOut) *loOut = lo;
+    if (hiOut) *hiOut = hi;
+    if (stepOut) *stepOut = st;
+    return YES;
 }
 
 static BOOL nspb_shell_item_accepts(NSDictionary *item, NSString *value) {
@@ -1053,7 +1147,75 @@ static BOOL nspb_shell_item_accepts(NSDictionary *item, NSString *value) {
             }
         }
     }
+    if ([kind isEqualToString:@"range"]) {
+        double lo = 0, hi = 0, st = 0, n = 0;
+        if (!nspb_shell_range_spec(item, &lo, &hi, &st)) return NO;
+        return nspb_parse_double(value, &n) && n >= lo && n <= hi;
+    }
     return NO;
+}
+
+static void nspb_shell_menu_pick(NSString *suiteName, NSString *env, NSString *kind, NSString *effDefault, NSString *v) {
+    setenv(env.UTF8String, v.UTF8String, 1);
+    dm_setting_live(env.UTF8String, v.UTF8String);
+    if (suiteName.length) {
+        NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
+        NSString *key = [@"launcher." stringByAppendingString:env];
+        BOOL isDef = [v isEqualToString:effDefault];
+        if (!isDef && [kind isEqualToString:@"range"]) {
+            double a = 0, b = 0;
+            if (nspb_parse_double(v, &a) && nspb_parse_double(effDefault, &b)) {
+                isDef = fabs(a - b) < 1e-6;
+            }
+        }
+        if (isDef) [defaults removeObjectForKey:key];
+        else [defaults setObject:v forKey:key];
+    }
+    fprintf(stderr, "launcher: %s=%s (in-game menu)\n", env.UTF8String, v.UTF8String);
+}
+
+static UIMenuElement *nspb_shell_menu_range(NSString *suiteName, NSDictionary *item, NSSet<NSString *> *fixedKeys) {
+    NSString *env = item[@"env"];
+    NSString *label = item[@"label"];
+    NSString *effDefault = [item[@"effectiveDefault"] isKindOfClass:NSString.class] ? item[@"effectiveDefault"] : @"";
+    if (![env isKindOfClass:NSString.class] || ![label isKindOfClass:NSString.class]) return nil;
+    double lo = 0, hi = 0, step = 0;
+    if (!nspb_shell_range_spec(item, &lo, &hi, &step)) return nil;
+    const char *rawEnv = getenv(env.UTF8String);
+    NSString *envVal = rawEnv ? @(rawEnv) : nil;
+    NSString *now = (envVal && nspb_shell_item_accepts(item, envVal)) ? envVal : effDefault;
+    if ([fixedKeys containsObject:env]) {
+        double parsed = 0;
+        NSString *lbl = nspb_parse_double(now, &parsed) ? nspb_range_label(parsed) : now;
+        UIAction *a = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
+        a.attributes = UIMenuElementAttributesDisabled;
+        if ([a respondsToSelector:@selector(setSubtitle:)]) {
+            NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+            a.subtitle = [tpl containsString:@"%@"]
+                ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
+                : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
+        }
+        return a;
+    }
+    double span = (hi - lo) / step;
+    if (!isfinite(span)) return nil;
+    long steps = lround(span);
+    if (fabs(span - (double)steps) > 1e-6 || steps < 1 || steps > 100) return nil;
+    double curNum = NAN;
+    nspb_parse_double(now, &curNum);
+    NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:(NSUInteger)(steps + 1)];
+    for (long i = 0; i <= steps; i++) {
+        double raw = fmin(hi, lo + (double)i * step);
+        double n = fabs(raw) < 1e-9 ? 0.0 : raw;
+        NSString *val = [NSString stringWithFormat:@"%.2f", n];
+        BOOL selected = isfinite(curNum) && fabs(curNum - n) < 1e-6;
+        UIAction *a = [UIAction actionWithTitle:nspb_range_label(n) image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
+            nspb_shell_menu_pick(suiteName, env, @"range", effDefault, val);
+        }];
+        a.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:a];
+    }
+    return [UIMenu menuWithTitle:label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
 }
 
 static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *item, NSSet<NSString *> *fixedKeys) {
@@ -1074,15 +1236,7 @@ static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *ite
     UIMenuElementAttributes attrs = (isFixed || tvLocked) ? UIMenuElementAttributesDisabled : 0;
 
     void (^pick)(NSString *) = ^(NSString *v) {
-        setenv(env.UTF8String, v.UTF8String, 1);
-        dm_setting_live(env.UTF8String, v.UTF8String);
-        if (suiteName.length) {
-            NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
-            NSString *key = [@"launcher." stringByAppendingString:env];
-            if ([v isEqualToString:effDefault]) [defaults removeObjectForKey:key];
-            else [defaults setObject:v forKey:key];
-        }
-        fprintf(stderr, "launcher: %s=%s (in-game menu)\n", env.UTF8String, v.UTF8String);
+        nspb_shell_menu_pick(suiteName, env, kind, effDefault, v);
     };
 
     if ([kind isEqualToString:@"toggle"]) {
@@ -1153,10 +1307,13 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
                 placed = YES;
             }
             for (NspbSetting *s in m.settings) {
-                if (![s.sectionTitle isEqualToString:section]) continue;
-                if (([s.kind isEqualToString:@"choice"] || [s.kind isEqualToString:@"toggle"]) &&
-                    dm_setting_live(s.env.UTF8String, NULL)) {
+                if (![s.sectionTitle isEqualToString:section] || ![m visible:s]) continue;
+                if (!dm_setting_live(s.env.UTF8String, NULL)) continue;
+                if ([s.kind isEqualToString:@"choice"] || [s.kind isEqualToString:@"toggle"]) {
                     [rows addObject:nspb_game_menu_row(m, s)];
+                } else {
+                    UIMenuElement *rangeRow = nspb_game_menu_range(m, s);
+                    if (rangeRow) [rows addObject:rangeRow];
                 }
             }
             if (rows.count) {
@@ -1173,16 +1330,43 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
         }
         NSString *suiteName = [shell[@"suiteName"] isKindOfClass:NSString.class] ? shell[@"suiteName"] : @"";
         NSSet<NSString *> *allow = nspb_shell_menu_allowlist();
+        NSArray *shellItems = (NSArray *)shell[@"items"];
+        NSMutableDictionary<NSString *, NSString *> *resolvedValues = [NSMutableDictionary dictionary];
+        for (id itemObj in shellItems) {
+            if (![itemObj isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary *it = (NSDictionary *)itemObj;
+            NSString *env = [it[@"env"] isKindOfClass:NSString.class] ? it[@"env"] : nil;
+            NSString *effDef = [it[@"effectiveDefault"] isKindOfClass:NSString.class] ? it[@"effectiveDefault"] : @"";
+            if (!env) continue;
+            const char *rawEnv = getenv(env.UTF8String);
+            NSString *envVal = rawEnv ? @(rawEnv) : nil;
+            NSString *initialNow = (envVal && nspb_shell_item_accepts(it, envVal)) ? envVal : effDef;
+            resolvedValues[env] = ([env isEqualToString:@"DM_OPMODE"] && dm_tv_connected()) ? @"1" : initialNow;
+        }
         NSMutableArray<UIMenuElement *> *rows = [NSMutableArray array];
-        for (id itemObj in (NSArray *)shell[@"items"]) {
+        for (id itemObj in shellItems) {
             if (![itemObj isKindOfClass:NSDictionary.class]) continue;
             NSDictionary *it = (NSDictionary *)itemObj;
             NSString *env = [it[@"env"] isKindOfClass:NSString.class] ? it[@"env"] : nil;
             NSString *kind = [it[@"kind"] isKindOfClass:NSString.class] ? it[@"kind"] : nil;
             if (!env || !kind || ![allow containsObject:env]) continue;
-            if (!([kind isEqualToString:@"choice"] || [kind isEqualToString:@"toggle"])) continue;
+            NSString *needs = [it[@"needs"] isKindOfClass:NSString.class] ? it[@"needs"] : nil;
+            if (needs.length) {
+                NSRange eq = [needs rangeOfString:@"="];
+                if (eq.location != NSNotFound) {
+                    NSString *key = [needs substringToIndex:eq.location];
+                    NSString *want = [needs substringFromIndex:eq.location + 1];
+                    NSString *cur = resolvedValues[key];
+                    if (cur && ![cur isEqualToString:want]) continue;
+                }
+            }
             if (!dm_setting_live(env.UTF8String, NULL)) continue;
-            UIMenuElement *row = nspb_shell_menu_row(suiteName, it, fixedSet);
+            UIMenuElement *row = nil;
+            if ([kind isEqualToString:@"choice"] || [kind isEqualToString:@"toggle"]) {
+                row = nspb_shell_menu_row(suiteName, it, fixedSet);
+            } else {
+                row = nspb_shell_menu_range(suiteName, it, fixedSet);
+            }
             if (row) [rows addObject:row];
         }
         [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]]];

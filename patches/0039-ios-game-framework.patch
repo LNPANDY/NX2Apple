@@ -1,4 +1,4 @@
-From c28c7833f8f859bba534eb38c213b253b8877794 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sat, 28 Nov 2026 00:32:56 +0800
 Subject: [PATCH] ios: build per-game dynamic frameworks with Team ID, stripped
@@ -18,7 +18,7 @@ Issue: none
  dm/ios/framework/DmGameMarker.m      |  10 +
  dm/ios/framework/ShellGlue.h         |  11 +
  dm/ios/framework/ShellGlue.m         |  76 ++++
- dm/ios/project-framework.yml         | 200 ++++++++++
+ dm/ios/project-framework.yml         | 207 ++++++++++
  dm/ios/tests/test_bc_device_check.py |  56 +++
  dm/ios/tests/test_bundle_id.py       | 351 +++++++++++++++++
  dm/ios/tests/test_framework_build.py | 564 +++++++++++++++++++++++++++
@@ -29,7 +29,7 @@ Issue: none
  dm/ios/tools/gen_manifest.py         | 130 ++++++
  dm/tools/tests/test_nsp_progress.py  | 329 ++++++++++++++++
  scripts/build_ipa_from_nsp.py        | 310 +++++++++++++--
- 19 files changed, 2513 insertions(+), 53 deletions(-)
+ 19 files changed, 2520 insertions(+), 53 deletions(-)
  create mode 100644 dm/ios/Sources/FrameworkBootstrap.h
  create mode 100644 dm/ios/Sources/FrameworkBootstrap.m
  create mode 100644 dm/ios/framework/DmGameMarker.m
@@ -43,7 +43,7 @@ Issue: none
  create mode 100644 dm/ios/tools/gen_manifest.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 1b5c5fe..bfe8e31 100644
+index 557220c..bf70550 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -14,6 +14,7 @@ void dm_pad_layout_set(int layout);   // releases every touch first, and is save
@@ -139,10 +139,10 @@ index 0000000..663ebe8
 +}
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 28104c0..c8d5ba4 100644
+index 5b637c4..089517c 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -230,7 +230,10 @@ - (void)startGame {
+@@ -253,7 +253,10 @@ - (void)startGame {
      [self.gameClip addSubview:self.game];
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
@@ -155,7 +155,7 @@ index 28104c0..c8d5ba4 100644
      self.pad = dm_gamepad_view(self.view.bounds);
      self.pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 83930a1..1ee4339 100644
+index 3f66cb5..311a474 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -10,7 +10,6 @@
@@ -335,10 +335,10 @@ index 0000000..4bc48ff
 +bool dm_show_launcher(void *view_controller, void (*done)(void)) { (void)view_controller; (void)done; return false; }
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
 new file mode 100644
-index 0000000..7adedfb
+index 0000000..04d6b9f
 --- /dev/null
 +++ b/dm/ios/project-framework.yml
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,207 @@
 +# Route C framework project (docs/launcher-c-plan.md M1): the same app as project.yml, except that the game's rewritten
 +# modules are not compiled into the executable (no Gen/embed.S) but into DmGame.framework, which the app dlopens at launch.
 +# build_ipa.sh DM_FRAMEWORK=1 generates Gen/ and Gen/framework before xcodegen runs; the app source reads the framework's
@@ -371,6 +371,7 @@ index 0000000..7adedfb
 +      - target: DmGame
 +        embed: true
 +        link: false
++      - sdk: Photos.framework
 +    postBuildScripts:
 +      - name: Copy game resources
 +        script: /bin/bash "${SRCROOT}/tools/stage_resources.sh"
@@ -395,6 +396,10 @@ index 0000000..7adedfb
 +        DMLanguage: ${DM_LANG}              # the game language code (main.m sets DM_LANG from it; set by build_ipa.sh)
 +        LSSupportsGameMode: true
 +        GCSupportsControllerUserInteraction: true   # Physical controllers (GameController)
++        NSLocalNetworkUsageDescription: "Finds other players on this Wi-Fi for local play."
++        NSBonjourServices:
++          - _http._tcp
++        NSPhotoLibraryAddUsageDescription: "Saves the screenshots you take in the game to your photo library."
 +        GCSupportedGameControllers:
 +          - ProfileName: ExtendedGamepad
 +        CADisableMinimumFrameDurationOnPhone: true
@@ -502,6 +507,8 @@ index 0000000..7adedfb
 +        buildPhase: resources
 +      - path: Gen/framework/game.manifest.json
 +        buildPhase: resources
++    dependencies:
++      - sdk: Photos.framework
 +    info:
 +      path: Gen/framework/ShellGame-Info.plist
 +      properties:
@@ -2026,7 +2033,7 @@ index 277d92f..5022242 100755
  # the entitlements of the signature they replace; the Xcode project gets them through CODE_SIGN_ENTITLEMENTS, above). The executable gets an ad-hoc signature that carries them: the sideloader
  # replaces the signature and keeps the entitlements. Only the executable is signed: the bundle's resources are packed from elsewhere and the signature is replaced anyway
 diff --git a/dm/ios/tools/compile_check.py b/dm/ios/tools/compile_check.py
-index 77299e3..821daaa 100755
+index 3089780..2c370a0 100755
 --- a/dm/ios/tools/compile_check.py
 +++ b/dm/ios/tools/compile_check.py
 @@ -4,7 +4,9 @@
@@ -2040,7 +2047,7 @@ index 77299e3..821daaa 100755
  import concurrent.futures, os, shlex, subprocess, sys
  repo = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..'))
  host, ios = f'{repo}/dm/host', f'{repo}/dm/ios'
-@@ -29,14 +31,18 @@ srcs = [s for s in dict.fromkeys(srcs) if not os.path.splitext(s)[0].endswith('_
+@@ -30,14 +32,18 @@ srcs = [s for s in dict.fromkeys(srcs) if not os.path.splitext(s)[0].endswith('_
  srcs += sorted(os.path.join(ios_src, f) for f in os.listdir(ios_src) if f.endswith(('.c', '.m')))
  dirs = list(dict.fromkeys(os.path.dirname(s) for s in srcs))
  flags = ['-arch', 'arm64', '-miphoneos-version-min=26.0', '-mcpu=apple-m1', '-fobjc-arc', '-O1', '-w'] + defs + [f'-I{d}' for d in incs + dirs]
@@ -2542,10 +2549,10 @@ index 145e025..f134b4b 100644
  if __name__ == '__main__':
      unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index b0bf9a2..f501720 100755
+index 5459d6b..7f486de 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -67,7 +67,7 @@ TITLE_ID = ''                           # the game to pack when the folder holds
+@@ -71,7 +71,7 @@ TITLE_ID = ''                           # the game to pack when the folder holds
  WORK_DIR = ''                           # the game's build folder (empty = <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA (or app) goes beside it unless OUT_IPA names it
  OUT_IPA = ''                            # output IPA (empty = <the profile's ipa> in the NSP folder); with PLATFORM 'mac-app' the output app (empty = <game name>.app in the NSP folder)
  APP_NAME = ''                           # app name on the home screen (empty = the game name in the base NSP)
@@ -2554,7 +2561,7 @@ index b0bf9a2..f501720 100755
  ICON = ''                               # the app icon, a JPEG or PNG of any size (empty = the game's icon from its control data; a dump or NUP may have none)
  FALLBACK_ICON = ''                      # the app icon only when ICON is empty and the game has none of its own (a dump or NUP without one); empty = such an app's icon is blank
  ROMFS = 'bundle'                        # 'bundle' = the game files go into the IPA (or the Xcode app), as always; 'separate' = they stay out (DM_COPY_ROMFS=NO): the IPA is small, and its rebuilds do not pack or send the RomFS again.
-@@ -78,7 +78,7 @@ PREPARE_XCODE = False                   # prepare a per-game Xcode project and a
+@@ -82,7 +82,7 @@ PREPARE_XCODE = False                   # prepare a per-game Xcode project and a
  PLATFORM = 'ios'                        # 'ios' = the IPA (or the Xcode project); 'mac-app' = a double-clickable Mac app of the game; 'mac' = development: build only what running the game on this Mac needs (Mac shaders, the Mac host), no iOS shaders,
                                          #   Xcode project or IPA; keeps the extracted files and prints the command that runs the game (needs Apple silicon)
  MAC_SIGN = ''                            # PLATFORM 'mac-app': the codesign identity for the app, e.g. 'Developer ID Application: <name> (<team>)' (empty = ad-hoc); never with the hardened runtime
@@ -2563,7 +2570,7 @@ index b0bf9a2..f501720 100755
  XCODE_WORKSPACE = ''                    # shared .xcworkspace (empty = NxNative.xcworkspace beside the game's NSP folder)
  LANGUAGE = ''                           # game language, a code or a name: 'ja', 'fr', 'de', 'es', 'zh-Hans', 'zh-Hant', 'ko', 'Japanese', ... (empty = English); it must be one the game supports (the console line lists them);
                                          #   DM_LANG=<code> in the app's Documents/env.txt changes it without a rebuild
-@@ -3706,60 +3706,192 @@ class PsoLines:
+@@ -3762,60 +3762,192 @@ class PsoLines:
  
  
  class IpaWatch:
@@ -2786,7 +2793,7 @@ index b0bf9a2..f501720 100755
  
  
  def env_file_pairs(path):   # an environment file's switches (one KEY=VALUE per line, # starts a comment), read as the iOS app reads them (dm/ios/Sources/main.m)
-@@ -4051,12 +4183,16 @@ def parse_args(argv):
+@@ -4108,12 +4240,16 @@ def parse_args(argv):
      ap.add_argument('-p', '--package', help='version packed into the IPA, e.g. v327680 / v0 (default: the newest in the folder)')
      ap.add_argument('-o', '--out', help='output IPA, or app with --platform mac-app (default: <the profile\'s ipa>, or <game name>.app, in the NSP folder)')
      ap.add_argument('--app-name', help='app name on the home screen (default: the game name in the base NSP)')
@@ -2804,7 +2811,7 @@ index b0bf9a2..f501720 100755
      ap.add_argument('--acnh-speedfix', type=Path, metavar='DIR', help='opt in to Animal Crossing 60 fps on iOS using a checkout of tmouh/acnh-60fps v1.4.6')
      ap.add_argument('--exefs-patches', action='append', metavar='DIR', help='folder(s) of Atmosphère/IPSwitch ExeFS code patches (*.ips, *.pchtxt) to bake into modules before rewriting, in priority order (repeatable or :-separated; default: EXEFS_PATCHES / DM_EXEFS_PATCHES)')
      ap.add_argument('--platform', choices=('ios', 'mac', 'mac-app'), help='ios = the IPA (or the Xcode project); mac = for development: build only what running the game on this Mac needs (the Mac shaders and the Mac host, '
-@@ -4066,7 +4202,7 @@ def parse_args(argv):
+@@ -4123,7 +4259,7 @@ def parse_args(argv):
      ap.add_argument('--fallback-icon', help='the app icon only when --icon / ICON is not given and the game has none of its own (a dump or NUP without one), a JPEG or PNG of any size: a game with its own icon '
                      'keeps it, so a front end can pass a stand-in without knowing what the game carries (default: the FALLBACK_ICON setting, else such an app\'s icon is blank)')
      ap.add_argument('--mac-sign', help='--platform mac-app: the codesign identity for the app, e.g. "Developer ID Application: <name> (<team>)" (default: the MAC_SIGN setting, else ad-hoc)')
@@ -2813,7 +2820,7 @@ index b0bf9a2..f501720 100755
      ap.add_argument('--xcode-workspace', help='workspace collecting prepared games (default: NxNative.xcworkspace beside the NSP folder; use with --prepare-xcode)')
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
-@@ -4106,6 +4242,89 @@ def parse_args(argv):
+@@ -4163,6 +4299,89 @@ def parse_args(argv):
      return ap.parse_args(argv)
  
  
@@ -2903,7 +2910,7 @@ index b0bf9a2..f501720 100755
  def icon_file(value, option):
      """The image an icon option or setting names, None when it is empty. Checked when the build starts, not after the extraction: build_ipa.sh would only log a missing one"""
      if not value: return None
-@@ -4316,6 +4535,11 @@ def _main(args, cleanup):
+@@ -4373,6 +4592,11 @@ def _main(args, cleanup):
      if args.mac_sign and not mac_pack: raise BuildError('--mac-sign signs the Mac app: it needs --platform mac-app')
      if args.prebake and not mac_pack: raise BuildError('--prebake makes the Mac app\'s prewarm pipelines: it needs --platform mac-app')
      if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')
@@ -2915,7 +2922,7 @@ index b0bf9a2..f501720 100755
      if mac and not apple_silicon(): raise BuildError(f'--platform {platform} runs the game in the Mac host, which runs the game\'s own arm64 code natively: it needs a Mac with Apple silicon, and this Mac has an Intel processor')
      check_native_python()
      keep = KEEP_EXTRACTED if args.keep_extracted is None else args.keep_extracted
-@@ -4545,8 +4769,8 @@ def _main(args, cleanup):
+@@ -4609,8 +4833,8 @@ def _main(args, cleanup):
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
@@ -2926,7 +2933,7 @@ index b0bf9a2..f501720 100755
      if prepare_xcode:
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
-@@ -4720,6 +4944,7 @@ def _main(args, cleanup):
+@@ -4784,6 +5008,7 @@ def _main(args, cleanup):
          ipa_env.update(DM_IOS_VARIANT=str(ios_variant), PATCHED=str(ios_variant / 'patched'))
      ipa_env.pop('FONT_PY', None)
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
@@ -2934,7 +2941,7 @@ index b0bf9a2..f501720 100755
      separate = romfs_mode == 'separate'
      if separate: ipa_env['DM_COPY_ROMFS'] = 'NO'; say('game files: separate (DM_COPY_ROMFS=NO), left out of the app; the image stays at ' + str(romfs))
      if shader_files: ipa_env['DM_SHADER_FILES'] = '1'; say('shader library: its separate files (DM_SHADER_FILES=1), for install tools that cannot copy a large file')
-@@ -4738,6 +4963,19 @@ def _main(args, cleanup):
+@@ -4802,6 +5027,19 @@ def _main(args, cleanup):
          rows = [(0, g.id, patched, romfs, ios, gfx)] + [programs[n]['row'] for n in sorted(programs)]
          tsv.write_text('# program\tprofile\trewritten modules\tRomFS\tiOS shaders\tgraphics API (build_ipa.sh PROGRAMS_TSV)\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in rows))
          say(f'one app holding programs {", ".join(str(r[0]) for r in rows)}')
@@ -2954,6 +2961,3 @@ index b0bf9a2..f501720 100755
      if prepare_xcode:
          PROG.stage('prepare Xcode')
          ipa_env['DM_RESOURCE_AOC_CHECKSUM'] = 'YES' if aoc_dir is not None else 'NO'
--- 
-2.54.0 (Apple Git-157)
-

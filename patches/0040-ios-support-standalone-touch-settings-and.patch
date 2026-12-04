@@ -1,4 +1,4 @@
-From 223a30955550c36ee01df0f416b4e7dedaf1fb57 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:59 +0800
 Subject: [PATCH] ios: support standalone touch settings and localized menu
@@ -10,7 +10,7 @@ Issue: LNPANDY/NX2Apple#1110
 ---
  dm/games/settings.tsv                         |    4 +-
  dm/ios/Sources/DmGameMenu.h                   |   39 +
- dm/ios/Sources/GameMenu.swift                 |   80 +-
+ dm/ios/Sources/GameMenu.swift                 |  152 ++-
  dm/ios/Sources/GameMenuCheats.swift           | 1165 +++++++++++++++++
  dm/ios/Sources/LauncherRow.swift              |    2 +
  dm/ios/Sources/front_ios.m                    |   95 ++
@@ -24,25 +24,25 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
  docs/settings.md                              |   12 +-
- 16 files changed, 1840 insertions(+), 16 deletions(-)
+ 16 files changed, 1911 insertions(+), 17 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 788f8a0..440e8e3 100644
+index 3e293e8..3161a97 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -33,6 +33,8 @@ DM_FULLSCREEN	choice	0=Window,1=Fullscreen	0	platform:mac	Game	Display mode		lev
+@@ -38,6 +38,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
  DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
  DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
  DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
 +DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
 +DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
+ DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
  DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
- DM_RUMBLE_GAIN	range	0:3:0.1	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
- DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
-@@ -41,7 +43,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+ DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
+@@ -50,7 +52,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
  DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
@@ -52,7 +52,7 @@ index 788f8a0..440e8e3 100644
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index bfe8e31..e629fa1 100644
+index bf70550..1b9ed02 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -2,6 +2,7 @@
@@ -111,7 +111,7 @@ index bfe8e31..e629fa1 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 131cfce..81c9ed7 100644
+index 27c4323..6261fff 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
@@ -133,7 +133,7 @@ index 131cfce..81c9ed7 100644
          }
      }
  
-@@ -28,11 +30,46 @@ enum GameMenuText: Int, CaseIterable {
+@@ -28,11 +30,70 @@ enum GameMenuText: Int, CaseIterable {
      }
  
      var text: String { Self.line(self, in: getenv("DM_GAME_MENU_TEXT").flatMap { String(validatingCString: $0) }) }
@@ -144,7 +144,17 @@ index 131cfce..81c9ed7 100644
 +    }
 +}
 +
-+private let shellMenuAllowlist: Set<String> = ["DM_OPMODE", "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD"]
++private let shellMenuAllowlist: Set<String> = [
++    "DM_OPMODE",
++    "DM_VIEWPORT_CUSTOM",
++    "DM_VIEWPORT_SCALE",
++    "DM_VIEWPORT_X",
++    "DM_VIEWPORT_Y",
++    "DM_ROTATION",
++    "DM_SHOW_FPS",
++    "DM_AUDIO_MIX",
++    "DM_METAL_HUD",
++]
 +
 +private struct ShellMenuPayload: Decodable {
 +    let suiteName: String
@@ -155,14 +165,28 @@ index 131cfce..81c9ed7 100644
 +    let env, kind, label, effectiveDefault: String
 +    let onValue, offValue: String?
 +    let options: [[String]]?
++    let min, max, step: Double?
++    let needs: String?
 +
 +    var resolvedOnValue: String { onValue ?? "1" }
 +    var resolvedOffValue: String { offValue ?? "0" }
++
++    var rangeSpec: (bounds: ClosedRange<Double>, step: Double)? {
++        guard kind == "range", let lo = min, let hi = max, let st = step,
++              lo.isFinite, hi.isFinite, st.isFinite, hi > lo, st > 0 else { return nil }
++        return (lo...hi, st)
++    }
++
++    func validRangeValue(_ v: String) -> Double? {
++        guard let spec = rangeSpec, let n = Double(v), n.isFinite, spec.bounds.contains(n) else { return nil }
++        return n
++    }
 +
 +    func accepts(_ v: String) -> Bool {
 +        switch kind {
 +        case "choice": return options?.contains { $0.count >= 2 && $0[0] == v } ?? false
 +        case "toggle": return v == resolvedOnValue || v == resolvedOffValue
++        case "range": return validRangeValue(v) != nil
 +        default: return false
 +        }
 +    }
@@ -181,22 +205,39 @@ index 131cfce..81c9ed7 100644
      let menu = UIMenu(title: title, children: [UIDeferredMenuElement.uncached { done in done(gameMenuItems()) }])   // built each time it opens, so it shows the current choices
      return Unmanaged.passRetained(menu).toOpaque()
  }
-@@ -52,6 +89,14 @@ private func gameMenuItems() -> [UIMenuElement] {
-             for s in m.rows(in: section) where (s.kind == "choice" || s.kind == "toggle") && dm_setting_live(s.env, nil) { rows.append(gameMenuRow(m, s)) }
+@@ -58,6 +119,31 @@ private func gameMenuItems() -> [UIMenuElement] {
+             }
              if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
          }
 +    } else if let shell = currentShellMenu() {
 +        let fixed = Set((getenv("DM_ENV_FILE_KEYS").map { String(cString: $0) } ?? "").split(separator: " ").map(String.init))
-+        let rows = shell.items
-+            .filter { shellMenuAllowlist.contains($0.env) && ($0.kind == "choice" || $0.kind == "toggle") && dm_setting_live($0.env, nil) }
-+            .map { shellMenuRow(shell, $0, fixed: fixed) }
++        var resolvedValues: [String: String] = [:]
++        for item in shell.items {
++            let envValue = getenv(item.env).map { String(cString: $0) }
++            let initialNow = envValue.flatMap { item.accepts($0) ? $0 : nil } ?? item.effectiveDefault
++            resolvedValues[item.env] = (item.env == "DM_OPMODE" && dm_tv_connected()) ? "1" : initialNow
++        }
++        func shellVisible(_ item: ShellMenuItem) -> Bool {
++            guard let n = item.needs, let eq = n.firstIndex(of: "=") else { return true }
++            let key = String(n[n.startIndex..<eq]), want = String(n[n.index(after: eq)...])
++            guard let v = resolvedValues[key] else { return true }
++            return v == want
++        }
++        var rows: [UIMenuElement] = []
++        for item in shell.items where shellMenuAllowlist.contains(item.env) && shellVisible(item) && dm_setting_live(item.env, nil) {
++            if item.kind == "choice" || item.kind == "toggle" {
++                rows.append(shellMenuRow(shell, item, fixed: fixed))
++            } else if let range = shellMenuRange(shell, item, fixed: fixed) {
++                rows.append(range)
++            }
++        }
 +        items.append(UIMenu(options: .displayInline, children: [layout]))
 +        placed = true
 +        if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
      }
      if !placed { items.insert(UIMenu(options: .displayInline, children: [layout]), at: 0) }
      if PrewarmUpload.available {
-@@ -64,6 +109,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -70,6 +156,7 @@ private func gameMenuItems() -> [UIMenuElement] {
      // First, above the layout and the settings: it is the one mid-game action a player reaches for often
      let shot = UIAction(title: GameMenuText.screenshot.text, image: UIImage(systemName: "camera")) { _ in front_screenshot_take() }
      items.insert(UIMenu(options: .displayInline, children: [shot]), at: 0)
@@ -204,12 +245,37 @@ index 131cfce..81c9ed7 100644
      items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
      return items
  }
-@@ -80,5 +126,33 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
+@@ -86,7 +173,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
      let options = offeredOptions(s, current: now)
      let current = options.first { $0[0] == now }?[1] ?? now
      let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
 -    return UIMenu(title: s.label, subtitle: fixed ? "\(current) · \(GameMenuText.fixedSetting.text)" : nil, options: .singleSelection, children: actions)
 +    return UIMenu(title: s.label, subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil, options: .singleSelection, children: actions)
+ }
+ 
+ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+@@ -95,7 +182,7 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+     if m.fixed.contains(s.env) {
+         let label = s.validRangeValue(now).map { m.rangeLabel(s, $0) } ?? now
+         let action = UIAction(title: s.label, attributes: .disabled) { _ in }
+-        action.subtitle = "\(label) · \(GameMenuText.fixedSetting.text)"
++        action.subtitle = GameMenuText.currentSetInEnvFile.formatted(label)
+         return action
+     }
+     let span = (spec.bounds.upperBound - spec.bounds.lowerBound) / spec.step
+@@ -112,3 +199,60 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+     }
+     return UIMenu(title: s.label, options: .singleSelection, children: actions)
+ }
++
++private func shellMenuPick(_ shell: ShellMenuPayload, _ item: ShellMenuItem, _ v: String) {
++    setenv(item.env, v, 1)
++    _ = dm_setting_live(item.env, v)
++    if !shell.suiteName.isEmpty, let defaults = UserDefaults(suiteName: shell.suiteName) {
++        let key = "launcher." + item.env
++        if v == item.effectiveDefault { defaults.removeObject(forKey: key) } else { defaults.set(v, forKey: key) }
++    }
++    fputs("launcher: \(item.env)=\(v) (in-game menu)\n", stderr)
 +}
 +
 +private func shellMenuRow(_ shell: ShellMenuPayload, _ item: ShellMenuItem, fixed: Set<String>) -> UIMenuElement {
@@ -219,26 +285,45 @@ index 131cfce..81c9ed7 100644
 +    let now = tvLocked ? "1" : initialNow
 +    let isFixed = fixed.contains(item.env)
 +    let attributes: UIMenuElement.Attributes = (isFixed || tvLocked) ? .disabled : []
-+    func pick(_ v: String) {
-+        setenv(item.env, v, 1)
-+        _ = dm_setting_live(item.env, v)
-+        if !shell.suiteName.isEmpty, let defaults = UserDefaults(suiteName: shell.suiteName) {
-+            let key = "launcher." + item.env
-+            if v == item.effectiveDefault { defaults.removeObject(forKey: key) } else { defaults.set(v, forKey: key) }
-+        }
-+        fputs("launcher: \(item.env)=\(v) (in-game menu)\n", stderr)
-+    }
 +    if item.kind == "toggle" {
 +        let on = item.resolvedOnValue, off = item.resolvedOffValue
-+        let a = UIAction(title: item.label, attributes: attributes, state: now == on ? .on : .off) { _ in pick(now == on ? off : on) }
++        let a = UIAction(title: item.label, attributes: attributes, state: now == on ? .on : .off) { _ in shellMenuPick(shell, item, now == on ? off : on) }
 +        if isFixed { a.subtitle = GameMenuText.fixedSetting.text }
 +        return a
 +    }
 +    let options = (item.options ?? []).filter { $0.count >= 2 }
 +    let current = options.first { $0[0] == now }?[1] ?? now
-+    let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
++    let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in shellMenuPick(shell, item, o[0]) } }
 +    return UIMenu(title: item.label, subtitle: isFixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil, options: .singleSelection, children: actions)
- }
++}
++
++private func shellMenuRange(_ shell: ShellMenuPayload, _ item: ShellMenuItem, fixed: Set<String>) -> UIMenuElement? {
++    guard let spec = item.rangeSpec else { return nil }
++    let envValue = getenv(item.env).map { String(cString: $0) }
++    let now = envValue.flatMap { item.accepts($0) ? $0 : nil } ?? item.effectiveDefault
++    func rangeLabel(_ v: Double) -> String {
++        guard v.isFinite, let pct = Int(exactly: (v * 100).rounded()) else { return String(v) }
++        return "\(pct) %"
++    }
++    if fixed.contains(item.env) {
++        let label = item.validRangeValue(now).map(rangeLabel) ?? now
++        let action = UIAction(title: item.label, attributes: .disabled) { _ in }
++        action.subtitle = GameMenuText.currentSetInEnvFile.formatted(label)
++        return action
++    }
++    let span = (spec.bounds.upperBound - spec.bounds.lowerBound) / spec.step
++    guard span.isFinite, let steps = Int(exactly: span.rounded()), (1...100).contains(steps) else { return nil }
++    let actions = (0...steps).map { i in
++        let raw = min(spec.bounds.upperBound, spec.bounds.lowerBound + Double(i) * spec.step)
++        let n = abs(raw) < 1e-9 ? 0.0 : raw
++        let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), n)
++        let selected = abs((Double(now) ?? .nan) - n) < 1e-6
++        return UIAction(title: rangeLabel(n), state: selected ? .on : .off) { _ in
++            shellMenuPick(shell, item, value)
++        }
++    }
++    return UIMenu(title: item.label, options: .singleSelection, children: actions)
++}
 diff --git a/dm/ios/Sources/GameMenuCheats.swift b/dm/ios/Sources/GameMenuCheats.swift
 new file mode 100644
 index 0000000..2589022
@@ -1411,23 +1496,23 @@ index 0000000..2589022
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 9e11d4f..349d75d 100644
+index 5d9dfbc..db97c47 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -156,6 +156,8 @@ enum Symbols {
+@@ -161,6 +161,8 @@ enum Symbols {
          "DM_ROTATION": "rotate.right",
          "DM_SHOW_FPS": "gauge.with.dots.needle.67percent",
          "DM_TOUCH_HAPTICS": "hand.tap",
 +        "DM_TOUCH_SIZE": "hand.point.up.left",
 +        "DM_TOUCH_STICK": "dpad",
+         "DM_MENU_BUTTON": "gearshape",
          "DM_SCREEN_ASPECT": "aspectratio",
          "DM_RUMBLE": "water.waves",
-         "DM_RUMBLE_GAIN": "dial.medium",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index c8d5ba4..3c5320f 100644
+index 089517c..1085e3a 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -305,6 +305,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -330,6 +330,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1441,7 +1526,7 @@ index c8d5ba4..3c5320f 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -1066,6 +1073,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1132,6 +1139,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1449,7 +1534,7 @@ index c8d5ba4..3c5320f 100644
          quit_now();
          break;
      }
-@@ -1135,3 +1143,90 @@ void front_ios_quit_controllers(void) {
+@@ -1201,3 +1209,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }
@@ -1541,10 +1626,10 @@ index c8d5ba4..3c5320f 100644
 +    [host presentViewController:panel animated:YES completion:nil];
 +}
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 7adedfb..4bbd385 100644
+index 04d6b9f..2340cf2 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
-@@ -151,6 +151,7 @@ targets:
+@@ -156,6 +156,7 @@ targets:
        - path: Sources/DmGamepad.m
        - path: Sources/GameMenu.swift
        - path: Sources/PrewarmUpload.swift
@@ -1581,7 +1666,7 @@ index 9d0d779..d50cd72 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 1c94266..0b4e3ae 100644
+index 5abc0f4..5dbfb97 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -2038,10 +2123,10 @@ index 0000000..dfa426e
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index c1aaff7..5c4cc08 100644
+index 3ed84b7..0d070d4 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1798,6 +1798,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2452,6 +2452,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          setenv("DM_SCREEN_ASPECT", "auto", 1);
          front_ios_resolve_auto_screen_aspect(pmPortrait, pmInsets, 0, NO);
          XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT")), @"1.333");
@@ -2049,7 +2134,7 @@ index c1aaff7..5c4cc08 100644
  
          // 2. DM_SCREEN_ASPECT=portrait-full resolves exact full-top slot ratio (440 / 478 = 0.921) even when window starts landscape.
          setenv("DM_SCREEN_ASPECT", "portrait-full", 1);
-@@ -1805,17 +1806,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2459,17 +2460,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          double resolved = atof(getenv("DM_SCREEN_ASPECT"));
          XCTAssertEqualWithAccuracy(resolved, 440.0 / 478.0, 0.002);
          XCTAssertGreaterThanOrEqual(resolved, 0.85);
@@ -2091,10 +2176,10 @@ index 1e6d48c..4099655 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 79bff11..e8e0850 100644
+index 795cd83..a800715 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -200,6 +200,13 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -212,6 +212,13 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertNotIn('DM_BC6H_RGB9E5', build(BOTW, 'nvn'))   # no tex_bc_cpu in its profile
          self.assertNotIn('DM_BC6H_RGB9E5', build('0100F2C0115B6000', 'vulkan'))
  
@@ -2108,16 +2193,16 @@ index 79bff11..e8e0850 100644
      def test_hold_frames_takes_on_and_off(self):   # the host reads DM_FPS_HOLD as on / off (hle_nvn.c), not 1 / 0
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
-@@ -209,7 +216,7 @@ class LauncherSettingsTests(unittest.TestCase):
-     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter and touch feedback are the iOS front end's (front_ios.m, DmGamepad.m)
+@@ -234,7 +241,7 @@ class LauncherSettingsTests(unittest.TestCase):
+     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter, touch feedback and menu button are the iOS front end's (front_ios.m, DmGamepad.m)
          ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
--        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION'})
-+        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK'})
-         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
-         self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO'})   # Mac-only Display mode and NVN texture filtering
-         self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))
-@@ -232,14 +239,32 @@ class LauncherSettingsTests(unittest.TestCase):
+-        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_MENU_BUTTON', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
++        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK', 'DM_MENU_BUTTON', 'DM_ROTATION', 'DM_VIEWPORT_CUSTOM', 'DM_VIEWPORT_SCALE', 'DM_VIEWPORT_X', 'DM_VIEWPORT_Y'})
+         menu = ios['DM_MENU_BUTTON']
+         self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
+         self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
+@@ -272,14 +279,32 @@ class LauncherSettingsTests(unittest.TestCase):
      def test_picture_shape_requires_the_rewriter_capability(self):
          games = ('0400486024DEC000', BOTW, '01006F8002326000')
          for gid in games:
@@ -2153,19 +2238,19 @@ index 79bff11..e8e0850 100644
      def test_malformed_platform_defaults_are_rejected(self):
          for default in ('1|', '|0', '1|0|1'):
 diff --git a/docs/settings.md b/docs/settings.md
-index 31fb9aa..7a9d921 100644
+index 6cf4972..2377be7 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
 @@ -4,7 +4,7 @@ The screen before the game starts shows the settings the game supports. A settin
  
  - [Tested defaults](#tested-defaults)
- - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
--- [Controls](#controls): [Touch feedback](#touch-feedback), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join)
-+- [Controls](#controls): [Touch feedback](#touch-feedback), [Touch controls size and left stick](#touch-controls-size-and-left-stick), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join)
+ - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
+-- [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Controllers in the background](#controllers-in-the-background)
++- [Controls](#controls): [Touch feedback](#touch-feedback), [Touch controls size and left stick](#touch-controls-size-and-left-stick), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Controllers in the background](#controllers-in-the-background)
  - [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Downsample HDR textures](#downsample-hdr-textures), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
  - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode)
  - [In-game menu](#in-game-menu)
-@@ -112,7 +112,7 @@ The game's own languages. The app was packed with one of them; pick another here
+@@ -120,7 +120,7 @@ Turn it on under **Advanced settings** on the start screen or in the in-game gea
  
  ### Picture shape
  
@@ -2174,7 +2259,7 @@ index 31fb9aa..7a9d921 100644
  
  ### Rotation
  
-@@ -137,6 +137,10 @@ If another nxnative player is missing, enter their local IPv4 address under **Pl
+@@ -145,6 +145,10 @@ If another nxnative player is missing, enter their local IPv4 address under **Pl
  
  A light tap from the phone when you press an on-screen button.
  
@@ -2182,13 +2267,13 @@ index 31fb9aa..7a9d921 100644
 +
 +**Size** (small, medium or large) sets the size of the on-screen controls, and **Left stick** (corner, higher or inward) where the left stick sits. They are the same two choices as in the shell's settings, for a game's own app. A size that does not fit the screen moves toward medium, and the player's arrangement of single controls in the shell (`DM_TOUCH_LAYOUT`) is not edited here. The controller layout (2D, 3D, Tap) stays in the in-game menu.
 +
- ### Game rumble
+ ### Menu button
  
- The game's vibration, on the phone or on a connected controller.
-@@ -335,10 +339,12 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
- | Display mode (Mac) | `DM_FULLSCREEN` | `1` fullscreen, `0` a window |
- | Cloud saves folder (Mac) | `DM_SAVE_SYNC` | a folder; `icloud`: iCloud Drive › nxnative Saves; `0`: off |
- | Start save backups | `DM_SAVE_BACKUPS` | `0`: off (on by default: keeps up to 10 / 256 MB in `<save>-backups/<date> start`) |
+ iPhone and iPad. Controls the gear that opens the [in-game menu](#in-game-menu). **Dimmed** (default) dims the gear to 25% opacity after three idle seconds; touching the gear restores full opacity, which stays while its menu is open or while you drag it. **Auto-hide** fades the gear completely out after three idle seconds (ideal when playing with a controller): touch the screen anywhere to bring it back without opening the menu, then tap it. **Off** hides the gear completely and gives its touch area back to the game or controls. The setting is only on the start screen so you cannot lock yourself out during play; to change it, fully close the app and use **Menu button** in **Controls** on the start screen. **Reset to tested defaults** also returns a moved gear to the top centre when you tap **Play**.
+@@ -372,10 +376,12 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
+ | Custom viewport (iPhone and iPad) | `DM_VIEWPORT_CUSTOM` | `1` enables the custom landscape viewport settings, `0` centered Fit (default) |
+ | Picture size | `DM_VIEWPORT_SCALE` | `0.60` to `1.00` of Fit, default `1.00` |
+ | Picture position | `DM_VIEWPORT_X`, `DM_VIEWPORT_Y` | `-1.00` to `1.00` of the travel from center to the edge on each axis, default `0` |
 -| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.6` MacBook (16:10, Mac only); `1.43` the iPhone Duo's shape, `0` 16:9 |
 +| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` matches the 4:3 portrait slot or a taller iPad / iPhone Duo window and otherwise uses 16:9 (iOS only), `portrait-full` extends the portrait picture past the Dynamic Island to the top of the controls and matches `auto` in landscape (iOS only), `1.6` MacBook 16:10 (Mac only), `1.43` the iPhone Duo's shape, `0` 16:9 |
  | Rotation (iPhone and iPad) | `DM_ROTATION` | `auto` as the device turns, `landscape`, `portrait` |
@@ -2196,9 +2281,6 @@ index 31fb9aa..7a9d921 100644
  | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
 +| Touch controls size | `DM_TOUCH_SIZE` | `small`, `medium`, `large` |
 +| Left stick of the touch controls | `DM_TOUCH_STICK` | `corner`, `higher`, `inward` |
+ | Menu button (iPhone and iPad) | `DM_MENU_BUTTON` | `dim` (default), `fade` hidden until a touch, `off` |
  | Game rumble | `DM_RUMBLE` | `1`, `0` |
- | Rumble strength | `DM_RUMBLE_GAIN` | `0` to `3` |
- | Rumble cutoff | `DM_RUMBLE_MIN` | `0` to `0.9` |
--- 
-2.54.0 (Apple Git-157)
-
+ | Rumble strength | `DM_RUMBLE_GAIN` | `0` to `16` |

@@ -444,7 +444,7 @@ class HostSourcesTest(unittest.TestCase):
         names = {p.name for p in files}
         # from SRC=
         for must in ('loader.c', 'hle.c', 'crash.c', 'probe.c', 'thread.c',
-                     'memstat.m', 'haptics_apple.m', 'entry.S', 'main.c'):
+                     'memstat.m', 'haptics_apple.m', 'hle_ssl_apple.m', 'entry.S', 'main.c'):
             self.assertIn(must, names, f'{must} missing from the host source list')
         # Mac-only sources are dropped
         self.assertNotIn('front_mac.m', names)
@@ -459,11 +459,28 @@ class HostSourcesTest(unittest.TestCase):
         self.assertIn('gfx/nvn/include', inc_str.replace('\\', '/'))
         self.assertIn('stb_vorbis', inc_str.replace('\\', '/'))
         self.assertIn('libvpx', inc_str.replace('\\', '/'))
+        self.assertIn('third_party/opus/include', inc_str.replace('\\', '/'))
 
     def test_libvpx_sources_are_included(self) -> None:
         files, _ = build_app.host_sources(self.repo, self.gen)
         vpx = [p for p in files if 'third_party/libvpx' in p.as_posix()]
         self.assertTrue(vpx, 'no libvpx sources: the host would fail to link its movie decoder')
+
+    def test_opus_sources_and_flags_are_included(self) -> None:
+        files, incs = build_app.host_sources(self.repo, self.gen)
+        opus = [p for p in files if 'third_party/opus' in p.as_posix()]
+        self.assertTrue(opus, 'no libopus sources: the host would fail to link hwopus')
+        inc_strs = [p.as_posix() for p in incs]
+        for suffix in ('third_party/opus', 'third_party/opus/include',
+                       'third_party/opus/celt', 'third_party/opus/silk', 'third_party/opus/src'):
+            self.assertTrue(any(p.endswith(suffix) for p in inc_strs), f'{suffix} missing from includes')
+        flags = build_app.flags_for(opus[0], ['-Os'], self.repo / 'dm/host/main.c')
+        for define in ('-DOPUS_BUILD', '-DUSE_ALLOCA', '-DHAVE_LRINTF', '-DHAVE_LRINT',
+                       '-DOPUS_ARM_MAY_HAVE_NEON_INTR', '-DOPUS_ARM_PRESUME_NEON_INTR',
+                       '-DOPUS_ARM_PRESUME_AARCH64_NEON_INTR'):
+            self.assertIn(define, flags)
+        host_flags = build_app.flags_for(self.repo / 'dm/host/hle_codec.c', ['-Os'], self.repo / 'dm/host/main.c')
+        self.assertNotIn('-DOPUS_BUILD', host_flags)
 
     def test_a_changed_makefile_stops_the_build(self) -> None:
         # simulate an upstream edit by pointing at a repository copy with a modified Makefile

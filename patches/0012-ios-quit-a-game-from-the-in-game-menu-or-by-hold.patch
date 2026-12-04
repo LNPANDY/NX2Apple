@@ -1,4 +1,4 @@
-From e929e94a0c03cf53a98ee2284447f3bb8b4807ab Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: v0lumehi <aljic.zijad@gmail.com>
 Date: Tue, 3 Nov 2026 18:41:49 +0100
 Subject: [PATCH] iOS: quit a game from the in-game menu or by holding Home
@@ -37,21 +37,21 @@ Reason: Players on the iPhone need a way back to the launcher from a running gam
 Issue: LNPANDY/NX2Apple#421
 ---
  dm/ios/Sources/DmGameMenu.h                  |   3 +-
- dm/ios/Sources/DmGamepad.m                   |  17 +-
+ dm/ios/Sources/DmGamepad.m                   |  15 +-
  dm/ios/Sources/GameMenu.swift                |   1 +
  dm/ios/Sources/front_ios.m                   | 204 +++++++++++++++++-
  dm/ios/Sources/quit_prompt.h                 | 211 +++++++++++++++++++
  dm/ios/tests/duo/Sources/DuoStubsQuit.m      |   3 +
  dm/ios/tests/quit_prompt/quit_prompt_check.m | 130 ++++++++++++
  dm/ios/tests/test_quit_prompt.py             |  37 ++++
- 8 files changed, 600 insertions(+), 6 deletions(-)
+ 8 files changed, 599 insertions(+), 5 deletions(-)
  create mode 100644 dm/ios/Sources/quit_prompt.h
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsQuit.m
  create mode 100644 dm/ios/tests/quit_prompt/quit_prompt_check.m
  create mode 100644 dm/ios/tests/test_quit_prompt.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index ea36c62..1b5c5fe 100644
+index 12e2aa0..557220c 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -12,7 +12,8 @@ int dm_pad_layout(void);   // DmGamepad.m: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_
@@ -65,21 +65,20 @@ index ea36c62..1b5c5fe 100644
  }
  #endif
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 4d931c1..462f5ed 100644
+index 56f624c..12a7611 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -1,6 +1,7 @@
- // Virtual gamepad (Nintendo button positions) + physical controllers (GameController), handed to the host through dm_input_set and dm_pad_set_player (hle_hid.c, bit layout in dm_input.h).
- //   Two layouts, three in handheld mode, picked in the in-game menu (GameMenu.swift) that the menu button at the top centre (a gear) opens; the choice is kept in NSUserDefaults (each game is its own app, so per game); the first launch uses the game profile's pad_layout (DM_GAME_PAD_LAYOUT).
--//   The menu button stays while a physical controller is connected, so the menu is there in every layout and with every controller.
-+//   The menu button stays while a physical controller is connected, so the menu is there in every layout and with every controller. Its last item quits the game
-+//     (a prompt, front_ios.m), and so does holding a controller's Home button for 2 seconds.
+@@ -2,6 +2,7 @@
+ //   Two layouts, three in handheld mode, picked in the in-game menu (GameMenu.swift); the choice is kept in NSUserDefaults (each game is its own app, so per game); the first launch uses the game profile's pad_layout (DM_GAME_PAD_LAYOUT).
+ //   The menu button starts at the top centre and can be dragged within the safe area (saved per game; dropping near top centre snaps back to default). DM_MENU_BUTTON selects its idle behaviour (startup-only):
+ //     dim (default) dims to 25% after three idle seconds and brightens when touched; fade hides to 0% after three idle seconds until any touch reveals it (without opening the menu); off hides it completely.
++//     Its last item quits the game (a prompt, front_ios.m), and so does holding a controller's Home button for 2 seconds.
  //   Tap (touch): no control but the menu button, every other touch goes to the game's local touch viewport; offered only while the game is in handheld mode, the only one in which it reads the touch screen (Balatro, played by touch).
  //   2D (simple): top corners ZL above L (one column), ZR above R likewise, teardrops with the tip toward the screen corner; − and + side by side at the top centre; the left stick in the bottom-left corner (fixed ring, tilt measured from the ring centre, small dead zone);
  //     the A (right) B (bottom) X (top) Y (left) diamond in the bottom-right corner, sliding a finger between keys switches keys. Each bottom corner holds a single control, so it sits close in (reaching halfway into the side safe-area inset).
-@@ -134,6 +135,9 @@ static void phone_motion_start(UIView *body) {
- static const int k_btns[] = {B_ZL, B_L, B_ZR, B_R, B_MINUS, B_PLUS, B_LS, B_RS};   // keys locked at touch-down (L3 / R3 only in the 3D layout)
+@@ -277,6 +278,9 @@ static void phone_motion_start(UIView *body) {
  static NSString *const k_layout_key = @"DmPadLayout";   // NSUserDefaults: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_LAYOUT's numbers)
+ static NSString *const k_menu_position_key = @"DmMenuPosition";
  int dm_opmode(void);   // hle_oe.c: 0 = handheld
 +void front_ios_quit_poll(void);          // front_ios.m: a controller's buttons changed (the Home hold, A and B in the quit prompt)
 +int front_ios_quit_blocks_input(void);   // front_ios.m: the quit prompt has the controllers, the game gets none
@@ -87,7 +86,7 @@ index 4d931c1..462f5ed 100644
  
  @interface DmGamepad : UIView
  - (void)arrange:(DmLayout)layout;
-@@ -617,6 +621,7 @@ static uint64_t pad_live_buttons(GCControllerLiveInput *input) {
+@@ -994,6 +998,7 @@ static uint64_t pad_live_buttons(GCControllerLiveInput *input) {
      return m;
  }
  static void read_pad(GCController *c) {
@@ -95,7 +94,7 @@ index 4d931c1..462f5ed 100644
      GCExtendedGamepad *g = c.extendedGamepad;
      if (!g) {
          GCControllerLiveInput *input = pad_live_input(c);
-@@ -640,6 +645,7 @@ static void read_pad(GCController *c) {
+@@ -1017,6 +1022,7 @@ static void read_pad(GCController *c) {
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {
@@ -103,7 +102,7 @@ index 4d931c1..462f5ed 100644
          for (NSString *b in @[GCInputButtonHome, GCInputButtonShare]) c.physicalInputProfile.buttons[b].preferredSystemGestureState = GCSystemGestureStateDisabled;
          // Capture / Share takes a clean in-game screenshot (front_ios.m front_screenshot_take) in place of the system gesture
          GCControllerButtonInput *share = c.physicalInputProfile.buttons[GCInputButtonShare];
-@@ -647,6 +653,7 @@ static BOOL pad_listen(GCController *c) {
+@@ -1024,6 +1030,7 @@ static BOOL pad_listen(GCController *c) {
              (void)b; (void)v;
              if (down) dispatch_async(dispatch_get_main_queue(), ^{ if (!s2pad_blocked()) front_screenshot_take(); });
          };
@@ -111,7 +110,7 @@ index 4d931c1..462f5ed 100644
          if (g.valueChangedHandler) return NO;
          g.valueChangedHandler = ^(GCExtendedGamepad *profile, GCControllerElement *el) {
              (void)el;
-@@ -668,6 +675,7 @@ static BOOL pad_listen(GCController *c) {
+@@ -1045,6 +1052,7 @@ static BOOL pad_listen(GCController *c) {
  static void pad_unlisten(GCController *c) {
      if (c.extendedGamepad) {
          c.extendedGamepad.valueChangedHandler = nil;
@@ -119,16 +118,16 @@ index 4d931c1..462f5ed 100644
          c.physicalInputProfile.buttons[GCInputButtonShare].pressedChangedHandler = nil;
      } else pad_live_input(c).elementValueDidChangeHandler = nil;
  }
-@@ -768,7 +776,7 @@ - (void)padsChanged:(NSNotification *)note {
+@@ -1150,7 +1158,7 @@ - (void)padsChanged:(NSNotification *)note {
          if (!usable || g_merge) LOG("controller %s: %s%s", gone ? "disconnected" : "connected", pad_name(c), usable ? "" : " (no supported gamepad profile: not used)");
      }
      BOOL any = g_merge ? pads_merged(gone) : pads_slotted(gone);
--    dispatch_async(dispatch_get_main_queue(), ^{ self->_padOff = any; self->_controls.hidden = any; [self reset]; });   // the touch gamepad hides while any controller is in use
-+    dispatch_async(dispatch_get_main_queue(), ^{ self->_padOff = any; self->_controls.hidden = any; [self reset]; front_ios_quit_controllers(); });   // the touch gamepad hides while any controller is in use
+-    dispatch_async(dispatch_get_main_queue(), ^{ self->_padConnected = any; [self updateControlsVisibility]; });   // the touch gamepad hides while any controller or keyboard is in use; recheck the gear when controls return
++    dispatch_async(dispatch_get_main_queue(), ^{ self->_padConnected = any; [self updateControlsVisibility]; front_ios_quit_controllers(); });   // the touch gamepad hides while any controller or keyboard is in use; recheck the gear when controls return
  }
  @end
  
-@@ -882,9 +890,9 @@ static int s2_capture_down(void) {
+@@ -1273,9 +1281,9 @@ static int s2_capture_down(void) {
      for (s2_pad *x = dm_switch2_pads(); x; x = x->next) if (s2_pad_capture(&x->st)) return 1;
      return 0;
  }
@@ -140,7 +139,7 @@ index 4d931c1..462f5ed 100644
      int cap = s2_capture_down();
      if (cap && !g_s2_cap_held && !cp_blocks_input(g_cp.phase)) front_screenshot_take();
      g_s2_cap_held = cap;
-@@ -939,6 +947,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1330,6 +1338,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  int dm_pad_layout(void) { return g_view ? [g_view padLayout] : 0; }
  bool dm_pad_layout_offered(int layout) { return layout == 0 || layout == 1 || (layout == 2 && dm_opmode() == 0); }
  void dm_pad_layout_set(int layout) { [g_view setPadLayout:layout]; }
@@ -149,10 +148,10 @@ index 4d931c1..462f5ed 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index c7dc1e0..131cfce 100644
+index 38a2637..27c4323 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -64,6 +64,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -70,6 +70,7 @@ private func gameMenuItems() -> [UIMenuElement] {
      // First, above the layout and the settings: it is the one mid-game action a player reaches for often
      let shot = UIAction(title: GameMenuText.screenshot.text, image: UIImage(systemName: "camera")) { _ in front_screenshot_take() }
      items.insert(UIMenu(options: .displayInline, children: [shot]), at: 0)
@@ -161,12 +160,12 @@ index c7dc1e0..131cfce 100644
  }
  
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 54c27ac..d048471 100644
+index 671cbfe..3e10d2b 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -21,10 +21,15 @@
- #include "haptics_apple.h"
+@@ -22,10 +22,15 @@
  #include "save_sync.h"
+ #include "account_users.h"
  #include "dm_lan_peers.h"
 +#include "home_quit.h"
 +#import <GameController/GameController.h>
@@ -180,7 +179,7 @@ index 54c27ac..d048471 100644
  #import "DmLayout.h"
  #import "DmGameMenu.h"
  #import "DmRotation.h"
-@@ -870,7 +875,7 @@ static void save_sync_background(void) {
+@@ -936,7 +941,7 @@ static void save_sync_background(void) {
  void front_ios_focus_event(int ev) {
      if (!g_layer) return;
      switch (ev) {
@@ -189,7 +188,7 @@ index 54c27ac..d048471 100644
          case 1:
              UIApplication.sharedApplication.idleTimerDisabled = NO;
              dm_focus_set(3);
-@@ -890,3 +895,200 @@ void front_ios_focus_event(int ev) {
+@@ -956,3 +961,200 @@ void front_ios_focus_event(int ev) {
              break;
      }
  }
@@ -795,6 +794,3 @@ index 0000000..3f409e9
 +
 +if __name__ == "__main__":
 +    unittest.main()
--- 
-2.54.0 (Apple Git-157)
-

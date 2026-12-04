@@ -1,4 +1,4 @@
-From d0325a7fd9810e9933505d1aa7b4999e762e8f74 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 3 Dec 2026 01:25:21 +0800
 Subject: [PATCH] host/nfc: use NX2Apple as default amiibo nickname and signal
@@ -98,6 +98,3 @@ index 994141e..7e22d02 100644
          // Concurrent reader/writer check (exercised under TSan as well)
          nfc_race_ctx rc = {path, h, 0}; pthread_t th;
          CHECK(!pthread_create(&th, NULL, nfc_race_worker, &rc), "start concurrent amiibo reader thread");
--- 
-2.54.0 (Apple Git-157)
-

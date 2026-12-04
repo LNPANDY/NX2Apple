@@ -1,4 +1,4 @@
-From d888e508eb431a494694196433c0bb87e8c4a067 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Thu, 12 Nov 2026 20:01:56 +0800
 Subject: [PATCH] ios: customizable touch control size, stick placement,
@@ -12,8 +12,8 @@ Issue: LNPANDY/NX2Apple#347
  dm/games/01007EF00011E000/patches.py          |  40 +-
  dm/host/loader.c                              |  23 +-
  dm/host/tests/t_nro.c                         |  54 ++-
- dm/ios/Sources/DmGamepad.m                    | 283 ++++++-----
- dm/ios/Sources/DmLayout.h                     |  49 +-
+ dm/ios/Sources/DmGamepad.m                    | 302 +++++++-----
+ dm/ios/Sources/DmLayout.h                     |  50 +-
  dm/ios/Sources/DmPadGeometry.h                | 457 ++++++++++++++++++
  dm/ios/Sources/front_ios.m                    |  74 ++-
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      | 237 +++++++++
@@ -21,7 +21,7 @@ Issue: LNPANDY/NX2Apple#347
  .../tests/pad_geometry/pad_geometry_check.m   | 387 +++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
  dm/tools/tests/test_botw_screen_shape.py      | 240 +++++++++
- 13 files changed, 1786 insertions(+), 178 deletions(-)
+ 13 files changed, 1799 insertions(+), 185 deletions(-)
  create mode 100644 dm/ios/Sources/DmPadGeometry.h
  create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
  create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
@@ -144,10 +144,10 @@ index 9a3f629..8584e5e 100644
          start = here(); emit(orig)
          emit(ADRP(16, here(), STATE))
 diff --git a/dm/games/01007EF00011E000/patches.py b/dm/games/01007EF00011E000/patches.py
-index 5e462ac..dd5fed0 100644
+index ba5f041..fb129da 100644
 --- a/dm/games/01007EF00011E000/patches.py
 +++ b/dm/games/01007EF00011E000/patches.py
-@@ -112,9 +112,11 @@ def frame_step(ctx):
+@@ -439,9 +439,11 @@ def render_step(ctx):
      # Screen shape: a screen taller than 16:9 (the iPhone Duo's, about 1.43:1) gets a picture of its own shape instead of a stretched
      # or cut one. The game's sizes are constants: the output size static [main+0x1e43dc0] (1920x1080; set in nnMain and by its getter main+0x1261880) that sizes the
      # framework's window textures, the layout size static [main+0x1e43dd0] (1280x720; nnMain, getter main+0x12618dc), and the display mode switch main+0x1266074, which
@@ -162,7 +162,7 @@ index 5e462ac..dd5fed0 100644
      def taller(site, orig, load, apply, why):
          fs_site(site, orig)
          start = here(); emit(struct.unpack('<I', bytes.fromhex(orig))[0])   # the original instruction
-@@ -123,16 +125,38 @@ def frame_step(ctx):
+@@ -450,16 +452,38 @@ def render_step(ctx):
              emit(w)
          emit(B(here(), site + 4))
          fs_put(site, [B(site, start)], why)
@@ -207,19 +207,19 @@ index 5e462ac..dd5fed0 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index d1b2bfd..eecc417 100644
+index a225af7..584b780 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -595,6 +595,8 @@ static void install_fps_state(module_t *m) {
-     if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
+@@ -600,6 +600,8 @@ static void install_fps_state(module_t *m) {
      g_fstep_t120 = m->fstep_t120;
+     g_fstep_variable = m->fstep_variable;
  }
 +static int g_screen_portrait_narrow;      // front_ios.m: 1 on a narrow portrait phone window so screen-shape output stays 1280 wide instead of 1920
 +void dm_screen_set_portrait_narrow(int narrow) { g_screen_portrait_narrow = narrow != 0; }
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -630,22 +632,25 @@ void dm_fps_state_apply(void) {
+@@ -638,22 +640,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +253,7 @@ index d1b2bfd..eecc417 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -663,7 +668,7 @@ void dm_fps_state_apply(void) {
+@@ -671,7 +676,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
@@ -263,7 +263,7 @@ index d1b2bfd..eecc417 100644
      }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
 diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
-index 17c230a..f294a12 100644
+index 5c5fa68..309275f 100644
 --- a/dm/host/tests/t_nro.c
 +++ b/dm/host/tests/t_nro.c
 @@ -7,7 +7,8 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
@@ -276,8 +276,8 @@ index 17c230a..f294a12 100644
  // 40 fps (loader.c, compiled here): only a stub that takes ticks of 1/120 s (the FRAME_STEP_120 capability in its fixups table) gets it; the loader writes the step's unit (+0x38)
  // for it, 120, at every start, and 0 for every other stub. Elsewhere DM_FPS_TARGET=40 holds 30
  static float page_target(const uint8_t *page) { float t; memcpy(&t, page, 4); return t; }
-@@ -32,6 +33,56 @@ static void fps_40(void) {
-     puts("40 fps only for a stub in ticks of 1/120 s (FRAME_STEP_120), the step's unit in the state page: OK");
+@@ -50,6 +51,56 @@ static void fps_variable(void) {
+     puts("elapsed-time clock requires a matching build and explicit opt-in at 60 fps: OK");
  }
  
 +static uint32_t page_u32(const uint8_t *page, size_t off) { uint32_t v; memcpy(&v, page + off, 4); return v; }
@@ -333,19 +333,19 @@ index 17c230a..f294a12 100644
  // ALIAS_CUT rows in fixups.tsv: restored at load on a 64 GB Mac alias region, kept under a smaller DM_ALIAS_SIZE or DM_KEEP_ALIAS_CUTS=1, and fail-closed on byte mismatch.
  static void alias_cuts(void) {
      char dir[] = "/tmp/dm_alias_cut_XXXXXX";
-@@ -135,6 +186,7 @@ static void rtld_manual_lookup(void) {
- 
+@@ -154,6 +205,7 @@ static void rtld_manual_lookup(void) {
  int main(void) {
      fps_40();
+     fps_variable();
 +    screen_aspect_bounds();
      alias_cuts();
      rtld_manual_lookup();
      FILE *manifest = tmpfile(); assert(manifest);
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 462f5ed..2066291 100644
+index 12a7611..f8ad7d5 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -8,9 +8,12 @@
+@@ -9,9 +9,12 @@
  //   3D (full, Pro Controller style): everything in 2D (left stick and diamond keep their place and size), plus a D-pad (inward of and below the left stick, 8-way), a right stick that is not drawn
  //     (a touch landing in the right third of the screen on no control holds it: centred where it lands, the centre dragged along once the finger passes the stick radius) and L3 / R3 (small round keys in the top row, inward of ZL / ZR).
  //     Breath of the Wild crouches with L3 and uses the scope with R3; 3D World and Breath of the Wild turn the camera with the right stick.
@@ -357,9 +357,9 @@ index 462f5ed..2066291 100644
  //   Everything hugs the edges and corners to leave the picture room; controls sit over the picture, one CAShapeLayer each: a press only swaps the fill, a stick only moves its knob, nothing redraws the whole screen.
 +//   Where each control sits is DmPadGeometry.h (pure, tested on the Mac); the player picks the size there through DM_TOUCH_SIZE (small, medium, large; a size that does not fit the screen moves toward medium) and the left stick's place through DM_TOUCH_STICK (corner, higher, inward).
  //   Touches no control takes (in 3D, those outside the right third) go to the game's touch screen when DmLayout assigns a local game viewport (pushGame; Super Mario Galaxy's pointer in handheld mode).
- //   The virtual gamepad (all but the menu button) hides while a physical controller is connected and comes back when it is removed; unclaimed touches go to the game only when a local game viewport exists. Physical controllers keep every button (D-pad and right stick included) and map by position: bottom = B, right = A, left = Y, top = X (same positions as on a Switch controller); a Nintendo pad maps by its labels (pad_apple.h).
- //   Each physical controller is a player of its own (local co-op), as on the Mac: the first one connected is player 1, together with the touch gamepad, the next player 2, and so on up to 8; see "Physical controllers" below.
-@@ -34,6 +37,7 @@
+ //   The virtual gamepad (all but the menu button) hides while a physical controller or keyboard is connected and comes back when neither remains; unclaimed touches go to the game only when a local game viewport exists. Physical controllers keep every button (D-pad and right stick included) and map by position: bottom = B, right = A, left = Y, top = X (same positions as on a Switch controller); a Nintendo pad maps by its labels (pad_apple.h).
+ //   Physical keyboards (GCKeyboard) use the Mac key map (front_mac.m): WASD left stick, arrow keys D-pad (with Shift held: right stick), J=A K=B U=X I=Y, F/G stick presses, Q/E/Z/C = L/R/ZL/ZR, Return=+ Tab=−, [ / ] = SL/SR on a single Joy-Con, Space=shake.
+@@ -37,6 +40,7 @@
  #include "input_map.h"
  #include <stdatomic.h>
  #import "DmLayout.h"
@@ -367,7 +367,7 @@ index 462f5ed..2066291 100644
  #import "DmGameMenu.h"
  
  enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN, B_N };
-@@ -111,29 +115,28 @@ static void phone_motion_start(UIView *body) {
+@@ -250,33 +254,32 @@ static void phone_motion_start(UIView *body) {
      }];
  }
  
@@ -400,9 +400,13 @@ index 462f5ed..2066291 100644
 -    K_RSWIPE = 1.0 / 3,                             // right stick area: this fraction of the screen width from the right edge (not in u)
 -    K_CLICK_X = 102, K_CLICK_R = 17;                // L3 / R3: centre from the outer edge (level with ZL / ZR), radius
 +    K_RSWIPE = 1.0 / 3;                             // right stick area: this fraction of the screen width from the right edge (not in u)
+ static const NSTimeInterval K_MENU_SHOWN = 3;       // seconds at full opacity before dimming / auto-hiding
+ static const CGFloat K_MENU_IDLE_ALPHA = 0.25;      // idle opacity in Dimmed mode
+ typedef NS_ENUM(NSInteger, DmMenuMode) { DmMenuModeDim = 0, DmMenuModeFade = 1, DmMenuModeOff = 2 };
  static const int k_btns[] = {B_ZL, B_L, B_ZR, B_R, B_MINUS, B_PLUS, B_LS, B_RS};   // keys locked at touch-down (L3 / R3 only in the 3D layout)
  static NSString *const k_layout_key = @"DmPadLayout";   // NSUserDefaults: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_LAYOUT's numbers)
 +static NSString *const k_layout_split_key = @"DmPadLayoutSplit";   // NSUserDefaults for portrait/split orientation
+ static NSString *const k_menu_position_key = @"DmMenuPosition";
 +
 +static int parse_pad_layout_mode(const char *_Nullable v) {
 +    if (!v || !*v) return -1;
@@ -414,17 +418,17 @@ index 462f5ed..2066291 100644
  int dm_opmode(void);   // hle_oe.c: 0 = handheld
  void front_ios_quit_poll(void);          // front_ios.m: a controller's buttons changed (the Home hold, A and B in the quit prompt)
  int front_ios_quit_blocks_input(void);   // front_ios.m: the quit prompt has the controllers, the game gets none
-@@ -161,6 +164,7 @@ @implementation DmGamepad {
+@@ -315,6 +318,7 @@ @implementation DmGamepad {
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
 +    CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
-     UIImpactFeedbackGenerator *_touchFeedback;       // one short feedback per touch-control press edge
-     unsigned _hapticSticks;
-@@ -169,7 +173,13 @@ @implementation DmGamepad {
-     CALayer *_controls;                            // holds every control layer: hidden while a physical controller is connected (the view itself stays, for game touches)
-     BOOL _padOff;                                  // a physical controller is connected: every touch goes to the game
+     DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
+     BOOL _menuIsOpen, _menuDragging;               // keep the gear visible while it or its menu is in use
+@@ -331,7 +335,13 @@ @implementation DmGamepad {
+     GCKeyboard *_keyboard;                         // coalesced physical keyboard (GameController)
+     NSHashTable<id> *_textEditing;                 // active UITextField / UITextView editors; weak so a deallocated field never sticks editing on
      DmLayout _layout;
 -    UITouch *_game[16];                            // touches on the game's touch screen by finger slot
 +    DmPadOptions _opts, _optsPortrait;             // the player's options from the environment (landscape overlay vs portrait split)
@@ -437,7 +441,7 @@ index 462f5ed..2066291 100644
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
-@@ -189,6 +199,23 @@ @implementation DmGamepad {
+@@ -359,6 +369,23 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
          _layout = dm_layout(self.bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9);   // until the front end arranges it
@@ -461,10 +465,10 @@ index 462f5ed..2066291 100644
          [self registerForTraitChanges:@[UITraitDisplayScale.class] withHandler:^(id<UITraitEnvironment> environment, UITraitCollection *previous) {
              [(UIView *)environment setNeedsLayout];
          }];
-@@ -223,10 +250,18 @@ - (instancetype)initWithFrame:(CGRect)f {
-         __weak DmGamepad *weakSelf = self;
-         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
-         [self addSubview:_menu];
+@@ -410,10 +437,18 @@ - (instancetype)initWithFrame:(CGRect)f {
+         else _menuMode = DmMenuModeDim;
+         _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
+         [self showMenu];
 -        NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
 -        int l = saved ? (int)saved.integerValue : dm_profile()->pad_layout;
 -        if (l == 2 && dm_opmode() != 0) l = 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
@@ -484,7 +488,7 @@ index 462f5ed..2066291 100644
          [self applyLayout];
          NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
          [nc addObserver:self selector:@selector(padsChanged:) name:GCControllerDidConnectNotification object:nil];
-@@ -244,12 +279,24 @@ - (void)applyLayout {   // show / hide the controls for the current layout
+@@ -446,12 +481,24 @@ - (void)applyLayout {   // show / hide the controls for the current layout
      _ring.hidden = _knob.hidden = _tap;
      [CATransaction commit];
  }
@@ -510,14 +514,15 @@ index 462f5ed..2066291 100644
      [self applyLayout]; [self setNeedsLayout];
  }
  - (void)opmodeChanged {   // docked: the Tap layout goes (the game reads no touch screen then), unsaved, so handheld mode at the next start brings it back
-@@ -263,93 +310,63 @@ - (void)setTouchFeedback:(BOOL)on {
+@@ -484,69 +531,59 @@ - (void)setTouchFeedback:(BOOL)on {
  
  // ---- Layout (points; computed inside the safe area) ----
  - (void)arrange:(DmLayout)layout {
--    if (CGRectEqualToRect(_layout.controls, layout.controls) && CGRectEqualToRect(_layout.game, layout.game) && _layout.separated == layout.separated && _layout.topSafeOnly == layout.topSafeOnly) return;
+-    if (CGRectEqualToRect(_layout.controls, layout.controls) && CGRectEqualToRect(_layout.game, layout.game) && _layout.separated == layout.separated && _layout.topSafeOnly == layout.topSafeOnly && _layout.customPicture == layout.customPicture) return;
 +    if (CGRectEqualToRect(_layout.controls, layout.controls) && CGRectEqualToRect(_layout.game, layout.game)
 +        && CGRectEqualToRect(_layout.gameClip, layout.gameClip) && _layout.separated == layout.separated
-+        && _layout.topSafeOnly == layout.topSafeOnly && _layout.customControlsFullBounds == layout.customControlsFullBounds) return;
++        && _layout.topSafeOnly == layout.topSafeOnly && _layout.customPicture == layout.customPicture
++        && _layout.customControlsFullBounds == layout.customControlsFullBounds) return;
      [self reset];   // A finger held across a pose change must not leave a key or game touch stuck.
 -    _layout = layout;
 +    BOOL splitChanged = _layout.separated != layout.separated;
@@ -604,15 +609,58 @@ index 462f5ed..2066291 100644
 -- (CGRect)pillRect:(int)b { CGRect s = self.safe; CGFloat u = self.u, w = K_PILL_W * u, h = K_PILL_H * u;
 -    CGPoint c = CGPointMake(CGRectGetMidX(s) + (b == B_PLUS ? K_PILL_DX : -K_PILL_DX) * u, CGRectGetMinY(s) + MAX(K_PILL_Y * u, _layout.separated ? 14 : 0));   // − on the left, + on the right
 -    return CGRectMake(c.x - w / 2, c.y - h / 2, w, h); }
--- (CGPoint)menuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
+-- (CGPoint)defaultMenuCenter { CGRect s = self.safe; return CGPointMake(CGRectGetMidX(s), CGRectGetMinY(s) + MAX(K_PILL_Y * self.u, _layout.separated ? 14 : 0)); }
+-- (CGFloat)menuHitRadius { return MAX(K_MENU_R * self.u * 1.6, 22); }
 +static int dropIndex(int b) { return b == B_ZL ? DM_PAD_ZL : b == B_L ? DM_PAD_L : b == B_ZR ? DM_PAD_ZR : DM_PAD_R; }
 +- (CGPoint)dropCenter:(int)b { return self.geo->drop[dropIndex(b)]; }
 +- (CGFloat)dropR:(int)b { return self.geo->dropR[dropIndex(b)]; }
 +- (CGPoint)clickCenter:(int)b { return self.geo->click[b == B_RS]; }
 +- (CGRect)pillRect:(int)b { return self.geo->pill[b == B_PLUS ? DM_PAD_PLUS : DM_PAD_MINUS]; }
-+- (CGPoint)menuCenter { return self.geo->swap; }
++- (CGPoint)defaultMenuCenter { return self.geo->swap; }
++- (CGFloat)menuHitRadius { return dm_pad_menu_hit_r(self.geo); }
+ - (CGRect)menuTravelArea {   // inset by the drawn button radius so the gear stays inside safe and top-centre remains reachable
+-    CGRect safe = self.safe;
++    CGRect safe = self.geo->safe;
+     if (CGRectIsNull(safe) || CGRectIsEmpty(safe)) return CGRectZero;
+-    CGFloat margin = MIN(K_MENU_R * self.u, MIN(safe.size.width, safe.size.height) / 2);
++    CGFloat margin = MIN(self.geo->swapR, MIN(safe.size.width, safe.size.height) / 2);
+     return CGRectInset(safe, margin, margin);
+ }
  
- static CGFloat dist(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); }
+@@ -558,16 +595,17 @@ static CGFloat rectDist(CGPoint p, CGRect r) {
+ }
+ - (BOOL)menuPositionLeavesControlsFree:(CGPoint)p {   // keep the gear's hit area off every visible control's footprint
+     if (_tap || _padOff) return YES;
+-    CGFloat u = self.u, mr = K_MENU_R * u, hr = self.menuHitRadius;
++    const DmPadGeo *g = self.geo;
++    CGFloat u = g->u, mr = g->swapR, hr = self.menuHitRadius;
+     if (dist(p, self.stickHome) <= [self stickR:0] + hr) return NO;
+     if (_full && dist(p, self.dpadCenter) <= self.dpadR + hr) return NO;
+-    if (dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
++    if (!g->faceSplit && dist(p, self.faceCenter) <= self.faceGap + mr) return NO;
+     for (int b = B_A; b <= B_Y; b++) if (dist(p, [self facePos:b]) <= self.faceR + hr) return NO;
+     for (int i = 0; i < (int)(sizeof k_btns / sizeof *k_btns); i++) {
+         int b = k_btns[i];
+         if (fullOnly(b) && !_full) continue;
+         if (isDrop(b)) { if (dist(p, [self dropCenter:b]) <= [self dropR:b] + hr) return NO; }
+-        else if (isClick(b)) { if (dist(p, [self clickCenter:b]) <= K_CLICK_R * u + hr) return NO; }
++        else if (isClick(b)) { if (dist(p, [self clickCenter:b]) <= g->clickR + hr) return NO; }
+         else { if (rectDist(p, [self pillRect:b]) <= mr + 4 * u) return NO; }
+     }
+     return YES;
+@@ -600,7 +638,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+         return;
+     }
+     if (state == UIGestureRecognizerStateEnded) {
+-        if (dist(target, self.defaultMenuCenter) <= K_MENU_R * self.u) {
++        if (dist(target, self.defaultMenuCenter) <= self.geo->swapR) {
+             _menuMoved = NO;
+             [NSUserDefaults.standardUserDefaults removeObjectForKey:k_menu_position_key];
+         } else if ([self menuPositionLeavesControlsFree:target]) {
+@@ -612,34 +650,17 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+     }
+     _menu.center = self.menuCenter;
+ }
 -- (CGFloat)buttonDistance:(int)b point:(CGPoint)p {
 -    CGFloat u = self.u;
 -    if (isDrop(b)) return dist(p, [self dropCenter:b]) / MAX([self dropR:b] * 1.35, _layout.separated ? 22 : 0);
@@ -637,27 +685,31 @@ index 462f5ed..2066291 100644
 +    switch (c) { case DM_PAD_C_ZL: return B_ZL; case DM_PAD_C_L: return B_L; case DM_PAD_C_ZR: return B_ZR; case DM_PAD_C_R: return B_R;
 +                 case DM_PAD_C_MINUS: return B_MINUS; case DM_PAD_C_PLUS: return B_PLUS; case DM_PAD_C_L3: return B_LS; default: return B_RS; }
  }
--- (CGFloat)menuDistance:(CGPoint)p { return dist(p, self.menuCenter) / MAX(K_MENU_R * self.u * 1.6, 22); }
  - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit circle unless a locked key's target is nearer (the drawn keys are hidden in Tap and with a controller)
--    CGFloat d = [self menuDistance:p]; if (d > 1) return NO;
-+    if (dm_pad_menu_distance(self.geo, p) > 1) return NO;
+     if (_menu.hidden || _menuDragging) return NO;
+-    CGFloat distance = dist(p, _menu.center), radius = self.menuHitRadius;
+-    if (distance > radius) return NO;
++    CGFloat d = dist(p, _menu.center) / self.menuHitRadius;
++    if (d > 1) return NO;
      if (_tap || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
 -    int hit = [self btnAt:p];
--    return hit < 0 || d < [self buttonDistance:hit point:p];
-+    return dm_pad_menu_takes(self.geo, _full, _layout.separated, p);
+-    return hit < 0 || distance / radius < [self buttonDistance:hit point:p];
++    CGFloat kd;
++    return dm_pad_locked_at(self.geo, _full, _layout.separated, p, &kd) < 0 || d < kd;
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
      uint64_t m = 0; CGFloat r = self.faceHitR;
-@@ -415,7 +432,7 @@ - (void)pushGame {
+@@ -705,7 +726,8 @@ - (void)pushGame {
      dm_touch_set(t, n);
  }
  - (BOOL)gameBegin:(UITouch *)t {
--    if (CGRectIsEmpty(_layout.game) || (_layout.separated && !CGRectContainsPoint(_layout.game, [t locationInView:self]))) return NO;
-+    if (CGRectIsEmpty(_layout.game) || (_layout.separated && !CGRectContainsPoint(_layout.gameClip, [t locationInView:self]))) return NO;
+-    if (!dm_game_touch_begins(_layout, [t locationInView:self])) return NO;
++    CGPoint p = [t locationInView:self];
++    if (CGRectIsEmpty(_layout.game) || (_layout.separated && !CGRectContainsPoint(_layout.gameClip, p)) || (_layout.customPicture && !CGRectContainsPoint(_layout.game, p))) return NO;
      for (int i = 0; i < 16; i++) if (!_game[i]) { _game[i] = t; [_owner setObject:@(C_GAME | (uint64_t)i << 8) forKey:t]; return YES; }
      return NO;
  }
-@@ -425,10 +442,7 @@ - (BOOL)gameBegin:(UITouch *)t {
+@@ -715,10 +737,7 @@ - (BOOL)gameBegin:(UITouch *)t {
  - (BOOL)controlAt:(CGPoint)p {
      if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
      if (_tap) return NO;
@@ -669,7 +721,7 @@ index 462f5ed..2066291 100644
      return _full && !_stick[1] && [self inRightArea:p];
  }
  - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
-@@ -441,15 +455,11 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -736,15 +755,11 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
          if (_padOff) { game |= [self gameBegin:t]; continue; }
          CGPoint p = [t locationInView:self];
          if (_layout.separated && !CGRectContainsPoint(_layout.controls, p)) { game |= [self gameBegin:t]; continue; }
@@ -689,7 +741,7 @@ index 462f5ed..2066291 100644
          if (kind == C_FACE) { [_owner setObject:@(C_FACE) forKey:t]; [_faceOf setObject:@([self faceAt:p]) forKey:t]; }
          else if (kind == C_DPAD) [_owner setObject:@(C_DPAD) forKey:t];
          else if (kind == C_STICK) { [_owner setObject:@(C_STICK | (uint64_t)idx << 8) forKey:t]; _stick[idx] = t; _stickNow[idx] = p; }
-@@ -488,7 +498,7 @@ - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0]
+@@ -783,7 +798,7 @@ - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0]
  // ---- Shapes ----
  static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllipseInRect(CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r), NULL); }
  static CGPathRef dropPath(CGPoint c, CGFloat r, CGFloat tipAngle, CGFloat round) {   // teardrop: circle + two tangents meeting at the tip, tip slightly rounded
@@ -698,7 +750,7 @@ index 462f5ed..2066291 100644
      CGPoint tip = CGPointMake(c.x + d * cos(tipAngle), c.y + d * sin(tipAngle));
      CGPoint p1 = CGPointMake(c.x + r * cos(tipAngle + th), c.y + r * sin(tipAngle + th)), p2 = CGPointMake(c.x + r * cos(tipAngle - th), c.y + r * sin(tipAngle - th));
      CGMutablePathRef p = CGPathCreateMutable();
-@@ -531,26 +541,65 @@ - (void)layoutSubviews {
+@@ -826,15 +841,15 @@ - (void)layoutSubviews {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -714,7 +766,10 @@ index 462f5ed..2066291 100644
 -    CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
 +    for (int i = 0; i < 4; i++) setPath(_key[arms[i].b], armPath(self.dpadCenter, self.dpadR, self.geo->armW, self.geo->armIn, arms[i].angle, 6 * u));
 +    CGFloat mr = self.geo->swapR; CGPoint mc = self.menuCenter;
-     _menu.frame = CGRectMake(mc.x - mr, mc.y - mr, 2 * mr, 2 * mr); _menu.layer.cornerRadius = mr;
+     if (_menuDragging) {
+         CGRect area = self.menuTravelArea;
+         if (!CGRectIsEmpty(area))
+@@ -845,13 +860,52 @@ - (void)layoutSubviews {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -769,15 +824,15 @@ index 462f5ed..2066291 100644
  - (void)refresh {   // pressed state → fill, sticks → knob position
      uint64_t all = _faceBits | _dpadBits | _btnBits;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index 2ec3a56..b2a7b93 100644
+index 7284ce3..f2070e4 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -5,7 +5,11 @@
  
  NS_ASSUME_NONNULL_BEGIN
  
--typedef struct { CGRect game, controls; BOOL separated, topSafeOnly; } DmLayout;
-+typedef struct { CGRect game, gameClip, upper, controls; BOOL separated, topSafeOnly, customControlsFullBounds, onTV; } DmLayout;
+-typedef struct { CGRect game, controls; BOOL separated, topSafeOnly, customPicture; } DmLayout;
++typedef struct { CGRect game, gameClip, upper, controls; BOOL separated, topSafeOnly, customPicture, customControlsFullBounds, onTV; } DmLayout;
 +
 +static inline BOOL dm_layout_custom_controls_full_bounds(CGRect bounds, BOOL hingeClosed) {
 +    return hingeClosed && bounds.size.width > bounds.size.height;
@@ -798,9 +853,9 @@ index 2ec3a56..b2a7b93 100644
 +}
 +
  static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOpen, CGRect division, CGFloat aspect) {
--    DmLayout l = { dm_aspect_fit(b, aspect), b, NO, NO };
+-    DmLayout l = { dm_aspect_fit(b, aspect), b, NO, NO, NO };
 +    CGRect fit = dm_aspect_fit(b, aspect);
-+    DmLayout l = { fit, fit, b, b, NO, NO, NO };
++    DmLayout l = { fit, fit, b, b, NO, NO, NO, NO, NO };
      if (CGRectIsEmpty(b)) return l;
      division = dm_horizontal_division(b, division);
      BOOL portrait = b.size.height > b.size.width;
@@ -818,12 +873,20 @@ index 2ec3a56..b2a7b93 100644
  }
  
  // The picture is on a TV (front_ios.m DmTVSceneDelegate): the controls take the whole view and no touch goes to the game's touch screen (the game is docked there).
--static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, b, NO, NO }; }
-+static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, CGRectZero, CGRectZero, b, NO, NO, NO }; }
+-static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, b, NO, NO, NO }; }
++static inline DmLayout dm_layout_pad_only(CGRect b) { return (DmLayout){ CGRectZero, CGRectZero, CGRectZero, b, NO, NO, NO, NO, NO }; }
  
- // A point in the view as the game's touch screen sees it: normalized on the game rectangle. Clamped to [0, 0.999].
- static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
-@@ -70,6 +87,30 @@ static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
+ // Custom landscape viewport (DM_VIEWPORT_CUSTOM): scales the fitted landscape picture to 60–100% and moves it within b by signed
+ // fractions of the available travel on each axis (-1 left/top, 0 center, 1 right/bottom), keeping its aspect ratio and the overlay controls in place.
+@@ -75,6 +92,7 @@ static inline DmLayout dm_layout_custom_picture(DmLayout l, CGRect b, CGFloat sc
+     CGFloat left = CGRectGetMinX(b), top = CGRectGetMinY(b);
+     CGFloat freeX = fmax(b.size.width - w, 0), freeY = fmax(b.size.height - h, 0);
+     l.game = CGRectMake(left + freeX * (1 + x) / 2, top + freeY * (1 + y) / 2, w, h);
++    l.gameClip = l.game;
+     l.customPicture = YES;
+     return l;
+ }
+@@ -92,6 +110,30 @@ static inline CGPoint dm_game_touch_point(CGRect game, CGPoint p) {
      return CGPointMake(fmin(fmax((p.x - CGRectGetMinX(game)) / w, 0), 0.999), fmin(fmax((p.y - CGRectGetMinY(game)) / h, 0), 0.999));
  }
  
@@ -1318,10 +1381,10 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index d048471..28104c0 100644
+index 3e10d2b..5b637c4 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -101,11 +101,13 @@ - (void)updateConstraints {
+@@ -102,6 +102,7 @@ - (void)updateConstraints {
  @end
  
  @interface DmRootVC : UIViewController
@@ -1329,13 +1392,15 @@ index d048471..28104c0 100644
  @property (nonatomic, strong) DmGameView *game;
  @property (nonatomic, strong) UIView *pad;
  @property (nonatomic, strong) UILabel *fps;
- @property (nonatomic) BOOL launched;
+@@ -109,6 +110,7 @@ @interface DmRootVC : UIViewController
  @property (nonatomic, strong) id tv;   // the TV scene accessory's registration (iOS 27)
+ @property (nonatomic) BOOL customPicture;   // DM_VIEWPORT_CUSTOM: custom landscape viewport (DmLayout.h dm_layout_custom_picture)
+ @property (nonatomic) CGFloat pictureScale, pictureX, pictureY;
 +@property (nonatomic) BOOL portraitFull;   // latched from DM_SCREEN_ASPECT=portrait-full before resolution: in portrait the picture extends to y = 0 past the Dynamic Island
  @property (nonatomic) BOOL partiallyOpen;   // an iPhone Duo's hinge half open (UIHingeInteraction, iOS 27.1)
  @property (nonatomic) NSInteger hingeStatus;
  @property (nonatomic, copy) NSString *layoutLog;   // the last layout line logged
-@@ -165,6 +167,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -174,6 +176,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
      [self.view setNeedsLayout];
  }
  #endif
@@ -1369,7 +1434,7 @@ index d048471..28104c0 100644
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
-@@ -186,21 +215,19 @@ - (void)startGame {
+@@ -204,26 +233,24 @@ - (void)startGame {
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
      if (dev) { dm_session_events_end_boot_failed(); [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
@@ -1388,6 +1453,11 @@ index d048471..28104c0 100644
 +                                         self.view.window ? self.view.window.safeAreaInsets : self.view.safeAreaInsets,
 +                                         self.hingeStatus, self.partiallyOpen);
      dm_rotation_set(NULL);   // the launcher's pick (Play put it in the environment), a saved one with DM_LAUNCHER=0, or an env file's
+     const char *custom = getenv("DM_VIEWPORT_CUSTOM");
+     self.customPicture = custom && atoi(custom) != 0;
+     self.pictureScale = picture_number(getenv("DM_VIEWPORT_SCALE"), 1);
+     self.pictureX = picture_number(getenv("DM_VIEWPORT_X"), 0);
+     self.pictureY = picture_number(getenv("DM_VIEWPORT_Y"), 0);
 +    self.view.clipsToBounds = YES;
      self.view.window.traitOverrides.preferredContentSizeCategory = UIContentSizeCategorySmall;   // UIKit draws the in-game menu (GameMenu.swift) in this window: it keeps one compact text size over the game, whatever the system's text size
 -    self.game = [[DmGameView alloc] initWithFrame:self.view.bounds];
@@ -1401,15 +1471,17 @@ index d048471..28104c0 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -231,10 +258,18 @@ - (void)viewDidLayoutSubviews {
+@@ -254,12 +281,20 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
 -    BOOL onTV = self.game.superview != self.view;   // the TV's view lays the picture out; the phone is all pad
 -    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout(b, gameInsets, self.partiallyOpen, division, g_picture_aspect);
--    if (!onTV) self.game.frame = layout.game;
 +    BOOL onTV = self.game.superview != self.gameClip && self.game.superview != self.view;   // the TV's view lays the picture out; the phone is all pad
 +    DmLayout layout = onTV ? dm_layout_pad_only(b) : dm_layout_with_portrait_full(b, gameInsets, self.partiallyOpen, division, g_picture_aspect, self.portraitFull);
+     if (!onTV && self.customPicture)
+         layout = dm_layout_custom_picture(layout, b, self.pictureScale, self.pictureX, self.pictureY);
+-    if (!onTV) self.game.frame = layout.game;
 +    if (!onTV) {
 +        self.gameClip.frame = layout.gameClip;
 +        self.game.frame = self.game.superview == self.gameClip ? CGRectOffset(layout.game, -layout.gameClip.origin.x, -layout.gameClip.origin.y) : layout.game;
@@ -1420,10 +1492,10 @@ index d048471..28104c0 100644
 +    if (@available(iOS 27.1, *)) hingeClosed = self.hingeStatus == UIHingeStatusClosed;
 +#endif
 +    layout.customControlsFullBounds = dm_layout_custom_controls_full_bounds(b, hingeClosed);
-     NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : @"overlay",
+     NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -325,7 +360,11 @@ static void tv_attach(void) {
+@@ -350,7 +385,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1436,7 +1508,7 @@ index d048471..28104c0 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -493,7 +532,8 @@ void front_edr_poll(void) {
+@@ -534,7 +573,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;
@@ -1447,19 +1519,19 @@ index d048471..28104c0 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 53dd019..4c8d4e8 100644
+index 7950ac2..f3a0cfd 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -193,6 +193,7 @@ - (void)tearDown {
-     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-     if (self.savedLayout) [defaults setObject:self.savedLayout forKey:@"DmPadLayout"];
+@@ -290,6 +290,7 @@ - (void)tearDown {
      else [defaults removeObjectForKey:@"DmPadLayout"];
+     if (self.savedMenuPosition) [defaults setObject:self.savedMenuPosition forKey:@"DmMenuPosition"];
+     else [defaults removeObjectForKey:@"DmMenuPosition"];
 +    [defaults removeObjectForKey:@"DmPadLayoutSplit"];
-     if (self.controllerListOverridden) {
-         @synchronized (GCController.class) {
-             Method original = class_getClassMethod(GCController.class, @selector(controllers));
-@@ -1498,4 +1499,240 @@ - (void)testRotationSettingSetsTheOrientationMasks {
-     unsetenv("DM_ROTATION");
+     if (self.keyboardOverridden) {
+         @synchronized (GCKeyboard.class) {
+             Method original = class_getClassMethod(GCKeyboard.class, @selector(coalescedKeyboard));
+@@ -2258,4 +2259,240 @@ - (void)testPhysicalKeyboardGuardsFocusTextEditingMenuAlertAndControllerPrompt {
+     XCTAssertEqual(duo_harness_input().buttons, 0u, @"Detached pad releases and blocks keyboard input");
  }
  
 +- (void)testDualOrientationTouchOptionsSwitchBetweenOverlayAndSplit {
@@ -2407,6 +2479,3 @@ index 0000000..13e9dba
 +
 +if __name__ == '__main__':
 +    unittest.main()
--- 
-2.54.0 (Apple Git-157)
-
