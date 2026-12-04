@@ -22,8 +22,11 @@ final class GameMenuTextTests: XCTestCase {
 
     func testAFileKeepsOneVariablePerLine() {
         let file = GameMenuText.envFile(bcOnCPU: false) { $0 == "ingame.controllerLayout" ? "Menu\nLine" : "x\\y" }
-        XCTAssertEqual(file.split(separator: "\n").count, 1)
-        XCTAssertEqual(file, "DM_GAME_MENU_TEXT=xy\\nMenu Line\\nxy\\nxy\\nxy\\nxy\n")
+        XCTAssertEqual(file.split(separator: "\n").count, 2)
+        XCTAssertEqual(
+            file,
+            "DM_GAME_MENU_TEXT=xy\\nMenu Line\\nxy\\nxy\\nxy\\nxy\nDM_SCREENSHOT_TEXT=xy\\nxy\\nxy\\nxy\n"
+        )
         XCTAssertTrue(GameMenuText.envFile(bcOnCPU: true) { $0 }.hasPrefix("DM_PROF_TEX_BC_CPU=1\n"))
     }
 }

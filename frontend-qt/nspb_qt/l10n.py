@@ -159,3 +159,42 @@ def t(key: str, lang: Lang, *args: object) -> str:
         return py % args
     except (TypeError, ValueError, IndexError):
         return s
+
+
+# Ordered keys baked into an iOS build's dm/env.txt for standalone one-game apps.
+# Must stay aligned with frontend/Sources/NXCore/GameMenuText.swift.
+IOS_GAME_MENU_TEXT_KEYS: tuple[str, ...] = (
+    'ingame.moreSettings',
+    'ingame.controllerLayout',
+    'ingame.tapLayout',
+    'ingame.setInEnvFile',
+    'ingame.takeScreenshot',
+    'ingame.currentSetInEnvFile',
+)
+
+IOS_SCREENSHOT_TEXT_KEYS: tuple[str, ...] = (
+    'ios.host.screenshotSaving',
+    'ios.host.screenshotSavedPhotos',
+    'ios.host.screenshotSavedFiles',
+    'ios.host.screenshotFailed',
+)
+
+
+def _env_line_value(keys: tuple[str, ...], lang: Lang) -> str:
+    return '\\n'.join(
+        t(key, lang).replace('\n', ' ').replace('\\', '')
+        for key in keys
+    )
+
+
+def ios_game_menu_env_line(lang: Lang) -> str:
+    return 'DM_GAME_MENU_TEXT=' + _env_line_value(IOS_GAME_MENU_TEXT_KEYS, lang)
+
+
+def ios_screenshot_env_line(lang: Lang) -> str:
+    return 'DM_SCREENSHOT_TEXT=' + _env_line_value(IOS_SCREENSHOT_TEXT_KEYS, lang)
+
+
+def ios_env_file_text(lang: Lang, *, bc_on_cpu: bool = False) -> str:
+    prefix = 'DM_TEX_BC_CPU=1\n' if bc_on_cpu else ''
+    return f'{prefix}{ios_game_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'

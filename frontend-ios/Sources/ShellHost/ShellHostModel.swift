@@ -2348,6 +2348,20 @@ public struct ShellHostConfig: Sendable {
             .map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
     }
 
+    /// DM_SCREENSHOT_TEXT: localized in-game screenshot toast lines for `front_ios.m`, one per line in order:
+    /// Saving screenshot…, Screenshot saved to Photos, Screenshot saved to Files, Screenshot not saved.
+    static func screenshotText(bundle: Bundle = HostStrings.bundle) -> String {
+        let keys = [
+            "Saving screenshot…",
+            "Screenshot saved to Photos",
+            "Screenshot saved to Files",
+            "Screenshot not saved",
+        ]
+        return keys
+            .map { bundle.localizedString(forKey: $0, value: $0, table: nil).replacingOccurrences(of: "\n", with: " ") }
+            .joined(separator: "\n")
+    }
+
     /// A game's values for the engine: its own choices, then the shell's defaults. A game whose settings list has no
     /// performance overlay row still gets the shell's choice.
     func launchEnvironment(profile: LauncherProfile, id: String) -> [String: String] {
@@ -2378,6 +2392,8 @@ public struct ShellHostConfig: Sendable {
         env["DM_HOME_QUIT_TEXT"] = Self.quitPromptText(gameName: entry(id)?.title ?? id)
         // The in-game menu's own words (patch 0124), as the Mac's build bakes them into a game's own app.
         env["DM_GAME_MENU_TEXT"] = Self.gameMenuText
+        // Localized in-game screenshot toast messages for front_ios.m.
+        env["DM_SCREENSHOT_TEXT"] = Self.screenshotText()
         if let cheatsMenuText = ShellCheatsMenuText.encode() {
             env["DM_CHEATS_MENU_TEXT"] = cheatsMenuText
         }

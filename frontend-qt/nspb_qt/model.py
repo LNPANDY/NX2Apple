@@ -65,7 +65,7 @@ from . import romfs_languages
 from . import s2arm_builder
 from . import upstream_store
 from .i18n import Lang
-from .l10n import t
+from .l10n import ios_env_file_text, t
 
 
 # ---------------------------------------------------------------- dependency rows
@@ -3744,6 +3744,20 @@ class Model(QObject):
                     self.log(self.t('msg.fetchCheatsOn') + '\n')
                 args += cheat_args
 
+                if not mac_app:
+                    try:
+                        Path(work_dir).mkdir(parents=True, exist_ok=True)
+                        env_file = Path(work_dir, '_env.txt')
+                        env_file.write_text(
+                            ios_env_file_text(self.lang, bc_on_cpu=self.bc_on_cpu),
+                            encoding='utf-8',
+                        )
+                        args += ['--env-file', str(env_file)]
+                        if self.bc_on_cpu:
+                            self.log(self.t('msg.bcOn') + '\n')
+                    except OSError as e:
+                        self.log(self.t('msg.bcEnvFailed', str(e)) + '\n')
+
                 if drive_reused_name:
                     self.log(self.t('imgGuide.driveReused', drive_reused_name) + '\n')
                 self.log(self.t('msg.running', py + ' ' + ' '.join(args)) + '\n')
@@ -4419,13 +4433,17 @@ class Model(QObject):
             args += ['-o', self.ipa_path]
         elif eff_separate_romfs:
             args += ['--romfs', 'separate']
-        if self.bc_on_cpu and not mac_app:
+        if not mac_app:
             try:
                 Path(self.effective_work_dir).mkdir(parents=True, exist_ok=True)
                 env_file = Path(self.effective_work_dir, '_env.txt')
-                env_file.write_text('DM_TEX_BC_CPU=1\n', encoding='utf-8')
+                env_file.write_text(
+                    ios_env_file_text(self.lang, bc_on_cpu=self.bc_on_cpu),
+                    encoding='utf-8',
+                )
                 args += ['--env-file', str(env_file)]
-                self.log(self.t('msg.bcOn') + '\n')
+                if self.bc_on_cpu:
+                    self.log(self.t('msg.bcOn') + '\n')
             except OSError as e:
                 self.log(self.t('msg.bcEnvFailed', str(e)) + '\n')
 
