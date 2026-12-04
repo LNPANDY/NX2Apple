@@ -2614,6 +2614,7 @@
   "macMenu.controllers.src.zl": "Linker Trigger",
   "macMenu.controllers.src.zr": "Rechter Trigger",
   "macMenu.controls.menu": "Steuerung",
+  "macMenu.controls.reassignPlayers": "Spieler neu zuweisen",
   "macMenu.controls.rightStickMotion": "Rechter Stick als Bewegungssteuerung",
   "macMenu.homeQuit.backToConsole": "Zurück zum Konsolenmodus",
   "macMenu.homeQuit.cancel": "Abbrechen",

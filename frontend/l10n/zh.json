@@ -2613,6 +2613,7 @@
   "macMenu.controllers.src.zl": "左扳机（ZL / LT）",
   "macMenu.controllers.src.zr": "右扳机（ZR / RT）",
   "macMenu.controls.menu": "操作",
+  "macMenu.controls.reassignPlayers": "重新分配玩家",
   "macMenu.controls.rightStickMotion": "右摇杆模拟体感",
   "macMenu.homeQuit.backToConsole": "返回手柄模式",
   "macMenu.homeQuit.cancel": "取消",

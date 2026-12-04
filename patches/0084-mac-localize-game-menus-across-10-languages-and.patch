@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 50efc8c496175ae9a20da48ea48bdd886ab217d7 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 03:12:12 +0800
 Subject: [PATCH] mac: localize game menus across 10 languages and add live
@@ -15,15 +15,15 @@ Issue: none
  dm/host/hle.h                           |    2 +
  dm/host/hle_audio.c                     |    7 +-
  dm/host/hle_audio_teardown.inc          |    1 +
- dm/host/mac_menu_l10n.h                 |  854 +++++++++++++
+ dm/host/mac_menu_l10n.h                 |  855 +++++++++++++
  dm/host/tests/Makefile                  |    7 +-
  dm/host/tests/t_audio_spsc.c            |   41 +-
- dm/host/tests/t_mac_menu_l10n.m         |  602 +++++++++
+ dm/host/tests/t_mac_menu_l10n.m         |  604 +++++++++
  dm/mac/launcher.c                       |   14 +
- dm/mac/mac_menu_l10n.json               | 1532 +++++++++++++++++++++++
+ dm/mac/mac_menu_l10n.json               | 1542 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |    3 +-
  dm/tools/tests/test_nsp_mac_app.py      |   15 +-
- 15 files changed, 3620 insertions(+), 44 deletions(-)
+ 15 files changed, 3633 insertions(+), 44 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -852,10 +852,10 @@ index 1a98ca8..448c119 100644
  }
 diff --git a/dm/host/mac_menu_l10n.h b/dm/host/mac_menu_l10n.h
 new file mode 100644
-index 0000000..b072e80
+index 0000000..5e34214
 --- /dev/null
 +++ b/dm/host/mac_menu_l10n.h
-@@ -0,0 +1,854 @@
+@@ -0,0 +1,855 @@
 +// Localization lookup and runtime AppKit localizer for the Mac game menu bar, Cheats panel, Amiibo picker and Controller Mapping panel.
 +// Dual-source resolution:
 +//   1. DM_MAC_MENU_TEXT (JSON object of shortKey -> string passed by the NX2Apple launcher)
@@ -1194,6 +1194,7 @@ index 0000000..b072e80
 +            @"Show Screenshots": @"window.showScreenshots",
 +            @"Controls": @"controls.menu",
 +            @"Right Stick Motion": @"controls.rightStickMotion",
++            @"Reassign Players": @"controls.reassignPlayers",
 +            // Amiibo menu
 +            @"Amiibo": @"amiibo.menu",
 +            @"Scan Amiibo\u2026": @"amiibo.scan",
@@ -1797,10 +1798,10 @@ index 29503b3..6d2d5f1 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 0000000..9f151e1
+index 0000000..90b40f4
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,604 @@
 +// Unit tests for Mac in-game menu localization (../mac_menu_l10n.h) and live setting provenance/persistence (../front_mac_settings.h).
 +#import "../front_mac_settings.h"
 +#include <stdio.h>
@@ -1856,6 +1857,7 @@ index 0000000..9f151e1
 +
 +    NSMenu *controls = [[NSMenu alloc] initWithTitle:@"Controls"];
 +    NSMenuItem *ctrlMotion = [controls addItemWithTitle:@"Right Stick Motion" action:nil keyEquivalent:@"g"];
++    NSMenuItem *ctrlReassign = [controls addItemWithTitle:@"Reassign Players" action:nil keyEquivalent:@"p"];
 +    NSMenuItem *controlsTop = [bar addItemWithTitle:@"Controls" action:nil keyEquivalent:@""];
 +    [controlsTop setSubmenu:controls];
 +
@@ -1915,6 +1917,7 @@ index 0000000..9f151e1
 +
 +    CHECK_EQ_STR(controlsTop.title, dm_mac_menu_str("controls.menu", @"Controls"), lc);
 +    CHECK_EQ_STR(ctrlMotion.title, dm_mac_menu_str("controls.rightStickMotion", @"Right Stick Motion"), lc);
++    CHECK_EQ_STR(ctrlReassign.title, dm_mac_menu_str("controls.reassignPlayers", @"Reassign Players"), lc);
 +    CHECK_EQ_STR(ctrlsTop.title, dm_mac_menu_str("controllers.menu", @"Controllers"), lc);
 +    CHECK_EQ_STR(ctrlMap.title, dm_mac_menu_str("controllers.buttonMapping", @"Button Mapping\u2026"), lc);
 +
@@ -2437,10 +2440,10 @@ index fb62192..fafb162 100644
      setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1);
 diff --git a/dm/mac/mac_menu_l10n.json b/dm/mac/mac_menu_l10n.json
 new file mode 100644
-index 0000000..615e1e4
+index 0000000..cfe69fe
 --- /dev/null
 +++ b/dm/mac/mac_menu_l10n.json
-@@ -0,0 +1,1532 @@
+@@ -0,0 +1,1542 @@
 +{
 +  "de": {
 +    "amiibo.alreadyActiveMessage": "Entferne das aktuelle Amiibo oder warte, bis das Spiel es fertig gelesen hat, bevor du ein weiteres lädst.",
@@ -2562,6 +2565,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Linker Trigger",
 +    "controllers.src.zr": "Rechter Trigger",
 +    "controls.menu": "Steuerung",
++    "controls.reassignPlayers": "Spieler neu zuweisen",
 +    "controls.rightStickMotion": "Rechter Stick als Bewegungssteuerung",
 +    "homeQuit.backToConsole": "Zurück zum Konsolenmodus",
 +    "homeQuit.cancel": "Abbrechen",
@@ -2715,6 +2719,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Left trigger",
 +    "controllers.src.zr": "Right trigger",
 +    "controls.menu": "Controls",
++    "controls.reassignPlayers": "Reassign Players",
 +    "controls.rightStickMotion": "Right Stick Motion",
 +    "homeQuit.backToConsole": "Back to console mode",
 +    "homeQuit.cancel": "Cancel",
@@ -2868,6 +2873,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Gatillo izquierdo",
 +    "controllers.src.zr": "Gatillo derecho",
 +    "controls.menu": "Controles",
++    "controls.reassignPlayers": "Reasignar jugadores",
 +    "controls.rightStickMotion": "Movimiento con palanca derecha",
 +    "homeQuit.backToConsole": "Volver al modo consola",
 +    "homeQuit.cancel": "Cancelar",
@@ -3021,6 +3027,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Gâchette gauche",
 +    "controllers.src.zr": "Gâchette droite",
 +    "controls.menu": "Commandes",
++    "controls.reassignPlayers": "Réattribuer les joueurs",
 +    "controls.rightStickMotion": "Mouvement au stick droit",
 +    "homeQuit.backToConsole": "Retour au mode console",
 +    "homeQuit.cancel": "Annuler",
@@ -3174,6 +3181,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Grilletto sinistro",
 +    "controllers.src.zr": "Grilletto destro",
 +    "controls.menu": "Comandi",
++    "controls.reassignPlayers": "Riassegna giocatori",
 +    "controls.rightStickMotion": "Movimento stick destro",
 +    "homeQuit.backToConsole": "Torna alla modalità console",
 +    "homeQuit.cancel": "Annulla",
@@ -3327,6 +3335,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "左トリガー（ZL / LT）",
 +    "controllers.src.zr": "右トリガー（ZR / RT）",
 +    "controls.menu": "操作",
++    "controls.reassignPlayers": "プレイヤーを再割り当て",
 +    "controls.rightStickMotion": "右スティックでジャイロ操作",
 +    "homeQuit.backToConsole": "コンソールモードに戻る",
 +    "homeQuit.cancel": "キャンセル",
@@ -3480,6 +3489,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "왼쪽 트리거(ZL / LT)",
 +    "controllers.src.zr": "오른쪽 트리거(ZR / RT)",
 +    "controls.menu": "조작",
++    "controls.reassignPlayers": "플레이어 다시 배정",
 +    "controls.rightStickMotion": "오른쪽 스틱 모션 조작",
 +    "homeQuit.backToConsole": "콘솔 모드로 돌아가기",
 +    "homeQuit.cancel": "취소",
@@ -3633,6 +3643,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Gatilho esquerdo",
 +    "controllers.src.zr": "Gatilho direito",
 +    "controls.menu": "Controles",
++    "controls.reassignPlayers": "Reatribuir jogadores",
 +    "controls.rightStickMotion": "Movimento no analógico direito",
 +    "homeQuit.backToConsole": "Voltar ao modo console",
 +    "homeQuit.cancel": "Cancelar",
@@ -3786,6 +3797,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "Vänster avtryckare",
 +    "controllers.src.zr": "Höger avtryckare",
 +    "controls.menu": "Kontroller",
++    "controls.reassignPlayers": "Tilldela om spelare",
 +    "controls.rightStickMotion": "Rörelse med höger spak",
 +    "homeQuit.backToConsole": "Tillbaka till konsolläget",
 +    "homeQuit.cancel": "Avbryt",
@@ -3939,6 +3951,7 @@ index 0000000..615e1e4
 +    "controllers.src.zl": "左扳机（ZL / LT）",
 +    "controllers.src.zr": "右扳机（ZR / RT）",
 +    "controls.menu": "操作",
++    "controls.reassignPlayers": "重新分配玩家",
 +    "controls.rightStickMotion": "右摇杆模拟体感",
 +    "homeQuit.backToConsole": "返回手柄模式",
 +    "homeQuit.cancel": "取消",
@@ -4041,3 +4054,6 @@ index 80afafa..65004a3 100644
          finally:
              subprocess.run(['defaults', 'delete', domain], capture_output=True)
              Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
+-- 
+2.54.0 (Apple Git-157)
+

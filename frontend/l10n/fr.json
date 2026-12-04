@@ -2613,6 +2613,7 @@
   "macMenu.controllers.src.zl": "Gâchette gauche",
   "macMenu.controllers.src.zr": "Gâchette droite",
   "macMenu.controls.menu": "Commandes",
+  "macMenu.controls.reassignPlayers": "Réattribuer les joueurs",
   "macMenu.controls.rightStickMotion": "Mouvement au stick droit",
   "macMenu.homeQuit.backToConsole": "Retour au mode console",
   "macMenu.homeQuit.cancel": "Annuler",

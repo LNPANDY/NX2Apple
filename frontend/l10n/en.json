@@ -2612,6 +2612,7 @@
   "macMenu.controllers.src.zl": "Left trigger",
   "macMenu.controllers.src.zr": "Right trigger",
   "macMenu.controls.menu": "Controls",
+  "macMenu.controls.reassignPlayers": "Reassign Players",
   "macMenu.controls.rightStickMotion": "Right Stick Motion",
   "macMenu.homeQuit.backToConsole": "Back to console mode",
   "macMenu.homeQuit.cancel": "Cancel",

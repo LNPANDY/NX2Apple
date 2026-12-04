@@ -2613,6 +2613,7 @@
   "macMenu.controllers.src.zl": "Gatilho esquerdo",
   "macMenu.controllers.src.zr": "Gatilho direito",
   "macMenu.controls.menu": "Controles",
+  "macMenu.controls.reassignPlayers": "Reatribuir jogadores",
   "macMenu.controls.rightStickMotion": "Movimento no analógico direito",
   "macMenu.homeQuit.backToConsole": "Voltar ao modo console",
   "macMenu.homeQuit.cancel": "Cancelar",

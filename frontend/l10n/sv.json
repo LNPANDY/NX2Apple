@@ -2613,6 +2613,7 @@
   "macMenu.controllers.src.zl": "Vänster avtryckare",
   "macMenu.controllers.src.zr": "Höger avtryckare",
   "macMenu.controls.menu": "Kontroller",
+  "macMenu.controls.reassignPlayers": "Tilldela om spelare",
   "macMenu.controls.rightStickMotion": "Rörelse med höger spak",
   "macMenu.homeQuit.backToConsole": "Tillbaka till konsolläget",
   "macMenu.homeQuit.cancel": "Avbryt",

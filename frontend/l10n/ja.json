@@ -2612,6 +2612,7 @@
   "macMenu.controllers.src.zl": "左トリガー（ZL / LT）",
   "macMenu.controllers.src.zr": "右トリガー（ZR / RT）",
   "macMenu.controls.menu": "操作",
+  "macMenu.controls.reassignPlayers": "プレイヤーを再割り当て",
   "macMenu.controls.rightStickMotion": "右スティックでジャイロ操作",
   "macMenu.homeQuit.backToConsole": "コンソールモードに戻る",
   "macMenu.homeQuit.cancel": "キャンセル",

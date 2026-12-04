@@ -2613,6 +2613,7 @@
   "macMenu.controllers.src.zl": "Grilletto sinistro",
   "macMenu.controllers.src.zr": "Grilletto destro",
   "macMenu.controls.menu": "Comandi",
+  "macMenu.controls.reassignPlayers": "Riassegna giocatori",
   "macMenu.controls.rightStickMotion": "Movimento stick destro",
   "macMenu.homeQuit.backToConsole": "Torna alla modalità console",
   "macMenu.homeQuit.cancel": "Annulla",
