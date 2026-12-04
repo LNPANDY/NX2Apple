@@ -40,9 +40,10 @@ package struct PlayersCard: View {
                 }
             }
             CardDivider()
-            CardRow(loc.t("players.addRow")) {
+            CardRow(loc.t("players.addRow"), detail: players.isFull ? loc.t("players.limitReached") : "") {
                 Button(loc.t("players.new")) { naming = Naming() }
-                    .padTarget("players.add", scope: "main") { naming = Naming() }
+                    .disabled(players.isFull)
+                    .padTarget("players.add", scope: "main", enabled: !players.isFull) { if !players.isFull { naming = Naming() } }
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())

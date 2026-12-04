@@ -35,7 +35,8 @@ extension ShellHostModel {
             return .failed(hostText("Close the running game before modifying saves."))
         }
         let folder = appFolder(for: id)
-        guard !SaveArchiveService.hasPendingPullJournal(in: folder) else {
+        let slot = activePlayerSlot
+        guard !SaveArchiveService.hasPendingPullJournal(in: folder, slot: slot) else {
             return .failed(hostText("Launch this game once to finish syncing your previous cloud save before importing."))
         }
 
@@ -74,7 +75,7 @@ extension ShellHostModel {
                 cancelAllPendingSaveImports(for: id)
                 let token = UUID().uuidString
                 pendingSaveImports[token] = PendingSaveImport(gameID: id, preview: preview, lease: lease)
-                let hasExisting = SaveArchiveService.hasLocalSaveEntries(in: folder)
+                let hasExisting = SaveArchiveService.hasLocalSaveEntries(in: folder, slot: slot)
                 let clampedBytes = Int64(min(preview.totalBytes, UInt64(Int64.max)))
                 let prompt = SaveImportPrompt(
                     token: token,
@@ -116,6 +117,8 @@ extension ShellHostModel {
         let gen = nextSaveGeneration(for: id)
         let expectedFramework = initialEntry.frameworkURL
         let folder = appFolder(for: id)
+        let slot = activePlayerSlot
+        let profilesSnapshot = players
         let now = config.now()
         let preview = pending.preview
         let activeGameCheck = config.activeRunningGameID
@@ -126,8 +129,9 @@ extension ShellHostModel {
             let runningNow = await MainActor.run {
                 !(activeGameCheck() ?? "").isEmpty
             }
+            _ = ShellAccountUsersRegistry.sync(saveURL: folder.appendingPathComponent("save", isDirectory: true), profiles: profilesSnapshot)
             return Result {
-                try SaveArchiveService.performImport(preview, into: folder, mode: mode, gameRunning: runningNow, now: now)
+                try SaveArchiveService.performImport(preview, into: folder, slot: slot, mode: mode, gameRunning: runningNow, now: now)
             }
         }.value
 
@@ -141,7 +145,7 @@ extension ShellHostModel {
             return .failed(localizedSaveFailure(error, expectedTitleID: id))
         case .success(let backupURL):
             startBackupScan()
-            await backupScanTask?.value
+            await awaitBackupScan()
             refresh(id)
 
             let baseMessage: String
@@ -172,7 +176,8 @@ extension ShellHostModel {
             return .failed(hostText("Close the running game before modifying saves."))
         }
         let folder = appFolder(for: id)
-        guard SaveArchiveService.hasLocalSaveEntries(in: folder) else {
+        let slot = activePlayerSlot
+        guard SaveArchiveService.hasLocalSaveEntries(in: folder, slot: slot) else {
             return .failed(hostText("This game has no save to export yet."))
         }
 
@@ -184,7 +189,7 @@ extension ShellHostModel {
         let zipURL = exportDir.appendingPathComponent(fileName, isDirectory: false)
 
         let packResult: Result<(file: URL, files: Int), Error> = await Task.detached(priority: .userInitiated) {
-            Result { try SaveArchiveService.exportJKSV(from: folder, titleID: id, to: zipURL) }
+            Result { try SaveArchiveService.exportJKSV(from: folder, titleID: id, to: zipURL, slot: slot) }
         }.value
 
         guard saveOpGeneration[id] == gen,

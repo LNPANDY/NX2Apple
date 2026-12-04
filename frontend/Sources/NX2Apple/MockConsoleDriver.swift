@@ -27,7 +27,7 @@ import NXLauncher
             LaunchSetting(env: "DM_RUMBLE", kind: "toggle", label: t("console.rumble"), note: "", def: "1", section: ConsoleGame.controlsSection,
                           options: nil, min: nil, max: nil, step: nil, on: nil, off: nil),
             LaunchSetting(env: "DM_RUMBLE_GAIN", kind: "range", label: t("console.rumbleStrength"), note: "", def: "1", section: ConsoleGame.controlsSection,
-                          options: nil, min: 0, max: 3, step: 0.1, on: nil, off: nil),
+                          options: nil, min: 0, max: 16, step: 0.5, on: nil, off: nil),
             // two advanced options (not in LaunchSetting.basicByDefault), for the Advanced page
             LaunchSetting(env: "DM_VSYNC", kind: "toggle", label: t("console.demoVsync"), note: "", def: "1", section: nil,
                           options: nil, min: nil, max: nil, step: nil, on: nil, off: nil),

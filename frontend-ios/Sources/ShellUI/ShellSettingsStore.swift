@@ -5,8 +5,22 @@ import Foundation
 /// these win over the built-in defaults (ShellSettingsStore priority: game > shell > built-in).
 public final class ShellSettingsStore: @unchecked Sendable {
     public static let padMapKey = "padMap"
+    public static let keyMapKey = "keyMap"
     public static let padMergeKey = "padMerge"
     public static let audioMixKey = "audioMix"
+    public static let playersKey = "players.list"
+    public static let activePlayerSlotKey = "players.activeSlot"
+    public static let stickDeadzoneLeftKey = "stickDeadzoneLeft"
+    public static let stickDeadzoneRightKey = "stickDeadzoneRight"
+    public static let menuButtonKey = "menuButton"
+    public static let rumbleGainKey = "rumbleGain"
+    public static let viewportCustomKey = "viewportCustom"
+    public static let viewportScaleKey = "viewportScale"
+    public static let viewportXKey = "viewportX"
+    public static let viewportYKey = "viewportY"
+    public static let stickDeadzoneOptions = ["default", "0", "5", "10", "15", "20", "25", "30", "40", "50"]
+    public static let menuButtonOptions = ["dim", "fade", "off"]
+    public static let rumbleGainRange: ClosedRange<Double> = 0...16
     public static let suiteName = "shell-settings"
     public static let dataFolderKey = "globalDataBookmark"
     public static let cloudSavesKey = "globalCloudSavesBookmark"
@@ -205,6 +219,199 @@ public final class ShellSettingsStore: @unchecked Sendable {
     }
     public func resetPadMap() { defaults.removeObject(forKey: Self.padMapKey) }
 
+    public var keyMap: KeyMap { KeyMap(defaults.dictionary(forKey: Self.keyMapKey) as? [String: String] ?? [:]) }
+    public func setKeyFunction(_ function: String, to target: String) {
+        var map = keyMap
+        map.set(function, to: target)
+        if map.isDefault {
+            defaults.removeObject(forKey: Self.keyMapKey)
+        } else {
+            defaults.set(map.entries, forKey: Self.keyMapKey)
+        }
+    }
+    public func resetKeyMap() { defaults.removeObject(forKey: Self.keyMapKey) }
+
+    // MARK: - Local players (1...8 slots mapped to DM_USER + <DM_SAVE>.users)
+
+    public var players: [ShellPlayerProfile] {
+        var list = defaults.data(forKey: Self.playersKey).flatMap { try? JSONDecoder().decode([ShellPlayerProfile].self, from: $0) } ?? []
+        if let idx = list.firstIndex(where: { $0.slot == 1 || $0.id == ShellPlayerProfile.defaultID }) {
+            let def = ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: list[idx].name)
+            list.remove(at: idx)
+            list.insert(def, at: 0)
+        } else {
+            list.insert(ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: ""), at: 0)
+        }
+        var seenSlots: Set<Int> = [1]
+        var normalized: [ShellPlayerProfile] = [list[0]]
+        for item in list.dropFirst() {
+            guard (2...ShellPlayerValidation.maxUsers).contains(item.slot), !seenSlots.contains(item.slot) else { continue }
+            seenSlots.insert(item.slot)
+            normalized.append(item)
+        }
+        return normalized
+    }
+
+    public var activePlayerSlot: Int {
+        let saved = defaults.integer(forKey: Self.activePlayerSlotKey)
+        if (1...ShellPlayerValidation.maxUsers).contains(saved), players.contains(where: { $0.slot == saved }) {
+            return saved
+        }
+        return 1
+    }
+
+    public var activePlayer: ShellPlayerProfile {
+        let list = players
+        return list.first(where: { $0.slot == activePlayerSlot }) ?? list[0]
+    }
+
+    public var isPlayersFull: Bool { players.count >= ShellPlayerValidation.maxUsers }
+
+    public func displayName(for profile: ShellPlayerProfile, defaultName: String = "Player 1") -> String {
+        profile.name.isEmpty ? defaultName : profile.name
+    }
+
+    public func canUsePlayerName(_ name: String, forSlot slot: Int? = nil, defaultName: String = "Player 1") -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ShellPlayerValidation.isValidNickname(trimmed) else { return false }
+        return !players.contains {
+            $0.slot != slot && displayName(for: $0, defaultName: defaultName).caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    public func selectPlayer(slot: Int) {
+        guard players.contains(where: { $0.slot == slot }) else { return }
+        if slot == 1 {
+            defaults.removeObject(forKey: Self.activePlayerSlotKey)
+        } else {
+            defaults.set(slot, forKey: Self.activePlayerSlotKey)
+        }
+    }
+
+    @discardableResult
+    public func createPlayer(name: String, defaultName: String = "Player 1") -> ShellPlayerProfile? {
+        var list = players
+        guard list.count < ShellPlayerValidation.maxUsers, canUsePlayerName(name, defaultName: defaultName) else { return nil }
+        let takenSlots = Set(list.map(\.slot))
+        guard let nextSlot = (2...ShellPlayerValidation.maxUsers).first(where: { !takenSlots.contains($0) }) else { return nil }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = ShellPlayerValidation.slug(for: trimmed, taken: Set(list.map(\.id)))
+        let created = ShellPlayerProfile(id: id, slot: nextSlot, name: trimmed)
+        list.append(created)
+        savePlayers(list, activeSlot: nextSlot)
+        return created
+    }
+
+    @discardableResult
+    public func renamePlayer(slot: Int, to name: String, defaultName: String = "Player 1") -> Bool {
+        var list = players
+        guard let idx = list.firstIndex(where: { $0.slot == slot }),
+              canUsePlayerName(name, forSlot: slot, defaultName: defaultName) else { return false }
+        list[idx].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        savePlayers(list, activeSlot: activePlayerSlot)
+        return true
+    }
+
+    public func removePlayer(slot: Int) {
+        guard slot != 1 else { return }
+        var list = players
+        list.removeAll { $0.slot == slot }
+        let nextActive = activePlayerSlot == slot ? 1 : activePlayerSlot
+        savePlayers(list, activeSlot: nextActive)
+    }
+
+    private func savePlayers(_ list: [ShellPlayerProfile], activeSlot: Int) {
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: Self.playersKey)
+        }
+        if activeSlot == 1 {
+            defaults.removeObject(forKey: Self.activePlayerSlotKey)
+        } else {
+            defaults.set(activeSlot, forKey: Self.activePlayerSlotKey)
+        }
+    }
+
+    // MARK: - Global controller, menu button, rumble & viewport defaults
+
+    public var stickDeadzoneLeft: String {
+        let value = defaults.string(forKey: Self.stickDeadzoneLeftKey) ?? "default"
+        return Self.stickDeadzoneOptions.contains(value) ? value : "default"
+    }
+    public func storeStickDeadzoneLeft(_ value: String) {
+        guard Self.stickDeadzoneOptions.contains(value) else { return }
+        if value == "default" { defaults.removeObject(forKey: Self.stickDeadzoneLeftKey) }
+        else { defaults.set(value, forKey: Self.stickDeadzoneLeftKey) }
+    }
+
+    public var stickDeadzoneRight: String {
+        let value = defaults.string(forKey: Self.stickDeadzoneRightKey) ?? "default"
+        return Self.stickDeadzoneOptions.contains(value) ? value : "default"
+    }
+    public func storeStickDeadzoneRight(_ value: String) {
+        guard Self.stickDeadzoneOptions.contains(value) else { return }
+        if value == "default" { defaults.removeObject(forKey: Self.stickDeadzoneRightKey) }
+        else { defaults.set(value, forKey: Self.stickDeadzoneRightKey) }
+    }
+
+    public var menuButton: String {
+        let value = defaults.string(forKey: Self.menuButtonKey) ?? "dim"
+        return Self.menuButtonOptions.contains(value) ? value : "dim"
+    }
+    public func storeMenuButton(_ value: String) {
+        guard Self.menuButtonOptions.contains(value) else { return }
+        if value == "dim" { defaults.removeObject(forKey: Self.menuButtonKey) }
+        else { defaults.set(value, forKey: Self.menuButtonKey) }
+    }
+
+    public var rumbleGain: Double {
+        guard let raw = defaults.object(forKey: Self.rumbleGainKey) as? Double, raw.isFinite else { return 1.0 }
+        return min(max(raw, Self.rumbleGainRange.lowerBound), Self.rumbleGainRange.upperBound)
+    }
+    public func storeRumbleGain(_ value: Double) {
+        let clamped = min(max((value * 2).rounded() / 2, Self.rumbleGainRange.lowerBound), Self.rumbleGainRange.upperBound)
+        if abs(clamped - 1.0) < 1e-6 {
+            defaults.removeObject(forKey: Self.rumbleGainKey)
+        } else {
+            defaults.set(clamped, forKey: Self.rumbleGainKey)
+        }
+    }
+
+    public var viewportCustom: Bool { defaults.bool(forKey: Self.viewportCustomKey) }
+    public func storeViewportCustom(_ on: Bool) {
+        if on { defaults.set(true, forKey: Self.viewportCustomKey) }
+        else { defaults.removeObject(forKey: Self.viewportCustomKey) }
+    }
+
+    public var viewportScale: Double {
+        guard let raw = defaults.object(forKey: Self.viewportScaleKey) as? Double, raw.isFinite else { return 1.0 }
+        return min(max(raw, 0.60), 1.00)
+    }
+    public func storeViewportScale(_ value: Double) {
+        let clamped = min(max((value * 20).rounded() / 20, 0.60), 1.00)
+        if abs(clamped - 1.0) < 1e-6 { defaults.removeObject(forKey: Self.viewportScaleKey) }
+        else { defaults.set(clamped, forKey: Self.viewportScaleKey) }
+    }
+
+    public var viewportX: Double {
+        guard let raw = defaults.object(forKey: Self.viewportXKey) as? Double, raw.isFinite else { return 0.0 }
+        return min(max(raw, -1.00), 1.00)
+    }
+    public func storeViewportX(_ value: Double) {
+        let clamped = min(max((value * 4).rounded() / 4, -1.00), 1.00)
+        if abs(clamped) < 1e-6 { defaults.removeObject(forKey: Self.viewportXKey) }
+        else { defaults.set(clamped, forKey: Self.viewportXKey) }
+    }
+
+    public var viewportY: Double {
+        guard let raw = defaults.object(forKey: Self.viewportYKey) as? Double, raw.isFinite else { return 0.0 }
+        return min(max(raw, -1.00), 1.00)
+    }
+    public func storeViewportY(_ value: Double) {
+        let clamped = min(max((value * 4).rounded() / 4, -1.00), 1.00)
+        if abs(clamped) < 1e-6 { defaults.removeObject(forKey: Self.viewportYKey) }
+        else { defaults.set(clamped, forKey: Self.viewportYKey) }
+    }
+
     /// Whether every connected controller and touch controls drive player 1 together (`DM_PAD_MERGE`).
     public var padMerge: Bool { defaults.bool(forKey: Self.padMergeKey) }
     public func storePadMerge(_ on: Bool) {
@@ -256,6 +463,18 @@ public final class ShellSettingsStore: @unchecked Sendable {
 
         let layout = touchLayout.encoded
         if !layout.isEmpty { values["DM_TOUCH_LAYOUT"] = layout }
+        if stickDeadzoneLeft != "default" { values["DM_STICK_DEADZONE_L"] = stickDeadzoneLeft }
+        if stickDeadzoneRight != "default" { values["DM_STICK_DEADZONE_R"] = stickDeadzoneRight }
+        if menuButton != "dim" { values["DM_MENU_BUTTON"] = menuButton }
+        if abs(rumbleGain - 1.0) >= 1e-6 {
+            values["DM_RUMBLE_GAIN"] = String(format: "%.1f", rumbleGain)
+        }
+        if viewportCustom {
+            values["DM_VIEWPORT_CUSTOM"] = "1"
+            if abs(viewportScale - 1.0) >= 1e-6 { values["DM_VIEWPORT_SCALE"] = String(format: "%.2f", viewportScale) }
+            if abs(viewportX) >= 1e-6 { values["DM_VIEWPORT_X"] = String(format: "%.2f", viewportX) }
+            if abs(viewportY) >= 1e-6 { values["DM_VIEWPORT_Y"] = String(format: "%.2f", viewportY) }
+        }
         return values
     }
 }

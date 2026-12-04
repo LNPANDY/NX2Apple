@@ -38,21 +38,44 @@ struct GameSavesSection: View {
         return SaveLocations.effectiveSave(titleID: game.titleID, appPath: game.appPath, global: settings.global, game: override, engine: engine)
     }
 
+    private var activePlayerSave: URL {
+        players.active.saveFolder(base: effective.path, engine: engine)
+    }
+
+    private func revealPlayerSave(baseSave: URL, playerSave: URL) {
+        guard engine is DmSaveEngine else {
+            reveal(playerSave)
+            return
+        }
+        let profilesSnapshot = players.profiles
+        let activeSnapshot = players.active
+        let reqGen = generation
+        let titleID = game.titleID
+        Task {
+            await Task.detached(priority: .userInitiated) {
+                _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+            }.value
+            guard generation == reqGen, game.titleID == titleID else { return }
+            reveal(playerSave)
+        }
+    }
+
     var body: some View {
         let _ = settings.revision
         let save = effective
+        let playerSave = players.active.saveFolder(base: save.path, engine: engine)
         let managed = engine.managesSavesInLauncher
         let mngTarget = isExternalMNG ? MacNativeGamesSaveEngine.resolveSaveTarget(titleID: game.titleID) : nil
-        let shownURL = mngTarget?.displaySaveURL ?? save.path
+        let shownURL = mngTarget?.displaySaveURL ?? playerSave
         VStack(alignment: .leading, spacing: 10) {
             Text(loc.t("savesloc.localTitle")).font(DS.Font.headline).foregroundStyle(DS.Color.textSecondary).padding(.leading, 2)
             VStack(spacing: 0) {
                 CardRow(loc.t("savesloc.folder"), detail: SaveLocationText.shown(shownURL.path), detail2: "", help: shownURL.path) {
                     Button(loc.t("savesloc.show")) {
-                        if let mngTarget { revealMNGTarget(mngTarget) } else { reveal(save.path) }
+                        if let mngTarget { revealMNGTarget(mngTarget) } else { revealPlayerSave(baseSave: save.path, playerSave: playerSave) }
                     }
                     .padTarget("saves.show", scope: padScope) {
-                        if let mngTarget { revealMNGTarget(mngTarget) } else { reveal(save.path) }
+                        if let mngTarget { revealMNGTarget(mngTarget) } else { revealPlayerSave(baseSave: save.path, playerSave: playerSave) }
                     }
                     if managed {
                         Button(loc.t("savesloc.change")) { change() }
@@ -71,20 +94,20 @@ struct GameSavesSection: View {
                     originRow(save)
                     CardDivider()
                     CardRow(loc.t("savesloc.importGroup"), detail: loc.t("savesloc.importUnifiedNote")) {
-                        Button(loc.t("savesloc.importButtonLong")) { pickImport(into: save.path) }
+                        Button(loc.t("savesloc.importButtonLong")) { pickImport(into: playerSave, baseSave: save.path) }
                             .disabled(busy)
-                            .padTarget("saves.import", scope: padScope, enabled: !busy) { if !busy { pickImport(into: save.path) } }
+                            .padTarget("saves.import", scope: padScope, enabled: !busy) { if !busy { pickImport(into: playerSave, baseSave: save.path) } }
                     }
                     CardDivider()
                     CardRow(loc.t("savesloc.exportGroup"), detail: loc.t("savesloc.exportUnifiedNote")) {
-                        Button(loc.t("savesloc.exportFolder")) { export(save.path) }
+                        Button(loc.t("savesloc.exportFolder")) { export(playerSave, baseSave: save.path) }
                             .disabled(busy)
-                            .padTarget("saves.export", scope: padScope, enabled: !busy) { if !busy { export(save.path) } }
-                        Button(loc.t("savesloc.exportZip")) { exportJKSV(save.path) }
+                            .padTarget("saves.export", scope: padScope, enabled: !busy) { if !busy { export(playerSave, baseSave: save.path) } }
+                        Button(loc.t("savesloc.exportZip")) { exportJKSV(playerSave, baseSave: save.path) }
                             .disabled(busy)
-                            .padTarget("saves.exportZip", scope: padScope, enabled: !busy) { if !busy { exportJKSV(save.path) } }
+                            .padTarget("saves.exportZip", scope: padScope, enabled: !busy) { if !busy { exportJKSV(playerSave, baseSave: save.path) } }
                     }
-                    if let backups = backupsFolder(save.path) {
+                    if let backups = backupsFolder(playerSave) {
                         CardDivider()
                         CardRow(loc.t("saves.backups"), detail: SaveLocationText.shown(backups.path), help: backups.path) {
                             Button(loc.t("saves.backups")) { reveal(backups) }
@@ -93,7 +116,8 @@ struct GameSavesSection: View {
                     }
                     if let secondary = secondaryPlayer {
                         CardDivider()
-                        CardRow(String(format: loc.t("savesloc.secondary"), secondary), detail: loc.t("savesloc.secondaryNote"), dot: LauncherPalette.building) {}
+                        let noteKey = engine is DmSaveEngine ? "savesloc.secondaryNativeNote" : "savesloc.secondaryNote"
+                        CardRow(String(format: loc.t("savesloc.secondary"), secondary), detail: loc.t(noteKey), dot: engine is DmSaveEngine ? LauncherPalette.ready : LauncherPalette.building) {}
                     }
                 }
             }
@@ -134,10 +158,10 @@ struct GameSavesSection: View {
             SaveImportSheet(
                 gameName: game.displayName(loc.lang),
                 plan: plan,
-                target: save.path.path,
+                target: playerSave.path,
                 cancel: { importing = nil },
                 confirm: { chosenPlan, mode, allowMismatch in
-                    performImport(chosenPlan, mode: mode, allowTitleIDMismatch: allowMismatch, into: save.path)
+                    performImport(chosenPlan, mode: mode, allowTitleIDMismatch: allowMismatch, into: playerSave, baseSave: save.path)
                 }
             )
             .environmentObject(loc)
@@ -238,7 +262,7 @@ struct GameSavesSection: View {
 
     // ---- unified import & export ----
 
-    private func pickImport(into save: URL) {
+    private func pickImport(into save: URL, baseSave: URL) {
         guard !busy else { return }
         guard !running(game.titleID) else { result = (String(format: loc.t("saves.running"), game.name), false); return }
         let urls: [URL]
@@ -248,12 +272,15 @@ struct GameSavesSection: View {
             urls = chooseImportURLs(nil)
         }
         guard !urls.isEmpty else { return }
-        previewImport(urls, into: save)
+        previewImport(urls, into: save, baseSave: baseSave)
     }
 
-    private func previewImport(_ urls: [URL], into save: URL) {
+    private func previewImport(_ urls: [URL], into save: URL, baseSave: URL) {
         let titleID = game.titleID
         let gameName = game.displayName(loc.lang)
+        let isDm = engine is DmSaveEngine
+        let profilesSnapshot = players.profiles
+        let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
         busy = true
@@ -261,6 +288,9 @@ struct GameSavesSection: View {
 
         Task {
             let outcome: Result<SaveImportPlan, Error> = await Task.detached(priority: .userInitiated) {
+                if isDm {
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                }
                 do {
                     return .success(try SaveImport.preview(urls, expectedTitleID: titleID, into: save, allowTitleIDMismatch: true))
                 } catch {
@@ -280,7 +310,7 @@ struct GameSavesSection: View {
         }
     }
 
-    private func performImport(_ plan: SaveImportPlan, mode: SaveImportMode, allowTitleIDMismatch: Bool, into save: URL) {
+    private func performImport(_ plan: SaveImportPlan, mode: SaveImportMode, allowTitleIDMismatch: Bool, into save: URL, baseSave: URL) {
         guard !busy else { return }
         importing = nil
         let titleID = game.titleID
@@ -289,6 +319,9 @@ struct GameSavesSection: View {
         let globalSettings = settings.global
         let gameOverride = override
         let runningCheck = running
+        let isDm = engine is DmSaveEngine
+        let profilesSnapshot = players.profiles
+        let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
         busy = true
@@ -296,6 +329,9 @@ struct GameSavesSection: View {
 
         Task {
             let outcome: Result<URL?, Error> = await Task.detached(priority: .userInitiated) {
+                if isDm {
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                }
                 do {
                     let isRunningNow = runningCheck(titleID)
                     let backup = try SaveImport.execute(
@@ -331,10 +367,13 @@ struct GameSavesSection: View {
         }
     }
 
-    private func export(_ save: URL) {
+    private func export(_ save: URL, baseSave: URL) {
         guard !busy else { return }
         guard let url = chooseFolder(nil) else { return }
         let titleID = game.titleID
+        let isDm = engine is DmSaveEngine
+        let profilesSnapshot = players.profiles
+        let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
         busy = true
@@ -342,6 +381,9 @@ struct GameSavesSection: View {
 
         Task {
             let outcome: Result<(folder: URL, files: Int), Error> = await Task.detached(priority: .userInitiated) {
+                if isDm {
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                }
                 do {
                     return .success(try SaveArchive.export(save: save, titleID: titleID, to: url))
                 } catch {
@@ -364,12 +406,15 @@ struct GameSavesSection: View {
         }
     }
 
-    private func exportJKSV(_ save: URL) {
+    private func exportJKSV(_ save: URL, baseSave: URL) {
         guard !busy else { return }
         let suggested = "\(game.name) [\(game.titleID.uppercased())].zip"
         guard let url = chooseSaveZip(suggested) else { return }
         let titleID = game.titleID
         let gameName = game.displayName(loc.lang)
+        let isDm = engine is DmSaveEngine
+        let profilesSnapshot = players.profiles
+        let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
         busy = true
@@ -377,6 +422,9 @@ struct GameSavesSection: View {
 
         Task {
             let outcome: Result<(file: URL, files: Int), Error> = await Task.detached(priority: .userInitiated) {
+                if isDm {
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                }
                 do {
                     return .success(try JKSVArchive.export(save: save, titleID: titleID, to: url))
                 } catch {

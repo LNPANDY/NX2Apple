@@ -82,18 +82,34 @@ package struct PlayerNameSheet: View {
     }
 
     private var valid: Bool { players.canUse(name: name, for: renaming?.id) }
+    private var invalidReason: String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if !AccountUsersRegistry.isValidNickname(trimmed) {
+            return loc.t("players.nameInvalid")
+        }
+        return nil
+    }
 
     package var body: some View {
         DSSheet(title: loc.t(renaming == nil ? "players.newTitle" : "players.renameTitle"), message: renaming == nil ? loc.t("players.newNote") : "") {
-            TextField(loc.t("players.name"), text: $name)
-                .textFieldStyle(.plain).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary)
-                .padding(.horizontal, DS.Space.s).frame(height: DS.Control.height)
-                .background(DS.Color.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.chip))
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(focused ? DS.Color.accent : DS.Color.separator))
-                .focused($focused)
-                .onSubmit(commit)
-                .accessibilityLabel(loc.t("players.name"))
-                .padTarget("playername.field", scope: "playername", radius: DS.Radius.chip) { focused = true }
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                TextField(loc.t("players.name"), text: $name)
+                    .textFieldStyle(.plain).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary)
+                    .padding(.horizontal, DS.Space.s).frame(height: DS.Control.height)
+                    .background(DS.Color.surfaceRaised, in: RoundedRectangle(cornerRadius: DS.Radius.chip))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(focused ? DS.Color.accent : DS.Color.separator))
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .accessibilityLabel(loc.t("players.name"))
+                    .padTarget("playername.field", scope: "playername", radius: DS.Radius.chip) { focused = true }
+                if let invalidReason {
+                    Text(invalidReason)
+                        .font(DS.Font.callout)
+                        .foregroundStyle(DS.Color.statusWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         } buttons: {
             Button(loc.t("players.cancel"), action: close).keyboardShortcut(.cancelAction)
                 .buttonStyle(DSSecondaryButtonStyle())

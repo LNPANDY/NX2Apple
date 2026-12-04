@@ -278,6 +278,7 @@ extension LauncherView {
             labels: loc.t,
             lang: loc.lang,
             player: stores.players.active,
+            allPlayers: stores.players.profiles,
             saves: (stores.saveSettings.global, stores.saveSettings.game(currentGame.titleID)),
             sticks: stores.sticks.settings
         )

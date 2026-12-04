@@ -3,6 +3,8 @@ import SwiftUI
 extension LibraryView {
     enum MenuSecondaryRoute: Hashable {
         case padMapping(String)
+        case keyMapping(String)
+        case players
         case buttonTest
         case choice(String)
         case help(String)
@@ -14,14 +16,20 @@ extension LibraryView {
     }
 
     var hasRootMenu: Bool {
-        settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen
+        settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen || playersOpen
+    }
+
+    var playersPushedAsSecondary: Bool {
+        playersOpen && (settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen)
     }
 
     var secondaryMenuRoute: MenuSecondaryRoute? {
         guard touchLayout == nil else { return nil }
         if let mapping = padMapping { return .padMapping(mapping.gameID) }
+        if let mapping = keyMapping { return .keyMapping(mapping.gameID) }
         if buttonTestOpen { return .buttonTest }
         guard hasRootMenu else { return nil }
+        if playersPushedAsSecondary { return .players }
         if let choice { return .choice("\(choice.gameID):\(choice.row.id)") }
         if let id = helpGameID { return .help(id) }
         if let prompt = saveImportPrompt { return .saveImport(prompt.token) }
@@ -79,6 +87,34 @@ extension LibraryView {
                     })
                     .onPreferenceChange(FocusTargets.self) { if padMapping?.row == nil { targets.values = visibleTargets($0) } }
             }
+        case .keyMapping:
+            if let mapping = keyMapping {
+                KeyMappingCard(title: keyMappingTitle(mapping.gameID), rows: keyMappingRows(mapping.gameID),
+                               inherited: mapping.gameID == ControllersView.mappingID ? nil : globalKeyMap, openRow: mapping.row,
+                               open: openKeyRow, pick: pickKeyValue, backToList: closeKeyRow, reset: resetKeyMapping, close: closeKeyMapping,
+                               onChoiceTargets: { targets.values = visibleTargets($0) },
+                               onChoiceInput: { handle($0, from: .keyboard) })
+                    .navigationTitle(ShellStrings.text("Keyboard mapping"))
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .navigationBarBackButtonHidden()
+                    .toolbar { secondaryLauncherToolbar(for: route) }
+                    .modifier(SecondaryEdgeSwipeBackModifier {
+                        if keyMapping?.row != nil { closeKeyRow() } else { clearSecondaryMenuRouteFromNavigationPop() }
+                    })
+                    .onPreferenceChange(FocusTargets.self) { if keyMapping?.row == nil { targets.values = visibleTargets($0) } }
+            }
+        case .players:
+            playersScreen
+                .navigationTitle(ShellStrings.text("Players"))
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .navigationBarBackButtonHidden()
+                .toolbar { secondaryLauncherToolbar(for: route) }
+                .modifier(SecondaryEdgeSwipeBackModifier { clearSecondaryMenuRouteFromNavigationPop() })
+                .onPreferenceChange(FocusTargets.self) { targets.values = visibleTargets($0) }
         case .buttonTest:
             ButtonTestView(snapshot: padSnapshot, close: closeButtonTest)
                 .navigationTitle(ShellStrings.text("Button test"))
@@ -249,36 +285,57 @@ extension LibraryView {
             .background(ShellPalette.background)
     }
 
+    var playersScreen: some View {
+        ShellPlayersView(
+            players: players,
+            activeSlot: activePlayerSlot,
+            onSelect: { guardedActions.onSelectPlayer($0) },
+            onCreate: { guardedActions.onCreatePlayer($0) },
+            onRename: { guardedActions.onRenamePlayer($0, $1) },
+            onRemove: { guardedActions.onRemovePlayer($0) },
+            onModalPresentedChange: { childModalPresented = $0 }
+        )
+    }
+
     var menuContent: some View {
         GeometryReader { geometry in
             ZStack {
                 if settingsOpen, let selected {
                     settingsPane(selected, width: geometry.size.width)
-                        .accessibilityHidden(controllersOpen || shellSettingsOpen || activityLogOpen || cheatsGameID != nil || choice != nil || padMapping != nil || helpGameID != nil || saveImportPrompt != nil || restoreBackupGameID != nil || homeScreenGameID != nil || deleteGameID != nil)
+                        .accessibilityHidden(controllersOpen || shellSettingsOpen || activityLogOpen || playersOpen || cheatsGameID != nil || choice != nil || padMapping != nil || keyMapping != nil || helpGameID != nil || saveImportPrompt != nil || restoreBackupGameID != nil || homeScreenGameID != nil || deleteGameID != nil)
                 }
                 if retention.draws(.controllers, open: controllersOpen) {
-                    ControllersView(controllers: controllers, onBack: back, padMap: globalPadMap,
+                    ControllersView(controllers: controllers, onBack: back, padMap: globalPadMap, keyMap: globalKeyMap,
                                     padMerge: padMerge, onPadMergeChange: menuActions.onPadMergeChange,
                                     canOpenHomeButtonSettings: canOpenHomeButtonSettings,
                                     onOpenHomeButtonSettings: menuActions.onOpenHomeButtonSettings)
                         .background(ShellPalette.background)
-                        .accessibilityHidden(choice != nil || padMapping != nil || buttonTestOpen || retention.isLeaving(.controllers, open: controllersOpen))
+                        .accessibilityHidden(choice != nil || padMapping != nil || keyMapping != nil || buttonTestOpen || playersOpen || retention.isLeaving(.controllers, open: controllersOpen))
                         .allowsHitTesting(!retention.isLeaving(.controllers, open: controllersOpen))
                 }
                 if retention.draws(.shellSettings, open: shellSettingsOpen) {
-                    ShellSettingsView(actions: menuActions, sideloadCertificate: sideloadCertificate,
+                    ShellSettingsView(actions: menuActions, players: players, activePlayerSlot: activePlayerSlot,
+                                      sideloadCertificate: sideloadCertificate,
                                       bundleIDMismatch: bundleIDMismatch,
-                                      onOpenActivityLog: { shellSettingsOpen = false; openActivityLog() }, onClose: closeShellSettings,
+                                      onOpenActivityLog: { shellSettingsOpen = false; openActivityLog() },
+                                      onOpenPlayers: { openPlayers() },
+                                      onClose: closeShellSettings,
                                       onModalPresentedChange: { childModalPresented = $0 })
                         .background(ShellPalette.background)
-                        .accessibilityHidden(activityLogOpen || choice != nil || retention.isLeaving(.shellSettings, open: shellSettingsOpen))
+                        .accessibilityHidden(activityLogOpen || playersOpen || choice != nil || retention.isLeaving(.shellSettings, open: shellSettingsOpen))
                         .allowsHitTesting(!retention.isLeaving(.shellSettings, open: shellSettingsOpen))
                 }
                 if retention.draws(.activityLog, open: activityLogOpen) {
                     ActivityLogView(snapshot: activityLog, onSelectGame: selectFromActivityLog, onClose: closeActivityLog)
                         .background(ShellPalette.background)
-                        .accessibilityHidden(retention.isLeaving(.activityLog, open: activityLogOpen))
+                        .accessibilityHidden(playersOpen || retention.isLeaving(.activityLog, open: activityLogOpen))
                         .allowsHitTesting(!retention.isLeaving(.activityLog, open: activityLogOpen))
+                }
+                if retention.draws(.players, open: playersOpen && !playersPushedAsSecondary) {
+                    playersScreen
+                        .background(ShellPalette.background)
+                        .accessibilityHidden(retention.isLeaving(.players, open: playersOpen && !playersPushedAsSecondary))
+                        .allowsHitTesting(!retention.isLeaving(.players, open: playersOpen && !playersPushedAsSecondary))
                 }
                 if !hasRootMenu, let id = helpGameID, let game = games.first(where: { $0.id == id })?.game {
                     ScrollView { StateHelpView(game: game, actions: menuActions, onClose: closeHelp).padding(24) }
@@ -330,14 +387,15 @@ extension LibraryView {
     }
 
     var tabletopSettings: Bool {
-        horizontalDivision && settingsOpen && !controllersOpen && !shellSettingsOpen && !activityLogOpen && cheatsGameID == nil && choice == nil
-            && padMapping == nil && !buttonTestOpen && helpGameID == nil && saveImportPrompt == nil && restoreBackupGameID == nil && homeScreenGameID == nil && deleteGameID == nil
+        horizontalDivision && settingsOpen && !controllersOpen && !shellSettingsOpen && !activityLogOpen && !playersOpen && cheatsGameID == nil && choice == nil
+            && padMapping == nil && keyMapping == nil && !buttonTestOpen && helpGameID == nil && saveImportPrompt == nil && restoreBackupGameID == nil && homeScreenGameID == nil && deleteGameID == nil
     }
 
     var menuTitle: String {
-        guard choice == nil, padMapping == nil, !buttonTestOpen, helpGameID == nil, saveImportPrompt == nil, restoreBackupGameID == nil, homeScreenGameID == nil, deleteGameID == nil else { return "" }
+        guard choice == nil, padMapping == nil, keyMapping == nil, !buttonTestOpen, helpGameID == nil, saveImportPrompt == nil, restoreBackupGameID == nil, homeScreenGameID == nil, deleteGameID == nil else { return "" }
         if !hasRootMenu, cheatsGameID != nil { return ShellStrings.text("Cheats") }
         if cheatsGameID != nil { return "" }
+        if playersOpen && !playersPushedAsSecondary { return ShellStrings.text("Players") }
         if activityLogOpen { return ShellStrings.text("Activity log") }
         if controllersOpen { return ShellStrings.text("Controllers") }
         if shellSettingsOpen { return ShellStrings.text("Settings") }

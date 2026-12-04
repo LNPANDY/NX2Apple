@@ -52,7 +52,8 @@ struct CloudSavesCard: View {
         let _ = revision
         let _ = overrides?.revision
         let setting = shownSetting
-        let check = preview?.check ?? setting.folder.map { CloudSaveSync.check(folder: $0, titleID: game.titleID) }
+        let activeSlot = SaveEngines.forApp(game.appPath, titleID: game.titleID) is DmSaveEngine ? (players?.active.effectiveSlot ?? 1) : 1
+        let check = preview?.check ?? setting.folder.map { CloudSaveSync.check(folder: $0, titleID: game.titleID, slot: activeSlot) }
         let plan = engineManaged ? syncPlan(setting: setting) : nil
         if engineManaged || isMacNativeGames {
             VStack(alignment: .leading, spacing: 10) {
@@ -199,16 +200,24 @@ struct CloudSavesCard: View {
             support: support ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
             engine: engine
         )
-        let legacy = effective.source == .libraryFolder ? mac.legacy : nil
-        let isDefault = players?.active.isDefault ?? true
-        let cloudFile = URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID))
+        let activePlayer = players?.active
+        let isDm = engine is DmSaveEngine
+        let slot = isDm ? (activePlayer?.effectiveSlot ?? 1) : 1
+        let targetSave = isDm && activePlayer != nil
+            ? activePlayer!.saveFolder(base: effective.path, engine: engine)
+            : effective.path
+        let legacy = (slot == 1 && effective.source == .libraryFolder) ? mac.legacy : nil
+        // DmSaveEngine supports independent cloud sync (`save_user<N>.dmsync`) for all slots 1...8.
+        let supportsCloudForPlayer = isDm ? true : (activePlayer?.isDefault ?? true)
+        let cloudFile = URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID, slot: slot))
         return CloudSaveNow.SyncPlan(
             titleID: game.titleID,
             gameName: game.displayName(loc.lang),
-            save: effective.path,
+            save: targetSave,
             legacySave: legacy,
             cloudFile: cloudFile,
-            isDefaultPlayer: isDefault
+            isDefaultPlayer: supportsCloudForPlayer,
+            includeDevice: slot == 1
         )
     }
 
@@ -381,10 +390,10 @@ struct CloudSavesCard: View {
     /// The game's save backups on this Mac, when there are any.
     private var backupsFolder: URL? {
         guard preview == nil, !game.appPath.isEmpty else { return nil }
-        let save: URL
+        let engine = SaveEngines.forApp(game.appPath, titleID: game.titleID)
+        let rootSave: URL
         if let overrides {
-            let engine = SaveEngines.forApp(game.appPath, titleID: game.titleID)
-            save = SaveLocations.effectiveSave(
+            rootSave = SaveLocations.effectiveSave(
                 titleID: game.titleID,
                 appPath: game.appPath,
                 global: overrides.global,
@@ -393,8 +402,9 @@ struct CloudSavesCard: View {
                 engine: engine
             ).path
         } else {
-            save = SaveTransfer.macSave(titleID: game.titleID, appPath: game.appPath).save
+            rootSave = SaveTransfer.macSave(titleID: game.titleID, appPath: game.appPath, engine: engine).save
         }
+        let save = (engine is DmSaveEngine ? players?.active.saveFolder(base: rootSave, engine: engine) : nil) ?? rootSave
         let folder = URL(fileURLWithPath: save.path + "-backups")
         return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }

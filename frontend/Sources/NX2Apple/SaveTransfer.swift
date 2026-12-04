@@ -22,13 +22,19 @@ struct SaveTransfer {
     static let folders = ["save", "save_device"]
 
     let titleID: String
-    let macSave: URL      // the Mac app's DM_SAVE
+    let macSave: URL      // the Mac app's DM_SAVE (or <DM_SAVE>_user<N> for non-default DmSaveEngine player)
     var legacySave: URL?  // the ~/Library save the Mac app copies into macSave on its next start, while macSave is empty
     let device: String    // the device's UDID
     let bundle: String    // the installed app's bundle ID: its data container
     let devicectl: DeviceControl
+    var userSlot: Int = 1 // 1-based user slot (1 -> save + save_device, 2...8 -> save_user<slot>)
     var scratch = FileManager.default.temporaryDirectory
     var now: () -> Date = Date.init
+
+    /// Committed folders transferred for `userSlot`: user 1 syncs account + device saves; users 2...8 sync `save_user<N>` only.
+    var activeFolders: [String] {
+        (2...AccountUsersRegistry.maxUsers).contains(userSlot) ? ["save_user\(userSlot)"] : Self.folders
+    }
 
     enum Failure: Error, Equatable {
         case noMacSave, noDeviceSave
@@ -79,16 +85,16 @@ struct SaveTransfer {
         return (effective.path, legacy)
     }
 
-    /// A save folder on the Mac: `save` is DM_SAVE itself, `save_device` sits beside it as DM_SAVE + "_device".
+    /// A save folder on the Mac: `save_device` sits beside `save` as `save + "_device"`; `save` and `save_user<N>` map to `save`.
     static func macPath(_ folder: String, save: URL) -> URL {
-        folder == "save" ? save : URL(fileURLWithPath: save.path + "_device")
+        folder == "save_device" ? URL(fileURLWithPath: save.path + "_device") : save
     }
 
     /// Where a save folder is read from: macSave, or while that is still empty the ~/Library save the app brings across.
     func macSource(_ folder: String) -> URL? {
         let current = Self.macPath(folder, save: macSave)
         if Self.newest(in: current) != nil { return current }
-        if let legacySave, Self.newest(in: Self.macPath("save", save: macSave)) == nil, Self.newest(in: Self.macPath("save_device", save: macSave)) == nil {
+        if let legacySave, userSlot == 1, Self.newest(in: Self.macPath("save", save: macSave)) == nil, Self.newest(in: Self.macPath("save_device", save: macSave)) == nil {
             let old = Self.macPath(folder, save: legacySave)
             if Self.newest(in: old) != nil { return old }
         }
@@ -115,14 +121,14 @@ struct SaveTransfer {
     /// ~/Library one only while nothing is beside the app yet.
     func macLocation() -> MacLocation {
         guard legacySave != nil else { return .standard(macSave) }
-        for f in Self.folders {
+        for f in activeFolders {
             if let source = macSource(f), Self.macPath(f, save: macSave) != source { return .pending(Self.macPath("save", save: legacySave!)) }
         }
         return .library(macSave)
     }
 
     func readMac() -> Contents {
-        Self.folders.reduce(into: Contents()) { c, f in
+        activeFolders.reduce(into: Contents()) { c, f in
             guard let source = macSource(f), let date = Self.newest(in: source) else { return }
             c.folders.append(f)
             c.newest = max(c.newest ?? date, date)
@@ -154,7 +160,7 @@ struct SaveTransfer {
     /// command timed out: that is rethrown.
     private func readDevice(at base: String) throws -> Contents {
         var c = Contents()
-        for f in Self.folders {
+        for f in activeFolders {
             let data: Data
             do { data = try list(base + "/" + f, recurse: true) } catch Failure.timeout { throw Failure.timeout } catch { continue }
             guard let entries = Self.parseListing(data), entries.files > 0 else { continue }
@@ -400,8 +406,13 @@ struct SavesView: View {
         let mac = support.map {
             SaveTransfer.macSave(titleID: game.titleID, appPath: game.appPath, global: resolvedSettings.global, game: override, support: $0, engine: appEngine)
         } ?? SaveTransfer.macSave(titleID: game.titleID, appPath: game.appPath, global: resolvedSettings.global, game: override, engine: appEngine)
+        let activePlayer = resolvedPlayers.active
+        let isDm = appEngine is DmSaveEngine
+        let slot = isDm ? activePlayer.effectiveSlot : 1
+        let effectiveMacSave = isDm ? activePlayer.saveFolder(base: mac.save, engine: appEngine) : mac.save
+        let effectiveLegacy = slot == 1 ? mac.legacy : nil
         let control = devicectl ?? .xcrun(m.devices.xcrun, runner: m.runner)
-        let template = SaveTransfer(titleID: game.titleID, macSave: mac.save, legacySave: mac.legacy, device: "", bundle: "", devicectl: control)
+        let template = SaveTransfer(titleID: game.titleID, macSave: effectiveMacSave, legacySave: effectiveLegacy, device: "", bundle: "", devicectl: control, userSlot: slot)
         let known = m.devices.devices, xcrun = m.devices.xcrun, runner = m.runner
         let list: () -> [AppleDevice] = listDevices ?? (devicectl == nil ? { DeviceTools.devices(xcrun: xcrun, timeout: 10, runner: runner) } : { known })
         let key = "saveTransfer.device." + game.titleID

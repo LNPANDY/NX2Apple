@@ -455,7 +455,11 @@ import Testing
         var runningID: String? = nil
         var config = sandbox.config()
         config.activeRunningGameID = { runningID }
-        let model = ShellHostModel(config: config, savePresenter: presenter)
+        let model = ShellHostModel(
+            config: config,
+            savePresenter: presenter,
+            shellSettings: ShellSettingsStore(defaults: TestDefaults.make("save-archive-roundtrip-shell"))
+        )
         await model.waitForDataChecks()
 
         let pickOutcome = await model.pickSaveImportNow(for: Fixtures.orbit)
@@ -502,6 +506,31 @@ import Testing
         if let exportedURL = presenter.exportedURL {
             #expect(!FileManager.default.fileExists(atPath: exportedURL.path))
         }
+    }
+
+    @Test func secondaryPlayerSlotIsolatesSaveFolderAndCloudArchive() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let slot1 = CloudSaveSyncCheck.saveURL(in: dir, slot: 1)
+        let slot2 = CloudSaveSyncCheck.saveURL(in: dir, slot: 2)
+        #expect(slot1.lastPathComponent == "save")
+        #expect(slot2.lastPathComponent == "save_user2")
+
+        try FileManager.default.createDirectory(at: slot1, withIntermediateDirectories: true)
+        try Data("p1".utf8).write(to: slot1.appendingPathComponent("slot.sav"))
+        try FileManager.default.createDirectory(at: slot2, withIntermediateDirectories: true)
+        try Data("p2-data".utf8).write(to: slot2.appendingPathComponent("slot.sav"))
+
+        let s1 = SaveArchiveService.localSummary(in: dir, slot: 1)
+        let s2 = SaveArchiveService.localSummary(in: dir, slot: 2)
+        #expect(s1.totalBytes == 2)
+        #expect(s2.totalBytes == 7)
+
+        let exportURL = dir.appendingPathComponent("slot2.zip")
+        try SaveArchiveService.exportJKSV(from: dir, titleID: titleID, to: exportURL, slot: 2)
+        let preview = try SaveArchiveService.preview(exportURL, expectedTitleID: titleID)
+        #expect(preview.fileCount == 1 && preview.totalBytes == 7)
     }
 }
 

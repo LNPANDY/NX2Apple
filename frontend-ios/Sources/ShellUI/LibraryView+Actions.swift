@@ -34,6 +34,12 @@ extension LibraryView {
         a.onClearShellCloud = { if !echo() { o.onClearShellCloud() } }
         a.onGlobalPadMapChange = { if !echo() { o.onGlobalPadMapChange($0, $1) } }
         a.onGlobalPadMapReset = { if !echo() { o.onGlobalPadMapReset() } }
+        a.onGlobalKeyMapChange = { if !echo() { o.onGlobalKeyMapChange($0, $1) } }
+        a.onGlobalKeyMapReset = { if !echo() { o.onGlobalKeyMapReset() } }
+        a.onSelectPlayer = { if !echo() { o.onSelectPlayer($0) } }
+        a.onCreatePlayer = { name in echo() ? false : o.onCreatePlayer(name) }
+        a.onRenamePlayer = { slot, name in echo() ? false : o.onRenamePlayer(slot, name) }
+        a.onRemovePlayer = { if !echo() { o.onRemovePlayer($0) } }
         a.onPadMergeChange = { if !echo() { o.onPadMergeChange($0) } }
         a.onRestoreSaveBackup = { if !echo() { o.onRestoreSaveBackup($0) } }
         a.onDeleteGame = { if !echo() { o.onDeleteGame($0, $1) } }
@@ -245,8 +251,24 @@ extension LibraryView {
     func closeShellSettings() { guard !fromSystemEcho else { return }; shellSettingsOpen = false; retention.closed(.shellSettings, sheetStaysOpen: menuPresented); focus.id = settingsOpen ? "set.back" : "lib.shellSettings" }
     func openActivityLog() { guard noteTouch() else { return }; retention.reset(); activityLogOpen = true; focus.id = "act.close" }
     func closeActivityLog() { guard !fromSystemEcho else { return }; activityLogOpen = false; retention.closed(.activityLog, sheetStaysOpen: menuPresented); focus.id = settingsOpen ? "set.back" : "lib.activityLog" }
+    func openPlayers() {
+        guard noteTouch() else { return }
+        returnFocus = focus.id
+        retention.reset()
+        playersOpen = true
+        focus.id = "ply.close"
+    }
+    func closePlayers() {
+        guard !fromSystemEcho else { return }
+        let pushed = playersPushedAsSecondary
+        playersOpen = false
+        if !pushed { retention.closed(.players, sheetStaysOpen: menuPresented) }
+        focus.id = returnFocus ?? (shellSettingsOpen ? "shs.players" : settingsOpen ? "set.back" : "lib.players")
+        focusRefresh &+= 1
+    }
     func selectFromActivityLog(_ id: String) {
         guard !fromSystemEcho else { return }
+        playersOpen = false
         activityLogOpen = false
         shellSettingsOpen = false
         controllersOpen = false
@@ -531,6 +553,44 @@ extension LibraryView {
         // Reset is disabled now: the focus goes to the swap, which is back at its default.
         focus.id = "map.swap.toggle"
     }
+    func keyMappingRows(_ id: String) -> [SettingRow] {
+        if id == ControllersView.mappingID { return KeyMappingRows.global(globalKeyMap) }
+        return games.first { $0.id == id }.map(KeyMappingRows.game) ?? []
+    }
+    func keyMappingTitle(_ id: String) -> String {
+        if id == ControllersView.mappingID { return ShellStrings.text("All games") }
+        return games.first { $0.id == id }?.game.title ?? ""
+    }
+    func openKeyMapping(_ id: String) {
+        guard noteTouch() else { return }
+        returnFocus = focus.id
+        keyMapping = KeyMappingState(gameID: id)
+        focus.id = "kmap.close"
+    }
+    func closeKeyMapping() { guard !fromSystemEcho else { return }; keyMapping = nil; focus.id = returnFocus; focusRefresh &+= 1 }
+    func openKeyRow(_ row: String) {
+        guard noteTouch() else { return }
+        keyMapping?.row = row
+        focus.id = "kmap.opt." + (keyMappingRows(keyMapping?.gameID ?? "").first { $0.id == row }?.value ?? "")
+    }
+    func closeKeyRow() {
+        guard !fromSystemEcho else { return }
+        guard let row = keyMapping?.row else { return }
+        keyMapping?.row = nil
+        focus.id = "kmap.row." + row
+    }
+    func pickKeyValue(_ row: String, _ value: String) {
+        guard noteTouch() else { return }
+        guard let id = keyMapping?.gameID else { return }
+        if id == ControllersView.mappingID { actions.onGlobalKeyMapChange(row, value) } else { actions.onChange(id, row, value) }
+        closeKeyRow()
+    }
+    func resetKeyMapping() {
+        guard noteTouch() else { return }
+        guard let id = keyMapping?.gameID else { return }
+        if id == ControllersView.mappingID { actions.onGlobalKeyMapReset() } else { actions.onChange(id, KeyMappingRows.resetID, "") }
+        focus.id = "kmap.close"
+    }
     func openButtonTest() { guard noteTouch() else { return }; buttonTestOpen = true; focus.id = "test.close"; actions.onButtonTest(true) }
     func closeButtonTest() {
         guard buttonTestOpen else { return }
@@ -546,10 +606,18 @@ extension LibraryView {
             padMapping = nil
             focus.id = returnFocus
             focusRefresh &+= 1
+        } else if keyMapping != nil {
+            keyMapping = nil
+            focus.id = returnFocus
+            focusRefresh &+= 1
         } else if buttonTestOpen {
             buttonTestOpen = false
             actions.onButtonTest(false)
             focus.id = "ctl.test"
+            focusRefresh &+= 1
+        } else if playersPushedAsSecondary {
+            playersOpen = false
+            focus.id = returnFocus ?? (shellSettingsOpen ? "shs.players" : settingsOpen ? "set.back" : "lib.players")
             focusRefresh &+= 1
         } else if let request = choice {
             choice = nil
@@ -590,6 +658,8 @@ extension LibraryView {
         else if buttonTestOpen { closeButtonTest() }
         else if padMapping?.row != nil { closePadRow() }
         else if padMapping != nil { closePadMapping() }
+        else if keyMapping?.row != nil { closeKeyRow() }
+        else if keyMapping != nil { closeKeyMapping() }
         else if choice != nil { closeChoice() }
         else if let touchLayout {
             if touchLayout.held { touchLayout.putDown() }
@@ -603,6 +673,7 @@ extension LibraryView {
         else if restoreBackupGameID != nil { closeRestoreBackup() }
         else if homeScreenGameID != nil { closeHomeScreen() }
         else if deleteGameID != nil { closeDelete() }
+        else if playersOpen { closePlayers() }
         else if activityLogOpen { closeActivityLog() }
         else if controllersOpen { controllersOpen = false; retention.closed(.controllers, sheetStaysOpen: menuPresented); focus.id = settingsOpen ? "set.back" : "lib.controllers" }
         else if shellSettingsOpen { closeShellSettings() }
@@ -694,9 +765,11 @@ extension LibraryView {
         if activeCoverCrop != nil { return .coverCrop }
         if buttonTestOpen { return .buttonTest }
         if padMapping != nil { return .padMapping }
+        if keyMapping != nil { return .keyMapping }
         if choice != nil { return .choice }
         if touchLayout != nil { return .touchLayout }
         if cheatsGameID != nil { return .cheats }
+        if playersOpen { return .players }
         if activityLogOpen { return .activityLog }
         if controllersOpen { return .controllers }
         if shellSettingsOpen { return .shellSettings }
@@ -757,6 +830,7 @@ extension LibraryView {
         if activeCoverCrop != nil { return "crp.done" }
         if buttonTestOpen { return "test.close" }
         if let padMapping { return padMapping.row == nil ? "map.close" : "map.back" }
+        if let keyMapping { return keyMapping.row == nil ? "kmap.close" : "kmap.back" }
         if let choice { return "pick." + choice.row.value }
         if touchLayout != nil { return activeTargets.contains { $0.id == "lay.done" } ? "lay.done" : "lay.back" }
         if helpGameID != nil { return "help.done" }
@@ -765,6 +839,7 @@ extension LibraryView {
         if restoreBackupGameID != nil { return "rst.cancel" }
         if homeScreenGameID != nil { return "hsc.save" }
         if deleteGameID != nil { return "del.cancel" }
+        if playersOpen { return "ply.close" }
         if activityLogOpen { return "act.close" }
         if controllersOpen { return "ctl.close" }
         if shellSettingsOpen { return "shs.close" }

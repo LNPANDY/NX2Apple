@@ -3,25 +3,30 @@ import SwiftUI
 /// Connected controllers with their player and battery, and the buttons the shell listens to.
 public struct ControllersView: View {
     @Environment(\.shellOpenPadMapping) private var openMapping
+    @Environment(\.shellOpenKeyMapping) private var openKeyMapping
     @Environment(\.shellOpenButtonTest) private var openTest
     @Environment(\.shellNativeBars) private var nativeBars
     /// The ID the shell's own button mapping goes by where a game's ID would.
     public static let mappingID = "global-pad"
     public var padMap: PadMap
+    public var keyMap: KeyMap
     public var padMerge: Bool
     public var onPadMergeChange: (Bool) -> Void
     @Environment(\.shellFocus) private var focus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var revision = 0
     public var controllers: [ControllerInfo]
     public var onBack: () -> Void
     public var canOpenHomeButtonSettings: Bool
     public var onOpenHomeButtonSettings: () -> Void
     public var store: ShellSettingsStore
     public init(controllers: [ControllerInfo], onBack: @escaping () -> Void = {}, padMap: PadMap = PadMap(),
+                keyMap: KeyMap = KeyMap(),
                 padMerge: Bool = false, onPadMergeChange: @escaping (Bool) -> Void = { _ in },
                 canOpenHomeButtonSettings: Bool = false, onOpenHomeButtonSettings: @escaping () -> Void = {},
                 store: ShellSettingsStore = .current) {
         self.padMap = padMap
+        self.keyMap = keyMap
         self.padMerge = padMerge
         self.onPadMergeChange = onPadMergeChange
         self.controllers = controllers
@@ -31,6 +36,7 @@ public struct ControllersView: View {
         self.store = store
     }
     public var body: some View {
+        let _ = revision
         ScrollViewReader { proxy in
             Form {
                 if !nativeBars {
@@ -82,6 +88,14 @@ public struct ControllersView: View {
                     }
                     .accessibilityIdentifier("padMapping.open")
                     .shellTarget("ctl.mapping") { openMapping?(Self.mappingID) }
+                    Button { openKeyMapping?(Self.mappingID) } label: {
+                        actionLabel(ShellStrings.text("Keyboard mapping"),
+                                    note: ShellStrings.text("What each keyboard key sends in games."),
+                                    symbol: "keyboard",
+                                    value: KeyMappingRows.summary(KeyMappingRows.global(keyMap)))
+                    }
+                    .accessibilityIdentifier("keyMapping.open")
+                    .shellTarget("ctl.keyMapping") { openKeyMapping?(Self.mappingID) }
                     Button { openTest?() } label: {
                         actionLabel(ShellStrings.text("Button test"),
                                     note: ShellStrings.text("See each button light up as you press it."),
@@ -91,6 +105,50 @@ public struct ControllersView: View {
                     .shellTarget("ctl.test") { openTest?() }
                 } header: {
                     Text(ShellStrings.text("Buttons"))
+                }
+
+                Section {
+                    Picker(selection: Binding(get: { store.stickDeadzoneLeft }, set: { store.storeStickDeadzoneLeft($0); revision += 1 })) {
+                        ForEach(ShellSettingsStore.stickDeadzoneOptions, id: \.self) { option in
+                            Text(deadzoneLabel(option)).tag(option)
+                        }
+                    } label: {
+                        Label(ShellStrings.text("Left stick deadzone"), systemImage: "l.joystick")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .accessibilityIdentifier("controllers.deadzoneLeft")
+
+                    Picker(selection: Binding(get: { store.stickDeadzoneRight }, set: { store.storeStickDeadzoneRight($0); revision += 1 })) {
+                        ForEach(ShellSettingsStore.stickDeadzoneOptions, id: \.self) { option in
+                            Text(deadzoneLabel(option)).tag(option)
+                        }
+                    } label: {
+                        Label(ShellStrings.text("Right stick deadzone"), systemImage: "r.joystick")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .accessibilityIdentifier("controllers.deadzoneRight")
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(ShellStrings.text("Rumble strength"), systemImage: "waveform.path")
+                                .labelStyle(SettingsRowLabelStyle())
+                            Spacer()
+                            Text(rumbleLabel(store.rumbleGain))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(
+                            value: Binding(get: { store.rumbleGain }, set: { store.storeRumbleGain($0); revision += 1 }),
+                            in: ShellSettingsStore.rumbleGainRange,
+                            step: 0.5
+                        )
+                        .accessibilityIdentifier("controllers.rumbleGain")
+                    }
+                    .padding(.vertical, 2)
+                } header: {
+                    Text(ShellStrings.text("Sticks and rumble"))
+                } footer: {
+                    Text(ShellStrings.text("Used by games that have no choice of their own."))
                 }
 
                 TouchControlsSection(
@@ -153,6 +211,16 @@ public struct ControllersView: View {
         }
         .tint(ShellPalette.cream)
         .foregroundStyle(.primary).preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in revision += 1 }
+    }
+
+    private func deadzoneLabel(_ option: String) -> String {
+        option == "default" ? ShellStrings.text("Default") : "\(option)%"
+    }
+
+    private func rumbleLabel(_ gain: Double) -> String {
+        if gain < 0.05 { return ShellStrings.text("Off") }
+        return String(format: "%.1fx", gain)
     }
 
     private func actionLabel(_ title: String, note: String, symbol: String, value: String = "") -> some View {

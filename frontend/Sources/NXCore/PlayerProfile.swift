@@ -2,19 +2,34 @@ import Foundation
 
 /// A player of this Mac: each one keeps their own saves, so one player's progress never overwrites another's.
 ///
-/// The engine has a single Switch user (dm/host/hle_account.c), so a player is not a Switch account: it is a save folder.
-/// The launcher's Play hands the game a `DM_SAVE` of the player's own (dm/mac/launcher.c keeps a `DM_SAVE` that is already set).
-/// The default player has no environment at all: its saves stay where they always were, so nothing moves for anyone who never
-/// adds a second player.
+/// For `DmSaveEngine` (nxnative), players map directly onto upstream Horizon local accounts (`DM_USER=1..8` and
+/// `<DM_SAVE>.users`): slot 1 keeps `<DM_SAVE>` and `save.dmsync`, while slots 2...8 use `<DM_SAVE>_user<slot>` and
+/// `save_user<slot>.dmsync` with independent cloud sync. Non-`DmSaveEngine` engines (such as `nxkit`) keep per-player
+/// isolated folders under `<parent>/profiles/<id>/<baseName>`.
 package struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
     package static let defaultID = "default"
+    package static let maxPlayers = AccountUsersRegistry.maxUsers
 
-    package var id: String     // the folder name, fixed when the player is created: renaming keeps the saves
+    package var id: String     // stable profile identifier
     package var name: String
+    /// Stable 1-based Switch user slot (`1...8`). Optional for lossless decoding of legacy `players.list` JSON.
+    package var slot: Int?
 
-    package init(id: String, name: String) { self.id = id; self.name = name }
+    package init(id: String, name: String, slot: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.slot = id == Self.defaultID ? 1 : slot
+    }
 
     package var isDefault: Bool { id == Self.defaultID }
+
+    /// Effective 1-based user slot (`1...8`). Default player is always slot 1; legacy non-default profiles default to slot 2
+    /// until assigned a unique slot by `PlayerProfileStore`.
+    package var effectiveSlot: Int {
+        if isDefault { return 1 }
+        if let slot, (2...Self.maxPlayers).contains(slot) { return slot }
+        return 2
+    }
 
     /// A folder name for a new player: lowercase letters, digits and dashes from the name, made unique among `taken`.
     package static func slug(for name: String, taken: Set<String>) -> String {
@@ -31,30 +46,48 @@ package struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
         return candidate
     }
 
-    /// The player's save folder beside the game's usual one: `<parent>/profiles/<id>/<name>`. For `~/Library/Application
-    /// Support/nxnative/<title ID>/save` that is `…/<title ID>/profiles/<id>/save`, for a library folder's `save/<title ID>` it is
-    /// `save/profiles/<id>/<title ID>`. The host puts `.work`, `.new` and `_device` beside it (dm/host/hle_fs.c), all inside the
-    /// player's folder. The default player keeps `base`.
-    package func saveFolder(base: URL) -> URL {
+    /// Legacy isolated save folder beside the game's usual one: `<parent>/profiles/<id>/<name>`.
+    /// Still used by non-`DmSaveEngine` engines (like `nxkit`) and as the migration source for `DmSaveEngine`.
+    package func legacySaveFolder(base: URL) -> URL {
         guard !isDefault else { return base }
         return base.deletingLastPathComponent().appendingPathComponent("profiles").appendingPathComponent(id)
             .appendingPathComponent(base.lastPathComponent)
     }
 
-    /// What Play adds to the game's environment for this player, given the game's usual save folder (SaveTransfer.macSave):
-    /// - `DM_SAVE`: the player's folder.
-    /// - `DM_PSO_USER`: the game's shared `pso_user.tsv` (nvn_mtl.m puts it beside `DM_SAVE` otherwise), so what the game learned
-    ///   about its shaders is not learned again for each player.
-    /// - `DM_SAVE_SYNC=0`: cloud saves keep one save per game (dm/host/save_sync.c), which is the default player's. Another player
-    ///   syncing to it would overwrite that save, the very thing players are for.
-    /// A key already in `existing` (a launch option, an env file read by the launcher) is left to it, except `DM_SAVE`.
-    /// `engine` names the keys (SaveEngine): an app nxkit built gets `NXKIT_SAVE`, `NXKIT_SAVE_SYNC=0`, and plays as the game's
-    /// user 1 under the player's name (`NXKIT_USER`, `NXKIT_NICK`), the default player too once renamed.
+    /// The player's committed save folder for `engine`.
+    /// - `DmSaveEngine`: `<base>` for slot 1, `<base>_user<slot>` for slots 2...8 (`dm_account_save_dir`).
+    /// - Other engines: `<base>` for default, `<parent>/profiles/<id>/<name>` for non-default.
+    package func saveFolder(base: URL, engine: any SaveEngine = DmSaveEngine()) -> URL {
+        guard !isDefault else { return base }
+        if engine is DmSaveEngine {
+            return AccountUsersRegistry.saveFolder(base: base, slot: effectiveSlot)
+        }
+        return legacySaveFolder(base: base)
+    }
+
+    /// What Play adds to the game's environment for this player, given the game's usual root save folder.
+    /// - `DmSaveEngine`: keeps `DM_SAVE` at the game's root save path and enables native multi-user cloud sync
+    ///   (`save_user<slot>.dmsync`), passing `DM_USER=<slot>` for slots 2...8 and `DM_NICK` for a renamed slot 1.
+    /// - Other engines (`nxkit`, etc.): keeps legacy per-player `saveKey` override, `psoUserKey`, and `syncKey=0`.
     package func environment(base: URL, existing: [String: String] = [:], engine: any SaveEngine = DmSaveEngine()) -> [String: String] {
         guard engine.managesSavesInLauncher else { return [:] }
+        if engine is DmSaveEngine {
+            var env: [String: String] = [:]
+            if isDefault {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, AccountUsersRegistry.isValidNickname(trimmed), existing["DM_NICK"] == nil {
+                    env["DM_NICK"] = trimmed
+                }
+            } else {
+                if existing["DM_USER"] == nil {
+                    env["DM_USER"] = String(effectiveSlot)
+                }
+            }
+            return env
+        }
         var env = engine.playerEnvironment(name: name)
         guard !isDefault else { return name.isEmpty ? [:] : env }
-        env[engine.saveKey] = saveFolder(base: base).path
+        env[engine.saveKey] = legacySaveFolder(base: base).path
         if let key = engine.psoUserKey, existing[key] == nil {
             env[key] = base.deletingLastPathComponent().appendingPathComponent("pso_user.tsv").path
         }

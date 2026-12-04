@@ -11,6 +11,8 @@ public struct GameDetailView: View {
     public var showsHeader: Bool
     /// The parent Form owns scrolling, section backgrounds and separators.
     public var nativeSections: Bool
+    /// Display name of the currently active player profile, shown in the Saves section when supplied.
+    public var activePlayerName: String?
     @Environment(\.shellAskDelete) private var askDelete
     @Environment(\.shellAskRestoreBackup) private var askRestoreBackup
     @Environment(\.shellAskSaveImport) private var askSaveImport
@@ -18,6 +20,7 @@ public struct GameDetailView: View {
     @Environment(\.shellAskHomeScreen) private var askHomeScreen
     @Environment(\.shellAskChangeCover) private var askChangeCover
     @Environment(\.shellOpenCheats) private var openCheats
+    @Environment(\.shellOpenPlayers) private var openPlayers
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private enum LocalSheet: Identifiable {
         case restoreBackup
@@ -37,12 +40,13 @@ public struct GameDetailView: View {
     @State private var saveOpBusy = false
     @State private var saveImportCommitting = false
     @State private var localSaveFeedback: String?
-    public init(detail: GameDetail, actions: ShellActions = ShellActions(), showsPrimaryAction: Bool = true, showsHeader: Bool = true, nativeSections: Bool = false) {
+    public init(detail: GameDetail, actions: ShellActions = ShellActions(), showsPrimaryAction: Bool = true, showsHeader: Bool = true, nativeSections: Bool = false, activePlayerName: String? = nil) {
         self.detail = detail
         self.actions = actions
         self.showsPrimaryAction = showsPrimaryAction
         self.showsHeader = showsHeader
         self.nativeSections = nativeSections
+        self.activePlayerName = activePlayerName
     }
     private var sectionRowIDs: [[String]] {
         detail.sections.map { $0.rows.map(\.id) }
@@ -158,10 +162,13 @@ public struct GameDetailView: View {
         }
         ForEach(detail.sections) { section in
             group(section.title) {
-                // The button mapping is one row here and opens a card of its own, as a long choice list does.
+                // The button and keyboard mappings are single rows here and open cards of their own.
                 if section.id == PadMappingRows.sectionID {
                     PadMappingEntryRow(gameID: detail.id, rows: section.rows, targetID: "set.row.padMapping")
                         .id("set.row.padMapping")
+                } else if section.id == KeyMappingRows.sectionID {
+                    KeyMappingEntryRow(gameID: detail.id, rows: section.rows, targetID: "set.row.keyMapping")
+                        .id("set.row.keyMapping")
                 } else {
                     ForEach(section.rows) { row in
                         // Equatable on its row: a change re-renders the changed row only, not every row of the game.
@@ -194,6 +201,33 @@ public struct GameDetailView: View {
         }
         if actions.supportsSaves {
             group(ShellStrings.text("Saves")) {
+                if let player = activePlayerName, !player.isEmpty {
+                    if let openPlayers {
+                        Button(action: openPlayers) {
+                            HStack(spacing: 10) {
+                                Label(ShellStrings.text("Player"), systemImage: "person.crop.circle")
+                                    .labelStyle(SettingsRowLabelStyle())
+                                Spacer(minLength: 8)
+                                Text(player)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("set.save.player")
+                        .shellTarget("set.save.player", action: openPlayers)
+                        divider
+                    } else {
+                        LabeledContent(ShellStrings.text("Player"), value: player)
+                            .accessibilityIdentifier("set.save.player")
+                        divider
+                    }
+                }
                 SourceRow(symbol: "archivebox",
                           title: detail.hasLocalSave ? ShellStrings.text("Saved on this device") : ShellStrings.text("No local save yet"),
                           note: saveRowNote) {
@@ -528,7 +562,7 @@ public struct GameDetailView: View {
     static func focusRowID(for targetID: String) -> String {
         switch targetID {
         case "set.appdata": "set.data"
-        case "set.save.import", "set.save.export": "set.save"
+        case "set.save.player", "set.save.import", "set.save.export": "set.save"
         case "set.cloud.shell", "set.cloud.off": "set.cloud"
         case "set.cover.reset": "set.cover"
         default: targetID
@@ -539,7 +573,7 @@ public struct GameDetailView: View {
     /// `ForEach(section.rows)` cells are keyed by `SettingRow.id` (`DM_*`), while static rows carry explicit `.id("set.*")`.
     static func scrollRowID(for targetID: String) -> String {
         let canonical = focusRowID(for: targetID)
-        if canonical.hasPrefix("set.row.") && canonical != "set.row.padMapping" {
+        if canonical.hasPrefix("set.row.") && canonical != "set.row.padMapping" && canonical != "set.row.keyMapping" {
             return String(canonical.dropFirst("set.row.".count))
         }
         return canonical
@@ -562,6 +596,8 @@ public struct GameDetailView: View {
         for section in detail.sections {
             if section.id == PadMappingRows.sectionID {
                 ids.append("set.row.padMapping")
+            } else if section.id == KeyMappingRows.sectionID {
+                ids.append("set.row.keyMapping")
             } else {
                 for row in section.rows where row.enabled {
                     ids.append(rowTargetID(row.id))
