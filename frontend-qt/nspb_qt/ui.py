@@ -2391,6 +2391,31 @@ class MainWindow(QMainWindow):
         self.step1_reveal_btn.hide()
         rs1_lay.addWidget(self.step1_reveal_btn)
         grp.add_row(r_s1)
+
+        # Optional custom Bundle ID row below Step 1 (shared app mode only, #1794)
+        self.bundle_id_container = QWidget()
+        bid_outer = QVBoxLayout(self.bundle_id_container)
+        bid_outer.setContentsMargins(42, 0, 18, 12)
+        bid_outer.setSpacing(4)
+        bid_row = QHBoxLayout()
+        bid_row.setContentsMargins(0, 0, 0, 0)
+        bid_row.setSpacing(10)
+        self.bundle_id_lbl = QLabel(self.m.t('shell.bundleIDLabel'))
+        self.bundle_id_lbl.setObjectName('muted')
+        self.bundle_id_edit = QLineEdit()
+        self.bundle_id_edit.setObjectName('mono')
+        self.bundle_id_edit.setPlaceholderText('org.nxnative.shell')
+        self.bundle_id_edit.setClearButtonEnabled(True)
+        self.bundle_id_edit.setText(getattr(self.m, 'export_bundle_id', ''))
+        self.bundle_id_edit.textChanged.connect(self._on_export_bundle_id_changed)
+        bid_row.addWidget(self.bundle_id_lbl)
+        bid_row.addWidget(self.bundle_id_edit, 1)
+        bid_outer.addLayout(bid_row)
+        self.bundle_id_note = QLabel(self.m.t('shell.bundleIDNote'))
+        self.bundle_id_note.setObjectName('muted')
+        self.bundle_id_note.setWordWrap(True)
+        bid_outer.addWidget(self.bundle_id_note)
+        grp.add_row(self.bundle_id_container)
         grp.add_divider()
 
         # Step 2: Install with your own tool (AltStore / SideStore)
@@ -2511,6 +2536,13 @@ class MainWindow(QMainWindow):
             self.m.separate_romfs = bool(checked)
         self._refresh_install_card()
 
+    def _on_export_bundle_id_changed(self, text: str) -> None:
+        if hasattr(self.m, 'set_export_bundle_id'):
+            self.m.set_export_bundle_id(text)
+        else:
+            self.m.export_bundle_id = str(text or '').strip()
+        self._refresh_install_card()
+
     def _refresh_install_card(self) -> None:
         self.install_group.set_title(self.m.t('dev.section'))
         self.ipa_kind_title.setText(self.m.t('shell.ipaKind'))
@@ -2568,6 +2600,26 @@ class MainWindow(QMainWindow):
         self.step1_reveal_btn.setText(self.m.t('shell.showInFinder'))
         self.step1_reveal_btn.setToolTip(self.m.t('msg.ipaAt', ipa_p) if has_ipa else '')
         self.step1_reveal_btn.setVisible(has_ipa)
+        show_bid = not one and not fw
+        self.bundle_id_container.setVisible(show_bid)
+        self.bundle_id_lbl.setText(self.m.t('shell.bundleIDLabel'))
+        stored_bid = str(getattr(self.m, 'export_bundle_id', '') or '')
+        if self.bundle_id_edit.text().strip() != stored_bid:
+            self.bundle_id_edit.blockSignals(True)
+            self.bundle_id_edit.setText(stored_bid)
+            self.bundle_id_edit.blockSignals(False)
+        self.bundle_id_edit.setEnabled(not self.m.running)
+        bid_invalid = (
+            show_bid
+            and hasattr(self.m, 'has_invalid_export_bundle_id')
+            and bool(self.m.has_invalid_export_bundle_id())
+        )
+        if bid_invalid:
+            self.bundle_id_note.setText(self.m.t('shell.invalidBundleID'))
+            self.bundle_id_note.setStyleSheet(f'color: {style.DANGER};')
+        else:
+            self.bundle_id_note.setText(self.m.t('shell.bundleIDNote'))
+            self.bundle_id_note.setStyleSheet('')
         self.step2_title.setText('②  ' + self.m.t('shell.frameworkStep2Title' if fw else 'shell.step2Title'))
         s2_sub_key = (
             ('shell.oneGameSeparateStep2Sub' if sep_on else 'shell.oneGameStep2Sub')

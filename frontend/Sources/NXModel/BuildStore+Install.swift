@@ -23,6 +23,10 @@ import NXCore
     var exportFramework: Bool { get }
     /// Standalone `.framework` export explicitly skips codesigning (for sideloading / on-device signing).
     var exportFrameworkUnsigned: Bool { get }
+    /// Optional custom bundle ID used for unsigned shared-shell IPA export (empty uses default).
+    var exportBundleID: String { get }
+    /// True when `exportBundleID` is non-empty and not a valid reverse-domain identifier.
+    var hasInvalidExportBundleID: Bool { get }
     /// The folder the game data is copied to (a drive), empty when none is chosen.
     var driveFolder: String { get set }
     var xcrun: String { get }
@@ -46,6 +50,11 @@ extension InstallTarget {
     package var checked: Bool { false }
     package var exportFramework: Bool { false }
     package var exportFrameworkUnsigned: Bool { false }
+    package var exportBundleID: String { "" }
+    package var hasInvalidExportBundleID: Bool {
+        let trimmed = ShellInstall.normalizeCustomBundleID(exportBundleID)
+        return !trimmed.isEmpty && !ShellInstall.isValidBundleID(trimmed)
+    }
     /// Single source of truth for the team used by standalone `.framework` export and displayed in `InstallCard`.
     /// Empty means export unsigned.
     package var effectiveFrameworkSigningTeam: String {
@@ -80,6 +89,7 @@ extension BuildStore {
     func makeInstaller(respectSkipMode: Bool = true) -> ShellInstaller {
         let python = resolveBuildPython()
         var installer = ShellInstaller(xcrun: devices.xcrun, repo: repo.path, python: python, root: shellRoot, device: devices.installDevice, team: devices.signingTeam)
+        installer.exportBundleID = devices.exportBundleID
         installer.deviceName = devices.deviceName(devices.installDevice)
         installer.defaults = defaults
         installer.lang = localizer.lang

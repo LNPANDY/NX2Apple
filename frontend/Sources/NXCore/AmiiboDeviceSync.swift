@@ -77,13 +77,18 @@ package enum AmiiboDeviceSync {
 
     /// Matches target iOS app containers for `titleID`:
     /// 1. Standalone app (`org.nxnative.<tid_lower>` or `org.nxnative.<tid_lower>.*`) -> `Documents/amiibo/<file>.bin`
-    /// 2. Shared shell (`org.nxnative.shell` / `org.nxnative.shell.*`) -> `Documents/games/<TITLE_ID>/amiibo/<file>.bin`
+    /// 2. Shared shell (`org.nxnative.shell` / `org.nxnative.shell.*` or valid `extraShellBundleIDs`) -> `Documents/games/<TITLE_ID>/amiibo/<file>.bin`
     /// When both are installed on the device, both targets are returned (standalone first, then shared shell).
-    package static func matchTargets(in apps: [InstalledApp], titleID: String) -> [TargetApp] {
+    package static func matchTargets(
+        in apps: [InstalledApp],
+        titleID: String,
+        extraShellBundleIDs: [String] = []
+    ) -> [TargetApp] {
         let tidLower = titleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let standaloneExact = "org.nxnative.\(tidLower)"
         let standalonePrefix = standaloneExact + "."
         let shellPrefix = ShellInstall.shellBundlePrefix.lowercased()
+        let customShells = extraShellBundleIDs.map(ShellInstall.normalizeCustomBundleID).filter(ShellInstall.isValidBundleID)
 
         var standalone: [TargetApp] = []
         var shared: [TargetApp] = []
@@ -95,7 +100,9 @@ package enum AmiiboDeviceSync {
                 if seen.insert(app.bundle).inserted {
                     standalone.append(TargetApp(bundleID: app.bundle, name: app.name, kind: .standalone))
                 }
-            } else if lower == shellPrefix || lower.hasPrefix(shellPrefix + ".") {
+            } else if lower == shellPrefix
+                        || lower.hasPrefix(shellPrefix + ".")
+                        || customShells.contains(where: { ShellInstall.bundleMatchesPrefix(app.bundle, prefix: $0) }) {
                 if seen.insert(app.bundle).inserted {
                     shared.append(TargetApp(bundleID: app.bundle, name: app.name, kind: .sharedShell))
                 }
@@ -129,6 +136,7 @@ package enum AmiiboDeviceSync {
         files: AmiiboFiles,
         device: String,
         devicectl: DeviceControl,
+        extraShellBundleIDs: [String] = [],
         scratch: URL = FileManager.default.temporaryDirectory,
         onProgress: ((Int, Int) -> Void)? = nil
     ) throws -> SyncOutcome {
@@ -147,7 +155,7 @@ package enum AmiiboDeviceSync {
             throw SyncError.appListFailed(lastNonEmptyLine(listResult.output, fallback: "devicectl"))
         }
 
-        let targets = matchTargets(in: apps, titleID: files.titleID)
+        let targets = matchTargets(in: apps, titleID: files.titleID, extraShellBundleIDs: extraShellBundleIDs)
         guard !targets.isEmpty else { throw SyncError.noTargetApp }
 
         let totalSteps = targets.count * local.count

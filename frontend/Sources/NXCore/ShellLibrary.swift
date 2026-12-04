@@ -10,8 +10,11 @@ package struct ShellLibrary: Codable, Equatable {
         package init(titleID: String, name: String, framework: String) { self.titleID = titleID; self.name = name; self.framework = framework }
     }
 
-    package init(bundleID: String = ShellLibrary.defaultBundleID, team: String = "", games: [Game] = []) {
-        self.bundleID = bundleID; self.team = team; self.games = games
+    package init(bundleID: String = ShellLibrary.defaultBundleID, team: String = "", games: [Game] = [], exportBundleID: String? = nil) {
+        self.bundleID = bundleID
+        self.team = team
+        self.games = games
+        self.exportBundleID = exportBundleID
     }
 
     package static let defaultBundleID = "org.nxnative.shell"
@@ -19,6 +22,8 @@ package struct ShellLibrary: Codable, Equatable {
     package var bundleID = ShellLibrary.defaultBundleID
     package var team = ""
     package var games: [Game] = []
+    /// Optional custom bundle ID used for unsigned IPA export without overwriting the direct-install `bundleID`.
+    package var exportBundleID: String? = nil
 
     /// The identifier a team falls back to when `org.nxnative.shell` is registered to another team (the same per-team variant the
     /// per-game install uses). Once stored in shell.json it stays: the app's Documents (game data, saves) belong to the identifier.

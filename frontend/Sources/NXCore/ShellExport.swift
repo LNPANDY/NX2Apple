@@ -126,7 +126,8 @@ extension ShellInstaller {
 
     /// Steps 3 and 4 of the install, which the export shares: the library with this game, and the shell's project.
     /// Exactly one of `failure` and (`library`, `env`) is set. `notes` name the games left out because their framework is incomplete.
-    func prepareShell(framework: String, titleID: String, name: String)
+    func prepareShell(framework: String, titleID: String, name: String,
+                      bundleIDOverride: String? = nil, recordExportBundleID: Bool = false)
         -> (library: ShellLibrary?, env: [String: String]?, failure: Outcome?, notes: [String]) {
         // 3: the library
         ShellInstall.sweepDiscarded(in: ShellInstall.frameworksMirror(root: root))
@@ -156,6 +157,17 @@ extension ShellInstaller {
         }
         var library = ShellLibrary.load(root: root)
         if !team.isEmpty { library.team = team }   // the export has no team: keep the one an install stored
+        if recordExportBundleID {
+            let trimmedOverride = bundleIDOverride.map(ShellInstall.normalizeCustomBundleID) ?? ""
+            library.exportBundleID = trimmedOverride.isEmpty ? nil : trimmedOverride
+        }
+        let effectiveBundleID: String = {
+            if let override = bundleIDOverride {
+                let trimmed = ShellInstall.normalizeCustomBundleID(override)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            return library.bundleID
+        }()
         library.add(.init(titleID: titleID, name: name, framework: framework))
         replaced = mirrorFrameworks(&library)
         library.dropMissing()
@@ -187,7 +199,7 @@ extension ShellInstaller {
             return (nil, nil, Outcome(ok: false, message: fmt("shell.projectFailed", "no frontend-ios Swift package (Package.swift) in " + looked)), [])
         }
         let engineRoot = EngineLayout.root(repo)
-        var env = ShellInstall.projectEnvironment(root: root, frameworks: library.games.map(\.framework), bundleID: library.bundleID,
+        var env = ShellInstall.projectEnvironment(root: root, frameworks: library.games.map(\.framework), bundleID: effectiveBundleID,
                                                   team: team, python: python, path: toolPath, home: NSHomeDirectory(), user: NSUserName(),
                                                   tmp: NSTemporaryDirectory(), package: package, engine: engineRoot)
         env.merge(BundledTools.environment(for: python)) { $1 }
@@ -212,14 +224,21 @@ extension ShellInstaller {
     /// The export: the library and the project, the unsigned build, the entitlements, the IPA. Needs no device and no team.
     package func export(framework: String, titleID: String, name: String) -> Outcome {
         let fm = FileManager.default
+        let customBundleID = ShellInstall.normalizeCustomBundleID(exportBundleID)
+        if !customBundleID.isEmpty, !ShellInstall.isValidBundleID(customBundleID) {
+            return Outcome(ok: false, message: t("shell.invalidBundleID"))
+        }
         guard fm.fileExists(atPath: framework) else { return missingFramework(framework, name: name) }
-        let prepared = prepareShell(framework: framework, titleID: titleID, name: name)
+        let prepared = prepareShell(framework: framework, titleID: titleID, name: name,
+                                    bundleIDOverride: customBundleID.isEmpty ? nil : customBundleID,
+                                    recordExportBundleID: true)
         guard let library = prepared.library else { return prepared.failure! }
+        let effectiveBundleID = customBundleID.isEmpty ? library.bundleID : customBundleID
 
         // The unsigned build, in the export's own derived data
         let buildName = t("shell.exportBuildStage")
         begin(Self.exportBuildStageID, buildName)
-        let built = run(ShellInstall.exportBuildCommand(xcrun: xcrun, root: root, bundleID: library.bundleID), env: nil, label: buildName,
+        let built = run(ShellInstall.exportBuildCommand(xcrun: xcrun, root: root, bundleID: effectiveBundleID), env: nil, label: buildName,
                         stageID: Self.exportBuildStageID, step: BuildProgress.xcodeStep)
         if built.status != 0 {
             let why = built.lastError ?? fmt("msg.exitCode", built.status)
@@ -232,12 +251,12 @@ extension ShellInstaller {
             return Outcome(ok: false, message: fmt("dev.noProject", app))
         }
         end(Self.exportBuildStageID, buildName, ok: true)
-        return packExport(app: URL(fileURLWithPath: app), library: library, notes: prepared.notes)
+        return packExport(app: URL(fileURLWithPath: app), library: library, notes: prepared.notes, bundleIDOverride: effectiveBundleID)
     }
 
     /// Stage and zip Payload/<app>.app. Signing can add _CodeSignature/ and CodeResources, so reserve two ZIP32 entries.
     func packExport(app: URL, library: ShellLibrary, notes: [String] = [], entryLimit: Int = ShellExport.entryLimit,
-                    hardLimit: Int = ShellExport.entryLimit) -> Outcome {
+                    hardLimit: Int = ShellExport.entryLimit, bundleIDOverride: String? = nil) -> Outcome {
         let fm = FileManager.default
         let packName = t("shell.exportPackStage")
         begin(Self.exportPackStageID, packName)
@@ -289,7 +308,8 @@ extension ShellInstaller {
         }
         try? fm.removeItem(atPath: ShellInstall.exportFolder(root: root) + "/external-msl.json")
         end(Self.exportPackStageID, packName, ok: true)
-        var outcome = Outcome(ok: true, message: ([fmt("shell.exportDone", ipa)] + notes).joined(separator: "\n"), bundleID: library.bundleID)
+        let resolvedBundleID = bundleIDOverride ?? library.bundleID
+        var outcome = Outcome(ok: true, message: ([fmt("shell.exportDone", ipa)] + notes).joined(separator: "\n"), bundleID: resolvedBundleID)
         outcome.ipaPath = ipa
         return outcome
     }
@@ -313,7 +333,9 @@ extension ShellInstaller {
                 unread.dataFailure = .noAppList
                 return unread
             }
-            let found = ShellInstall.shellApps(in: apps)
+            let library = ShellLibrary.load(root: root)
+            let extraBundleIDs = [exportBundleID, library.exportBundleID ?? "", library.bundleID]
+            let found = ShellInstall.shellApps(in: apps, extraBundleIDs: extraBundleIDs)
             guard let first = found.first else {
                 var none = Outcome(ok: false, message: t("shell.sendNoApp"))
                 none.dataFailure = .appNotFound

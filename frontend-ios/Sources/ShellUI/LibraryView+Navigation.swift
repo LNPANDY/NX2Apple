@@ -267,6 +267,7 @@ extension LibraryView {
                 }
                 if retention.draws(.shellSettings, open: shellSettingsOpen) {
                     ShellSettingsView(actions: menuActions, sideloadCertificate: sideloadCertificate,
+                                      bundleIDMismatch: bundleIDMismatch,
                                       onOpenActivityLog: { shellSettingsOpen = false; openActivityLog() }, onClose: closeShellSettings,
                                       onModalPresentedChange: { childModalPresented = $0 })
                         .background(ShellPalette.background)

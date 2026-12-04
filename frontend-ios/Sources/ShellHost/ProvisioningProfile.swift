@@ -75,6 +75,72 @@ public enum ProvisioningProfile {
         plist(fromProfile: data)?["ExpirationDate"] as? Date
     }
 
+    /// Extracts the app identifier (with the `<TeamID>.` prefix stripped) from `Entitlements["application-identifier"]`.
+    public static func applicationIdentifier(fromProfile data: Data) -> String? {
+        guard let dict = plist(fromProfile: data),
+              let entitlements = dict["Entitlements"] as? [String: Any],
+              let raw = (entitlements["application-identifier"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        var prefixes: [String] = []
+        if let appPrefixes = dict["ApplicationIdentifierPrefix"] as? [String] {
+            prefixes.append(contentsOf: appPrefixes)
+        }
+        if let teamIDs = dict["TeamIdentifier"] as? [String] {
+            prefixes.append(contentsOf: teamIDs)
+        }
+        for prefix in prefixes where !prefix.isEmpty {
+            let dotted = prefix + "."
+            if raw.hasPrefix(dotted) {
+                let stripped = String(raw.dropFirst(dotted.count))
+                return stripped.isEmpty ? nil : stripped
+            }
+        }
+        if let dot = raw.firstIndex(of: ".") {
+            let head = String(raw[..<dot])
+            let tail = String(raw[raw.index(after: dot)...])
+            if head.count == 10, !tail.isEmpty {
+                return tail
+            }
+        }
+        return raw
+    }
+
+    /// True when a provisioning profile's `application-identifier` pattern (exact, `*`, or `com.example.*`) matches `bundleID`.
+    public static func appIDPattern(_ pattern: String, matchesBundleID bundleID: String) -> Bool {
+        let p = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty, !b.isEmpty else { return false }
+        if p == "*" { return true }
+        if p.hasSuffix(".*") {
+            let prefix = String(p.dropLast(1))
+            return b.count > prefix.count && b.lowercased().hasPrefix(prefix.lowercased())
+        }
+        return p.caseInsensitiveCompare(b) == .orderedSame
+    }
+
+    /// Detects a mismatch between `bundle.bundleIdentifier` and `embedded.mobileprovision`'s `application-identifier`.
+    /// Returns nil when matching, when signed with a wildcard profile, when profile/identifier is absent, or inside LiveContainer.
+    public static func bundledBundleIDMismatch(bundle: Bundle = .main,
+                                               environment: [String: String] = ProcessInfo.processInfo.environment,
+                                               fileManager fm: FileManager = .default) -> BundleIDMismatchWarning? {
+        if isRunningInLiveContainer(environment: environment) {
+            return nil
+        }
+        guard let bundleID = bundle.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleID.isEmpty,
+              let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = profileData(at: url, fileManager: fm),
+              let profileAppID = applicationIdentifier(fromProfile: data) else {
+            return nil
+        }
+        if appIDPattern(profileAppID, matchesBundleID: bundleID) {
+            return nil
+        }
+        return BundleIDMismatchWarning(bundleID: bundleID, profileAppID: profileAppID)
+    }
+
     /// Extracts the SHA-1 fingerprint (40 uppercase hex chars) of the leaf certificate in `Bundle.main.executableURL`'s code signature.
     public static func bundledSigningCertificateSHA1(bundle: Bundle = .main, fileManager fm: FileManager = .default) -> String? {
         guard let exeURL = bundle.executableURL else { return nil }

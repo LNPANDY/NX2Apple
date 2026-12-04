@@ -22,6 +22,18 @@ public enum SigningWarning: Equatable, Sendable {
     case expired
 }
 
+/// Warning shown in Settings when `Bundle.main.bundleIdentifier` does not match the provisioning profile's `application-identifier`.
+/// On iOS, this mismatch causes `UIDocumentPickerViewController` to silently reject folder selections for Game data and Cloud saves.
+public struct BundleIDMismatchWarning: Equatable, Sendable {
+    public let bundleID: String
+    public let profileAppID: String
+
+    public init(bundleID: String, profileAppID: String) {
+        self.bundleID = bundleID
+        self.profileAppID = profileAppID
+    }
+}
+
 /// Read-only summary of an imported sideload `.p12` signing certificate shown in Settings.
 public struct SideloadCertificateSummary: Equatable, Sendable {
     public var commonName: String

@@ -37,6 +37,22 @@ SHELL_ENTITLEMENTS = {'com.apple.developer.kernel.increased-memory-limit': True}
 PACK_STORE_SUFFIXES = '.metallib:.img:.png:.jpg:.jpeg:.ttf:.zst'
 ZIP32_ENTRY_LIMIT = 0xFFFF - 2  # 65,533: reserves _CodeSignature/ and CodeResources for sideloaders
 _IGNORED_META_FILES = frozenset({'.titleid', '.packstamp'})
+_BUNDLE_ID_RE = re.compile(
+    r'^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+)
+
+
+def normalize_custom_bundle_id(raw: str | None) -> str:
+    """Trim surrounding whitespace from an optional custom export bundle ID."""
+    return str(raw or '').strip()
+
+
+def is_valid_bundle_id(raw: str | None) -> bool:
+    """Validate a reverse-domain iOS bundle ID (mirrors Mac `ShellInstall.isValidBundleID`)."""
+    trimmed = normalize_custom_bundle_id(raw)
+    if not trimmed or len(trimmed.encode('utf-8')) > 255:
+        return False
+    return bool(_BUNDLE_ID_RE.fullmatch(trimmed))
 
 
 _PACKAGE_EXTS = frozenset({'.nsp', '.xci', '.nsz', '.xcz', '.nup'})
@@ -105,6 +121,7 @@ class ShellLibrary:
     bundle_id: str = DEFAULT_BUNDLE_ID
     team: str = ''
     games: list[ShellGame] = field(default_factory=list)
+    export_bundle_id: str = ''
 
     @staticmethod
     def state_file(root: str | os.PathLike) -> Path:
@@ -121,24 +138,28 @@ class ShellLibrary:
                 return cls()
             bundle_id = str(data.get('bundleID') or DEFAULT_BUNDLE_ID).strip() or DEFAULT_BUNDLE_ID
             team = str(data.get('team') or '').strip()
+            export_bundle_id = normalize_custom_bundle_id(data.get('exportBundleID'))
             games: list[ShellGame] = []
             for item in data.get('games') or []:
                 if isinstance(item, dict):
                     g = ShellGame.from_dict(item)
                     if g is not None:
                         games.append(g)
-            return cls(bundle_id=bundle_id, team=team, games=games)
+            return cls(bundle_id=bundle_id, team=team, games=games, export_bundle_id=export_bundle_id)
         except Exception:
             return cls()
 
     def save(self, root: str | os.PathLike) -> None:
         root_p = Path(root)
         root_p.mkdir(parents=True, exist_ok=True)
-        payload = {
+        payload: dict[str, object] = {
             'bundleID': self.bundle_id,
             'games': [g.to_dict() for g in self.games],
             'team': self.team,
         }
+        trimmed_export = normalize_custom_bundle_id(self.export_bundle_id)
+        if trimmed_export:
+            payload['exportBundleID'] = trimmed_export
         tmp = root_p / f'.shell.json.{uuid.uuid4().hex[:8]}'
         tmp.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + '\n',
                        encoding='utf-8')
@@ -929,8 +950,9 @@ def _stage_and_pack_shell_ipa(
         shutil.rmtree(staged_app / 'Frameworks', ignore_errors=True)
 
         _prepare_fonts(staged_app, repo_p, py_exe)
-        _update_shell_plist(staged_app, library.bundle_id, repo_p)
-        macho_sign.sign(staged_app / SCHEME, library.bundle_id, SHELL_ENTITLEMENTS)
+        effective_bundle_id = normalize_custom_bundle_id(library.export_bundle_id) or library.bundle_id or DEFAULT_BUNDLE_ID
+        _update_shell_plist(staged_app, effective_bundle_id, repo_p)
+        macho_sign.sign(staged_app / SCHEME, effective_bundle_id, SHELL_ENTITLEMENTS)
 
         raw_fw_paths = [Path(g.framework) for g in library.games]
         if _estimate_ipa_entries(staged_app, raw_fw_paths, entry_limit) > entry_limit:
@@ -1013,6 +1035,7 @@ def export_shell(
     python_exe: str = '',
     banners_dir: str | os.PathLike | None = None,
     picked_artwork: str | None = None,
+    custom_bundle_id: str = '',
     t_func: Callable[..., str] | None = None,
     log: Callable[[str], None] = lambda _: None,
     stage_cb: Callable[[str, str], None] | None = None,
@@ -1027,6 +1050,10 @@ def export_shell(
             return t_func(key, *args)
         return f'{key}: ' + ', '.join(str(a) for a in args) if args else key
 
+    trimmed_custom = normalize_custom_bundle_id(custom_bundle_id)
+    if trimmed_custom and not is_valid_bundle_id(trimmed_custom):
+        return False, '', _t('shell.invalidBundleID'), []
+
     root_p = Path(root)
     repo_p = Path(repo)
     fw_p = Path(framework)
@@ -1039,6 +1066,7 @@ def export_shell(
 
     sweep_discarded(frameworks_mirror(root_p))
     library = ShellLibrary.load(root_p)
+    library.export_bundle_id = trimmed_custom
     library.add(ShellGame(title_id=tid_norm, name=name, framework=str(fw_p)))
     mirror_frameworks(library, root_p, log=log)
     library.drop_missing()
@@ -1077,6 +1105,7 @@ def repack_built_shell(
     python_exe: str = '',
     banners_dir: str | os.PathLike | None = None,
     custom_artworks: dict[str, str] | None = None,
+    custom_bundle_id: str | None = None,
     t_func: Callable[..., str] | None = None,
     log: Callable[[str], None] = lambda _: None,
     stage_cb: Callable[[str, str], None] | None = None,
@@ -1088,12 +1117,21 @@ def repack_built_shell(
             return t_func(key, *args)
         return f'{key}: ' + ', '.join(str(a) for a in args) if args else key
 
+    if custom_bundle_id is not None:
+        trimmed_custom = normalize_custom_bundle_id(custom_bundle_id)
+        if trimmed_custom and not is_valid_bundle_id(trimmed_custom):
+            return False, '', _t('shell.invalidBundleID'), []
+    else:
+        trimmed_custom = None
+
     root_p = Path(root)
     repo_p = Path(repo)
     py_exe = _resolve_python_exe(python_exe)
 
     sweep_discarded(frameworks_mirror(root_p))
     library = ShellLibrary.load(root_p)
+    if trimmed_custom is not None:
+        library.export_bundle_id = trimmed_custom
     mirror_frameworks(library, root_p, log=log)
     library.drop_missing()
     if not library.games:

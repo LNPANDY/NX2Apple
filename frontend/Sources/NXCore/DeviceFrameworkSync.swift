@@ -258,7 +258,8 @@ package enum DeviceFrameworkSync {
             )
         }
 
-        var shellCandidates = ShellInstall.shellApps(in: apps).map(\.bundle)
+        let extraBundleIDs = [preferredBundleID].map(ShellInstall.normalizeCustomBundleID).filter(ShellInstall.isValidBundleID)
+        var shellCandidates = ShellInstall.shellApps(in: apps, extraBundleIDs: extraBundleIDs).map(\.bundle)
         if shellCandidates.isEmpty {
             return DeviceFrameworkDiscoveryResult(deviceUDID: trimmedUDID, deviceName: deviceName, state: .noShellApp)
         }

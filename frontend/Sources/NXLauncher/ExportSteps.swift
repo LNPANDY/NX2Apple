@@ -63,7 +63,7 @@ package struct ExportSteps: View {
                     if exported {
                         HStack(spacing: ExportGrid.gap) {
                             if exportBuiltCount > 0 {
-                                action(String(format: loc.t("shell.exportBuilt"), exportBuiltCount), id: "existing", enabled: true) { build.exportBuiltGames() }
+                                action(String(format: loc.t("shell.exportBuilt"), exportBuiltCount), id: "existing", enabled: build.canExportBuiltGames) { build.exportBuiltGames() }
                                     .help(loc.t("shell.exportBuiltNote"))
                             }
                             action(loc.t("shell.showInFinder"), id: "reveal") { revealInFinder(build.exportedIPAPath) }
@@ -71,12 +71,15 @@ package struct ExportSteps: View {
                     } else {
                         HStack(spacing: ExportGrid.gap) {
                             if exportBuiltCount > 0 {   // #994: the IPA of the frameworks already built, no game is built again
-                                action(String(format: loc.t("shell.exportBuilt"), exportBuiltCount), id: "existing", enabled: true) { build.exportBuiltGames() }
+                                action(String(format: loc.t("shell.exportBuilt"), exportBuiltCount), id: "existing", enabled: build.canExportBuiltGames) { build.exportBuiltGames() }
                                     .help(loc.t("shell.exportBuiltNote"))
                             }
                             action(loc.t("shell.step1Button"), id: "build", enabled: build.canStartBuildOrQueue && !build.running) { build.startBuildOrQueue() }
                         }
                     }
+                }
+                if !oneGame && !frameworkOnly {
+                    exportBundleIDSection
                 }
                 CardDivider()
             }
@@ -95,6 +98,60 @@ package struct ExportSteps: View {
         .sheet(item: $selectSheetMode) { mode in
             SendSelectedSheet(mode: mode, build: build) { selectSheetMode = nil }.environmentObject(loc)
         }
+    }
+
+    /// Optional custom Bundle ID input below Step 1 for shared-app unsigned IPA export (#1794).
+    private var exportBundleIDSection: some View {
+        let invalid = devices.hasInvalidExportBundleID
+        let placeholder = ShellLibrary.defaultBundleID
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: ExportGrid.tight) {
+                Text(loc.t("shell.bundleIDLabel"))
+                    .font(DS.Font.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                HStack(spacing: 6) {
+                    TextField(placeholder, text: $devices.exportBundleID)
+                        .textFieldStyle(.plain)
+                        .font(.mono(12))
+                        .foregroundStyle(.primary)
+                        .disableAutocorrection(true)
+                        .disabled(build.running)
+                        .accessibilityIdentifier("export.bundleID")
+                        .accessibilityLabel(loc.t("shell.bundleIDLabel"))
+                    if !devices.exportBundleID.isEmpty && !build.running {
+                        Button {
+                            devices.exportBundleID = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(loc.t("data.clear"))
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(minWidth: 200, maxWidth: .infinity, minHeight: LauncherControl.height, maxHeight: LauncherControl.height, alignment: .leading)
+                .background(ExportGrid.well, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9)
+                        .strokeBorder(invalid ? DS.Color.statusError.opacity(0.75) : LauncherPalette.ink(0.08))
+                )
+            }
+            if invalid {
+                note(.blocked, loc.t("shell.invalidBundleID"))
+            } else {
+                Text(loc.t("shell.bundleIDNote"))
+                    .font(DS.Font.callout)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.leading, ExportGrid.axis)
+        .padding(.trailing, ExportGrid.inset)
+        .padding(.bottom, ExportGrid.inset)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Step 3, placing the external `romfs.img` into the standalone app's `Documents` folder.

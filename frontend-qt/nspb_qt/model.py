@@ -375,6 +375,7 @@ class Model(QObject):
             self.separate_romfs = bool(raw_sep_romfs)
         self._queued_separate_romfs: bool | None = None
         self.ipa_kind = 'shared'   # 'shared' (shell.ipaShared), 'oneGame' (shell.ipaOneGame), or 'framework' (shell.ipaFramework)
+        self.export_bundle_id = str(self.settings.value('exportBundleID', '') or '').strip()
         self.library = lib.GameLibrary()
         self.library.sync_ios_shell_state(self.shell_cache_path)
         self.artwork = lib.ArtworkStore(on_updated=lambda _tid: self._emit_library_changed())
@@ -2922,6 +2923,12 @@ class Model(QObject):
 
     def prebuild_block_reason(self) -> str:
         """Return a localized pre-build block reason when keys are known to be insufficient or free disk space is too low."""
+        if (
+            self.target == 'ios'
+            and self.ipa_kind == 'shared'
+            and self.has_invalid_export_bundle_id()
+        ):
+            return self.t('shell.invalidBundleID')
         if getattr(self, '_is_fast_refresh', False):
             return ''
         if self.game_folder is None and self.base_path and self.keys_path:
@@ -5367,12 +5374,25 @@ class Model(QObject):
             count = len(self.built_shell_games())
         return self.t('shell.exportBuilt', count)
 
+    def set_export_bundle_id(self, value: str) -> None:
+        """Persist the optional custom Bundle ID used when exporting the shared shell IPA."""
+        self.export_bundle_id = str(value or '').strip()
+        self.settings.setValue('exportBundleID', self.export_bundle_id)
+
+    def has_invalid_export_bundle_id(self) -> bool:
+        """True when a non-empty custom export Bundle ID is not a valid reverse-domain identifier."""
+        from .win import shell_export as se
+
+        trimmed = se.normalize_custom_bundle_id(self.export_bundle_id)
+        return bool(trimmed) and not se.is_valid_bundle_id(trimmed)
+
     def can_export_built_games(self) -> bool:
         """True when shared-app IPA repacking can run without rebuilding any game."""
         return (
             not self.running
             and self.target == 'ios'
             and self.ipa_kind == 'shared'
+            and not self.has_invalid_export_bundle_id()
             and bool(self.repo_ok)
             and bool(self.built_shell_games())
         )
@@ -5405,6 +5425,7 @@ class Model(QObject):
             python_exe=py,
             banners_dir=self.artwork.banners_dir,
             custom_artworks=dict(self.artwork.custom_paths),
+            custom_bundle_id=self.export_bundle_id,
             t_func=self.t,
             log=self.log,
             stage_cb=on_stage,
@@ -6224,6 +6245,9 @@ class Model(QObject):
             tid_norm = tid.strip().upper() if re.fullmatch(r'[0-9A-Fa-f]{16}', tid.strip()) else tid.strip()
             se.sweep_discarded(se.frameworks_mirror(self.shell_cache_path))
             shell_lib = se.ShellLibrary.load(self.shell_cache_path)
+            trimmed_custom = se.normalize_custom_bundle_id(self.export_bundle_id)
+            if not trimmed_custom or se.is_valid_bundle_id(trimmed_custom):
+                shell_lib.export_bundle_id = trimmed_custom
             shell_lib.add(se.ShellGame(title_id=tid_norm, name=game_name, framework=str(fw)))
             se.mirror_frameworks(shell_lib, self.shell_cache_path, log=self.log)
             shell_lib.drop_missing()
@@ -6250,6 +6274,7 @@ class Model(QObject):
             python_exe=py,
             banners_dir=self.artwork.banners_dir,
             picked_artwork=picked,
+            custom_bundle_id=self.export_bundle_id,
             t_func=self.t,
             log=self.log,
             stage_cb=on_stage,

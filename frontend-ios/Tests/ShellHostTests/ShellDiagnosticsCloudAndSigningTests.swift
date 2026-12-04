@@ -759,4 +759,51 @@ private final class JoinGate: @unchecked Sendable {
         model.dismissSigningWarning()
         #expect(model.signingWarning == nil)
     }
+
+    @Test func provisioningProfileDetectsBundleIDMismatchAndHandlesWildcards() throws {
+        func makeProfile(appID: String, team: String = "ABCDE12345") throws -> Data {
+            let plistObj: [String: Any] = [
+                "ApplicationIdentifierPrefix": [team],
+                "TeamIdentifier": [team],
+                "Entitlements": ["application-identifier": "\(team).\(appID)"],
+            ]
+            let xml = try PropertyListSerialization.data(fromPropertyList: plistObj, format: .xml, options: 0)
+            var cms = Data([0x30, 0x82, 0x04, 0x00])
+            cms.append(xml)
+            cms.append(Data([0xDE, 0xAD, 0xBE, 0xEF]))
+            return cms
+        }
+
+        let explicit = try makeProfile(appID: "com.example.myapp")
+        #expect(ProvisioningProfile.applicationIdentifier(fromProfile: explicit) == "com.example.myapp")
+
+        let wildcardAll = try makeProfile(appID: "*")
+        #expect(ProvisioningProfile.applicationIdentifier(fromProfile: wildcardAll) == "*")
+
+        let wildcardPrefix = try makeProfile(appID: "com.example.*")
+        #expect(ProvisioningProfile.applicationIdentifier(fromProfile: wildcardPrefix) == "com.example.*")
+
+        // Pattern matching checks
+        #expect(ProvisioningProfile.appIDPattern("com.example.myapp", matchesBundleID: "com.example.myapp"))
+        #expect(ProvisioningProfile.appIDPattern("com.example.MyApp", matchesBundleID: "com.example.myapp"))
+        #expect(!ProvisioningProfile.appIDPattern("com.example.myapp", matchesBundleID: "org.nxnative.shell"))
+        #expect(ProvisioningProfile.appIDPattern("*", matchesBundleID: "org.nxnative.shell"))
+        #expect(ProvisioningProfile.appIDPattern("com.example.*", matchesBundleID: "com.example.shell"))
+        #expect(!ProvisioningProfile.appIDPattern("com.example.*", matchesBundleID: "com.example"))
+        #expect(!ProvisioningProfile.appIDPattern("com.example.*", matchesBundleID: "org.nxnative.shell"))
+    }
+
+    @Test func modelPublishesBundleIDMismatchIndependentlyOfSigningExpiryDismissal() async throws {
+        let box = try Sandbox()
+        let expected = BundleIDMismatchWarning(bundleID: "org.nxnative.shell", profileAppID: "com.example.single")
+        var cfg = box.config()
+        cfg.bundleIDMismatch = { expected }
+
+        let model = ShellHostModel(config: cfg)
+        await model.waitForStartupTasks()
+        #expect(model.bundleIDMismatch == expected)
+
+        model.dismissSigningWarning()
+        #expect(model.bundleIDMismatch == expected)
+    }
 }

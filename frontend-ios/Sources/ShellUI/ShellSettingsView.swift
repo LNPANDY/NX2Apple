@@ -65,6 +65,7 @@ struct ShellSettingsView: View {
     var store: ShellSettingsStore = .current
     var actions: ShellActions
     var sideloadCertificate: SideloadCertificateSummary? = nil
+    var bundleIDMismatch: BundleIDMismatchWarning? = nil
     var onOpenActivityLog: (() -> Void)? = nil
     var onClose: () -> Void
     var onModalPresentedChange: ((Bool) -> Void)? = nil
@@ -114,6 +115,33 @@ struct ShellSettingsView: View {
                         .shellTarget("shs.activityLog", action: onOpenActivityLog)
                     } footer: {
                         Text(ShellStrings.text("See play time, sessions and active days across your games."))
+                    }
+                }
+
+                if let mismatch = bundleIDMismatch {
+                    Section {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(ShellPalette.attention)
+                                .padding(.top, 2)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ShellStrings.text("Signing App ID mismatch"))
+                                    .shellText(14, .bold, relativeTo: .subheadline)
+                                    .foregroundStyle(ShellPalette.attention)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("shellSettings.bundleIDMismatch.title")
+                                Text(ShellStrings.text("Signed for \(mismatch.profileAppID), but this app uses \(mismatch.bundleID). iOS will block folder pickers for Game data and Cloud saves until you re-export the IPA with a matching Bundle ID."))
+                                    .shellText(13, .regular, relativeTo: .footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("shellSettings.bundleIDMismatch.body")
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("shellSettings.bundleIDMismatch")
                     }
                 }
 

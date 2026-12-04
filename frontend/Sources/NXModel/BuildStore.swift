@@ -597,9 +597,14 @@ func hop(_ body: @escaping @MainActor () -> Void) {
         if let i = slots.firstIndex(where: { $0.id == id }) { body(&slots[i]) }
     }
 
+    /// True when shared-shell IPA export is active and the player entered an invalid custom bundle ID.
+    package var hasInvalidExportBundleID: Bool {
+        exportsShell && !exportsOneGame && !exportsFramework && devices.hasInvalidExportBundleID
+    }
+
     /// A build may start: the repository is usable, the base game and the keys are there (a game folder needs no keys), the tools
     /// are all present and none runs.
-    package var canBuild: Bool { (usesExternalUpstreamRepo || repo.isRepo) && inputsReady && deps.allPresent && !running }
+    package var canBuild: Bool { (usesExternalUpstreamRepo || repo.isRepo) && inputsReady && deps.allPresent && !running && !hasInvalidExportBundleID }
 
     /// A line for the build card's note, from a store that has no card of its own (the dependency store's failed install).
     package func note(_ text: String) { doneNote = text }
