@@ -1,4 +1,4 @@
-Follows [ENTITLEMENTS.md](ENTITLEMENTS.md) as of v1.0.2
+Follows [ENTITLEMENTS.md](ENTITLEMENTS.md) as of v1.5.4
 
 # Limite di memoria esteso (Increased Memory Limit)
 
@@ -20,7 +20,7 @@ Valori misurati qui, entrambi su un iPhone con 12 GB di RAM:
 | Tears of the Kingdom | 3.342 MB | 33 MB | terminato all'ingresso nella mappa del mondo |
 | Hades II | — | — | richiede un heap di 3,10 GB, proprio al limite del budget |
 
-Abbassare la scala di rendering a 0.5 non ha cambiato il risultato con Tears of the Kingdom, segno che il limite riguarda
+Abbassare la scala di rendering a 0,5 non ha cambiato il risultato con Tears of the Kingdom, segno che il limite riguarda
 l'heap del gioco (guest) e non la GPU. L'unico modo per superarlo è disporre di un budget di memoria più elevato.
 
 ## Cosa serve affinché l'entitlement sia attivo
