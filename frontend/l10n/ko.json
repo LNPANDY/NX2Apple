@@ -2601,6 +2601,7 @@
   "macMenu.controllers.src.zl": "왼쪽 트리거(ZL / LT)",
   "macMenu.controllers.src.zr": "오른쪽 트리거(ZR / RT)",
   "macMenu.controls.menu": "조작",
+  "macMenu.controls.reassignPlayers": "플레이어 다시 배정",
   "macMenu.controls.rightStickMotion": "오른쪽 스틱 모션 조작",
   "macMenu.homeQuit.backToConsole": "콘솔 모드로 돌아가기",
   "macMenu.homeQuit.cancel": "취소",

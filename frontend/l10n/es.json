@@ -2601,6 +2601,7 @@
   "macMenu.controllers.src.zl": "Gatillo izquierdo",
   "macMenu.controllers.src.zr": "Gatillo derecho",
   "macMenu.controls.menu": "Controles",
+  "macMenu.controls.reassignPlayers": "Reasignar jugadores",
   "macMenu.controls.rightStickMotion": "Movimiento con palanca derecha",
   "macMenu.homeQuit.backToConsole": "Volver al modo consola",
   "macMenu.homeQuit.cancel": "Cancelar",
