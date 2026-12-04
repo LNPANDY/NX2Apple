@@ -24,6 +24,7 @@ enum GallerySheet: String, CaseIterable {
     case activityLog, activityLogEmpty
     case seedCompressionPrompt, seedCompressionProgress, seedCompressionDone, seedCompressionDonePartial, seedCompressionDoneStopped
     case mngSaveMigration
+    case queueEdit
 
     var title: String {
         switch self {
@@ -89,6 +90,7 @@ enum GallerySheet: String, CaseIterable {
         case .seedCompressionDonePartial: return "Seed compression: partial"
         case .seedCompressionDoneStopped: return "Seed compression: stopped"
         case .mngSaveMigration: return "MNG shared save: migration"
+        case .queueEdit: return "Edit queued build"
         }
     }
 
@@ -106,6 +108,7 @@ enum GallerySheet: String, CaseIterable {
         case .amiibo: return CGSize(width: 660, height: 760)
         case .activityLog: return CGSize(width: ActivityLogSheet.width, height: 780)
         case .sendSelectedDevice: return CGSize(width: 680, height: 720)
+        case .queueEdit: return CGSize(width: 660, height: 680)
         default: return nil
         }
     }
@@ -481,6 +484,11 @@ extension GalleryFixtures {
                 )
             )
             return AnyView(MngSaveMigrationSheet(coordinator: coordinator, saveSettings: stores.saveSettings))
+        case .queueEdit:
+            let entry = QueueEntry(game: game, engineID: stores.engineSync.selection.engineID, target: BuildTarget.mac)
+            stores.queue.enqueue([entry])
+            guard let qGame = stores.queue.games.first else { return AnyView(EmptyView()) }
+            return AnyView(QueueEntryEditSheet(game: qGame, queue: stores.queue, build: stores.build, close: {}))
         }
     }
 }

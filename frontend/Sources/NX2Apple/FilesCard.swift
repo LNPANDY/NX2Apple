@@ -172,7 +172,7 @@ struct FilesCard: View {
 /// A row of the game files list. The list reserves the 40 pt leading slot only while a row shows something in it (a dot, the
 /// cover), as every group does (DSRowLeadingSlotKey, #1458): with nothing chosen yet the titles start at the card's inset. Slot
 /// content and control are centred on the title and subtitle.
-private struct FileRow<Trailing: View>: View {
+struct FileRow<Trailing: View>: View {
     let title: String
     let subtitle: String
     let help: String
@@ -228,7 +228,7 @@ private struct FileRow<Trailing: View>: View {
 }
 
 /// The divider between file rows, under their titles: past the thumbnail slot while the list reserves it.
-private struct FileRowDivider: View {
+struct FileRowDivider: View {
     @Environment(\.dsRowReservesSlot) private var reservesSlot
     var body: some View {
         DS.Color.separator.frame(height: 1).padding(.leading, reservesSlot ? DS.Space.m + DS.Control.thumbnail + DS.Space.s : DS.Space.m)

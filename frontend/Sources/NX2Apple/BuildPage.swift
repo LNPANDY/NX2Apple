@@ -31,6 +31,7 @@ struct BuildPage: View {
     var onOpenSettings: () -> Void = {}
     @State private var showRunningSetup = false
     @State private var confirmingQueueCancel = false
+    @State private var editingQueueGameID: UUID? = nil
     @EnvironmentObject var loc: Localizer
     @EnvironmentObject private var pad: PadFocus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -178,6 +179,18 @@ struct BuildPage: View {
                 cancel: { confirmingQueueCancel = false }, confirm: { confirmingQueueCancel = false; queue.cancelQueued() })
                 .environmentObject(loc).environmentObject(pad)
         }
+        .sheet(isPresented: Binding(
+            get: { editingQueueGameID != nil },
+            set: { if !$0 { editingQueueGameID = nil } }
+        ), onDismiss: { pad.scope = "main" }) {
+            if let editID = editingQueueGameID,
+               let game = queue.games.first(where: { $0.entries.contains { $0.id == editID } }) {
+                QueueEntryEditSheet(game: game, queue: queue, build: build) {
+                    editingQueueGameID = nil
+                }
+                .environmentObject(loc).environmentObject(pad)
+            }
+        }
         .onChange(of: confirmingQueueCancel) { open in pad.scope = open ? "queuecancel" : "main" }
         .background { if processActive { Color.clear.staleFrameworksPrompt(build) } }
         .onChange(of: completionActive) { completed in
@@ -219,6 +232,7 @@ struct BuildPage: View {
     @ViewBuilder private func queueSection(showsHeading: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             BuildQueueCard(queue: queue, showsHeading: showsHeading, artwork: queueIcon, onSelectGames: onSelectGames,
+                           onEdit: { editingQueueGameID = $0.id },
                            playEnabled: queuePlayEnabled, canPlay: canPlayQueued, onPlay: { onPlayQueuedGame($0.titleID) })
             if !queue.queued.isEmpty {
                 HStack {

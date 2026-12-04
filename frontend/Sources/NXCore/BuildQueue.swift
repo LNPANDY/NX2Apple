@@ -229,6 +229,41 @@ package struct QueueGame: Identifiable {
     }
 }
 
+/// Editable configuration snapshot for a waiting or retryable game in the build queue.
+package struct QueueGameEdit: Equatable, Sendable {
+    package var inputs: [String: [String]]
+    package var gameFolder: String?
+    package var outputDirectory: String
+    package var targets: [String]
+    package var upstream: EngineUpstreamKind?
+    package var autoFetchCheats: Bool?
+    package var iosSeenShaders: Bool?
+    package var separateRomfs: Bool?
+    package var fastRefresh: Bool
+
+    package init(
+        inputs: [String: [String]],
+        gameFolder: String? = nil,
+        outputDirectory: String,
+        targets: [String],
+        upstream: EngineUpstreamKind? = nil,
+        autoFetchCheats: Bool? = nil,
+        iosSeenShaders: Bool? = nil,
+        separateRomfs: Bool? = nil,
+        fastRefresh: Bool = false
+    ) {
+        self.inputs = inputs
+        self.gameFolder = gameFolder
+        self.outputDirectory = outputDirectory
+        self.targets = targets
+        self.upstream = upstream
+        self.autoFetchCheats = autoFetchCheats
+        self.iosSeenShaders = iosSeenShaders
+        self.separateRomfs = separateRomfs
+        self.fastRefresh = fastRefresh
+    }
+}
+
 /// The file the queue lives in, so it survives a restart. A failed read is an empty queue, a failed write is left to the next change.
 package enum BuildQueueFile {
     private struct Stored: Codable {
