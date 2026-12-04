@@ -295,16 +295,17 @@ extension LauncherView {
             allowTargetsWithoutExistingBuild: allowTargetsWithoutExistingBuild
         )
         guard !ordered.isEmpty else {
-            configureBuild(game)
+            enqueueRebuildOrConfigure(game)
             return
         }
-        if !m.running {
+        let stagingQueue = !m.running && stores.queue.hasWaiting
+        if !m.running && !stagingQueue {
             m.clearUnstartedDraft()
             stores.queue.prepareForRefreshBatch()
         }
         stores.queue.enqueue(ordered)
         page = .builds; buildEditorOpen = false; editingBuildResult = false; buildStep = 0
-        if !m.running && m.canStartBuildOrQueue {
+        if !m.running && !stagingQueue && m.canStartBuildOrQueue {
             m.startBuildOrQueue()
         }
     }
@@ -337,13 +338,13 @@ extension LauncherView {
     /// Entry point for "Rebuild with current tools…": routes to the seed/`.img` mode sheet when usable seed or `.img` exists.
     func triggerLibraryRebuild(_ game: LibraryGame) {
         guard !m.running else {
-            configureBuild(game)
+            enqueueRebuildOrConfigure(game)
             return
         }
         if canRebuildGameFromSeedOrImg(game) {
             rebuildSheetGame = game
         } else {
-            configureBuild(game)
+            enqueueRebuildOrConfigure(game)
         }
     }
 
@@ -393,6 +394,25 @@ extension LauncherView {
     }
 
     func handleRebuildFromPackage(_ game: LibraryGame, preferredTarget: String?) {
+        enqueueRebuildOrConfigure(game, preferredTarget: preferredTarget)
+    }
+
+    /// Routes a full-package rebuild directly into the queue when builds are already running or staged,
+    /// falling back to the single-game build form when the queue is idle or the game has no queueable files.
+    func enqueueRebuildOrConfigure(_ game: LibraryGame, preferredTarget: String? = nil) {
+        if (m.running || buildQueue.hasWaiting) && game.hasQueueableSources {
+            if let preferredTarget, !m.isMacOnlyUpstreamSelected {
+                m.target = BuildTarget.normalized(preferredTarget)
+            }
+            if buildQueue.canEnqueue(game.titleID, target: effectiveLibraryQueueTarget(for: game)) {
+                enqueueBuilds([game])
+            }
+            page = .builds
+            buildEditorOpen = false
+            editingBuildResult = false
+            buildStep = 0
+            return
+        }
         configureBuild(game)
         if let preferredTarget, !m.isMacOnlyUpstreamSelected {
             m.target = BuildTarget.normalized(preferredTarget)

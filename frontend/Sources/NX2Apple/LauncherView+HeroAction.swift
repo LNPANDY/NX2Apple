@@ -36,6 +36,7 @@ extension LauncherView {
         macStarting: Bool,
         launching: Bool,
         running: Bool,
+        queueHasWaiting: Bool = false,
         isBuilding: Bool,
         isQueued: Bool,
         canEnqueue: Bool,
@@ -61,7 +62,7 @@ extension LauncherView {
             if isQueued {
                 return HeroPrimaryDescriptor(title: t("library.queued"), symbol: "hammer.fill", enabled: false)
             }
-            if running {
+            if running || queueHasWaiting {
                 let queueable = game.hasQueueableSources && canEnqueue
                 return HeroPrimaryDescriptor(
                     title: t(queueable ? "library.addToBuildQueue" : "library.setUpBuild"),
@@ -79,6 +80,7 @@ extension LauncherView {
             macStarting: isLaunchingMacGame(game),
             launching: launching,
             running: m.running,
+            queueHasWaiting: buildQueue.hasWaiting,
             isBuilding: isBuildingGame(game),
             isQueued: isQueuedGame(game),
             canEnqueue: buildQueue.canEnqueue(game.titleID, target: effectiveLibraryQueueTarget(for: game)),
@@ -235,7 +237,7 @@ extension LauncherView {
         }
         guard game.isReady else {
             guard !isBuildingGame(game), !isQueuedGame(game) else { return }
-            if m.running {
+            if m.running || buildQueue.hasWaiting {
                 guard game.hasQueueableSources,
                       buildQueue.canEnqueue(game.titleID, target: effectiveLibraryQueueTarget(for: game)) else { return }
                 enqueueBuilds([game])

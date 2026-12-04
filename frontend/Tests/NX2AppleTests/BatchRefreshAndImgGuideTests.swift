@@ -1159,4 +1159,62 @@ import XCTest
         XCTAssertEqual(stores.queue.entries.map(\.target), [BuildTarget.ios])
         XCTAssertEqual(stores.queue.entries.first?.externalImgPath, macImgPath)
     }
+
+    func testRebuildAppendsToStagedQueueWithoutClearingWaitingEntries() throws {
+        let stores = makeStores()
+        let library = GameLibrary(file: temporary.appendingPathComponent("lib-staged-rebuild.json"))
+
+        let baseA = temporary.appendingPathComponent("gameA.nsp").path
+        let baseB = temporary.appendingPathComponent("gameB.nsp").path
+        let baseC = temporary.appendingPathComponent("gameC.nsp").path
+        let keysPath = temporary.appendingPathComponent("prod.keys").path
+        FileManager.default.createFile(atPath: baseA, contents: Data())
+        FileManager.default.createFile(atPath: baseB, contents: Data())
+        FileManager.default.createFile(atPath: baseC, contents: Data())
+        FileManager.default.createFile(atPath: keysPath, contents: Data())
+
+        let gameA = LibraryGame(
+            titleID: "0100000000010000",
+            name: "Game A",
+            lastTarget: BuildTarget.mac,
+            inputs: ["base": [baseA], "keys": [keysPath]]
+        )
+        let gameB = LibraryGame(
+            titleID: "0100000000020000",
+            name: "Game B",
+            lastTarget: BuildTarget.mac,
+            inputs: ["base": [baseB], "keys": [keysPath]]
+        )
+        let gameC = LibraryGame(
+            titleID: "0100000000030000",
+            name: "Game C",
+            lastTarget: BuildTarget.mac,
+            inputs: ["base": [baseC], "keys": [keysPath]]
+        )
+        library.upsert(gameA)
+        library.upsert(gameB)
+        library.upsert(gameC)
+
+        // Stage Game A in the queue (waiting, not running)
+        stores.queue.enqueue([
+            QueueEntry(game: gameA, engineID: stores.engineSync.selection.engineID, target: BuildTarget.mac)
+        ])
+        XCTAssertTrue(stores.queue.hasWaiting)
+        XCTAssertFalse(stores.build.running)
+
+        let launcher = LauncherView(
+            stores: stores,
+            library: library,
+            performStartupChecks: false,
+            artworkStore: makeArtworkStore()
+        )
+
+        // 1. Rebuilding Game B from package (no seed) appends to the staged queue
+        launcher.triggerLibraryRebuild(gameB)
+        XCTAssertEqual(stores.queue.entries.map(\.titleID), [gameA.titleID, gameB.titleID])
+
+        // 2. Rebuilding Game C via handleRebuildFromPackage also appends without clearing A or B
+        launcher.handleRebuildFromPackage(gameC, preferredTarget: BuildTarget.mac)
+        XCTAssertEqual(stores.queue.entries.map(\.titleID), [gameA.titleID, gameB.titleID, gameC.titleID])
+    }
 }
