@@ -60,9 +60,13 @@ import NXModel
     let tracking = ConsoleGameTracking()
     let toolsAge = ToolsAge()
 
+    /// Joy-Con HID battery by product name (pair → min of L/R). Tests inject a fake; production uses `JoyConBattery`.
+    private let joyBattery: (String) -> (level: Double, charging: Bool)?
+
     init(launchGracePeriod: TimeInterval = 1.75, library: GameLibrary, controls: ControlLayout, repo: @escaping () -> String, lang: @escaping () -> Lang, labels: @escaping (String) -> String,
          pads: (() -> [ConsolePadSnapshot])? = nil, steamPads: (() -> [ConsolePadSnapshot])? = nil,
          hidPads: (() -> [ConsolePadSnapshot])? = nil,
+         joyBattery: ((String) -> (level: Double, charging: Bool)?)? = nil,
          launch: ((LibraryGame, [String: String], @escaping (Int32?, Error?) -> Void) -> Void)? = nil,
          artwork: ((LibraryGame, String) -> NSImage?)? = nil, startingTimeout: TimeInterval = 20, observeSystem: Bool = true, playerOutput: ((String, Int) -> Void)? = nil,
          player: @escaping () -> PlayerProfile? = { nil },
@@ -84,11 +88,16 @@ import NXModel
         self.pads = pads ?? { [] }
         self.steamPads = steamPads ?? { pads == nil ? SteamLinkGamepads.shared.snapshots : [] }
         self.hidPads = hidPads ?? { pads == nil ? HIDGamepads.shared.snapshots : [] }
+        self.joyBattery = joyBattery ?? { name in
+            guard observeSystem else { return nil }
+            return JoyConBattery.shared.reading(forProductName: name).map { (level: $0.level, charging: $0.charging) }
+        }
         self.launch = launch ?? Self.openApplication
         self.artwork = artwork ?? { [banners = library.artworkDirectory] game, repo in
             GameLibrary.artwork(for: game, slot: .thumbnail, repo: repo, banners: banners, maxPixel: Self.tilePixels)
         }
         if pads == nil { self.devicePads = true }
+        if observeSystem { _ = JoyConBattery.shared }   // start the HID reader with the console
         state.padMerge = controls.padMerge
         library.objectWillChange.sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
         self.sessions.$sessions.dropFirst().sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
@@ -111,6 +120,9 @@ import NXModel
                 MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
             },
             center.addObserver(forName: .hidPadsChanged, object: HIDGamepads.shared, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
+            },
+            center.addObserver(forName: .joyConBatteryChanged, object: JoyConBattery.shared, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshControllers(announce: false) }
             },
             center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
@@ -706,6 +718,11 @@ import NXModel
         // two Xbox-labelled "Joy-Con (L)" / "(R)" rows from the raw reader.
         let covered = snapshots.map { (vendor: $0.name as String?, category: $0.category ?? "") }
         snapshots += hidPads().filter { !HIDGamepads.coveredByGameController(productName: $0.name, controllers: covered) }
+        // Joy-Con: prefer HID report 0x30 (pair → min of L/R). GameController's merge stays at default 0 (#1811).
+        snapshots = snapshots.map { snap in
+            guard let hid = joyBattery(snap.name) else { return snap }
+            var s = snap; s.battery = hid.level; s.charging = hid.charging; return s
+        }
         let live = Set(snapshots.map(\.id))
         batteryWatchers = batteryWatchers.filter { live.contains($0.key) || !devicePads }
         overrides = overrides.filter { live.contains($0.key) }

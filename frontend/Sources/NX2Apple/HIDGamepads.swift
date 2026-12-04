@@ -83,8 +83,10 @@ final class HIDGamepads {
         devices.keys.sorted().compactMap { id in
             devices[id].map {
                 let name = $0.name.isEmpty ? "Game controller" : $0.name
+                let hid = JoyConBattery.shared.reading(forProductName: name)
                 return ConsolePadSnapshot(id: id, name: name, category: Self.category(forProductName: name),
-                                          playerIndex: nil, battery: nil, canIdentify: false)
+                                          playerIndex: nil, battery: hid?.level, charging: hid?.charging ?? false,
+                                          canIdentify: false)
             }
         }
     }
