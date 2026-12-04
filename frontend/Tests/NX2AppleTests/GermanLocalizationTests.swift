@@ -42,6 +42,15 @@ final class GermanLocalizationTests: IsolatedDefaultsTestCase {
         "savesloc.kind.checkpoint", "savesloc.kind.checkpointTid", "savesloc.kind.jksv", "savesloc.kind.jksvTid",
         "savesloc.snapshot",
         "amiibo.menuButton",
+        // Numeric percentages and shader cap counts read the same in German.
+        "launch.opt.DM_STICK_DEADZONE_L.5", "launch.opt.DM_STICK_DEADZONE_L.10", "launch.opt.DM_STICK_DEADZONE_L.15",
+        "launch.opt.DM_STICK_DEADZONE_L.20", "launch.opt.DM_STICK_DEADZONE_L.25", "launch.opt.DM_STICK_DEADZONE_L.30",
+        "launch.opt.DM_STICK_DEADZONE_L.40", "launch.opt.DM_STICK_DEADZONE_L.50",
+        "launch.opt.DM_STICK_DEADZONE_R.5", "launch.opt.DM_STICK_DEADZONE_R.10", "launch.opt.DM_STICK_DEADZONE_R.15",
+        "launch.opt.DM_STICK_DEADZONE_R.20", "launch.opt.DM_STICK_DEADZONE_R.25", "launch.opt.DM_STICK_DEADZONE_R.30",
+        "launch.opt.DM_STICK_DEADZONE_R.40", "launch.opt.DM_STICK_DEADZONE_R.50",
+        "launch.opt.DM_PSO_WARM_MAX.3000", "launch.opt.DM_PSO_WARM_MAX.6000", "launch.opt.DM_PSO_WARM_MAX.12000",
+        "launch.opt.DM_PSO_WARM_MAX.20000", "launch.opt.DM_PSO_WARM_MAX.30000",
     ]
 
     func testGermanIsNotLeftInEnglish() {

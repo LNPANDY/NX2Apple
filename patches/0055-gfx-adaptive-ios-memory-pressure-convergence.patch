@@ -1,4 +1,4 @@
-From a5d1eea4c1d9029e24539be8a71e47bcc9fb8f17 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 04:07:05 +0800
 Subject: [PATCH] gfx: adaptive iOS memory-pressure convergence for RT heaps
@@ -14,7 +14,7 @@ Upstream-Status: pending
 Reason: Improve iOS GPU memory stability under memory pressure
 Issue: none
 ---
- dm/gfx/nvn/nvn_mtl.m               |  80 +++++++++-----
+ dm/gfx/nvn/nvn_mtl.m               |  79 +++++++++-----
  dm/gfx/nvn/nvn_owner.h             |   3 +
  dm/gfx/nvn/nvn_owner.m             |  48 +++++++-
  dm/gfx/nvn/nvn_rt_recycle.h        |  60 ++++++++++
@@ -24,13 +24,13 @@ Issue: none
  dm/gfx/tests/t_rt_recycle.m        | 156 ++++++++++++++++++++++++++
  dm/gfx/tests/t_rt_recycle_policy.c | 169 +++++++++++++++++++++++++++++
  dm/gfx/tests/t_serial_owner.m      |  30 +++++
- 10 files changed, 684 insertions(+), 34 deletions(-)
+ 10 files changed, 683 insertions(+), 34 deletions(-)
  create mode 100644 dm/gfx/nvn/nvn_rt_recycle.h
  create mode 100644 dm/gfx/nvn/nvn_rt_recycle.inc
  create mode 100644 dm/gfx/tests/t_rt_recycle_policy.c
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 4cdaa57..62d1266 100644
+index 7140e00..385e3ec 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -23,6 +23,7 @@
@@ -49,11 +49,12 @@ index 4cdaa57..62d1266 100644
  #include "msl_image.h"
  #include "../msl_mount.h"
  static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer); static int msl_trailer_has_path(NSString *path);
-@@ -594,22 +596,39 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
- // added (resource_vis). Heaps idle for RH_IDLE_NS, and the oldest past
- // RH_CAP bytes waiting, leave the residency set when a submission begins (rh_trim). DM_NVN_RT_RECYCLE=0 makes each texture its own allocation and each family heap exact and freed
- // with its last texture, as before; ab alternates it with the DM_AB phases
--enum { RH_CAP = 256u << 20 }; static const uint64_t RH_IDLE_NS = 3000000000ull;
+@@ -601,23 +603,40 @@ static void res_remove(id<MTLAllocation> r) { @autoreleasepool {
+ // Small devices (Metal recommended working set under 6 GB: 8 GB iPhones, M1 iPads, 8 GB Macs) keep tighter idle GPU caches
+ // and avoid hydrating whole-game archived community pipeline manifests into live RAM.
+ static int small_working_set(uint64_t working_set) { return working_set && working_set < (6ull << 30); }
+-enum { RH_CAP = 256u << 20, RH_CAP_SMALL = 64u << 20 }; static const uint64_t RH_IDLE_NS = 3000000000ull;
+ static uint64_t rh_cap_bytes(uint64_t working_set) { return small_working_set(working_set) ? RH_CAP_SMALL : RH_CAP; }
 -typedef struct { void *heap; uint64_t size, t; } rh_ent;   // heap: retained (CFBridgingRetain); t: when it began to wait
 +typedef struct { void *heap; uint64_t size, t; } rh_ent;   // heap: retained (CFBridgingRetain), t: when it began to wait
  static os_unfair_lock g_rh_lk = OS_UNFAIR_LOCK_INIT; static rh_ent *g_rh; static unsigned g_rh_n, g_rh_cap; static uint64_t g_rh_bytes;
@@ -94,7 +95,7 @@ index 4cdaa57..62d1266 100644
  }
  @interface NvRecycledHeap : NSObject { @public id<MTLHeap> heap; } @end
  @implementation NvRecycledHeap
-@@ -704,13 +723,14 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+@@ -712,13 +731,14 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
      uint64_t wh = 0; NvImageHeap *o = fam_owner(t, &wh);
      if (o) fam_set_valid(o, wh);
  }
@@ -112,7 +113,7 @@ index 4cdaa57..62d1266 100644
      void *got = NULL;
      if (on) {
          os_unfair_lock_lock(&g_rh_lk);
-@@ -721,11 +741,11 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
+@@ -729,11 +749,11 @@ static inline void fam_mark_valid(id<MTLTexture> t) {
              if (h.storageMode != sm || h.cpuCacheMode != cm) continue;   // (a placed texture takes its heap's hazard tracking: a placement heap reports untracked, a descriptor default)
              best = i;
          }
@@ -126,21 +127,19 @@ index 4cdaa57..62d1266 100644
      hd.storageMode = sm; hd.cpuCacheMode = cm; hd.hazardTrackingMode = hm;
      id<MTLHeap> h = [g_dev newHeapWithDescriptor:hd];
      if (h && on) atomic_fetch_add(&g_rh_made, 1);
-@@ -782,27 +802,17 @@ static void tu_register(id<MTLTexture> t, uint64_t serial) {
-     if (g_tu_gone.n && nvn_hm_del(&g_tu_gone, &serial)) g_tu_remade++;
-     os_unfair_lock_unlock(&g_tu_lk);
+@@ -792,26 +812,15 @@ static void tu_register(id<MTLTexture> t, uint64_t serial) {
  }
--// When a submission begins: heaps that waited RH_IDLE_NS, and the oldest past RH_CAP bytes, leave the residency set and are freed; all of them when memory is short (mem_trim). → bytes freed
-+// When a submission begins: heaps past the platform idle or budget policy leave the residency set and are freed, or all of them when memory is short (mem_trim). -> bytes freed
+ // When a submission begins: heaps that waited RH_IDLE_NS, and the oldest past RH_CAP bytes, leave the residency set and are freed; all of them when memory is short (mem_trim). → bytes freed
  static uint64_t rh_trim_n(int all, unsigned *n_out) {
 -    if (!g_rh_n) { if (n_out) *n_out = 0; return 0; }
 -    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC), bytes = 0; unsigned n = 0;
+-    uint64_t cap = rh_cap_bytes(g_dev ? g_dev.recommendedMaxWorkingSetSize : 0);
 -    for (;;) {
 -        void *drop[64]; unsigned nd = 0;
 -        os_unfair_lock_lock(&g_rh_lk);
 -        while (g_rh_n && nd < 64) {
 -            unsigned old = 0; for (unsigned i = 1; i < g_rh_n; i++) if (g_rh[i].t < g_rh[old].t) old = i;
--            if (!all && now - g_rh[old].t < RH_IDLE_NS && g_rh_bytes <= RH_CAP) break;
+-            if (!all && now - g_rh[old].t < RH_IDLE_NS && g_rh_bytes <= cap) break;
 -            drop[nd++] = g_rh[old].heap; bytes += g_rh[old].size; g_rh_bytes -= g_rh[old].size; g_rh[old] = g_rh[--g_rh_n];
 -        }
 -        int more = all && g_rh_n;
@@ -163,7 +162,7 @@ index 4cdaa57..62d1266 100644
  }
  static void rh_trim(void) { rh_trim_n(0, NULL); }
  // The whole system's memory (host_statistics64), in MB: what the per-app headroom misses. An iPhone 17 ended the app for proc-thrashing in Ocarina of Time with 67 MB free and 5.56 GB of its
-@@ -837,6 +847,7 @@ static void mem_pressure_said(char *b, size_t n) {
+@@ -846,6 +855,7 @@ static void mem_pressure_said(char *b, size_t n) {
               (unsigned long long)atomic_load(&g_sweep_n), (unsigned long long)(atomic_load(&g_sweep_bytes) >> 20));
  }
  static void mem_pressure_event(int lv) {   // lv: 0 normal, 1 warn, 2 critical (the source's handler; a test calls it directly)
@@ -171,7 +170,7 @@ index 4cdaa57..62d1266 100644
      atomic_fetch_add(&g_mp_n[lv], 1);
      atomic_store_explicit(&g_mp_cur, lv, memory_order_relaxed);
      sys_mem_t m = sys_mem(); char room[32] = "none";
-@@ -864,7 +875,14 @@ static void mem_pressure_start(void) {
+@@ -873,7 +883,14 @@ static void mem_pressure_start(void) {
      dispatch_source_set_event_handler(src, ^{ @autoreleasepool {
          if (g_mp_src != src || atomic_load(&g_gfx_teardown)) return;
          unsigned long d = dispatch_source_get_data(src);
@@ -187,7 +186,7 @@ index 4cdaa57..62d1266 100644
      } });
      dispatch_resume(src);
  }
-@@ -2332,6 +2350,7 @@ void mtl_sub_begin(void) {
+@@ -2373,6 +2390,7 @@ void mtl_sub_begin(void) {
      spare_trim(0, NULL);   // packaged textures' spares no re-upload took
      movie_trim(0);   // idle direct-upload movie staging buffers
      mem_trim();   // memory pressure asked for one (mem_pressure_event)
@@ -195,7 +194,7 @@ index 4cdaa57..62d1266 100644
      pkg_sweep();   // small devices, or while OS memory pressure stays elevated: uploaded textures idle for PKG_IDLE_DS
      mtl_prepare();   // done by then in the submit entry; the replay tool (nvn_replay) reaches it here
      warm_claim();
-@@ -29746,5 +29765,6 @@ void mem_census(const char *why) { @autoreleasepool {
+@@ -30891,5 +30909,6 @@ void mem_census(const char *why) { @autoreleasepool {
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
  #include "nvn_msl_trailer.inc"
@@ -315,7 +314,7 @@ index 3e1d83f..9bf15bc 100644
      nvn_hm_clear(&g_pool_tex, hm_rel_own);
 diff --git a/dm/gfx/nvn/nvn_rt_recycle.h b/dm/gfx/nvn/nvn_rt_recycle.h
 new file mode 100644
-index 0000000..3691763
+index 0000000..70d16c0
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_rt_recycle.h
 @@ -0,0 +1,60 @@
@@ -325,7 +324,7 @@ index 0000000..3691763
 +
 +#include <stdint.h>
 +
-+enum { RH_CAP = 256u << 20, RH_SLACK = 4u << 20 };
++enum { RH_CAP = 256u << 20, RH_CAP_SMALL = 64u << 20, RH_SLACK = 4u << 20 };
 +#define RH_IDLE_NS 3000000000ull
 +
 +typedef struct {
@@ -548,7 +547,7 @@ index 0000000..130e464
 +
 +#endif
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index bd4237a..821ac6b 100644
+index dfc275d..62fd4c1 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
 @@ -466,6 +466,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
@@ -567,10 +566,10 @@ index bd4237a..821ac6b 100644
      pthread_mutex_lock(&g_res_commit_mu);
      pthread_mutex_lock(&g_res_mu);
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 8a4f679..a277682 100644
+index 876252b..3d172c7 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -843,6 +843,8 @@ t_image_alias: t_image_alias.m $(MTL_T_DEP)
+@@ -874,6 +874,8 @@ t_image_alias: t_image_alias.m $(MTL_T_DEP)
  check_t_image_alias: t_image_alias
  	DM_NVN_ENC_THREAD=0 MTL_DEBUG_LAYER=1 ./t_image_alias
  	DM_NVN_ENC_THREAD=1 MTL_DEBUG_LAYER=1 ./t_image_alias
@@ -580,10 +579,10 @@ index 8a4f679..a277682 100644
  	clang $(CFLAGS) -fobjc-arc -o $@ t_rt_recycle.m $(MTL_T_SRC) $(FW)
  .PHONY: check_t_rt_recycle
 diff --git a/dm/gfx/tests/t_rt_recycle.m b/dm/gfx/tests/t_rt_recycle.m
-index 43a6cc3..d4ee322 100644
+index 61705f4..daf9dec 100644
 --- a/dm/gfx/tests/t_rt_recycle.m
 +++ b/dm/gfx/tests/t_rt_recycle.m
-@@ -200,6 +200,160 @@ int main(void) { @autoreleasepool {
+@@ -202,6 +202,160 @@ int main(void) { @autoreleasepool {
          CHECK(tbig && tbig.heap && tbig.heap.size >= nb.size && tbig.heap.size <= nb.size + RH_SLACK + 65536, "a large target's new heap is at most RH_SLACK larger than it");
          tbig = nil; mtl_tex_release(&big); mtl_alias_drop_pool(&pool); settle();
      }
@@ -744,7 +743,7 @@ index 43a6cc3..d4ee322 100644
      {
          unsigned w0 = waiting();
          tex_t g = target(&pool, 95009, 0, 1024, 576); mtl_tex_init(&g);
-@@ -213,6 +367,8 @@ int main(void) { @autoreleasepool {
+@@ -215,6 +369,8 @@ int main(void) { @autoreleasepool {
      mtl_sub_commit(); mtl_drain();
      dm_gfx_teardown();
      CHECK(waiting() == 0 && g_rh == NULL && g_rh_bytes == 0, "dm_gfx_teardown frees waiting and live recycled heaps");
@@ -969,6 +968,3 @@ index 255a6c1..60cf82b 100644
      {   // more finalized serials than NGHOST resolved every frame (Ocarina of Time streaming an area in): none goes while in use and none is put again; once idle they go,
          // GHOST_TRIM a commit at most, until the table is back at NGHOST
          enum { BASE = 941000, N = 4 * NGHOST };
--- 
-2.54.0 (Apple Git-157)
-

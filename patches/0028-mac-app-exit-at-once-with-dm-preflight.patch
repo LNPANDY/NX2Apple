@@ -1,4 +1,4 @@
-From 4d911e4d17e201119cc0516eddc20d543fef26ab Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Haseenesss <Haseenesss@gmail.com>
 Date: Mon, 9 Nov 2026 09:09:09 +0900
 Subject: [PATCH] Mac app: exit at once with DM_PREFLIGHT, so a front end can
@@ -26,10 +26,10 @@ Issue: LNPANDY/NX2Apple#1005
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index ae9f051..28d57c4 100644
+index 2f9cda9..313e122 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
-@@ -180,6 +180,7 @@ static void programs_table(const char *contents, const char *res, const char *su
+@@ -228,6 +228,7 @@ static void programs_table(const char *contents, const char *res, const char *su
  int main(int argc, char **argv) {
      char self[PATH_MAX], exe[PATH_MAX]; uint32_t n = sizeof self;
      if (_NSGetExecutablePath(self, &n) || !realpath(self, exe)) return 1;
@@ -38,7 +38,7 @@ index ae9f051..28d57c4 100644
      snprintf(contents, sizeof contents, "%s", exe); *strrchr(contents, '/') = 0; *strrchr(contents, '/') = 0;   // .../Contents/MacOS/<launcher> → .../Contents
      snprintf(res, sizeof res, "%s/Resources", contents); snprintf(host, sizeof host, "%s/MacOS/dmhost", contents);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index cb50876..23dfdab 100644
+index 5a1e8fc..518ea6d 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -58,7 +58,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
@@ -50,6 +50,3 @@ index cb50876..23dfdab 100644
  
  A Mac game quits when the player holds a controller's Home button for 2 seconds and confirms with A ([On the Mac](playing.md#on-the-mac)). Its prompt is in English; a front end that shows the player another language passes the texts in `DM_HOME_QUIT_TEXT`, one per line in this order: the hold indicator ("Keep holding to quit"), the title ("Quit <game>?"), the note ("Unsaved progress will be lost."), the quit button and the cancel button. An empty or missing line keeps the English text. The same goes for the prompt that waits when a game asks for more players than have joined (Mac and iOS): `DM_CTRL_PROMPT_TEXT`, one per line, the title ("{min} players wanted"), the hint ("Press a button on each controller to join."), the count ("Players: {joined} of {min}"), the done button and the cancel button; `{min}`, `{max}` and `{joined}` are replaced by the numbers. Whether macOS lets the game have the Home button is the player's Home button setting for apps, which a front end reads itself on macOS 27 (`GCControllerHomeButtonSettingsManager`, while a controller is connected) to tell the player when the system keeps Home.
  
--- 
-2.54.0 (Apple Git-157)
-

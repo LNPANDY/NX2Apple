@@ -1,4 +1,4 @@
-From c977c262f63a605bc7ffd48b8843f4b35a9888d0 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Sun, 22 Nov 2026 19:42:23 +0800
 Subject: [PATCH] hid, games/0400A3A01EE4C000: add virtual Switch 2 Nmouse and
@@ -22,7 +22,7 @@ Issue: none
  dm/host/front.h                               |   6 +
  dm/host/front_mac.m                           |  57 ++-
  dm/host/hle_hid.c                             | 379 ++++++++++++++++--
- dm/host/loader.c                              |  39 +-
+ dm/host/loader.c                              |  44 +-
  dm/host/loader_teardown.inc                   |   2 +-
  dm/host/pad_switch2_apple.m                   |   2 +-
  dm/host/tests/Makefile                        |   7 +
@@ -38,7 +38,7 @@ Issue: none
  dm/tools/tests/test_nsp_mac_app.py            |  42 +-
  docs/launcher.schema.json                     |   4 +-
  scripts/build_ipa_from_nsp.py                 |  67 +++-
- 26 files changed, 879 insertions(+), 113 deletions(-)
+ 26 files changed, 881 insertions(+), 116 deletions(-)
  create mode 100644 dm/games/0400A3A01EE4C000/app.entitlements
  create mode 100644 dm/games/0400A3A01EE4C000/patches.py
  create mode 100644 dm/host/tests/t_hid_nmouse.c
@@ -165,19 +165,19 @@ index 0000000..656ecf8
 +     'checked': 'v655360 main on the Mac: the controller runs every frame and holds index 20 (1600x900) handheld; DM_RENDER_SCALE runs (2026-11-15)'},
 +]
 diff --git a/dm/games/README.md b/dm/games/README.md
-index bb572e4..308d273 100644
+index a6995d6..dd7de36 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
-@@ -289,7 +289,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target` or `fps_max` or
- | [Pokémon Legends: Z-A](0100F43008C44000/README.md) | `0100F43008C44000` | 2.0.2 | 19.3.11 | Game Freak's Trinity engine | NVN | — |
+@@ -303,7 +303,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+ | [Pokémon Legends: Z-A](0100F43008C44000/README.md) | `0100F43008C44000` | 2.0.2 | 19.3.11 | Game Freak's Trinity engine | NVN | <!-- frame-rate-note --> [60 fps mode](0100F43008C44000/README.md#frame-rate) |
  | [Pokémon: Let's Go, Eevee!](0100187003A36000/README.md) | `0100187003A36000` | 1.0.2 | 5.4.151 | Game Freak's engine | NVN | <!-- frame-rate-note --> [60 fps target on matching builds](0100187003A36000/README.md#frame-rate) |
  | [Pokémon: Let's Go, Pikachu!](010003F003A34000/README.md) | `010003F003A34000` | 1.0.2 (provisional Mac profile) | 5.4.151 | Game Freak's engine | NVN | <!-- frame-rate-note --> [60 fps target on matching builds](010003F003A34000/README.md#frame-rate) |
 -| [Pokémon Pokopia](0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | 20.5.25 (Ounce) | Koei Tecmo's KTGL | NVN2 | — |
 +| [Pokémon Pokopia](0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | 20.5.25 (Ounce) | Koei Tecmo's KTGL | NVN2 | 60 fps target |
  | [Pokémon Scarlet](0100A3D008C5C000/README.md) | `0100A3D008C5C000` | 1.0.0 | 13.3.5 | Game Freak's Trinity engine | NVN | — |
- | [Pokémon Shield](01008DB008C2C000/README.md) | `01008DB008C2C000` | 1.3.2 | 7.3.2 | Game Freak's engine (before Trinity) | NVN | — |
+ | [Pokémon Shield](01008DB008C2C000/README.md) | `01008DB008C2C000` | 1.3.2 | 7.3.2 | Game Freak's engine (before Trinity) | NVN | <!-- frame-rate-note --> [60 fps mode](01008DB008C2C000/README.md#frame-rate) |
  | [Pokémon Shining Pearl](010018E011D92000/README.md) | `010018E011D92000` | 1.3.0 | 11.4.3 | Unity 2019.4.27f1 IL2CPP | NVN | [60 fps target](010018E011D92000/README.md#frame-rate) |
-@@ -497,6 +497,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target` or `fps_max` or
+@@ -527,6 +527,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
  | `device_api` | Optional override for the NVN API version `major.minor` that `nvnDeviceGetInteger` reports. For SDK 10 and older, the host reads the 53.x minor from a recognized device-info table, with 53.313 as the fallback. Later Switch 1 SDKs use 55.15. Switch 2 SDKs report 231.x. `DM_NVN_API` also overrides the reported version. This key does not affect the shader chain. |
  | `depth_mode` | `gl` (the default, NVN's near = −w) or `zero` (near = 0): the depth mode the game sets with `nvnDeviceSetDepthMode`, for the pipeline bases made before the game runs: the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) for the iPhone (`main0` or `main0_z` vertex entries; built for a game with `pso_mtl4 on` or with `DM_PSO_GPUS`) and the NSP script's Mac prebuild (`DM_PSO_PREBUILD_DEPTH`). The host itself follows the mode the game sets; a wrong value only costs the device its own prebuild. The heap and address region checks of a provisional or derived profile set it when their boot reaches the game's call; without that call they leave it, as no call means unknown, not GL. Keep the key when the profile moves into `dm/games`: it is no shader input. Great Ace Attorney Chronicles, 13 Sentinels (both releases), Big Brain Academy, Link's Awakening, Engage, ASTRAL CHAIN, Luigi's Mansion 3, Octopath Traveler 0 and Kirby Air Riders set `zero` |
  | `render_base` | The 3D views' base size, docked then handheld (`1600x900 1280x720`): what `DM_RENDER_SCALE` scales. `settings.py` writes it into the render scale's row of `launcher.json` as `base`, so a front end can show the setting in pixels. Only for a game with a render scale stub, and only a size its note documents. The slider's top is the stub's largest scale, which the rewriter writes as `RENDER_SCALE` in the fixups table (1.0, or 3.0 for Hades II, whose stub also raises its 1280x720) |
@@ -211,7 +211,7 @@ index 15cc095..c686bd2 100644
  
  def rows():
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 74abf76..86f7efe 100644
+index 529b00b..7637b75 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -117,6 +117,7 @@ typedef struct {
@@ -221,12 +221,12 @@ index 74abf76..86f7efe 100644
 +    uint32_t no_step;          // NO_FRAME_STEP in its fixups table (patch_nso.py ctx.no_step): the state page holds settings only, no frame step
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-     int movie_native_color_keys; // the movie SDK's MediaData uses the native buffer's colour index directly (MOVIE_NATIVE_COLOR_KEYS)
+     int fstep_variable;        // the rewritten main consumes elapsed-time steps at the 60 fps target
 diff --git a/dm/host/front.h b/dm/host/front.h
-index e824a12..520232a 100644
+index 75ad906..5120d47 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
-@@ -82,6 +82,12 @@ void dm_set_game_image_header(const void *mh);
+@@ -99,6 +99,12 @@ void dm_set_game_image_header(const void *mh);
  typedef struct { uint32_t id; float x, y; } dm_touch;
  void dm_touch_set(const dm_touch *t, int n);
  void dm_touch_script(const dm_touch *t, int n);   // scripted touches (DM_KEYS, DM_CTL; hle_hid.c): as dm_touch_set, but never recorded by DM_REC
@@ -240,17 +240,17 @@ index e824a12..520232a 100644
  // Save not written (called by the host's hle_fs.c; the iOS front end provides a strong implementation of the same name that shows the native prompt "Not enough storage. Progress was not saved"; the default weak implementation only logs).
  // Timing: when a save write fails (disk full etc.) within one of the game's save transactions (between two Commits), so that this Commit is refused and the previously committed save is unchanged, it is called once per refused transaction;
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 8b46bd0..c4bf4b9 100644
+index d53fa60..4b1aab3 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -413,9 +413,14 @@ static void display_awake(int on) {
+@@ -409,9 +409,14 @@ static void display_awake(int on) {
  }
  // Release only front-end input when the game window loses focus. Controller
  // and mouse ownership lives in controllers_mac.m, keyboard state stays here.
 +static uint32_t g_mac_mouse_btn;   // virtual Switch 2 Nmouse buttons currently held by Mac mouse events
  static void hq_close(void);
  static void kbd_release(void) {
-     key_state_clear(&g_key_state); g_btn = 0; g_held_fn = 0; push();
+     key_state_clear(&g_key_state); push();
 +    if (g_mac_mouse_btn || dm_joy_mouse_wanted()) {
 +        g_mac_mouse_btn = 0;
 +        dm_host_mouse(0.f, 0.f, 0.f, 0.f, 0, 0, 0, DM_HOST_MOUSE_FLAG_RESET);
@@ -258,7 +258,7 @@ index 8b46bd0..c4bf4b9 100644
      front_controllers_mouse(NULL);
  }
  static void input_sync(int key, int miniaturized, int modal) {
-@@ -431,6 +436,10 @@ static void input_modal_begin(void) {
+@@ -427,6 +432,10 @@ static void input_modal_begin(void) {
      display_awake(0);
      g_text_box = 1;
      input_sync(g_win ? g_win.isKeyWindow : 0, g_win ? g_win.miniaturized : 0, 1);
@@ -269,7 +269,7 @@ index 8b46bd0..c4bf4b9 100644
      front_controllers_mouse(NULL);
  }
  static void input_modal_end(void) {
-@@ -889,19 +898,53 @@ - (void)toggleStickMotion:(NSMenuItem *)sender {
+@@ -886,19 +895,53 @@ - (void)toggleStickMotion:(NSMenuItem *)sender {
      dm_stick_motion_set(enabled);
      sender.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
  }
@@ -329,7 +329,7 @@ index 8b46bd0..c4bf4b9 100644
  // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
  // scaled down to it and up again by the compositor
  - (void)fitDrawable {
-@@ -2074,8 +2117,8 @@ void front_run(void (*guest)(void)) {
+@@ -2084,8 +2127,8 @@ void front_run(void (*guest)(void)) {
          // The pointer hides after DM_CURSOR_HIDE seconds (3 by default, 0 keeps it) without movement over the game, and comes back with the next movement, click or scroll. macOS
          // hides it only for a game that asks (a game window does not, and a pointer left over a fullscreen game stays on the picture); it is also shown whenever the window is
          // not key or the pointer is outside the game view, so the title bar and other windows keep theirs
@@ -340,10 +340,10 @@ index 8b46bd0..c4bf4b9 100644
              // not flash up until the first idle poll. The not-over rule below waits (armed) until the game window has been under the pointer once, as a new window is not key
              // yet when the timer first runs
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index af490c2..cb68d63 100644
+index 07b3255..f245fed 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -483,6 +483,7 @@ static int joy_assign(uint32_t id, int single, int keep);
+@@ -470,6 +470,7 @@ static int joy_assign(uint32_t id, int single, int keep);
  static _Atomic uint64_t g_joy_rejoin[DM_PLAYERS];   // since when both have been held (ns); 0 while not
  static _Atomic int g_lr_assign;                     // StartLrAssignmentMode / StopLrAssignmentMode
  // Joy-Cons as devices (dm_input.h): which a pad holds, then each one's buttons and stick. The style events tell the game that its npads changed
@@ -351,7 +351,7 @@ index af490c2..cb68d63 100644
  void dm_joy_attach(int p, uint32_t sides) {
      if (p < 0 || p >= DM_PLAYERS) return;
      atomic_store(&g_joy_two[p], (sides & DM_JOY_2) && (sides & 3) ? 1u : 0u);
-@@ -493,6 +494,7 @@ void dm_joy_attach(int p, uint32_t sides) {
+@@ -480,6 +481,7 @@ void dm_joy_attach(int p, uint32_t sides) {
      uint32_t prev_sides = atomic_exchange(&g_joy_sides[p], sides);
      uint32_t gone_sides = prev_sides & ~sides;
      for (int s = 0; s < 2; s++) if (gone_sides >> s & 1) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_latch[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
@@ -359,7 +359,7 @@ index af490c2..cb68d63 100644
      styles_sync();
  }
  void dm_joy_set(int p, int side, uint64_t buttons, int32_t sx, int32_t sy) {
-@@ -1435,14 +1437,28 @@ HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS
+@@ -1439,14 +1441,28 @@ HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS
      return k;
  }
  HLE_FORCE("_ZN2nn3hid18StartSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axis sensor; always sampling on the host", void, h_hid_SixStart, const uint32_t *h) { (void)h; }
@@ -394,7 +394,7 @@ index af490c2..cb68d63 100644
  
  // Joy-Con 2 mouse sensor (JCMS, Switch 2 SDKs; Donkey Kong Bananza). The SDK opens the hid service itself in InitializeJcms, which the host does not serve. A handle is the npad id in
  // byte 0 and the JcmsType in byte 1 (sdk hid::utility::MakeJcmsHandle); a JcmsState is 32 bytes, and GetJcmsStates returns 0 while its ring holds no samples, as here: no controller
-@@ -1468,9 +1484,25 @@ static float g_nm_pos[DM_PLAYERS][2][2]; static int32_t g_nm_d[DM_PLAYERS][2][2]
+@@ -1472,9 +1488,25 @@ static float g_nm_pos[DM_PLAYERS][2][2]; static int32_t g_nm_d[DM_PLAYERS][2][2]
  static int g_nm_last[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = -1};   // the Joy-Con last used on a surface: the player's pointer, also while it is lifted
  static int g_nmouse_range[2];
  #define NMOUSE_SCALE 0.25f   // pointer pixels per sensor count (a slow 10 cm slide is about 6,000 counts: about 1,500 pixels)
@@ -420,7 +420,7 @@ index af490c2..cb68d63 100644
      int64_t n = ++g_jcms_n[p][side];
      g_jcms[p][side][(n - 1) % JCMS_RING] = (JcmsState){.sampling = n, .dx = dx, .dy = dy, .attributes = state & 3};
      int w = g_nmouse_range[0] > 0 ? g_nmouse_range[0] : 1920, hgt = g_nmouse_range[1] > 0 ? g_nmouse_range[1] : 1080;
-@@ -1479,6 +1511,7 @@ void dm_joy_mouse(int p, int side, int32_t dx, int32_t dy, uint32_t state) {
+@@ -1483,6 +1515,7 @@ void dm_joy_mouse(int p, int side, int32_t dx, int32_t dy, uint32_t state) {
      xy[0] = fminf((float)(w - 1), fmaxf(0.f, xy[0] + dx * NMOUSE_SCALE)); xy[1] = fminf((float)(hgt - 1), fmaxf(0.f, xy[1] + dy * NMOUSE_SCALE));
      g_nm_d[p][side][0] = (int32_t)lrintf(dx * NMOUSE_SCALE); g_nm_d[p][side][1] = (int32_t)lrintf(dy * NMOUSE_SCALE); g_nm_state[p][side] = state;
      if (state & DM_JOYMOUSE_ON_SURFACE) g_nm_last[p] = side;
@@ -428,7 +428,7 @@ index af490c2..cb68d63 100644
      pthread_mutex_unlock(&g_jcms_mu);
  }
  // A handle's player and Joy-Con: the player the npad shows (a split pair's other half included), its Joy-Con of the handle's side
-@@ -1746,17 +1779,196 @@ HLE_FORCE("_ZN2nn3hid38StoreSixAxisSensorCalibrationParameterERKNS0_19SixAxisSen
+@@ -1750,17 +1783,196 @@ HLE_FORCE("_ZN2nn3hid38StoreSixAxisSensorCalibrationParameterERKNS0_19SixAxisSen
      pthread_mutex_unlock(&g_six_cal_mu);
      return RES_OK;
  }
@@ -568,7 +568,8 @@ index af490c2..cb68d63 100644
 +    int ok = g_jcms_n[p][*side] > 0 && (g_nm_state[p][*side] & DM_JOYMOUSE_CONNECTED) != 0;
 +    pthread_mutex_unlock(&g_jcms_mu);
 +    return ok ? p : -1;
-+}
+ }
+-HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse pointer handles: one per Joy-Con of the npad whose sensor reports", int, h_hid_NmouseHandles, void *out, int n, uint32_t id) {
 +static int nmouse_phys_first_locked(int *out_p, int *out_side) {
 +    for (int p = 0; p < DM_PLAYERS; p++) {
 +        int pref = g_nm_last[p] >= 0 ? g_nm_last[p] : 1;
@@ -601,8 +602,7 @@ index af490c2..cb68d63 100644
 +    else if (h == 0 && nmouse_phys_first_locked(&p, &side)) t = side ? 2u : 1u;
 +    pthread_mutex_unlock(&g_jcms_mu);
 +    return t;
- }
--HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse pointer handles: one per Joy-Con of the npad whose sensor reports", int, h_hid_NmouseHandles, void *out, int n, uint32_t id) {
++}
 +static int nmouse_fill_states(NmouseState *out, int n, uint64_t h) {
 +    int side, p = nmouse_of(h, &side);
 +    uint64_t now = now_ns();
@@ -632,7 +632,7 @@ index af490c2..cb68d63 100644
      // The Joy-Con last used on a surface first, and it stays first while lifted (to press a button): Nintendo Switch 2 Welcome Tour moves its pointer by the first handle only
      uint64_t *o = out; int k = 0;
      for (int pass = 0; pass < 2; pass++)
-@@ -1765,48 +1977,110 @@ HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse
+@@ -1769,48 +1981,110 @@ HLE_FORCE("_ZN2nn3hid16GetNmouseHandlesEPNS0_12NmouseHandleEij", "Joy-Con mouse
              pthread_mutex_lock(&g_jcms_mu); int first = g_nm_last[p] < 0 ? sd == 1 : g_nm_last[p] == sd; pthread_mutex_unlock(&g_jcms_mu);
              if (first == !pass) o[k++] = h;
          }
@@ -774,7 +774,7 @@ index af490c2..cb68d63 100644
  HLE_FORCE("_ZN2nn3hid13GetNpadIdTypeEPjNS0_12NmouseHandleE", "mouse's controller: none (no device)", bool, h_hid_NmouseNpad, uint32_t *out, uint64_t h) { (void)out; (void)h; return false; }
  HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxisSensorHandleE", "six-axis sensor states: every requested entry, newest first",
            int, h_hid_SixStates, SixAxisState *out, int n, const uint32_t *h) { return six_states(out, n, *h); }
-@@ -2057,6 +2331,23 @@ void dm_hid_touch_teardown(void) {
+@@ -2071,6 +2345,23 @@ void dm_hid_touch_teardown(void) {
      for (int p = 0; p < DM_PLAYERS; p++) atomic_store(&g_joy_rejoin[p], 0);
      for (int p = 0; p < SIX_NPADS; p++) for (int d = 0; d < SIX_DEVICES; d++) atomic_store_explicit(&g_six_pass[p][d], 0, memory_order_relaxed);
      dm_stick_motion_set(0);
@@ -796,21 +796,21 @@ index af490c2..cb68d63 100644
 +    g_vm_active_ns = 0;
 +    pthread_mutex_unlock(&g_jcms_mu);
  }
- HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
- // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
+ HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {
+     pthread_mutex_lock(&g_touch_mu);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index a9bf735..daeac60 100644
+index 4be6bf6..1db6e06 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -529,6 +529,7 @@ static void read_layout(module_t *m, const char *dir) {
+@@ -528,6 +528,7 @@ static void read_layout(module_t *m, const char *dir) {
          else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
          else if (!strcmp(key, "FRAME_STEP_120")) m->fstep_t120 = v != 0;
 +        else if (!strcmp(key, "NO_FRAME_STEP")) m->no_step = (uint32_t)v;
+         else if (!strcmp(key, "FRAME_STEP_VARIABLE")) m->fstep_variable = v == 1;
          else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
          else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
-         else if (!strcmp(key, "FPS_TARGET_PTR")) m->fps_target_ptr = v;
-@@ -591,13 +592,19 @@ static void read_layout(module_t *m, const char *dir) {
+@@ -591,6 +592,9 @@ static void read_layout(module_t *m, const char *dir) {
  // target, 0 = the game's own interval logic. The profile's fps_target, overridden by DM_FPS_TARGET (0, 30 or 60; 40 for a stub that takes ticks of 1/120 s, FRAME_STEP_120);
  // the graphics layer decides the steps and paces presents (hle_nvn.c fstep_tick)
  uint8_t *dm_fps_state;
@@ -818,21 +818,28 @@ index a9bf735..daeac60 100644
 +// as without a page (no frame step, no thermal 30 fps cap: hle_nvn.c fps_step_cap); dm_fps_state_apply writes the settings here
 +static uint8_t *g_state_page;
  int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in its fixups table; 0 = FSTEP_MAX): the frame step holds frames and pays back within it (hle_nvn.c)
- static const char *g_fps_mod;   // the module holding the state page (for the log)
+ int dm_fps_variable;   // elapsed-time steps selected at startup on a build that implements them
+ static int g_fstep_variable;
+@@ -598,13 +602,15 @@ static const char *g_fps_mod;   // the module holding the state page (for the lo
  static float g_render_scale_max = 1.0f;   // the render-scale stub's largest scale (RENDER_SCALE in its fixups table; 1 for a stub that only lowers the game's size)
  static int g_fstep_t120;                  // the frame step stub takes ticks of 1/120 s (the FRAME_STEP_120 capability): the page's unit (+0x38) is 120, and 40 fps is taken
  static void install_fps_state(module_t *m) {
--    if (m->fps_state_off + 0x40 > m->size || m->fps_state_off < m->key_page_off + m->key_page_size) die("%s: frame step state page out of range", m->name);
+-    size_t need = m->fstep_variable ? FSTEP_VARIABLE_SIZE : 0x40;
++    size_t need = m->fstep_variable && FSTEP_VARIABLE_SIZE > 0x100 ? FSTEP_VARIABLE_SIZE : 0x100;
+     if (m->fstep_variable && (m->fps_state_off & 7)) die("%s: unaligned variable frame step state", m->name);
+     if (m->fps_state_off > m->size || m->size - m->fps_state_off < need || m->fps_state_off < m->key_page_off + m->key_page_size) die("%s: frame step state page out of range", m->name);
 -    dm_fps_state = m->base + m->fps_state_off; g_fps_mod = m->name; dm_fps_step_max = (int)m->step_max;
-+    if (m->fps_state_off > m->size || m->size - m->fps_state_off < 0x100 || m->fps_state_off < m->key_page_off + m->key_page_size)
-+        die("%s: frame step state page out of range", m->name);
 +    g_state_page = m->base + m->fps_state_off; g_fps_mod = m->name; dm_fps_step_max = (int)m->step_max;
 +    if (!m->no_step) dm_fps_state = g_state_page;
 +    else LOG("%s: state page for its stubs' settings only (NO_FRAME_STEP): no frame step, the host paces as without one", m->name);
      if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
      g_fstep_t120 = m->fstep_t120;
+-    g_fstep_variable = m->fstep_variable;
++    g_fstep_variable = m->no_step ? 0 : m->fstep_variable;
  }
-@@ -612,7 +619,7 @@ void dm_fps_state_apply(void) {
+ static int g_screen_portrait_narrow;      // front_ios.m: 1 on a narrow portrait phone window so screen-shape output stays 1280 wide instead of 1920
+ void dm_screen_set_portrait_narrow(int narrow) { g_screen_portrait_narrow = narrow != 0; }
+@@ -617,7 +623,7 @@ void dm_fps_state_apply(void) {
          module_t *m = &g_mod[i];
          if (!m->fps_startup_interval || m->native_fps_blocked) continue;
          const char *e = getenv("DM_FPS_TARGET");
@@ -841,7 +848,7 @@ index a9bf735..daeac60 100644
          uint8_t interval = t == 60 ? 1 : t == 30 ? 2 : 0;
          m->base[m->fps_startup_interval] = interval;
          if (interval)
-@@ -620,24 +627,24 @@ void dm_fps_state_apply(void) {
+@@ -625,27 +631,27 @@ void dm_fps_state_apply(void) {
          else if (t)
              LOG("[RED] %s: startup frame interval supports 30 or 60 fps, keeping the game's choice", m->name);
      }
@@ -853,7 +860,12 @@ index a9bf735..daeac60 100644
 +    uint32_t unit = g_fstep_t120 ? 120 : 0; __atomic_store_n((uint32_t *)(g_state_page + FSTEP_UNIT_OFF), unit, __ATOMIC_RELAXED);
      if (t == 40 && !g_fstep_t120) { LOG("[RED] DM_FPS_TARGET=40: this build's frame step takes whole vsyncs of 1/60 s only (no FRAME_STEP_120 stub), so 25 ms frames cannot be stepped; using 30"); t = 30; }
      if (t != 0 && t != 30 && t != 40 && t != 60) { LOG("[RED] DM_FPS_TARGET=%s: must be 0, 30%s or 60; using the game's own frame step", e, g_fstep_t120 ? ", 40" : ""); t = 0; }
+     const char *variable = getenv("DM_VARIABLE_STEP");
+-    dm_fps_variable = g_fstep_variable && t == 60 && variable && !strcmp(variable, "1");
+-    if (g_fstep_variable) memset(dm_fps_state + FSTEP_RATIO_OFF, 0, FSTEP_VARIABLE_SIZE - FSTEP_RATIO_OFF);
 -    nvn_fstep_target_put(dm_fps_state, (float)t);
++    dm_fps_variable = dm_fps_state && g_fstep_variable && t == 60 && variable && !strcmp(variable, "1");
++    if (g_fstep_variable) memset(g_state_page + FSTEP_RATIO_OFF, 0, FSTEP_VARIABLE_SIZE - FSTEP_RATIO_OFF);
 +    nvn_fstep_target_put(g_state_page, (float)t);
      // Render scale of the 3D views (the stubs at Tears of the Kingdom's main+0xd5cc0, Breath of the Wild's main+0x1266880, Hades II's render size, Ocarina of Time's view-size
      // update): 1.0 keeps the game's own size and dynamic resolution; another factor fixes the size at that fraction (DM_RENDER_SCALE, 0.5 to the stub's largest scale: 1.0, or
@@ -871,7 +883,7 @@ index a9bf735..daeac60 100644
      // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 0.85 and 1.77, makes the builds with screen-shape stubs
      // (Breath of the Wild 1.9.0's patches.py) render that shape: wide screens (1.3..1.77 on Mac, iPad or unfolded Duo) keep width 1920 and take height oh (a multiple of 48
      // so the 2/3-size 1280-wide layout space lh stays a multiple of 32: 1.43 → 1920x1344 and 1280x896), while portrait full-top (< 1.3) and narrow portrait phone windows
-@@ -650,17 +657,17 @@ void dm_fps_state_apply(void) {
+@@ -658,17 +664,17 @@ void dm_fps_state_apply(void) {
          else {
              uint32_t oh = (uint32_t)(1920.0f / a / 48.0f + 0.5f) * 48, lh = oh * 2 / 3; float lf = (float)lh;
              uint32_t ow = (a < 1.3f || g_screen_portrait_narrow) ? 1280u : 1920u, out_h = ow == 1280u ? lh : oh;
@@ -893,7 +905,7 @@ index a9bf735..daeac60 100644
              // The HUD at the taller edges (patches.py duo_anchor.c, +0x80..+0x98): the shift (half the layout height over 360), the stretch of full-screen panes, the edge rule's
              // distance, the listed corner widgets' distance, a full-screen pane's width and height in the 1280x720 space, and the tallest one still stretched (a menu's
              // background is about 720 tall, the weapon wheel's gradient 1280; the map's tiles are left alone anyway)
-@@ -672,13 +679,15 @@ void dm_fps_state_apply(void) {
+@@ -680,13 +686,15 @@ void dm_fps_state_apply(void) {
              float anc[7] = {(float)lh / 2 - 360.0f, (float)lh / 720.0f, 280.0f, 100.0f, 1270.0f, 710.0f, 1300.0f};
              const char *hv = getenv("DM_SCREEN_HUD");
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
@@ -904,10 +916,10 @@ index a9bf735..daeac60 100644
          }
      }
 -    char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
--    LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
+-    LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : dm_fps_variable ? "in measured frame intervals" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
 +    if (dm_fps_state) {
 +        char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
-+        LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
++        LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : dm_fps_variable ? "in measured frame intervals" : g_fstep_t120 ? "in ticks of 1/120 s decided by the host" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
 +    }
  }
  static void install_key_page(module_t *m) {
@@ -939,10 +951,10 @@ index 961dc76..8c87c88 100644
  static s2_pad *s2_pad_for(uint16_t pid) {   // a Joy-Con joins a pad that has the other one alone; anything else starts a pad
      if (pid != S2_PID_PRO)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 76b363d..c1887a0 100644
+index 93d6781..a349e0c 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -90,6 +90,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -92,6 +92,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_motion_pro_mac
  	$(B)/t_jc1
  	TMPDIR="$(abspath $(B))" $(B)/t_hid
@@ -950,8 +962,8 @@ index 76b363d..c1887a0 100644
  	$(B)/t_pad_hid
  	$(B)/t_pad_gip
  	$(B)/t_pad_xusb
-@@ -413,6 +414,12 @@ $(B)/t_launcher_contract: t_launcher_contract.c ../input_map.h ../dm_input.h | $
- 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. -o $@ t_launcher_contract.c
+@@ -432,6 +433,12 @@ $(B)/t_motion_pro_mac: t_motion_pro_mac.m ../motion_pro_mac.h ../motion_pro.h ..
+ 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_motion_pro_mac.m -framework Foundation -framework GameController -framework IOKit
  $(B)/t_hid: t_hid.c ../hle_hid.c ../motion_fusion.h ../hle_haptics.c ../hle_haptics.h ../pad_slots.h ../dm_input.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_hid.c ../hle_haptics.c ../hle_bigstack.c
 +run: $(B)/t_hid_nmouse
@@ -1142,10 +1154,10 @@ index 0000000..2a55531
 +    return fails != 0;
 +}
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index d1a77d8..c372a10 100644
+index cc8cd40..d44dd67 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -198,6 +198,8 @@ @implementation DmGamepad {
+@@ -345,6 +345,8 @@ @implementation DmGamepad {
      DmPadGeo _geo; CGRect _geoBounds; UIEdgeInsets _geoInsets; BOOL _geoFull, _geoPortraitOpts, _geoValid;   // where the controls are, and what it was computed for
      unsigned _loggedDropped;                       // the moved controls that kept their place, as last logged
      UITouch *_game[16];                           // touches on the game's touch screen by finger slot
@@ -1154,7 +1166,7 @@ index d1a77d8..c372a10 100644
  }
  
  static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
-@@ -238,6 +240,10 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -393,6 +395,10 @@ - (instancetype)initWithFrame:(CGRect)f {
              [(UIView *)environment setNeedsLayout];
          }];
          self.multipleTouchEnabled = YES; self.opaque = NO; self.backgroundColor = UIColor.clearColor;
@@ -1165,7 +1177,7 @@ index d1a77d8..c372a10 100644
          const char *feedback = getenv("DM_TOUCH_HAPTICS");
          if (!feedback || atoi(feedback)) {
              _touchFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-@@ -448,16 +454,50 @@ - (void)recompute {
+@@ -830,16 +836,50 @@ - (void)recompute {
      if (changed || stick || _stickShown) [self refresh];   // also refresh on the stick release so the knob returns to the centre
      _stickShown = stick;
  }
@@ -1216,8 +1228,8 @@ index d1a77d8..c372a10 100644
 +    }
  }
  - (BOOL)gameBegin:(UITouch *)t {
-     if (CGRectIsEmpty(_layout.game) || (_layout.separated && !CGRectContainsPoint(_layout.gameClip, [t locationInView:self]))) return NO;
-@@ -529,7 +569,7 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
+     CGPoint p = [t locationInView:self];
+@@ -909,7 +949,7 @@ - (void)endTouches:(NSSet<UITouch *> *)ts tapped:(BOOL)ended {
  }
  - (void)touchesEnded:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { [self endTouches:ts tapped:YES]; }
  - (void)touchesCancelled:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { [self endTouches:ts tapped:NO]; }
@@ -1227,7 +1239,7 @@ index d1a77d8..c372a10 100644
  // ---- Shapes ----
  static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllipseInRect(CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r), NULL); }
 diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSettings.swift
-index e6a2ba2..7763ccc 100644
+index 89fcb01..fdfe7ef 100644
 --- a/dm/ios/Sources/LauncherSettings.swift
 +++ b/dm/ios/Sources/LauncherSettings.swift
 @@ -8,7 +8,8 @@ struct Setting: Decodable, Identifiable {
@@ -1240,7 +1252,7 @@ index e6a2ba2..7763ccc 100644
      let options: [[String]]?   // choice: [value, label]
      let min, max, step: Double?   // range
      let on, off: String?   // toggle: the values the variable takes (1 / 0 when not given)
-@@ -131,8 +132,9 @@ final class LauncherModel: ObservableObject {
+@@ -135,8 +136,9 @@ final class LauncherModel: ObservableObject {
          guard let b = s.base else { return p }
          let size = handheld ? b.handheld : b.docked
          guard size.count == 2 else { return p }
@@ -1321,7 +1333,7 @@ index a9d2ca5..1ada053 100755
    if [ -f "$GD/cb_extent.tsv" ]; then cp "$GD/cb_extent.tsv" $TD/ || die "copy cb_extent.tsv"; else t "no $GD/cb_extent.tsv: the host copies whole uniform bindings"; fi
    # the shader pairs, beside the shader map where the pipeline prebuild reads them (nvn_mtl.m pso_prebuild): without them the app makes no pulling bases, and a hybrid draw has no stand-in
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index 234aafd..c85b8cb 100644
+index e46bd15..93b69bc 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
 @@ -188,7 +188,7 @@ def frame_step_sites(fn, base=0, others=(), found=None):   # (offset, reason) of
@@ -1334,11 +1346,11 @@ index 234aafd..c85b8cb 100644
                                  unity_qs=(0, 0, 0, 4, 0), unity_target=0)
      fn(ctx)
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 5c57c3f..613e33e 100644
+index 50a30f6..51db167 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
-@@ -1568,6 +1568,8 @@ obs += region_obs
- # stub holds full resolution (DM_DYNAMIC_RESOLUTION, written by the loader; the stub declares the DYNAMIC_RESOLUTION capability). Stub bodies assembled with clang
+@@ -1618,6 +1618,8 @@ obs += region_obs
+ # Breath of the Wild has one private 32-bit phase at +0x320 through +0x338 for each of its seven VFR ramps.
  # A build's stubs are FRAME_STEP[build ID](ctx) in its patches.py: ctx.here() / ctx.emit(word) assemble into the patch area, ctx.site(offset, original bytes) asserts a site and that it is
  # no rewrite site, ctx.put(offset, words, reason) writes it (listed with the cuts), ctx.state is the state page's offset, ctx.render_scale = n marks a render-scale stub that takes scales up to n (1: it only lowers the game's size),
 +# ctx.no_step = True says the stubs only read the page's settings (render scale, dynamic resolution) and step nothing: the loader then writes those settings while the host keeps its own
@@ -1346,7 +1358,7 @@ index 5c57c3f..613e33e 100644
  # ctx.step_max = n says the stubs hand the game steps of at most n vsyncs (its own interval logic stops there; 0 = FSTEP_MAX, 3), so the host holds frames and pays back at most n,
  # ctx.others the other functions a MATCH_FRAME_STEP rule names, ctx.found what an anchored rule's find returned, ctx.address(offset) the data address an adrp there and the add / load / store after it make (in the original
  # text: the fingerprints mask those pages, so a matched stub reads the globals it needs from its functions), and ctx.capabilities.add(name) declares a launcher capability the
-@@ -1575,6 +1577,7 @@ obs += region_obs
+@@ -1625,6 +1627,7 @@ obs += region_obs
  FRAME_STEP = PATCHES['FRAME_STEP']
  FS_STATE_OFF = 0
  STEP_MAX = 0   # n = the stubs give the game steps of at most n vsyncs (ctx.step_max): the fixups table says so (STEP_MAX n), and the host holds frames at most n vsyncs (nvn_fstep.h smax)
@@ -1354,7 +1366,7 @@ index 5c57c3f..613e33e 100644
  RENDER_SCALE = 0   # n = the build has a render-scale stub (state +0x10) that takes scales up to n: the fixups table says so (RENDER_SCALE n), the loader holds DM_RENDER_SCALE to it and the launcher offers the setting up to it (dm/games/settings.tsv)
  FS_CAPABILITIES = set()   # capabilities the frame step stubs declare (ctx.capabilities)
  if HAS_FRAME_STEP:
-@@ -1630,11 +1633,11 @@ def stub_address(off, what, lo_off=None):   # ADRP and its low instruction (adja
+@@ -1680,11 +1683,11 @@ def stub_address(off, what, lo_off=None):   # ADRP and its low instruction (adja
  if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patches.py), or those placed by their function (MATCH_FRAME_STEP: ctx.base is its start)
      use_area(0); fs = types.SimpleNamespace(here=here, emit=emit, site=lambda off, orig: stub_site(off, orig, 'frame step'),
                                              put=lambda off, words, why: stub_put(off, words, why + (' [function match]' if FS_MATCH else ''), 'frame_step'),
@@ -1368,7 +1380,7 @@ index 5c57c3f..613e33e 100644
      else:   # an all-or-nothing matched stub left everything out (a missing other): publish no state page, or the host would present at fps_target without stubs
          FS_STATE_OFF = 0
  
-@@ -2098,6 +2101,7 @@ with open(P('fixups.tsv'), 'w') as f:
+@@ -2151,6 +2154,7 @@ with open(P('fixups.tsv'), 'w') as f:
      if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
      for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
      if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
@@ -1418,10 +1430,10 @@ index 1fe3708..5735385 100644
          (self.profile / 'pso_manifest.tsv').write_text('C\t1234567890abcdef\n')
          # A present seed must not silently disappear when the destination refuses writes.
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index d891ab4..3cc4ba7 100644
+index 1e2a7bd..28189a6 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -323,13 +323,17 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -363,13 +363,17 @@ class LauncherSettingsTests(unittest.TestCase):
  
      def test_render_base_goes_into_the_render_scale_row(self):
          schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
@@ -1441,10 +1453,10 @@ index d891ab4..3cc4ba7 100644
              with self.subTest(bad=bad):
                  profile = type('Profile', (), {'id': BOTW, 'get': lambda self, key, default='', bad=bad: bad})()
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 7108536..ca74311 100644
+index e9f9c4c..80afafa 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1684,18 +1684,26 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial
+@@ -1812,18 +1812,26 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial
          log.parent.mkdir(exist_ok=True); log.write_text('shaders 1: ok 1\n')
          d = Path(cmd[3]) / f'b-{self.CHAIN}'; d.mkdir(parents=True, exist_ok=True); (d / 'k_b.metallib').write_bytes(b'x')
          if not cmd[4:]: (d / 'inputs.tsv').write_text('inputs\tI\n')
@@ -1475,7 +1487,7 @@ index 7108536..ca74311 100644
  
      def test_keys_from_the_list_and_the_logs(self):
          a, b, c, d = self.keys('a', 'b', 'c', 'd')
-@@ -1753,6 +1761,32 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial
+@@ -1881,6 +1889,32 @@ class SeenShaders(unittest.TestCase):   # --seen-shaders: the keys, the partial
          self.build([a])
          self.assertEqual(kmac.read_text(), 'K\nnote\n'); self.assertTrue((lib / 'inputs.tsv').is_file()); self.assertTrue((lib / 'k_b.metallib').is_file())
  
@@ -1524,10 +1536,10 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 61acd66..75cb6ca 100755
+index e8430dd..18d15fe 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -3325,6 +3325,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
+@@ -3381,6 +3381,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
      return work / 'run/shader_missing.txt', Path(os.path.expanduser('~/Library/Application Support/nxnative')) / f'{app:016X}' / 'shader_missing.txt'
  
  
@@ -1541,7 +1553,7 @@ index 61acd66..75cb6ca 100755
  def seen_keys(g, sh, logs, lists=()):
      """The keys of a partial Mac library: the profile's shader_seen.tsv, those of the last partial build (sh/partial-keys.txt), those the logs report missing and those the hosts kept (lists, seen_lists). The file keeps what earlier runs added, as a
      shader that loads no longer shows in the next log. Imported play captures also go in on the first rebuild. Only keys of the shader map go in: a list or a log of another game version may name others, and the builder knows only the map's. No key at all stops
-@@ -3521,18 +3528,20 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3577,18 +3584,20 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
      if misplaced.is_file():
          misplaced.rename(cache / shader_cache.LEGACY)
      shader_cache.adopt(cache / 'cas', shader_cache.chain_file(cache, chain), say)
@@ -1567,7 +1579,7 @@ index 61acd66..75cb6ca 100755
          if lost_pull: say('the app now needs the pulling vertex libraries, which this image left out: building them')
          if shader_lib.has_library(libs) and note is not None and not lost_pull and (seen or chain_tables(py, repo, sh, env, logs, g, chain, *((seed_dir,) if seed_dir is not None else ()))):
              if key and not (kmac if mac else kf).is_file():
-@@ -3541,9 +3550,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3597,9 +3606,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
              if not seen: prune_stale_chains(sh, chain); prune_shader_cache(sh, chain); pack_libraries(sh, chain, None if mac else pull)   # folders from before this become the one file here
              PROG.end(f'{note}, reused (inputs unchanged)'); return out
      else: key = None
@@ -1582,7 +1594,7 @@ index 61acd66..75cb6ca 100755
      # The Metal work follows from what the build produces: an iPhone build needs only the iOS libraries (the macOS
      # metallibs are about half of the compile and never enter the IPA), a Mac build only the Mac's, and a build that
      # wants both compiles both. The Mac sources and reflection are written either way (c1_full / cb_extent come from them).
-@@ -3551,8 +3562,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3607,8 +3618,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
      # them from there) builds them again too: a full dmsh_build.py run removes every output of the folder first, so that
      # a stale key keeps no old library, and restores only the targets it builds. The Metal compile cache gives back every
      # library whose MSL was compiled before.
@@ -1593,7 +1605,7 @@ index 61acd66..75cb6ca 100755
      if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'
      if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT
      elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them
-@@ -3568,7 +3579,7 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3624,7 +3635,7 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          PROG.event('shaders_stale', reason=reason, old=old, new=new, count=n)
          say(f'[NOTE] cached shader libraries cannot be reused ({old} -> {new}): ' + ('the translation chain changed' if reason == 'chain' else 'the game profile\'s shader inputs changed')
              + f'; {n:,} base libraries scheduled (including cache restores; later builds reuse as before)')
@@ -1602,7 +1614,7 @@ index 61acd66..75cb6ca 100755
          say(f'building the whole shader map, {len(shader_keys(g)):,} shaders: hours for a large one the first time. --seen-shaders builds only the {len(seen_listed(g)):,} the profile\'s playtests used, in minutes; areas they do not cover then draw incomplete')
      prefill_tmp = None
      try:
-@@ -3576,7 +3587,10 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3632,7 +3643,10 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          if not seen:   # the run's folder replaces the library: a stopped build keeps no old shaders under the same chain, as dmsh_build.py removes a folder's
              shader_lib.remove_image(sh / 'cache' / f'b-{chain}')
              if not mac: shader_lib.remove_image(ios / f'b-{chain}')
@@ -1614,7 +1626,7 @@ index 61acd66..75cb6ca 100755
      finally:
          PROG.watch(None)
          if prefill_tmp is not None: rmtree(prefill_tmp)
-@@ -3600,11 +3614,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+@@ -3656,11 +3670,11 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
          PROG.set(step='checking for regressions')
          shader_regressions(py, repo, sh / 'cache', chain, logs)   # before the key: a stopped build is checked again on the next run
      if key:
@@ -1628,7 +1640,7 @@ index 61acd66..75cb6ca 100755
      PROG.end(summary)
      return out
  
-@@ -4328,7 +4342,7 @@ def parse_args(argv):
+@@ -4385,7 +4399,7 @@ def parse_args(argv):
                      'and bundle them with the app after the pipeline archive, so its first start builds none (Ocarina of Time: about 6,400 bases, 450-475 s on an M5 Max at the first start); minutes to hours when its inputs changed and '
                      'about 1.3 GB more app for such a list, made again only when its inputs change; needs the pipeline archive for this Mac\'s GPU; the other GPUs --gpu names get theirs from the host\'s pipelines scripts through metal-tt; '
                      '--no-prebake: the app builds them on its first start (default: the PREBAKE setting, on)')
@@ -1637,7 +1649,7 @@ index 61acd66..75cb6ca 100755
                      'minutes instead of hours, but areas the list does not cover draw without the rest until this runs again (default: the SEEN_SHADERS setting, off)')
      ap.add_argument('--glslc-play', action='append', metavar='DIR', help='NVN games: add outputs saved with DM_GLSLC_CAPTURE while playing this version of the game. May be repeated.')
      ap.add_argument('--nvn-runtime', action='store_true', help='With --platform mac, translate NVN1 vertex and pixel shaders missing from the shader map on first use.')
-@@ -4647,7 +4661,6 @@ def _main(args, cleanup):
+@@ -4705,7 +4719,6 @@ def _main(args, cleanup):
          speedfix = speedfix.expanduser().resolve()
          if not speedfix.is_dir(): raise BuildError(f'--acnh-speedfix checkout does not exist: {speedfix}')
      seen_shaders = SEEN_SHADERS if args.seen_shaders is None else args.seen_shaders
@@ -1645,7 +1657,7 @@ index 61acd66..75cb6ca 100755
      if args.mac_sign and not mac_pack: raise BuildError('--mac-sign signs the Mac app: it needs --platform mac-app')
      if args.prebake and not mac_pack: raise BuildError('--prebake makes the Mac app\'s prewarm pipelines: it needs --platform mac-app')
      if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')
-@@ -4779,7 +4792,7 @@ def _main(args, cleanup):
+@@ -4837,7 +4850,7 @@ def _main(args, cleanup):
          from prepare_acnh_60 import GAME as ACNH
          if app != int(ACNH, 16) or g.id != ACNH:
              raise BuildError('--acnh-speedfix is for Animal Crossing: New Horizons')
@@ -1654,7 +1666,7 @@ index 61acd66..75cb6ca 100755
      builds, need = g.builds(), g.words('shader_versions')
      have, derived = nsp_versions(fam), False
      if provisional:   # Do not silently pin a cached survey to an older input version.
-@@ -4898,6 +4911,8 @@ def _run_build_pipeline(
+@@ -4963,6 +4976,8 @@ def _run_build_pipeline(
  ):
      gpu_opt = (args.gpu or PSO_GPUS).strip()
      default_gpu_opt = (getattr(args, 'default_gpu', None) or PSO_DEFAULT_GPU).strip()
@@ -1663,7 +1675,7 @@ index 61acd66..75cb6ca 100755
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
-@@ -5082,7 +5097,8 @@ def _run_build_pipeline(
+@@ -5147,7 +5162,8 @@ def _run_build_pipeline(
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
@@ -1671,9 +1683,9 @@ index 61acd66..75cb6ca 100755
 +        if not seen_shaders:
 +            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, None, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs)
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
-     programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0))
+     programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5095,6 +5111,9 @@ def _run_build_pipeline(
+@@ -5160,6 +5176,9 @@ def _run_build_pipeline(
      if ios_variant:
          ipa_env.update(DM_IOS_VARIANT=str(ios_variant), PATCHED=str(ios_variant / 'patched'))
      ipa_env.pop('FONT_PY', None)
@@ -1683,7 +1695,7 @@ index 61acd66..75cb6ca 100755
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
-@@ -5124,9 +5143,11 @@ def _run_build_pipeline(
+@@ -5189,9 +5208,11 @@ def _run_build_pipeline(
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -1696,7 +1708,7 @@ index 61acd66..75cb6ca 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -5137,12 +5158,14 @@ def _run_build_pipeline(
+@@ -5202,12 +5223,14 @@ def _run_build_pipeline(
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -1712,7 +1724,7 @@ index 61acd66..75cb6ca 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
          return
      watch = IpaWatch(repo, ipa_work, out_ipa)
-@@ -5157,11 +5180,13 @@ def _run_build_pipeline(
+@@ -5222,11 +5245,13 @@ def _run_build_pipeline(
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
@@ -1727,6 +1739,3 @@ index 61acd66..75cb6ca 100755
      report_profile_status(g, reg, pkg_ver, derived, provisional, patched=patched)
  
  
--- 
-2.54.0 (Apple Git-157)
-

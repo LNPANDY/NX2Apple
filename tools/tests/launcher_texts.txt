@@ -1,26 +1,47 @@
+10%
 1080p
 120 fps
+12000
 1440p
+15%
 16:9 (Switch)
 16x
+20%
+20000
+25%
 2x
 30 fps
+30%
+3000
+30000
 40 fps
+40%
 4K
 4x
+5%
+50%
 60 fps
+6000
 720p
 8x
+Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.
 American English
+Auto-hide
 Automatic
 BT.2446
 Brazilian Portuguese
 Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
 British English
 Canadian French
+Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
 Console mode
+Controllers in the background
+Controllers keep playing the game while another window is in front. The keyboard and the mouse still stop.
 Controls
 Corner
+Custom viewport
+Default
+Dimmed
 Display mode
 Docked
 Downsample HDR textures
@@ -47,6 +68,7 @@ Handheld
 Higher
 Higher renders more pixels: slower and warmer.
 Hold frames when late
+Horizontal position
 Inward
 Italian
 Japanese
@@ -57,22 +79,28 @@ Landscape
 Large
 Latin American Spanish
 Left stick
+Left stick dead zone
 Lets the game hear your microphone. macOS asks for access when you launch with this enabled.
 Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 Loads each program's shader libraries in the background, whether a draw uses them or not.
 MacBook (16:10)
 Match screen
 Medium
+Menu button
 Metal 4 pipelines
 MetalFX
 Microphone
 Microphone gain
 Mix with other audio
+Negative moves left; positive moves right.
+Negative moves up; positive moves down.
+No limit
 Off
 Original
 Performance
 Performance HUD
 Picture shape
+Picture size
 Pipeline prebuild
 Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
 Plays game audio alongside other apps instead of stopping them.
@@ -82,7 +110,9 @@ Portrait full screen
 Portuguese
 Press a button to join
 Recommended
+Relative to Fit, in landscape.
 Render scale
+Right stick dead zone
 Rotation
 Rumble cutoff
 Rumble strength
@@ -93,11 +123,13 @@ Sharper ground and walls seen at an angle. 16x costs little on a Mac.
 Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.
 Simplified Chinese
 Size
+Sizes and moves the landscape picture while keeping its shape and the touch controls in place.
 Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.
 Small
 Smooth
 Spanish
 Standard
+Startup shader limit
 Switch 2 controllers
 TV resolution
 Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
@@ -111,6 +143,8 @@ Traditional Chinese
 Up to one frame more display latency.
 Upscaling
 Uses more GPU time and can increase heat.
+Variable frame rate
+Vertical position
 Where the left stick of the on-screen controls sits.
 Window
 iPhone Duo screen (1.43:1)

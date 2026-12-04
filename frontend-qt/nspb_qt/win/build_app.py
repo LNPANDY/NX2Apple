@@ -166,12 +166,22 @@ def py(*args, env=None, capture=True) -> str:
 WANT_SRC = ('SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m '
             'session_events.c memstat.m '
             'haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m '
-            'dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m $(sort $(wildcard hle_*.c)) '
-            'front_mac.m controllers_mac.m web_apple.m entry.S')
+            'dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m '
+            '$(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S')
 WANT_GFX = ('GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S '
             '../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))')
 _GFX_PATS = ('../gfx/*.c', '../gfx/nvn/*.c', '../gfx/nvn/*.m', '../gfx/nvn/*.S',
              '../gfx/tex/*.c', '../gfx/tex/*.m', '../gfx/vk/*.m', '../gfx/gl/*.m')
+OPUS_DEFS = (
+    '-fvisibility=hidden',
+    '-DOPUS_BUILD',
+    '-DUSE_ALLOCA',
+    '-DHAVE_LRINTF',
+    '-DHAVE_LRINT',
+    '-DOPUS_ARM_MAY_HAVE_NEON_INTR',
+    '-DOPUS_ARM_PRESUME_NEON_INTR',
+    '-DOPUS_ARM_PRESUME_AARCH64_NEON_INTR',
+)
 
 
 def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
@@ -197,7 +207,8 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
 
     src = [host / n for n in 'main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m '
                             'session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m '
-                            'audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m'.split()]
+                            'audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m '
+                            'hle_ssl_apple.m'.split()]
     src += sorted(host.glob('hle_*.c'), key=lambda p: p.name)
     src += [host / 'front_mac.m', host / 'controllers_mac.m', host / 'web_apple.m', host / 'entry.S']
     gfx: list[Path] = []
@@ -222,15 +233,22 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
             key=lambda p: p.as_posix(),
         )
 
+    opus = repo / 'dm' / 'third_party' / 'opus'
+    opus_src: list[Path] = []
+    if opus.is_dir():
+        opus_src = sorted(opus.rglob('*.c'), key=lambda p: p.as_posix())
+
     incs = [repo / 'dm' / 'gfx' / 'nvn' / 'include',
             repo / 'dm' / 'third_party' / 'vulkan-headers' / 'include',
             game_h_dir, vpx, repo / 'dm' / 'third_party' / 'stb_vorbis', vpx / 'config']
     if dav1d.is_dir():
         incs += [dav1d / 'include', dav1d, dav1d / 'config']
+    if opus.is_dir():
+        incs += [opus, opus / 'include', opus / 'celt', opus / 'silk', opus / 'src']
 
     ios_sources = (repo / 'dm' / 'ios' / 'Sources').resolve()
     files: list[Path] = []
-    for s in src + gfx + vpx_src + dav1d_src:
+    for s in src + gfx + vpx_src + dav1d_src + opus_src:
         s = s.resolve()
         if not s.is_file():
             die(f'a source from dm/host/Makefile does not exist: {s}')
@@ -308,6 +326,8 @@ def flags_for(path: Path, common: list[str], host_main: Path) -> list[str]:
     if path == host_main:
         return common + ['-std=gnu11', '-Dmain=dm_main']
     if path.suffix == '.c':
+        if '/third_party/opus/' in path.as_posix():
+            return common + ['-std=gnu11', *OPUS_DEFS]
         return common + ['-std=gnu11']
     if path.suffix == '.m':
         return common + ['-std=gnu11', '-fobjc-arc']

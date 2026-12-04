@@ -1,4 +1,4 @@
-From a84147354bae129d6190723fd5f3b416e5a67029 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: LNPANDY <lnp-andy@hotmail.com>
 Date: Wed, 2 Dec 2026 04:07:06 +0800
 Subject: [PATCH] gfx: maximize concurrent Metal shader compilation on macOS
@@ -48,10 +48,10 @@ index b9f6f68..f3339ab 100644
          c.dev = dev;
          c.queue = [dev newCommandQueue];
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 49c7a94..950b3ce 100644
+index 894ebef..36d6188 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -1303,6 +1303,14 @@ static void mtl_init_once(void) {
+@@ -1313,6 +1313,14 @@ static void mtl_init_once(void) {
      g_dev = MTLCreateSystemDefaultDevice();
      if (!g_dev) MDIE("no Metal device");
      if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
@@ -67,10 +67,10 @@ index 49c7a94..950b3ce 100644
      g_bc_gpu = [g_dev supportsBCTextureCompression];
      g_bc_cpu = !g_bc_gpu && dm_prof()->tex_bc_cpu;
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 40ce384..38d6b03 100644
+index 4c27e76..19c6251 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -99,6 +99,14 @@ check_t_mtl_init: t_mtl_init
+@@ -112,6 +112,14 @@ check_t_mtl_init: t_mtl_init
  	./t_mtl_init
  	DM_PRESENT_QUEUE=1 ./t_mtl_init
  	DM_TEST_NO_METAL4=1 ./t_mtl_init
@@ -151,6 +151,3 @@ index 0000000..4bd6f35
 +    printf("%d checks, %d failed\n", g_checks, g_failed);
 +    return g_failed != 0;
 +} }
--- 
-2.54.0 (Apple Git-157)
-
