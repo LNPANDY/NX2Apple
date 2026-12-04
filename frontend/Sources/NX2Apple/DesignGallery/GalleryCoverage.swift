@@ -101,7 +101,7 @@ enum GalleryCoverage {
         "CloudSaveSheet": [.sheet(.cloudChoose), .sheet(.cloudFetching)], "CloudSyncConflictSheet": [.sheet(.cloudSyncConflict)], "FreeSpaceView": [.sheet(.freeSpace), .desktop(D.freeSpaceRunning)],
         "BuildFilesRemoveSheet": [.sheet(.buildFilesRemove)], "BuildSelectedSheet": [.sheet(.buildSelected)],
         "SupportedGamesSheet": [.sheet(.supportedGames)], "ActivityLogSheet": [.sheet(.activityLog), .sheet(.activityLogEmpty)], "SupportedGameRow": [.sheet(.supportedGames)], "BatchRefreshSheet": [.sheet(.batchRefresh)],
-        "MissingImgGuideSheet": [.sheet(.imgGuide)], "RebuildModeSheet": [.sheet(.rebuildMode)], "RefreshCompletionSheet": [.sheet(.refreshCompletion)], "SavesView": [.sheet(.saves), .desktop(D.savesReady)], "SaveDeviceTransferSection": [.sheet(.saves), .desktop(D.savesReady)], "SaveImportSheet": [.sheet(.saveImport)],
+        "MissingImgGuideSheet": [.sheet(.imgGuide)], "RebuildModeSheet": [.sheet(.rebuildMode)], "RefreshCompletionSheet": [.sheet(.refreshCompletion)], "SavesView": [.sheet(.saves), .desktop(D.savesReady)], "SaveDeviceTransferSection": [.sheet(.saves), .desktop(D.savesReady)], "SaveImportSheet": [.sheet(.saveImport), .sheet(.saveImportMismatch), .sheet(.saveImportSnapshots)],
         "SkippedLibraryItemsOverlay": [.sheet(.skippedItems)], "SkippedItemRow": [.sheet(.skippedItems)], "UpdateSheet": [.sheet(.appUpdate)],
         "SeedCompressionSheet": [.sheet(.seedCompressionPrompt), .sheet(.seedCompressionProgress), .sheet(.seedCompressionDone)],
         "MngSaveMigrationSheet": [.sheet(.mngSaveMigration)],

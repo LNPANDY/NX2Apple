@@ -4,7 +4,7 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-346 scenes.
+348 scenes.
 
 ## Views: 244 of 254 in a scene
 
@@ -238,7 +238,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `RenameGameSheet` | `rename` |
 | `RootView` | Reason: The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. |
 | `SaveDeviceTransferSection` | `saves`, `desktop-savesReady` |
-| `SaveImportSheet` | `saveImport` |
+| `SaveImportSheet` | `saveImport`, `saveImportMismatch`, `saveImportSnapshots` |
 | `SavesView` | `saves`, `desktop-savesReady` |
 | `SeedCompressionSettingsRow` | `settingsTools`, `desktop-seedCompressionStorage` |
 | `SeedCompressionSheet` | `seedCompressionPrompt`, `seedCompressionProgress`, `seedCompressionDone` |

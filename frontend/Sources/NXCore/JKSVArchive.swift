@@ -71,6 +71,8 @@ package enum JKSVArchive {
         package var totalBytes: UInt64
         package var meta: Meta?
         package var folders: [String]
+        package var detectedTitleID: String? = nil
+        package var titleIDMismatch: SaveTitleIDMismatch? = nil
         let plannedFiles: [PlannedFile]
     }
 
@@ -86,6 +88,7 @@ package enum JKSVArchive {
     package static func preview(
         _ zipURL: URL,
         expectedTitleID: String,
+        allowTitleIDMismatch: Bool = false,
         fileManager fm: FileManager = .default
     ) throws -> Preview {
         guard fm.fileExists(atPath: zipURL.path),
@@ -108,11 +111,13 @@ package enum JKSVArchive {
                     metaEntry = entry
                 } else {
                     let parts = trimmed.split(separator: "/")
-                    if parts.count == 2 {
-                        metaEntry = entry
-                        let top = String(parts[0])
-                        if top != "save" && top != "save_device" {
-                            wrapperPrefix = top + "/"
+                    if parts.count == 2 || parts.count == 3 {
+                        let dirParts = parts.dropLast().map(String.init)
+                        if dirParts.first == "save" || dirParts.first == "save_device" {
+                            if parts.count == 2 { metaEntry = entry }
+                        } else {
+                            metaEntry = entry
+                            wrapperPrefix = dirParts.joined(separator: "/") + "/"
                         }
                     }
                 }
@@ -129,21 +134,29 @@ package enum JKSVArchive {
             var budget = UInt64(maxMetaBytes)
             let metaData = try ZipCodec.extractData(handle: handle, entry: metaEntry, remainingBudget: &budget)
             meta = Meta.parse(metaData)
-            if let meta, meta.titleID != 0 {
-                let wantID = UInt64(expectedTitleID, radix: 16) ?? 0
-                if wantID != 0 && meta.titleID != wantID {
-                    throw Failure.titleIDMismatch(
-                        expected: expectedTitleID.uppercased(),
-                        found: String(format: "%016llX", meta.titleID)
-                    )
-                }
-            }
         }
 
         guard !filteredFiles.isEmpty else { throw Failure.nothingToImport }
 
+        if let prefix = wrapperPrefix, !filteredFiles.allSatisfy({ $0.rawName.hasPrefix(prefix) }) {
+            wrapperPrefix = nil
+        }
         if wrapperPrefix == nil {
             wrapperPrefix = detectWrapperPrefix(files: filteredFiles)
+        }
+
+        let wrapperTID = wrapperPrefix.flatMap { prefix -> String? in
+            for part in prefix.split(separator: "/").reversed() {
+                if let tid = SaveImportLayout.extractTitleID(fromName: String(part)) { return tid }
+            }
+            return nil
+        }
+        let detectedTitleID = meta?.formattedTitleID
+            ?? wrapperTID
+            ?? SaveImportLayout.extractTitleID(fromName: zipURL.deletingPathExtension().lastPathComponent)
+        let titleIDMismatch = SaveImportLayout.mismatch(expected: expectedTitleID, found: detectedTitleID)
+        if let titleIDMismatch, !allowTitleIDMismatch {
+            throw Failure.titleIDMismatch(expected: titleIDMismatch.expected, found: titleIDMismatch.found)
         }
 
         let stripped: [(String, ZipCodec.CentralEntry)] = filteredFiles.compactMap { entry in
@@ -198,6 +211,8 @@ package enum JKSVArchive {
             totalBytes: totalBytes,
             meta: meta,
             folders: orderedFolders,
+            detectedTitleID: detectedTitleID,
+            titleIDMismatch: titleIDMismatch,
             plannedFiles: planned
         )
     }
@@ -386,9 +401,28 @@ package enum JKSVArchive {
             return nil
         }
 
-        // Unwrap a 16-hex Title ID wrapper or an outer container wrapping a slot subdirectory (e.g. `1RLtR8/Thien_335352527/SaveGameInfo`).
+        let secondComponents = Set(files.compactMap { entry -> String? in
+            let rest = String(entry.rawName.dropFirst(prefix.count))
+            let parts = rest.split(separator: "/", omittingEmptySubsequences: false)
+            return parts.count >= 2 ? String(parts[0]) : nil
+        })
+        let allHaveSecondLevel = files.allSatisfy {
+            String($0.rawName.dropFirst(prefix.count)).contains("/")
+        }
+        if allHaveSecondLevel,
+           secondComponents.count == 1,
+           let second = secondComponents.first,
+           SaveImportLayout.looksLikeTimestampedSnapshotName(second) {
+            return prefix + second + "/"
+        }
+
+        // Unwrap a 16-hex Title ID wrapper, Checkpoint title folder, or timestamped wrapper directory.
         let isTitleIDRoot = root.count == 16 && root.allSatisfy { $0.isASCII && $0.isHexDigit }
-        if isTitleIDRoot { return prefix }
+        if isTitleIDRoot
+            || SaveImportLayout.isCheckpointTitleFolderName(root)
+            || SaveImportLayout.looksLikeTimestampedSnapshotName(root) {
+            return prefix
+        }
 
         var directSubdirFiles: [String: [String]] = [:]
         for entry in files {
