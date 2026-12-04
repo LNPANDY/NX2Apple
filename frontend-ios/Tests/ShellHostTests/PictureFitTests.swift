@@ -222,4 +222,24 @@ import ShellUI
             #expect(explicitPlan.environment["DM_SCREEN_ASPECT"] == explicit)
         }
     }
+
+    @Test func stretchOptionAndNotesAreLocalized() throws {
+        let box = try box()
+        let data = try Data(contentsOf: box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json"))
+        let profile = try LauncherProfile.parse(data)
+        let pictureSetting = try #require(profile.settings.first { $0.env == "DM_PICTURE_FIT" })
+        #expect(pictureSetting.options?.map { $0[0] } == ["fit", "fill", "stretch"])
+
+        // Non-English ShellUI string catalog translates "Stretch", the combined Picture note, and standalone stretchNote
+        let zhPath = try #require(ShellStrings.bundle.path(forResource: "zh-Hans", ofType: "lproj"))
+        let zhBundle = try #require(Bundle(path: zhPath))
+        #expect(ShellStrings.setting("Stretch", bundle: zhBundle) == "拉伸")
+        let combined = Self.note + " " + LauncherProfile.stretchNote
+        let localizedNote = ShellStrings.setting(combined, bundle: zhBundle)
+        #expect(localizedNote != combined)
+        #expect(localizedNote.contains("拉伸"))
+        let localizedStretchOnly = ShellStrings.setting(LauncherProfile.stretchNote, bundle: zhBundle)
+        #expect(localizedStretchOnly != LauncherProfile.stretchNote)
+        #expect(localizedStretchOnly.contains("拉伸"))
+    }
 }

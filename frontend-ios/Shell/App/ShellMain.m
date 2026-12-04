@@ -350,9 +350,12 @@ static void restore_framework_data(const void *fbase) {
     fprintf(stderr, "shell: restored framework state for %p\n", fbase);
 }
 
+static void shell_disarm_picture_stretch(void);
+
 __attribute__((used, visibility("default")))
 void dm_shell_return_to_library(void) {
     dispatch_block_t work = ^{
+        shell_disarm_picture_stretch();
         dc_teardown();
         [ShellRuntimeBridge didReturnToLibrary];
         char finished_exe[1024];
@@ -631,8 +634,13 @@ static void shell_apply_picture_stretch(UIWindow *window) {
         fprintf(stderr, "shell: picture %s (scale %.3f x %.3f)\n", CGAffineTransformIsIdentity(want) ? "as drawn" : "stretched", want.a, want.d);
     }
 }
-static void shell_arm_picture_stretch(UIWindow *window) {
+static void shell_disarm_picture_stretch(void) {
     [g_stretch_timer invalidate];
+    g_stretch_timer = nil;
+    g_stretch_set = CGAffineTransformIdentity;
+}
+static void shell_arm_picture_stretch(UIWindow *window) {
+    shell_disarm_picture_stretch();
     __weak UIWindow *weakWindow = window;
     g_stretch_timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) {
         UIWindow *w = weakWindow;
