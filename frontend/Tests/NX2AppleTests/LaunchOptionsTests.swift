@@ -47,6 +47,21 @@ final class LaunchOptionsTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(zh.first { $0.env == "DM_OPMODE" }?.label, "主机模式")
     }
 
+    /// A choice whose values have their own notes (launch.opt.<VAR>.<value>.note) carries them in the launcher's language, so the row
+    /// shows the chosen value's note. A choice without them keeps the setting's note only.
+    func testAChoiceCarriesTheNotesOfItsValues() throws {
+        let keyboard = #"{"env": "DM_KBD_PLAYER", "kind": "choice", "label": "Keyboard mode", "note": "One note for all", "default": "default", "section": "Controls", "options": [["default", "Shared"], ["separate", "Separate"], ["each", "Per keyboard"]]}"#
+        let (app, repo) = try app([opmode, keyboard].joined(separator: ","))
+        let zh = try XCTUnwrap(LaunchSetting.forMac(app: app, titleID: "01007EF00011E000", repo: repo, labels: { L10n.string($0, .zh) }))
+        let row = try XCTUnwrap(zh.first { $0.env == "DM_KBD_PLAYER" })
+        XCTAssertEqual(row.options?.map { $0[1] }, ["合用", "独立", "多键盘"])
+        XCTAssertEqual(Set(row.optionNotes.keys), ["default", "separate", "each"])
+        XCTAssertEqual(row.optionNotes["separate"], L10n.string("launch.opt.DM_KBD_PLAYER.separate.note", .zh))
+        let en = try XCTUnwrap(LaunchSetting.forMac(app: app, titleID: "01007EF00011E000", repo: repo, labels: { L10n.string($0, .en) }))
+        XCTAssertEqual(en.first { $0.env == "DM_KBD_PLAYER" }?.optionNotes["each"], L10n.string("launch.opt.DM_KBD_PLAYER.each.note", .en))
+        XCTAssertEqual(zh.first { $0.env == "DM_OPMODE" }?.optionNotes, [:], "a choice without value notes shows the setting's note")
+    }
+
     /// Every row of dm/games/settings.tsv and every language of dm/tools/nacp.py has its launch.set or launch.opt entry, with the same
     /// English, so a row added there is translated here too.
     func testEveryPlayerFacingSettingHasItsEntries() throws {
@@ -56,7 +71,7 @@ final class LaunchOptionsTests: IsolatedDefaultsTestCase {
             guard c.count > 6 else { continue }
             XCTAssertEqual(L10n.string("launch.set." + c[0], .en), c[6], c[0])
             // Upstream notes with semicolons are rephrased without semicolons in launch.set.*; ios.setting.* keeps the verbatim lookup key.
-            let semicolonNotes: Set<String> = ["DM_PSO_MTL4", "DM_FRAMEGEN", "DM_VIEWPORT_X", "DM_VIEWPORT_Y"]
+            let semicolonNotes: Set<String> = ["DM_PSO_MTL4", "DM_FRAMEGEN", "DM_VIEWPORT_X", "DM_VIEWPORT_Y", "DM_KBD_PLAYER"]
             if c.count > 7, !c[7].isEmpty, !semicolonNotes.contains(c[0]) { XCTAssertEqual(L10n.string("launch.set.\(c[0]).note", .en), c[7], c[0]) }
             if c[1] == "choice", c[2] != "languages" {
                 for pair in c[2].split(separator: ",") {   // an option only some games have carries ?<condition> after its label
