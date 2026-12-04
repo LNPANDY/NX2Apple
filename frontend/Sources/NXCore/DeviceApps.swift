@@ -30,9 +30,61 @@ extension ShellInstall {
     /// The shared app's bundle ID. A sideloading tool may append a team ID or put a prefix before it.
     package static let shellBundlePrefix = ShellLibrary.defaultBundleID
 
+    /// Trims surrounding whitespace from a user-supplied custom export bundle ID.
+    package static func normalizeCustomBundleID(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Validates a reverse-domain iOS bundle identifier (at least two dot-separated alphanumeric/hyphen labels, <= 255 chars).
+    package static func isValidBundleID(_ raw: String) -> Bool {
+        let trimmed = normalizeCustomBundleID(raw)
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 255 else { return false }
+        let labels = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2 else { return false }
+        for label in labels {
+            guard !label.isEmpty,
+                  let first = label.unicodeScalars.first,
+                  let last = label.unicodeScalars.last,
+                  isASCIIAlnum(first),
+                  isASCIIAlnum(last) else {
+                return false
+            }
+            for scalar in label.unicodeScalars {
+                if !isASCIIAlnum(scalar) && scalar != "-" {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private static func isASCIIAlnum(_ scalar: UnicodeScalar) -> Bool {
+        let v = scalar.value
+        return (v >= 0x30 && v <= 0x39) || (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A)
+    }
+
+    /// True when `bundle` matches `candidate` either exactly or as a team-suffixed prefix (`<candidate>.<suffix>`).
+    package static func bundleMatchesPrefix(_ bundle: String, prefix: String) -> Bool {
+        let b = bundle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let p = prefix.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !b.isEmpty, !p.isEmpty else { return false }
+        return b == p || b.hasPrefix(p + ".")
+    }
+
     /// The copies of the shared app among a device's apps, by bundle ID so the order does not change between looks.
-    package static func shellApps(in apps: [InstalledApp]) -> [InstalledApp] {
-        apps.filter { $0.bundle.hasPrefix(shellBundlePrefix) }.sorted { $0.bundle < $1.bundle }
+    /// Matches both the default `org.nxnative.shell` prefix and any valid custom bundle IDs in `extraBundleIDs`.
+    package static func shellApps(in apps: [InstalledApp], extraBundleIDs: [String] = []) -> [InstalledApp] {
+        let extras = extraBundleIDs.map(normalizeCustomBundleID).filter(isValidBundleID)
+        var seen = Set<String>()
+        var matched: [InstalledApp] = []
+        for app in apps {
+            let isDefault = app.bundle.hasPrefix(shellBundlePrefix)
+            let isExtra = !isDefault && extras.contains { bundleMatchesPrefix(app.bundle, prefix: $0) }
+            if (isDefault || isExtra), seen.insert(app.bundle).inserted {
+                matched.append(app)
+            }
+        }
+        return matched.sorted { $0.bundle < $1.bundle }
     }
 
     /// Why the game data could not be put into the app.

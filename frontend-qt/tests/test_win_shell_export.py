@@ -754,6 +754,146 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
             if cleanup is not None:
                 cleanup()
 
+    def test_custom_export_bundle_id_validation_and_cross_platform_contract(self) -> None:
+        from nspb_qt.win import shell_export as se
+
+        valid = [
+            'com.example.nx2apple',
+            'org.nxnative.shell',
+            'com.my-team1.app-2',
+            'a.b',
+            '  com.trimmed.id  ',
+        ]
+        invalid = [
+            '',
+            '   ',
+            'singlelabel',
+            '.leading.dot',
+            'trailing.dot.',
+            'com..empty',
+            'com.-bad.id',
+            'com.bad-.id',
+            'com.has space.id',
+            'com.bad_char.id',
+            'a.' + 'b' * 255,
+        ]
+        for bid in valid:
+            self.assertTrue(se.is_valid_bundle_id(bid), f'expected valid: {bid!r}')
+        for bid in invalid:
+            self.assertFalse(se.is_valid_bundle_id(bid), f'expected invalid: {bid!r}')
+
+        # Cross-platform contract check against Mac launcher constants and shell.json key
+        repo_root = HERE.parent.parent
+        device_store_swift = (repo_root / 'frontend' / 'Sources' / 'NXModel' / 'DeviceStore.swift').read_text(encoding='utf-8')
+        shell_lib_swift = (repo_root / 'frontend' / 'Sources' / 'NXCore' / 'ShellLibrary.swift').read_text(encoding='utf-8')
+        self.assertIn('exportBundleIDKey = "exportBundleID"', device_store_swift)
+        self.assertIn('var exportBundleID: String?', shell_lib_swift)
+
+    def test_custom_export_bundle_id_export_repack_and_amiibo_matching(self) -> None:
+        import plistlib
+        import zipfile
+        from unittest import mock
+        from nspb_qt import amiibo as amiibo_mod
+        from nspb_qt.win import shell_export as se
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'shell'
+            repo = Path(tmp) / 'repo'
+            (repo / 'dm' / 'ios' / 'tools').mkdir(parents=True)
+            pack_py = repo / 'dm' / 'ios' / 'tools' / 'pack_ipa.py'
+            pack_py.write_text(
+                'import os, sys, zipfile\n'
+                'out = sys.argv[1]\n'
+                'maps = [a for a in sys.argv[2:] if "=" in a]\n'
+                'with zipfile.ZipFile(out, "w") as zf:\n'
+                '    for m in maps:\n'
+                '        dst, src = m.split("=", 1)\n'
+                '        for dirpath, _, files in os.walk(src):\n'
+                '            for fn in files:\n'
+                '                fp = os.path.join(dirpath, fn)\n'
+                '                rel = os.path.relpath(fp, src).replace("\\\\", "/")\n'
+                '                zf.write(fp, f"{dst}/{rel}")\n',
+                encoding='utf-8',
+            )
+            tpl = root / 'template' / 'DmShell.app'
+            tpl.mkdir(parents=True)
+            (tpl / 'DmShell').write_bytes(b'\xcf\xfa\xed\xfe' + b'\x00' * 64)
+            with open(tpl / 'Info.plist', 'wb') as pf:
+                plistlib.dump({'CFBundleIdentifier': 'org.nxnative.shell', 'CFBundleName': 'NX2Apple'}, pf)
+
+            tid = '01007EF00011E000'
+            fw = Path(tmp) / 'work' / 'shell-framework' / f'DmGame{tid}.framework'
+            fw.mkdir(parents=True)
+            (fw / f'DmGame{tid}').write_bytes(b'macho')
+            (fw / 'Info.plist').write_bytes(b'plist')
+            (fw / 'game.manifest.json').write_text(
+                f'{{"title_id": "{tid}", "name": "Demo", "loader": "FH"}}',
+                encoding='utf-8',
+            )
+            (fw / 'launcher.json').write_text('{}', encoding='utf-8')
+
+            # Existing direct-install shell.json preserves its original bundleID while exportBundleID records custom export ID
+            se.ShellLibrary(bundle_id='org.nxnative.shell.TEAM123456', team='TEAM123456').save(root)
+
+            # Invalid custom bundle ID is rejected before touching files
+            bad_ok, _, bad_msg, _ = se.export_shell(
+                root=root, repo=repo, framework=fw, title_id=tid, name='Demo',
+                custom_bundle_id='bad id!',
+            )
+            self.assertFalse(bad_ok)
+            self.assertIn('shell.invalidBundleID', bad_msg)
+
+            signed_calls: list[tuple[str, str]] = []
+
+            def fake_sign(path, bundle_id, entitlements):
+                signed_calls.append((str(path), bundle_id))
+
+            with mock.patch.object(se, 'find_shell_template', return_value=tpl), \
+                 mock.patch.object(se, '_prepare_fonts'), \
+                 mock.patch.object(se.macho_sign, 'sign', side_effect=fake_sign), \
+                 mock.patch.object(se.fix_ipa_modes, 'fix', return_value='modes ok'):
+                ok, ipa_file, _msg, _notes = se.export_shell(
+                    root=root, repo=repo, framework=fw, title_id=tid, name='Demo',
+                    python_exe=sys.executable,
+                    custom_bundle_id='com.custom.nx2apple',
+                )
+            self.assertTrue(ok, _msg)
+            self.assertEqual(signed_calls[-1][1], 'com.custom.nx2apple')
+            with zipfile.ZipFile(ipa_file, 'r') as zf:
+                plist_data = plistlib.loads(zf.read('Payload/DmShell.app/Info.plist'))
+            self.assertEqual(plist_data['CFBundleIdentifier'], 'com.custom.nx2apple')
+
+            loaded = se.ShellLibrary.load(root)
+            self.assertEqual(loaded.bundle_id, 'org.nxnative.shell.TEAM123456')
+            self.assertEqual(loaded.export_bundle_id, 'com.custom.nx2apple')
+
+            # Clearing custom_bundle_id on repack reverts exported IPA to library.bundle_id
+            with mock.patch.object(se, 'find_shell_template', return_value=tpl), \
+                 mock.patch.object(se, '_prepare_fonts'), \
+                 mock.patch.object(se.macho_sign, 'sign', side_effect=fake_sign), \
+                 mock.patch.object(se.fix_ipa_modes, 'fix', return_value='modes ok'):
+                ok2, ipa_file2, _msg2, _ = se.repack_built_shell(
+                    root=root, repo=repo, python_exe=sys.executable, custom_bundle_id='',
+                )
+            self.assertTrue(ok2, _msg2)
+            self.assertEqual(signed_calls[-1][1], 'org.nxnative.shell.TEAM123456')
+            with zipfile.ZipFile(ipa_file2, 'r') as zf:
+                plist_data2 = plistlib.loads(zf.read('Payload/DmShell.app/Info.plist'))
+            self.assertEqual(plist_data2['CFBundleIdentifier'], 'org.nxnative.shell.TEAM123456')
+            self.assertEqual(se.ShellLibrary.load(root).export_bundle_id, '')
+
+        # Amiibo target discovery recognizes custom shared shell bundle IDs (exact and team-suffixed)
+        apps = [amiibo_mod.InstalledDeviceApp(bundle_id='com.custom.nx2apple.TEAM1', name='NX2Apple')]
+        target = amiibo_mod.select_amiibo_target(
+            apps, '01007EF00011E000', device_id='DEV1', device_name='iPhone',
+            extra_shell_bundle_ids=['com.custom.nx2apple'],
+        )
+        self.assertIsNotNone(target)
+        assert target is not None
+        self.assertTrue(target.is_shared_shell)
+        self.assertEqual(target.bundle_id, 'com.custom.nx2apple.TEAM1')
+        self.assertEqual(target.remote_dir, '/Documents/games/01007EF00011E000/amiibo')
+
 
 if __name__ == '__main__':
     unittest.main()

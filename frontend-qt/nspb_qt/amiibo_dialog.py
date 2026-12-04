@@ -551,10 +551,31 @@ class AmiiboDialog(QDialog):
         tid = self._title_id
         folder = self.folder
         prefer_shared = getattr(self.m, 'ipa_kind', 'shared') != 'oneGame'
+        extra_bundle_ids: list[str] = []
+        custom_bid = str(getattr(self.m, 'export_bundle_id', '') or '').strip()
+        if custom_bid:
+            extra_bundle_ids.append(custom_bid)
+        shell_cache = str(getattr(self.m, 'shell_cache_path', '') or '').strip()
+        if shell_cache:
+            try:
+                from .win import shell_export as se
+
+                slib = se.ShellLibrary.load(shell_cache)
+                for cand in (slib.export_bundle_id, slib.bundle_id):
+                    c = str(cand or '').strip()
+                    if c and c not in extra_bundle_ids:
+                        extra_bundle_ids.append(c)
+            except Exception:
+                pass
 
         def worker() -> None:
             try:
-                res = amiibo_mod.sync_amiibo_to_device(tid, folder, prefer_shared=prefer_shared)
+                res = amiibo_mod.sync_amiibo_to_device(
+                    tid,
+                    folder,
+                    prefer_shared=prefer_shared,
+                    extra_shell_bundle_ids=extra_bundle_ids,
+                )
             except Exception as exc:  # noqa: BLE001
                 res = amiibo_mod.AmiiboSyncResult(ok=False, error=str(exc))
             if self._closed:

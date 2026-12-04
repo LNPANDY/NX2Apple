@@ -44,6 +44,8 @@ public struct ShellHostConfig: Sendable {
     public var now: @Sendable () -> Date
     /// Expiration date of `embedded.mobileprovision`, or nil when absent or unreadable.
     public var provisioningExpiration: @Sendable () -> Date?
+    /// Mismatch between `Bundle.main.bundleIdentifier` and `embedded.mobileprovision`'s `application-identifier`, if any.
+    public var bundleIDMismatch: @Sendable () -> BundleIDMismatchWarning?
     /// Secure storage backing for the imported sideload `.p12` certificate (Keychain in production; in-memory in tests).
     public var sideloadCertBacking: any SideloadCertBacking
     /// Host app bundle identifier stamped into locally re-signed external framework CodeDirectories.
@@ -75,6 +77,7 @@ public struct ShellHostConfig: Sendable {
                 requestStopRunningGame: @escaping @MainActor @Sendable () -> Void = {},
                 now: @escaping @Sendable () -> Date = { Date() },
                 provisioningExpiration: @escaping @Sendable () -> Date? = { ProvisioningProfile.bundledExpiration() },
+                bundleIDMismatch: @escaping @Sendable () -> BundleIDMismatchWarning? = { ProvisioningProfile.bundledBundleIDMismatch() },
                 sideloadCertBacking: any SideloadCertBacking = KeychainCertBacking(),
                 hostBundleID: @escaping @Sendable () -> String = { Bundle.main.bundleIdentifier ?? "" },
                 supportsHotFrameworkLoading: @escaping @Sendable () -> Bool = { true },
@@ -107,6 +110,7 @@ public struct ShellHostConfig: Sendable {
         self.requestStopRunningGame = requestStopRunningGame
         self.now = now
         self.provisioningExpiration = provisioningExpiration
+        self.bundleIDMismatch = bundleIDMismatch
         self.sideloadCertBacking = sideloadCertBacking
         self.hostBundleID = hostBundleID
         self.supportsHotFrameworkLoading = supportsHotFrameworkLoading
@@ -178,6 +182,8 @@ public struct ShellHostConfig: Sendable {
     public var cloudConflict: CloudSavePrompt?
     /// Mild heads-up when the app's provisioning profile expires within 48 hours.
     public private(set) var signingWarning: SigningWarning?
+    /// Warning when `Bundle.main.bundleIdentifier` disagrees with the embedded provisioning profile's App ID.
+    public private(set) var bundleIDMismatch: BundleIDMismatchWarning?
     /// Summary of the imported sideload `.p12` certificate stored in Keychain, if any.
     public private(set) var sideloadCertificate: SideloadCertificateSummary?
 
@@ -298,11 +304,17 @@ public struct ShellHostConfig: Sendable {
         watcher.setPaused(isBusyWithGame)
         watcher.start()
         let expirationReader = config.provisioningExpiration
+        let mismatchReader = config.bundleIDMismatch
         let clock = config.now
         signingCheckTask = Task { [weak self] in
-            let expiration = await Task.detached(priority: .utility) { expirationReader() }.value
-            guard let self, !self.signingWarningDismissed else { return }
-            self.signingWarning = ProvisioningProfile.warning(expiration: expiration, now: clock())
+            let (expiration, mismatch) = await Task.detached(priority: .utility) {
+                (expirationReader(), mismatchReader())
+            }.value
+            guard let self else { return }
+            self.bundleIDMismatch = mismatch
+            if !self.signingWarningDismissed {
+                self.signingWarning = ProvisioningProfile.warning(expiration: expiration, now: clock())
+            }
         }
         let certStore = sideloadCertificateStore
         let certGen = certificateGeneration

@@ -29889,6 +29889,134 @@
         }
       }
     },
+    "Signed for %@, but this app uses %@. iOS will block folder pickers for Game data and Cloud saves until you re-export the IPA with a matching Bundle ID.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signiert für %@, diese App verwendet jedoch %@. iOS blockiert die Ordnerauswahl für Spieldaten und Cloud-Spielstände, bis die IPA mit passender Bundle-ID neu exportiert wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed for %@, but this app uses %@. iOS will block folder pickers for Game data and Cloud saves until you re-export the IPA with a matching Bundle ID."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firmado para %@, pero esta app usa %@. iOS bloqueará los selectores de carpeta para Datos de juego y Guardados en la nube hasta que vuelvas a exportar el IPA con un Bundle ID coincidente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signée pour %@, mais cette app utilise %@. iOS bloquera les sélecteurs de dossier pour Données de jeu et Sauvegardes iCloud tant que l’IPA ne sera pas réexportée avec le bon Bundle ID."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firmata per %@, ma questa app usa %@. iOS bloccherà la selezione delle cartelle per Dati di gioco e Salvataggi cloud finché non riesporti l’IPA con un Bundle ID corrispondente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 用に署名されていますが、このアプリの Bundle ID は %@ です。一致する Bundle ID で IPA を再書き出しするまで、ゲームデータとクラウドセーブのフォルダ選択が iOS にブロックされます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@용으로 서명되었지만 이 앱은 %@을(를) 사용합니다. 일치하는 Bundle ID로 IPA를 다시 내보낼 때까지 게임 데이터 및 클라우드 저장 폴더 선택이 iOS에서 차단됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assinado para %@, mas este app usa %@. O iOS bloqueará os seletores de pasta de Dados do jogo e Salvamentos na nuvem até que o IPA seja exportado novamente com um Bundle ID compatível."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signerad för %@, men den här appen använder %@. iOS blockerar mappväljaren för Speldata och Molnsparningar tills du exporterar IPA-filen på nytt med ett matchande Bundle-ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前证书对应 %@，但应用 Bundle ID 为 %@。在用匹配的 Bundle ID 重新导出 IPA 前，iOS 会阻止“游戏数据”和“云存档”的文件夹选择。"
+          }
+        }
+      }
+    },
+    "Signing App ID mismatch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signatur-App-ID stimmt nicht überein"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing App ID mismatch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El App ID de firma no coincide"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’App ID de signature ne correspond pas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App ID di firma non corrispondente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "署名の App ID が一致しません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서명 App ID 불일치"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App ID de assinatura incompatível"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-ID för signering stämmer inte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名 App ID 不匹配"
+          }
+        }
+      }
+    },
     "Signing team": {
       "localizations": {
         "de": {

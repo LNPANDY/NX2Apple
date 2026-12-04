@@ -28,6 +28,7 @@ package enum SendWhere {
     nonisolated package static let oneGameKey = "exportOneGame"
     nonisolated package static let frameworkKey = "exportFramework"
     nonisolated package static let frameworkUnsignedKey = "exportFrameworkUnsigned"
+    nonisolated package static let exportBundleIDKey = "exportBundleID"
     nonisolated package static let sendWhereKey = "sendWhere"
     nonisolated package static let driveFolderKey = "driveFolder"
     nonisolated package static let postBuildTransferModeKey = "postBuildTransferMode"
@@ -67,6 +68,19 @@ package enum SendWhere {
     /// When true, standalone `.framework` export skips signing even if a local Xcode team certificate exists (for sideloading / on-device signing).
     @Published package var exportFrameworkUnsigned: Bool {
         didSet { defaults.set(exportFrameworkUnsigned, forKey: Self.frameworkUnsignedKey) }
+    }
+    /// Optional custom bundle ID used for unsigned shared-shell IPA export (empty uses default `org.nxnative.shell`). Saved when it changes.
+    @Published package var exportBundleID: String {
+        didSet { defaults.set(exportBundleID, forKey: Self.exportBundleIDKey) }
+    }
+    /// Trimmed custom export bundle ID (empty when unset).
+    package var normalizedExportBundleID: String {
+        ShellInstall.normalizeCustomBundleID(exportBundleID)
+    }
+    /// True when the player typed a non-empty export bundle ID that is not a valid reverse-domain identifier.
+    package var hasInvalidExportBundleID: Bool {
+        let trimmed = normalizedExportBundleID
+        return !trimmed.isEmpty && !ShellInstall.isValidBundleID(trimmed)
     }
     /// Where step 3 of the export sends the game data: `SendWhere.device` or `.drive`. Saved when it changes.
     @Published package var sendWhere: String {
@@ -143,6 +157,7 @@ package enum SendWhere {
         self.exportOneGame = savedOneGame
         self.exportFramework = !savedOneGame && defaults.bool(forKey: Self.frameworkKey)
         self.exportFrameworkUnsigned = defaults.bool(forKey: Self.frameworkUnsignedKey)
+        self.exportBundleID = defaults.string(forKey: Self.exportBundleIDKey) ?? ""
         self.sendWhere = defaults.string(forKey: Self.sendWhereKey) ?? SendWhere.device
         self.driveFolder = defaults.string(forKey: Self.driveFolderKey) ?? ""
         let initialTransferMode = PostBuildTransferMode.fromStored(defaults.string(forKey: Self.postBuildTransferModeKey))

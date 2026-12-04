@@ -2293,13 +2293,16 @@ if HAS_QT:
             self.pull_status_lbl.setText(self.m.t('imgGuide.pulling', dev.name))
 
             shell_cache = getattr(self.m, 'shell_cache_path', '')
-            bundle_id = 'org.nxnative.shell'
+            custom_bid = str(getattr(self.m, 'export_bundle_id', '') or '').strip()
+            bundle_id = custom_bid or 'org.nxnative.shell'
             shell_json = os.path.join(shell_cache, 'shell.json') if shell_cache else ''
-            if shell_json and os.path.isfile(shell_json):
+            if not custom_bid and shell_json and os.path.isfile(shell_json):
                 try:
                     sdata = json.loads(Path(shell_json).read_text(encoding='utf-8'))
-                    if isinstance(sdata, dict) and sdata.get('bundleID'):
-                        bundle_id = str(sdata['bundleID']).strip() or bundle_id
+                    if isinstance(sdata, dict):
+                        stored_export = str(sdata.get('exportBundleID') or '').strip()
+                        stored_default = str(sdata.get('bundleID') or '').strip()
+                        bundle_id = stored_export or stored_default or bundle_id
                 except Exception:
                     pass
 

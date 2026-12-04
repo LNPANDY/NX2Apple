@@ -304,6 +304,8 @@ package struct ShellInstaller {
     package var root: String
     package var device: String
     package var team: String
+    /// Optional custom bundle ID applied to unsigned IPA export and Step 3 device lookup without overwriting direct-install `shell.json.bundleID`.
+    package var exportBundleID = ""
     package var deviceName = "iPhone"
     package var lang: Lang = .en
     package var defaults = UserDefaults.standard

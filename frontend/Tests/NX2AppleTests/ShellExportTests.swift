@@ -1363,4 +1363,78 @@ import NXModel
         XCTAssertFalse(fm.fileExists(atPath: driveRoot + "/Alpha/msl"))
         XCTAssertEqual(try String(contentsOfFile: driveRoot + "/Beta/Beta.img", encoding: .utf8), "GAME-B-DATA")
     }
+
+    @MainActor func testCustomExportBundleIDValidationExportAndSendMatching() throws {
+        // Validation boundaries
+        for valid in ["com.example.nx2apple", "org.nxnative.shell", "com.my-team1.app-2", "a.b", "  com.trimmed.id  "] {
+            XCTAssertTrue(ShellInstall.isValidBundleID(valid), "expected valid: \(valid)")
+        }
+        for invalid in ["", "   ", "singlelabel", ".leading.dot", "trailing.dot.", "com..empty", "com.-bad.id", "com.bad-.id", "com.has space.id", "com.bad_char.id"] {
+            XCTAssertFalse(ShellInstall.isValidBundleID(invalid), "expected invalid: \(invalid)")
+        }
+
+        // Shell app matching & Amiibo matching include custom bundle IDs (exact and team-suffixed)
+        let apps = [
+            InstalledApp(bundle: "com.other.unrelated", name: "Other"),
+            InstalledApp(bundle: "com.custom.nx2apple.TEAM1", name: "NX2Apple"),
+        ]
+        XCTAssertTrue(ShellInstall.shellApps(in: apps).isEmpty)
+        XCTAssertEqual(
+            ShellInstall.shellApps(in: apps, extraBundleIDs: ["com.custom.nx2apple"]).map(\.bundle),
+            ["com.custom.nx2apple.TEAM1"]
+        )
+        let amiiboTargets = AmiiboDeviceSync.matchTargets(
+            in: apps,
+            titleID: titleID,
+            extraShellBundleIDs: ["com.custom.nx2apple"]
+        )
+        XCTAssertEqual(amiiboTargets.map(\.bundleID), ["com.custom.nx2apple.TEAM1"])
+        XCTAssertEqual(amiiboTargets.map(\.kind), [.sharedShell])
+
+        // Export with invalid custom bundle ID fails immediately before running xcodebuild
+        let f = try makeFixture()
+        try ShellLibrary(bundleID: "org.nxnative.shell.DIRECTTEAM", team: "DIRECTTEAM").save(root: f.root)
+        var badInstaller = installer(f)
+        badInstaller.exportBundleID = "bad id!"
+        let badOutcome = badInstaller.export(framework: f.framework, titleID: titleID, name: "Sample")
+        XCTAssertFalse(badOutcome.ok)
+        XCTAssertEqual(badOutcome.message, L10n.string("shell.invalidBundleID", .en))
+        XCTAssertTrue(calls.isEmpty, "invalid bundle ID must reject before running tools")
+
+        // Export with valid custom bundle ID passes PRODUCT_BUNDLE_IDENTIFIER without clobbering direct-install shell.json bundleID
+        var customInstaller = installer(f)
+        customInstaller.exportBundleID = "  com.custom.nx2apple  "
+        let okOutcome = customInstaller.export(framework: f.framework, titleID: titleID, name: "Sample")
+        XCTAssertTrue(okOutcome.ok, okOutcome.message)
+        XCTAssertEqual(okOutcome.bundleID, "com.custom.nx2apple")
+        let xcodeCall = try XCTUnwrap(calls.first { $0.hasPrefix("xcodebuild ") })
+        XCTAssertTrue(xcodeCall.contains("PRODUCT_BUNDLE_IDENTIFIER=com.custom.nx2apple"), xcodeCall)
+        let savedLib = ShellLibrary.load(root: f.root)
+        XCTAssertEqual(savedLib.bundleID, "org.nxnative.shell.DIRECTTEAM", "direct-install bundleID must stay intact")
+        XCTAssertEqual(savedLib.exportBundleID, "com.custom.nx2apple")
+
+        // Step 3 sendData finds the custom-ID shell on device (using persisted shell.json exportBundleID even if installer field is blank)
+        let archive = try makeArchive()
+        try listApps([("com.custom.nx2apple", "NX2Apple")])
+        try write(state + "/devices-ok", "")
+        let sentOutcome = sender(f).sendData(titleID: titleID, archive: archive)
+        XCTAssertTrue(sentOutcome.ok, sentOutcome.message)
+        XCTAssertEqual(sentOutcome.bundleID, "com.custom.nx2apple")
+        XCTAssertTrue(calls.contains { $0.contains("--domain-identifier com.custom.nx2apple") })
+
+        // DeviceStore persistence & BuildStore gating
+        testDefaults.set(f.root, forKey: "shellRoot")
+        let stores = LauncherStores(defaults: testDefaults)
+        stores.deviceStore.exportIPA = true
+        stores.deviceStore.exportBundleID = "not-valid"
+        XCTAssertTrue(stores.deviceStore.hasInvalidExportBundleID)
+        XCTAssertEqual(testDefaults.string(forKey: DeviceStore.exportBundleIDKey), "not-valid")
+        stores.build.target = BuildTarget.ios
+        XCTAssertTrue(stores.build.hasInvalidExportBundleID)
+        XCTAssertFalse(stores.build.canExportBuiltGames)
+
+        stores.deviceStore.exportBundleID = "com.custom.nx2apple"
+        XCTAssertFalse(stores.deviceStore.hasInvalidExportBundleID)
+        XCTAssertFalse(stores.build.hasInvalidExportBundleID)
+    }
 }

@@ -776,11 +776,26 @@ def _bundle_matches_prefix(bundle_id: str, prefix: str) -> bool:
     return b == p or b.startswith(p + '.')
 
 
-def remote_amiibo_dir(bundle_id: str, title_id: str) -> str:
+def _matches_custom_shell(bundle_id: str, extra_shell_bundle_ids: list[str] | tuple[str, ...] | None) -> bool:
+    if not extra_shell_bundle_ids:
+        return False
+    for cand in extra_shell_bundle_ids:
+        c = (cand or '').strip()
+        if c and _bundle_matches_prefix(bundle_id, c):
+            return True
+    return False
+
+
+def remote_amiibo_dir(
+    bundle_id: str,
+    title_id: str,
+    *,
+    extra_shell_bundle_ids: list[str] | tuple[str, ...] | None = None,
+) -> str:
     """Compute the container-relative Amiibo directory for `bundle_id` and `title_id`.
 
     - Standalone app `org.nxnative.<tid_lower>` / `org.nxnative.<tid_lower>.*`: `/Documents/amiibo`
-    - Shared shell `org.nxnative.shell` / `org.nxnative.shell.*`: `/Documents/games/<TITLE_ID>/amiibo`
+    - Shared shell `org.nxnative.shell` / `org.nxnative.shell.*` (or `extra_shell_bundle_ids`): `/Documents/games/<TITLE_ID>/amiibo`
     """
     tid = normalize_title_id(title_id)
     if not tid:
@@ -788,15 +803,21 @@ def remote_amiibo_dir(bundle_id: str, title_id: str) -> str:
     standalone_prefix = f'org.nxnative.{tid.lower()}'
     if _bundle_matches_prefix(bundle_id, standalone_prefix):
         return '/Documents/amiibo'
-    if _bundle_matches_prefix(bundle_id, SHELL_BUNDLE_PREFIX):
+    if _bundle_matches_prefix(bundle_id, SHELL_BUNDLE_PREFIX) or _matches_custom_shell(bundle_id, extra_shell_bundle_ids):
         return f'/Documents/games/{tid}/amiibo'
     raise ValueError(f'Unsupported bundle ID for Amiibo sync: {bundle_id!r}')
 
 
-def remote_amiibo_path(bundle_id: str, title_id: str, filename: str) -> str:
+def remote_amiibo_path(
+    bundle_id: str,
+    title_id: str,
+    filename: str,
+    *,
+    extra_shell_bundle_ids: list[str] | tuple[str, ...] | None = None,
+) -> str:
     """Compute full container path (`/Documents/amiibo/<file>` or `/Documents/games/<TID>/amiibo/<file>`)."""
     safe_name = _validate_safe_bin_filename(filename)
-    return f'{remote_amiibo_dir(bundle_id, title_id)}/{safe_name}'
+    return f'{remote_amiibo_dir(bundle_id, title_id, extra_shell_bundle_ids=extra_shell_bundle_ids)}/{safe_name}'
 
 
 def select_amiibo_target(
@@ -806,6 +827,7 @@ def select_amiibo_target(
     device_id: str,
     device_name: str,
     prefer_shared: bool = True,
+    extra_shell_bundle_ids: list[str] | tuple[str, ...] | None = None,
 ) -> AmiiboSyncTarget | None:
     """Pick the matching installed app on a connected device (shared shell or standalone app)."""
     tid = normalize_title_id(title_id)
@@ -813,7 +835,11 @@ def select_amiibo_target(
         return None
     standalone_prefix = f'org.nxnative.{tid.lower()}'
     shared_matches = sorted(
-        (a for a in apps if _bundle_matches_prefix(a.bundle_id, SHELL_BUNDLE_PREFIX)),
+        (
+            a for a in apps
+            if _bundle_matches_prefix(a.bundle_id, SHELL_BUNDLE_PREFIX)
+            or _matches_custom_shell(a.bundle_id, extra_shell_bundle_ids)
+        ),
         key=lambda a: a.bundle_id,
     )
     standalone_matches = sorted(
@@ -824,13 +850,16 @@ def select_amiibo_target(
     if not ordered:
         return None
     chosen = ordered[0]
-    is_shell = _bundle_matches_prefix(chosen.bundle_id, SHELL_BUNDLE_PREFIX)
+    is_shell = (
+        _bundle_matches_prefix(chosen.bundle_id, SHELL_BUNDLE_PREFIX)
+        or _matches_custom_shell(chosen.bundle_id, extra_shell_bundle_ids)
+    )
     return AmiiboSyncTarget(
         device_id=device_id,
         device_name=device_name,
         bundle_id=chosen.bundle_id,
         is_shared_shell=is_shell,
-        remote_dir=remote_amiibo_dir(chosen.bundle_id, tid),
+        remote_dir=remote_amiibo_dir(chosen.bundle_id, tid, extra_shell_bundle_ids=extra_shell_bundle_ids),
     )
 
 
@@ -923,6 +952,7 @@ def _sync_via_pymobiledevice3(
     local_files: list[LocalAmiiboFile],
     *,
     prefer_shared: bool = True,
+    extra_shell_bundle_ids: list[str] | tuple[str, ...] | None = None,
 ) -> AmiiboSyncResult:
     """Best-effort AFC sync using optional `pymobiledevice3` on Windows / non-macOS hosts."""
     try:
@@ -960,6 +990,7 @@ def _sync_via_pymobiledevice3(
                 device_id=serial,
                 device_name=dev_name,
                 prefer_shared=prefer_shared,
+                extra_shell_bundle_ids=extra_shell_bundle_ids,
             )
             if target is None:
                 continue
@@ -967,7 +998,12 @@ def _sync_via_pymobiledevice3(
             afc.makedirs(target.remote_dir)
             pushed = 0
             for item in local_files:
-                remote_file = remote_amiibo_path(target.bundle_id, title_id, item.filename)
+                remote_file = remote_amiibo_path(
+                    target.bundle_id,
+                    title_id,
+                    item.filename,
+                    extra_shell_bundle_ids=extra_shell_bundle_ids,
+                )
                 afc.set_file_contents(remote_file, Path(item.path).read_bytes())
                 pushed += 1
             return AmiiboSyncResult(
@@ -992,6 +1028,7 @@ def sync_amiibo_to_device(
     amiibo_dir: Path | str,
     *,
     prefer_shared: bool = True,
+    extra_shell_bundle_ids: list[str] | tuple[str, ...] | None = None,
     xcrun_path: str = '/usr/bin/xcrun',
     list_devices_fn: Callable[[], list[Any]] | None = None,
     list_apps_fn: Callable[[str], list[InstalledDeviceApp]] | None = None,
@@ -1000,7 +1037,7 @@ def sync_amiibo_to_device(
     """Push all valid local `.bin` Amiibo files for `title_id` to a connected iPhone.
 
     - Standalone app `org.nxnative.<tid_lower>.*` -> `/Documents/amiibo/<filename>.bin`
-    - Shared shell `org.nxnative.shell.*` -> `/Documents/games/<TITLE_ID>/amiibo/<filename>.bin`
+    - Shared shell `org.nxnative.shell.*` (or `extra_shell_bundle_ids`) -> `/Documents/games/<TITLE_ID>/amiibo/<filename>.bin`
     """
     tid = normalize_title_id(title_id)
     if not tid:
@@ -1012,7 +1049,12 @@ def sync_amiibo_to_device(
 
     using_injected = any(fn is not None for fn in (list_devices_fn, list_apps_fn, push_file_fn))
     if not using_injected and (sys.platform != 'darwin' or not os.path.isfile(xcrun_path)):
-        return _sync_via_pymobiledevice3(tid, local_files, prefer_shared=prefer_shared)
+        return _sync_via_pymobiledevice3(
+            tid,
+            local_files,
+            prefer_shared=prefer_shared,
+            extra_shell_bundle_ids=extra_shell_bundle_ids,
+        )
 
     if list_devices_fn is None:
         from . import refresh_flow as rf
@@ -1046,6 +1088,7 @@ def sync_amiibo_to_device(
             device_id=dev_id,
             device_name=dev_name,
             prefer_shared=prefer_shared,
+            extra_shell_bundle_ids=extra_shell_bundle_ids,
         )
         if target is not None:
             chosen_target = target
@@ -1060,7 +1103,12 @@ def sync_amiibo_to_device(
 
     pushed = 0
     for item in local_files:
-        dest_path = remote_amiibo_path(chosen_target.bundle_id, tid, item.filename)
+        dest_path = remote_amiibo_path(
+            chosen_target.bundle_id,
+            tid,
+            item.filename,
+            extra_shell_bundle_ids=extra_shell_bundle_ids,
+        )
         ok, err = file_pusher(chosen_target.device_id, chosen_target.bundle_id, item.path, dest_path)
         if not ok:
             return AmiiboSyncResult(

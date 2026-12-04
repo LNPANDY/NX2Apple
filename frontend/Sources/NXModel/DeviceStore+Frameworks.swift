@@ -53,7 +53,15 @@ extension DeviceStore {
         let probe = discoverDeviceFrameworks
         let targetID = target.id
         let targetName = target.name
-        let bundleHint = preferredBundleID
+        let trimmedPreferred = ShellInstall.normalizeCustomBundleID(preferredBundleID)
+        let bundleHint: String
+        if !trimmedPreferred.isEmpty {
+            bundleHint = trimmedPreferred
+        } else if !hasInvalidExportBundleID {
+            bundleHint = normalizedExportBundleID
+        } else {
+            bundleHint = ""
+        }
 
         let work = Task.detached(priority: .userInitiated) { () -> DeviceFrameworkDiscoveryResult in
             probe(targetID, targetName, bundleHint)

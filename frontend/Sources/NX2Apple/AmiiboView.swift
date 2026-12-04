@@ -625,6 +625,8 @@ struct AmiiboView: View {
         let targetGameID = game.id
         let recordedDevice = game.installedDevice
         let preferredDevice = m.devices.installDevice
+        let customExportBundleID = m.devices.exportBundleID
+        let shellRoot = m.shellRoot
         let xcrun = m.devices.xcrun
         let control = devicectl ?? DeviceControl.xcrun(xcrun)
         let fetchDevices: @Sendable () -> [AppleDevice] = { [listDevices] in
@@ -657,10 +659,13 @@ struct AmiiboView: View {
             }
 
             do {
+                let shellLib = ShellLibrary.load(root: shellRoot)
+                let extraShellBundleIDs = [customExportBundleID, shellLib.exportBundleID ?? "", shellLib.bundleID]
                 let outcome = try AmiiboDeviceSync.pushToDevice(
                     files: files,
                     device: deviceID,
-                    devicectl: control
+                    devicectl: control,
+                    extraShellBundleIDs: extraShellBundleIDs
                 ) { done, total in
                     DispatchQueue.main.async {
                         guard self.actionGeneration == gen, self.game?.id == targetGameID else { return }
