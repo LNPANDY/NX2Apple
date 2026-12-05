@@ -164,7 +164,7 @@ jobs:
     needs: sync
     if: github.ref == 'refs/heads/main' && needs.sync.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120   # it may wait for a tests.yml run
     concurrency: engine-experimental
     env:
       ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
@@ -180,22 +180,39 @@ jobs:
       - run: python -m pip install -r tools/requirements-release.txt
       - name: Signing key
         run: python tools/release_manifest.py check-key --pub frontend/engine-signing.pub
-      # The merge tested on the sync branch counts for what landed when main only brought pull requests that leave the engine's
-      # inputs alone: they were tested on their own, and the engine is the pin and the patches.
-      - name: tests.yml is green on this commit
+      # The engine is the pin and the patches: a green tests.yml run on any commit with the same ones counts (the merge tested on
+      # the sync branch, main, a pull request). One still running is waited for. With none, nothing is published and nothing fails:
+      # a cancelled run on main is not a broken engine, and the next sync publishes it.
+      - name: tests.yml is green on this engine
+        id: gate
         env:
           HEAD_SHA: ${{ needs.sync.outputs.head }}
-          TESTED: ${{ needs.sync.outputs.tested }}
         run: |
-          SHA=$HEAD_SHA
-          if [ -n "$TESTED" ] && git diff --quiet "$TESTED" "$HEAD_SHA" -- .upstream-ref patches; then SHA=$TESTED; fi
-          ok=$(gh run list --workflow tests.yml --commit "$SHA" --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
-          [ "${ok:-0}" -gt 0 ] || { echo "::error::no green tests.yml run on $SHA: not publishing"; exit 1; }
+          same() { git cat-file -e "$1^{commit}" 2> /dev/null && git diff --quiet "$1" "$HEAD_SHA" -- .upstream-ref patches; }
+          green=""; pending=""
+          while read -r id sha status conclusion; do
+            if [ -z "$id" ] || ! same "$sha"; then continue; fi
+            if [ "$conclusion" = success ]; then green=$id; break; fi
+            if [ "$status" != completed ] && [ -z "$pending" ]; then pending=$id; fi
+          done < <(gh run list --workflow tests.yml -L 100 --json databaseId,headSha,status,conclusion --jq '.[] | "\(.databaseId) \(.headSha) \(.status) \(.conclusion)"')
+          if [ -z "$green" ] && [ -n "$pending" ]; then
+            echo "waiting for $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$pending"
+            gh run watch "$pending" --exit-status --interval 60 > /dev/null && green=$pending
+          fi
+          if [ -z "$green" ]; then
+            echo "::warning::no green tests.yml run with this engine (pin and patches) yet: not publishing, the next sync will"
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "tests.yml is green on this engine: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$green"
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          fi
       - name: Engine tree
+        if: steps.gate.outputs.ok == 'yes'
         run: |
           python tools/engine.py sync
           python tools/engine.py tree --out "$RUNNER_TEMP/engine-tree" --zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
       - name: Publish when it is new
+        if: steps.gate.outputs.ok == 'yes'
         run: |
           new=$(cat "$RUNNER_TEMP/engine-tree/.engine-id")
           gh release download engine-experimental -p latest.json -O "$RUNNER_TEMP/published.json" 2> /dev/null || rm -f "$RUNNER_TEMP/published.json"
