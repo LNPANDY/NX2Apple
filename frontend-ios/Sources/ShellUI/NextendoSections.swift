@@ -36,7 +36,7 @@ struct NextendoAccountSection: View {
             }
             .accessibilityIdentifier("shellSettings.nextendo.friends")
             .shellTarget("shs.nextendo.friends") { showsFriends = true }
-            .sheet(isPresented: $showsFriends) { NextendoFriendsView() }
+            .sheet(isPresented: $showsFriends) { OnlineFriendsView() }
         } header: {
             Text(ShellStrings.text("Online play"))
         } footer: {

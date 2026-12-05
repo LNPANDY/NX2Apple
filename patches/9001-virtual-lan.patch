@@ -36,8 +36,8 @@ Issue: Lumysia/nx2apple-online#19
  dm/host/net_vlan.h         |  54 +++++++++
  dm/host/tests/Makefile     |  14 +++
  dm/host/tests/t_vlan.c     | 121 +++++++++++++++++++
- dm/host/tests/t_vlan_net.c | 175 +++++++++++++++++++++++++++
- 8 files changed, 798 insertions(+), 31 deletions(-)
+ dm/host/tests/t_vlan_net.c | 176 +++++++++++++++++++++++++++
+ 8 files changed, 799 insertions(+), 31 deletions(-)
  create mode 100644 dm/host/hle_net_vlan.c
  create mode 100644 dm/host/net_vlan.h
  create mode 100644 dm/host/tests/t_vlan.c
@@ -1062,10 +1062,10 @@ index 0000000..2b21731
 +}
 diff --git a/dm/host/tests/t_vlan_net.c b/dm/host/tests/t_vlan_net.c
 new file mode 100644
-index 0000000..f87bc6f
+index 0000000..8326b6e
 --- /dev/null
 +++ b/dm/host/tests/t_vlan_net.c
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,176 @@
 +// DM_NETWORK=vlan through the game's own entry points in hle_net.c (hle_net_backend.c, hle_net_vlan.c), with this test as the relay:
 +// addresses on the virtual LAN both ways, what the relay drops, connected and broadcast-connected sockets, MSG_PEEK, and connections both ways.
 +#include "../hle_net.c"
@@ -1235,6 +1235,7 @@ index 0000000..f87bc6f
 +    CHECK(h_sk_GetPeerName(s, src, &n) == 0 && addr_of(src) == ip("10.13.0.4"), "and so does GetPeerName");
 +    send(named, "yo", 2, 0);
 +    memset(data, 0, sizeof data);
++    CHECK(h_sk_Fcntl(s, 4, 0) == 0, "the accepted socket blocks, so the receive waits for the bytes on their way");
 +    CHECK(h_sk_Recv(s, data, 2, 0x40) == 2 && !memcmp(data, "yo", 2), "the stream is the player's bytes alone");
 +    close(named); h_sk_Close(s); h_sk_Close(l);
 +

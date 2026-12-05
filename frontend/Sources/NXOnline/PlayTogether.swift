@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import NXCore
 import NXLauncher
+import NXModel
 import NextendoKit
 
 /// The game's Play together button beside Play: open a room and play in one click (the link is copied for the friends), or paste a
