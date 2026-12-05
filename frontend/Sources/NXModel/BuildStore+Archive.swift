@@ -21,7 +21,13 @@ extension BuildStore {
     }
 
     nonisolated static func placeAddOnContentOnBackground(workDir: String, in dest: String) -> Int {
-        let count = PostBuildCleanup.placeAddOnContent(from: workDir + "/aoc", to: dest + "/aoc")
+        let workAOC = workDir + "/aoc"
+        let extAOC = workDir + "/external-dlc/aoc"
+        let destAOC = dest + "/aoc"
+        var count = PostBuildCleanup.placeAddOnContent(from: workAOC, to: destAOC)
+        if count == 0 {
+            count = PostBuildCleanup.copyAddOnContentIfAbsent(from: extAOC, to: destAOC)
+        }
         if let fw = ShellInstall.builtFramework(workDir: workDir) {
             let romfsSource = RomFSArchive.primaryImagePath(in: dest) ?? dest
             RomFSLanguages.applyToLauncherJSON(at: fw + "/dm/launcher.json", romfs: romfsSource)

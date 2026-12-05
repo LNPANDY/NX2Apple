@@ -315,4 +315,51 @@ import Testing
         try plan.createFolders()
         #expect(try String(contentsOf: envURL, encoding: .utf8) == custom)
     }
+
+    @Test func controlNacpInjectionAndPrecedence() throws {
+        // Absent everywhere (or only a directory at that path): DM_CONTROL_NACP stays unset.
+        let emptyRig = try Rig()
+        #expect(emptyRig.plan().environment["DM_CONTROL_NACP"] == nil)
+        try emptyRig.box.makeFolder(emptyRig.fw.appendingPathComponent("dm/control.nacp"))
+        #expect(emptyRig.plan().environment["DM_CONTROL_NACP"] == nil)
+
+        // Multi-program fallback (<framework>/dm/p0/control.nacp) when single-program dm/control.nacp is absent.
+        let multiRig = try Rig()
+        let multiNacp = multiRig.fw.appendingPathComponent("dm/p0/control.nacp")
+        try multiRig.box.write("p0-nacp", to: multiNacp)
+        #expect(multiRig.plan().environment["DM_CONTROL_NACP"] == multiNacp.path)
+
+        // Single-program <framework>/dm/control.nacp beats p0 fallback and sets DM_CONTROL_NACP.
+        let fwNacp = multiRig.fw.appendingPathComponent("dm/control.nacp")
+        try multiRig.box.write("fw-nacp", to: fwNacp)
+        #expect(multiRig.plan().environment["DM_CONTROL_NACP"] == fwNacp.path)
+
+        // <gameDirectory>/control.nacp wins over <framework>/dm/control.nacp.
+        let gameNacp = multiRig.gdir.appendingPathComponent("control.nacp")
+        try multiRig.box.write("game-nacp", to: gameNacp)
+        #expect(multiRig.plan().environment["DM_CONTROL_NACP"] == gameNacp.path)
+
+        // Explicit env.txt overrides (shared, per-game, and framework dm/env.txt) are preserved.
+        let sharedEnv = multiRig.plan(envFile: "DM_CONTROL_NACP=/shared/control.nacp\n").environment
+        #expect(sharedEnv["DM_CONTROL_NACP"] == "/shared/control.nacp")
+        #expect(sharedEnv["DM_ENV_FILE_KEYS"] == "DM_CONTROL_NACP")
+
+        try multiRig.box.write("DM_CONTROL_NACP=/own/control.nacp\n", to: multiRig.gdir.appendingPathComponent("env.txt"))
+        #expect(multiRig.plan(envFile: "DM_CONTROL_NACP=/shared/control.nacp\n").environment["DM_CONTROL_NACP"] == "/own/control.nacp")
+
+        let fwEnvRig = try Rig()
+        try fwEnvRig.box.write("fw-nacp", to: fwEnvRig.fw.appendingPathComponent("dm/control.nacp"))
+        try fwEnvRig.box.write("DM_CONTROL_NACP=/fw/control.nacp\n", to: fwEnvRig.fw.appendingPathComponent("dm/env.txt"))
+        let fwEnv = fwEnvRig.plan().environment
+        #expect(fwEnv["DM_CONTROL_NACP"] == "/fw/control.nacp")
+        #expect(fwEnv["DM_ENV_FILE_KEYS"] == "DM_CONTROL_NACP")
+
+        // Explicit launch environment wins over env files and discovered control.nacp.
+        let launchRig = try Rig(environment: ["DM_CONTROL_NACP": "/launch/control.nacp"])
+        try launchRig.box.write("fw-nacp", to: launchRig.fw.appendingPathComponent("dm/control.nacp"))
+        try launchRig.box.write("DM_CONTROL_NACP=/own/control.nacp\n", to: launchRig.gdir.appendingPathComponent("env.txt"))
+        let launchEnv = launchRig.plan(envFile: "DM_CONTROL_NACP=/shared/control.nacp\n").environment
+        #expect(launchEnv["DM_CONTROL_NACP"] == "/launch/control.nacp")
+        #expect(launchEnv["DM_ENV_FILE_KEYS"] == "")
+    }
 }

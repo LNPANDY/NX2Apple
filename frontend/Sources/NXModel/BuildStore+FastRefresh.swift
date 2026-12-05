@@ -79,7 +79,8 @@ extension BuildStore {
         cheatsDir: String? = nil,
         autoFetchCheats: Bool? = nil,
         knownArchivePath: String? = nil,
-        forceShaderRebuildTrailer: Bool = false
+        forceShaderRebuildTrailer: Bool = false,
+        separateRomfs: Bool? = nil
     ) {
         guard !running else { return }
         let tid = titleID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -161,7 +162,8 @@ extension BuildStore {
                     cheatsDir: cheatsDir,
                     autoFetchCheats: autoFetchCheats,
                     knownArchivePath: knownArchivePath,
-                    forceShaderRebuildTrailer: forceShaderRebuildTrailer
+                    forceShaderRebuildTrailer: forceShaderRebuildTrailer,
+                    separateRomfs: separateRomfs
                 )
             }
             return
@@ -213,6 +215,11 @@ extension BuildStore {
         }
         send = .idle
         lastRunWasFastRefresh = true
+        let romfsModeSupported = RepoLayout.supportsRomfsMode(repo.path)
+        let useSeparateRomfs = !isMac && exportsOneGame
+            && (separateRomfs ?? queuedSeparateRomfs ?? false)
+            && romfsModeSupported
+        activeSeparateRomfsBuild = useSeparateRomfs
         let effectiveAutoFetchCheats = autoFetchCheats ?? queuedAutoFetchCheats ?? self.autoFetchCheats
         installRecovery.lastFastRefresh = FastRefreshRequest(
             titleID: tid,
@@ -224,7 +231,8 @@ extension BuildStore {
             cheatsDir: cheatsDir,
             autoFetchCheats: effectiveAutoFetchCheats,
             knownArchivePath: knownArchivePath,
-            forceShaderRebuildTrailer: forceShaderRebuildTrailer
+            forceShaderRebuildTrailer: forceShaderRebuildTrailer,
+            separateRomfs: useSeparateRomfs
         )
         activeBuildUpstream = .nxnative
         mngRun = false
@@ -266,7 +274,41 @@ extension BuildStore {
         var tempEnvURL: URL?
         if exportsOneGame {
             oneGameIPAPath = OneGameIPA.path(folder: resolvedOutDir, titleID: tid, upstream: .nxnative)
-            args += OneGameIPA.arguments(ipa: oneGameIPAPath)
+            args += OneGameIPA.arguments(
+                ipa: oneGameIPAPath,
+                separateRomfs: useSeparateRomfs,
+                includeRomfsFlag: romfsModeSupported
+            )
+            if !useSeparateRomfs {
+                var oneGameRomfs: [String] = []
+                var seenOneGameRomfs = Set<String>()
+                func addOneGameRomfs(_ path: String) {
+                    guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else { return }
+                    let key = BuildSeedCache.canonicalFileIdentityKey(atPath: path)
+                    guard seenOneGameRomfs.insert(key).inserted else { return }
+                    oneGameRomfs.append(path)
+                }
+                if !nxnativeExistingApp.isEmpty {
+                    addOneGameRomfs(nxnativeExistingApp + "/Contents/Resources/romfs.img")
+                }
+                for img in RomFSArchive.reusableImages(
+                    root: resolvedOutDir,
+                    key: tid,
+                    workDir: workDir,
+                    macAppPath: nxnativeExistingApp.isEmpty ? nil : nxnativeExistingApp
+                ) {
+                    addOneGameRomfs(img)
+                }
+                addOneGameRomfs(OneGameIPA.separateRomfsImagePath(forIPA: oneGameIPAPath))
+                if let extImg = validExternalImg {
+                    addOneGameRomfs(extImg)
+                }
+                if RepoLayout.supportsRomfsFrom(repo.path) {
+                    for img in oneGameRomfs {
+                        args += ["--romfs-from", img]
+                    }
+                }
+            }
         } else if isMac, let macOutput {
             macAppPath = ""
             args += ["--platform", "mac-app", "-o", macOutput.builderURL.path]
@@ -367,8 +409,37 @@ extension BuildStore {
             && syncCandidates.isEmpty
             && initialPrecheck.needsShaderRebuildIOS
             && !driveFolder.isEmpty
+        let localAOCDir = SeedAOCFinder.collectLocalAOCDirectory(
+            titleID: tid,
+            outDir: resolvedOutDir,
+            gameName: gameName,
+            macAppPath: prefillMacAppPath,
+            oneGameIPAPath: oneGameIPAPath.isEmpty ? nil : oneGameIPAPath,
+            knownArchivePath: knownArchivePath,
+            workDir: workDir
+        )
+        let existingIPACandidates = localAOCDir == nil
+            ? SeedAOCFinder.existingIPACandidates(
+                titleID: tid,
+                outDir: resolvedOutDir,
+                oneGameIPAPath: oneGameIPAPath.isEmpty ? nil : oneGameIPAPath
+            )
+            : []
+        let needsIPAExtractAOC = localAOCDir == nil
+            && !existingIPACandidates.isEmpty
+            && (initialInspection.hasAOC || needsAdopt || !isMac || exportsOneGame)
 
-        if needsAdopt || needsDriveScan {
+        if !needsAdopt && !needsDriveScan && !needsIPAExtractAOC {
+            if localAOCDir == nil && initialInspection.hasAOC {
+                if let tempEnvURL { try? FileManager.default.removeItem(at: tempEnvURL) }
+                clearFastRefreshContext()
+                clearSeparateRomfsState()
+                fail(t("msg.fastRefreshMissingAoc"))
+                return
+            }
+        }
+
+        if needsAdopt || needsDriveScan || needsIPAExtractAOC {
             let runner = self.runner
             let adoptEnv = ["PATH": BuildCommands.toolPath(python: py), "HOME": self.home]
                 .merging(BundledTools.environment(for: py)) { $1 }
@@ -376,6 +447,7 @@ extension BuildStore {
             let prepGeneration = archiveGeneration
             let immutableBaseArgs = args
             let immutableEnvURL = tempEnvURL
+            let immutableOneGameIPA = oneGameIPAPath
             effectiveWorkDir = workDir
             installPhaseActive = true
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -445,19 +517,46 @@ extension BuildStore {
                     )
                 }
 
+                var effectiveAOCDir = localAOCDir ?? SeedAOCFinder.collectLocalAOCDirectory(
+                    titleID: tid,
+                    outDir: resolvedOutDir,
+                    gameName: gameName,
+                    macAppPath: prefillMacAppPath,
+                    oneGameIPAPath: immutableOneGameIPA.isEmpty ? nil : immutableOneGameIPA,
+                    knownArchivePath: knownArchivePath,
+                    workDir: workDir
+                )
+                var tempAOCDir: String?
+                if effectiveAOCDir == nil && !existingIPACandidates.isEmpty {
+                    let stageDir = workDir + "/tmp/ipa-aoc-" + UUID().uuidString.prefix(8)
+                    if let extracted = SeedAOCFinder.extractAOCFromExistingIPAs(
+                        ipaPaths: existingIPACandidates,
+                        stageDir: stageDir,
+                        pythonPath: py,
+                        workDir: workDir
+                    ) {
+                        effectiveAOCDir = extracted
+                        tempAOCDir = stageDir
+                    }
+                }
+
                 hop {
                     guard let self else {
                         if let immutableEnvURL { try? FileManager.default.removeItem(at: immutableEnvURL) }
+                        if let tempAOCDir { try? FileManager.default.removeItem(atPath: tempAOCDir) }
                         return
                     }
                     guard self.archiveGeneration == prepGeneration else {
                         if let immutableEnvURL { try? FileManager.default.removeItem(at: immutableEnvURL) }
+                        if let tempAOCDir { try? FileManager.default.removeItem(atPath: tempAOCDir) }
                         return
                     }
                     self.installPhaseActive = false
                     if self.stopping {
                         if let immutableEnvURL { try? FileManager.default.removeItem(at: immutableEnvURL) }
+                        if let tempAOCDir { try? FileManager.default.removeItem(atPath: tempAOCDir) }
                         self.clearFastRefreshContext()
+                        self.clearSeparateRomfsState()
                         self.stopping = false
                         self.running = false
                         self.resetProgress()
@@ -465,7 +564,18 @@ extension BuildStore {
                         self.cleanupStaging()
                         return
                     }
+                    if effectiveAOCDir == nil && inspection.hasAOC {
+                        if let immutableEnvURL { try? FileManager.default.removeItem(at: immutableEnvURL) }
+                        if let tempAOCDir { try? FileManager.default.removeItem(atPath: tempAOCDir) }
+                        self.clearFastRefreshContext()
+                        self.clearSeparateRomfsState()
+                        self.fail(self.t("msg.fastRefreshMissingAoc"))
+                        return
+                    }
                     var launchArgs = immutableBaseArgs
+                    if let effectiveAOCDir {
+                        launchArgs += ["--aoc-dir", effectiveAOCDir]
+                    }
                     var seenPrefill = Set<String>()
                     func appendPrefill(_ path: String) {
                         guard !path.isEmpty else { return }
@@ -492,11 +602,16 @@ extension BuildStore {
                         engine: engine,
                         workDir: workDir,
                         macOutput: macOutput,
-                        tempEnvURL: immutableEnvURL
+                        tempEnvURL: immutableEnvURL,
+                        tempCleanupDirs: tempAOCDir.map { [$0] } ?? []
                     )
                 }
             }
             return
+        }
+
+        if let localAOCDir {
+            args += ["--aoc-dir", localAOCDir]
         }
 
         var seenSyncPrefill = Set<String>()
@@ -524,7 +639,8 @@ extension BuildStore {
             engine: engine,
             workDir: workDir,
             macOutput: macOutput,
-            tempEnvURL: tempEnvURL
+            tempEnvURL: tempEnvURL,
+            tempCleanupDirs: []
         )
     }
 
@@ -534,20 +650,23 @@ extension BuildStore {
         engine: String,
         workDir: String,
         macOutput: MacAppOutput?,
-        tempEnvURL: URL?
+        tempEnvURL: URL?,
+        tempCleanupDirs: [String] = []
     ) {
         effectiveWorkDir = workDir
         say(String(format: t("msg.running"), py) + " " + args.joined(separator: " "))
         lastBuildCommand = [py] + args
 
         var denv = toolEnvironment(python: py)
-        if !oneGameIPAPath.isEmpty { denv.merge(OneGameIPA.environment) { $1 } }
+        if !oneGameIPAPath.isEmpty { denv.merge(OneGameIPA.environment(separateRomfs: activeSeparateRomfsBuild)) { $1 } }
         let launch = ProcessLaunch(executable: py, arguments: args, environment: denv, directory: engine, groupPython: py)
         let envCleanup = tempEnvURL
+        let dirCleanups = tempCleanupDirs
         let utf8 = UTF8StreamDecoder.Locked()
 
         let onExit: @Sendable (Int32) -> Void = { [weak self] status in
             if let envCleanup { try? FileManager.default.removeItem(at: envCleanup) }
+            for dir in dirCleanups { try? FileManager.default.removeItem(atPath: dir) }
             hop {
                 guard let self else { return }
                 let name = self.gameName
@@ -641,6 +760,7 @@ extension BuildStore {
             }, onExit: onExit)
         } catch {
             if let envCleanup { try? FileManager.default.removeItem(at: envCleanup) }
+            for dir in dirCleanups { try? FileManager.default.removeItem(atPath: dir) }
             clearFastRefreshContext()
             fail(String(format: t("msg.launchFailed"), error.localizedDescription))
         }

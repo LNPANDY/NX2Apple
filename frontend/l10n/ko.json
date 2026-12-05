@@ -2741,6 +2741,7 @@
   "msg.devicePullFallbackMSL": "%@에서 .img를 가져올 수 없어(%@) msl/ 셰이더 디렉터리로 전환했습니다",
   "msg.done": "완료",
   "msg.exitCode": "종료 코드 %d",
+  "msg.fastRefreshMissingAoc": "빠른 새로고침이 차단되었습니다: 이 게임에는 DLC(aoc/*.img)가 필요하지만 로컬에서 유효한 DLC 이미지를 찾을 수 없습니다. DLC를 포함하려면 원본 게임 패키지에서 다시 빌드하세요.",
   "msg.fetchCheatsOn": "이 빌드에서 치트 자동 가져오기가 활성화되었습니다.",
   "msg.installingNsz": "선택한 덤프는 NSZ / XCZ입니다. 빌드의 Python에 nsz를 설치하는 중…",
   "msg.iosSeenShadersOn": "iOS 빠른 셰이더 빌드: 테스트된 셰이더만 컴파일합니다 (--seen-shaders)",

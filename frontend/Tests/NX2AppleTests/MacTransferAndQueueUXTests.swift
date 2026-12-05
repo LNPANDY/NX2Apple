@@ -73,6 +73,7 @@ import XCTest
         try fm.createDirectory(at: buildScript.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("parser.add_argument(\"--from-seed\")\n".utf8).write(to: buildScript)
         stores.repo.path = repo.path
+        stores.build.home = temporary.path
         stores.build.cloudFolderCheck = { _ in false }
         stores.build.spaceAvailable = { _ in 100_000_000_000 }
         stores.dependencies.checked = true

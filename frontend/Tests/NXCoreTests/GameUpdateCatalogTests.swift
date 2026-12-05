@@ -86,6 +86,18 @@ final class GameUpdateCatalogTests: XCTestCase {
             try fm.createDirectory(atPath: seedDir + "/metal-sources", withIntermediateDirectories: true)
         }
         try Data("bin".utf8).write(to: URL(fileURLWithPath: seedDir + "/ExeFS/main"))
+        var binBytes = Array("BTCDBTCD".utf8)
+        binBytes.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 1])
+        try Data(binBytes).write(to: URL(fileURLWithPath: seedDir + "/shader/pkg/p0.bin"))
+        try "package\tindex\tstage\tkey\tsource\np0.bin\t0\tvs\t0000000000000001\tsrc\n".write(
+            to: URL(fileURLWithPath: seedDir + "/shader/tables/shader_map.tsv"), atomically: true, encoding: .utf8
+        )
+        try "0000000000000001\tvs\t0\n".write(
+            to: URL(fileURLWithPath: seedDir + "/shader/tables/shader_facts.tsv"), atomically: true, encoding: .utf8
+        )
+        try "0000000000000001\t0000000000000001\n".write(
+            to: URL(fileURLWithPath: seedDir + "/shader/tables/shader_pairs.tsv"), atomically: true, encoding: .utf8
+        )
 
         let tableHeader = "# chain b-\(chain) inputs \(inputsDigest) fixture\n"
         try Data(tableHeader.utf8).write(to: URL(fileURLWithPath: seedDir + "/shader/tables/c1_full.tsv"))

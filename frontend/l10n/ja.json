@@ -2740,6 +2740,7 @@
   "msg.devicePullFallbackMSL": "%@ から .img を取得できませんでした（%@）。msl/ シェーダーフォルダにフォールバックします",
   "msg.done": "完了",
   "msg.exitCode": "終了コード %d",
+  "msg.fastRefreshMissingAoc": "高速更新をブロックしました：このゲームには DLC（aoc/*.img）が含まれていますが、ローカルに有効な DLC イメージが見つかりませんでした。DLC を含めるには元のゲームパッケージから再ビルドしてください。",
   "msg.fetchCheatsOn": "このビルドではチートの自動取得が有効になっています。",
   "msg.installingNsz": "選択したダンプは NSZ / XCZ です，ビルド用の Python に nsz をインストール中…",
   "msg.iosSeenShadersOn": "iOS 高速シェーダービルド: 検証済みシェーダーのみをコンパイルします (--seen-shaders)",

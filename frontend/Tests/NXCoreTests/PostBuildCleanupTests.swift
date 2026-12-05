@@ -169,4 +169,23 @@ final class PostBuildCleanupTests: XCTestCase {
         PostBuildCleanup.cleanBuiltFrameworkContainer((staged as NSString).deletingLastPathComponent)
         XCTAssertFalse(fm.fileExists(atPath: root.appendingPathComponent("work/shell-framework").path))
     }
+
+    func testPlaceAddOnContentPreservesExistingWhenSourceEmptyAndCopiesIfAbsent() throws {
+        let destAoc = root.appendingPathComponent("games/Game/aoc").path
+        _ = try write("games/Game/aoc/1.img", "keep-dlc")
+        let emptySrc = root.appendingPathComponent("work/aoc").path
+        try fm.createDirectory(atPath: emptySrc, withIntermediateDirectories: true)
+
+        XCTAssertEqual(PostBuildCleanup.placeAddOnContent(from: emptySrc, to: destAoc), 0)
+        XCTAssertEqual(try String(contentsOfFile: destAoc + "/1.img", encoding: .utf8), "keep-dlc")
+
+        let extAoc = root.appendingPathComponent("work/external-dlc/aoc").path
+        _ = try write("work/external-dlc/aoc/2.img", "ext-dlc")
+        XCTAssertEqual(PostBuildCleanup.copyAddOnContentIfAbsent(from: extAoc, to: destAoc), 0)
+        XCTAssertEqual(try String(contentsOfFile: destAoc + "/1.img", encoding: .utf8), "keep-dlc")
+
+        let freshAoc = root.appendingPathComponent("games/Fresh/aoc").path
+        XCTAssertEqual(PostBuildCleanup.copyAddOnContentIfAbsent(from: extAoc, to: freshAoc), 1)
+        XCTAssertEqual(try String(contentsOfFile: freshAoc + "/2.img", encoding: .utf8), "ext-dlc")
+    }
 }

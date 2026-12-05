@@ -192,6 +192,9 @@ package enum BuildSeedCache {
         package var record: BuildSeedRecord?
         package var path: RefreshPath?
         package var seedDir: String
+        package var hasSplitTables: Bool
+        package var needsChainTables: Bool
+        package var hasAOC: Bool
 
         package var isUsable: Bool { isValid && record != nil }
 
@@ -200,13 +203,19 @@ package enum BuildSeedCache {
             reason: String? = nil,
             record: BuildSeedRecord? = nil,
             path: RefreshPath? = nil,
-            seedDir: String
+            seedDir: String,
+            hasSplitTables: Bool = true,
+            needsChainTables: Bool = false,
+            hasAOC: Bool = false
         ) {
             self.isValid = isValid
             self.reason = reason
             self.record = record
             self.path = path
             self.seedDir = seedDir
+            self.hasSplitTables = hasSplitTables
+            self.needsChainTables = needsChainTables
+            self.hasAOC = hasAOC
         }
     }
 
@@ -216,8 +225,9 @@ package enum BuildSeedCache {
         return trimmed.hasPrefix("b-") ? String(trimmed.dropFirst(2)) : trimmed
     }
 
-    /// Verifies `seed.json`, `ExeFS/`, `shader/pkg/`, `shader/tables/{c1_full.tsv,cb_extent.tsv}` (if NVN), and `shader/ios/`
-    /// compares `chain` with `EngineLayout.shaderChain(repo:)` to distinguish `.pathA` vs `.pathB`.
+    /// Verifies `seed.json`, `ExeFS/`, `shader/pkg/`, and `shader/ios/`, compares `chain` with
+    /// `EngineLayout.shaderChain(repo:)` to distinguish `.pathA` vs `.pathB`, and reports
+    /// split-table / chain-table / AOC state without rejecting seeds whose regenerable tables are absent.
     package static func inspect(
         titleID: String,
         seedRoot: String = defaultRoot(),
@@ -276,13 +286,35 @@ package enum BuildSeedCache {
         }
 
         let isNVN = healedRecord.gfxAPI == nil || healedRecord.gfxAPI?.lowercased() == "nvn"
+        var hasSplitTables = true
+        var needsChainTables = false
         if isNVN {
             let tablesDir = seedDir + "/shader/tables"
-            let c1 = tablesDir + "/c1_full.tsv"
-            let cb = tablesDir + "/cb_extent.tsv"
-            guard fm.fileExists(atPath: c1), fm.fileExists(atPath: cb) else {
-                return Inspection(isValid: false, reason: "missing shader/tables {c1_full.tsv, cb_extent.tsv}", record: healedRecord, seedDir: seedDir)
-            }
+            let profileDir = RefreshPrecheck.resolveProfileDir(
+                titleID: tid,
+                baseTitleID: healedRecord.baseTitleID,
+                profileID: healedRecord.profileID,
+                profileKind: healedRecord.profileKind,
+                pkgVer: healedRecord.pkgVer,
+                seedDir: seedDir,
+                repoPath: repoPath,
+                fm: fm
+            )
+            let c1Seed = tablesDir + "/c1_full.tsv"
+            let cbSeed = tablesDir + "/cb_extent.tsv"
+            let c1Profile = profileDir.map { $0 + "/c1_full.tsv" }
+            let cbProfile = profileDir.map { $0 + "/cb_extent.tsv" }
+            let hasC1 = RefreshPrecheck.isChainTablePopulated(c1Seed, fm: fm)
+                || (c1Profile.map { RefreshPrecheck.isChainTablePopulated($0, fm: fm) } ?? false)
+            let hasCB = RefreshPrecheck.isChainTablePopulated(cbSeed, fm: fm)
+                || (cbProfile.map { RefreshPrecheck.isChainTablePopulated($0, fm: fm) } ?? false)
+            needsChainTables = !(hasC1 && hasCB)
+            hasSplitTables = RefreshPrecheck.inspectNVNSplitTablesAndPkg(
+                pkgDir: shaderPkg,
+                tablesDirs: [tablesDir],
+                profileDir: profileDir,
+                fm: fm
+            ) == .ok
         }
 
         let repoChain = EngineLayout.shaderChain(repo: repoPath)
@@ -298,7 +330,16 @@ package enum BuildSeedCache {
             refreshPath = .pathB
         }
 
-        return Inspection(isValid: true, reason: nil, record: healedRecord, path: refreshPath, seedDir: seedDir)
+        return Inspection(
+            isValid: true,
+            reason: nil,
+            record: healedRecord,
+            path: refreshPath,
+            seedDir: seedDir,
+            hasSplitTables: hasSplitTables,
+            needsChainTables: needsChainTables,
+            hasAOC: healedRecord.hasAOC == true
+        )
     }
 
     /// Stable file or directory identity key using `(st_dev, st_ino)` when available on disk,

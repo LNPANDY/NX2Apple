@@ -2740,6 +2740,7 @@
   "msg.devicePullFallbackMSL": "Could not retrieve .img from %@ (%@), falling back to msl/ shader directory",
   "msg.done": "Done",
   "msg.exitCode": "exit code %d",
+  "msg.fastRefreshMissingAoc": "Fast refresh blocked: this game expects DLC (aoc/*.img), but no valid DLC image was found locally. Rebuild from the game packages to include DLC.",
   "msg.fetchCheatsOn": "Auto-fetch cheats is enabled for this build.",
   "msg.installingNsz": "The selected dump is NSZ / XCZ. Installing nsz into the build's Python…",
   "msg.iosSeenShadersOn": "Fast iOS shader build: compiling only playtested shaders (--seen-shaders)",
