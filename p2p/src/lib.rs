@@ -4,12 +4,14 @@
 mod ffi;
 mod identity;
 mod mailbox;
+mod messages;
 mod node;
 mod records;
 
 pub use identity::{Identity, friend_code, invite, read_invite};
 pub use mailbox::{Letter, SLOTS};
-pub use node::{ALPN, Node, Relays, Settings};
+pub use messages::{Message, Presence};
+pub use node::{Node, Relays, Settings};
 pub use records::{RecordKey, Records};
 
 uniffi::setup_scaffolding!();
@@ -22,6 +24,8 @@ pub enum Error {
     Seal,
     #[error("could not publish a record: {0}")]
     Publish(String),
+    #[error("a message did not go through: {0}")]
+    Stream(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]

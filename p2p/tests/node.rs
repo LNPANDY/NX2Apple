@@ -1,4 +1,4 @@
-use nxp2p::{Identity, Node, Relays, Settings, friend_code, read_invite};
+use nxp2p::{Identity, Message, Node, Presence, Relays, Settings, friend_code, read_invite};
 
 fn local() -> Settings {
     Settings { relays: Relays::None, dht: false }
@@ -38,31 +38,23 @@ fn a_relay_must_be_an_address() {
 }
 
 #[tokio::test]
-async fn two_players_talk_directly() {
-    let host = Node::start(&Identity::generate(), &local()).await.unwrap();
-    let guest = Node::start(&Identity::generate(), &local()).await.unwrap();
+async fn friends_send_each_other_messages() {
+    let (sakura_id, haru_id) = (Identity::generate(), Identity::generate());
+    let sakura = Node::start(&sakura_id, &local()).await.unwrap();
+    let haru = Node::start(&haru_id, &local()).await.unwrap();
 
-    let addr = host.addr();
-    let guest_id = guest.id();
-    let accepted = tokio::spawn(async move {
-        let connection = host.accept().await.unwrap().unwrap();
-        assert_eq!(connection.remote_id(), guest_id);
-        let datagram = connection.read_datagram().await.unwrap();
-        let (mut send, mut recv) = connection.accept_bi().await.unwrap();
-        let line = recv.read_to_end(64).await.unwrap();
-        send.write_all(&[datagram.as_ref(), &line].concat()).await.unwrap();
-        send.finish().unwrap();
-        connection.closed().await;
-        host.close().await;
-    });
+    sakura.send(haru.addr(), &Message::Request { name: "Sakura".into() }).await.unwrap();
+    assert_eq!(haru.next_message().await, Some((sakura.id(), Message::Request { name: "Sakura".into() })));
 
-    let connection = guest.connect(addr).await.unwrap();
-    connection.send_datagram(b"ping ".to_vec().into()).unwrap();
-    let (mut send, mut recv) = connection.open_bi().await.unwrap();
-    send.write_all(b"hello").await.unwrap();
-    send.finish().unwrap();
-    assert_eq!(recv.read_to_end(64).await.unwrap(), b"ping hello");
-    connection.close(0u32.into(), b"done");
-    accepted.await.unwrap();
-    guest.close().await;
+    haru.send(sakura.addr(), &Message::Accept { name: "Haru".into() }).await.unwrap();
+    assert_eq!(sakura.next_message().await, Some((haru.id(), Message::Accept { name: "Haru".into() })));
+
+    let playing = Message::Presence(Presence::Playing { title_id: 0x0100_0000_0000_1000, game: "Kart".into() });
+    sakura.send(haru.addr(), &playing).await.unwrap();
+    sakura.send(haru.addr(), &Message::Presence(Presence::Offline)).await.unwrap();
+    assert_eq!(haru.next_message().await, Some((sakura.id(), playing)));
+    assert_eq!(haru.next_message().await, Some((sakura.id(), Message::Presence(Presence::Offline))));
+
+    sakura.close().await;
+    haru.close().await;
 }

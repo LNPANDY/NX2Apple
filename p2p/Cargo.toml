@@ -27,7 +27,9 @@ getrandom = "0.3"
 iroh = "1.6"
 iroh-mainline-address-lookup = "0.6"
 n0-mainline = "0.7"
+postcard = { version = "1", features = ["use-std"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 uniffi = { version = "0.33", features = ["tokio"] }

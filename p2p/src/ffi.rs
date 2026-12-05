@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use iroh::EndpointId;
 
-use crate::{Identity, RecordKey, Records};
+use crate::{Identity, Message, Node, RecordKey, Records, Relays, Settings};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
@@ -97,4 +97,43 @@ impl P2pRecords {
 
 fn player(id: &str) -> Result<EndpointId, P2pError> {
     EndpointId::from_z32(id).map_err(|_| P2pError::Key(id.into()))
+}
+
+#[derive(uniffi::Object)]
+pub struct P2pNode {
+    node: Arc<Node>,
+}
+
+#[derive(uniffi::Record)]
+pub struct P2pMessage {
+    pub from: String,
+    pub message: Message,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl P2pNode {
+    /// `relays`: where connections go when hole punching fails, n0's public relays when None, the given ones, or
+    /// none at all for an empty list.
+    #[uniffi::constructor]
+    pub async fn start(player: Arc<P2pPlayer>, relays: Option<Vec<String>>) -> Result<Arc<Self>, P2pError> {
+        let relays = match relays {
+            None => Relays::Public,
+            Some(urls) if urls.is_empty() => Relays::None,
+            Some(urls) => Relays::Own(urls),
+        };
+        Ok(Arc::new(Self { node: Node::start(&player.identity, &Settings { relays, dht: true }).await? }))
+    }
+
+    pub async fn send(&self, to: String, message: Message) -> Result<(), P2pError> {
+        Ok(self.node.send(player(&to)?, &message).await?)
+    }
+
+    pub async fn next_message(&self) -> Option<P2pMessage> {
+        let (from, message) = self.node.next_message().await?;
+        Some(P2pMessage { from: from.to_z32(), message })
+    }
+
+    pub async fn close(&self) {
+        self.node.close().await;
+    }
 }
