@@ -11,10 +11,15 @@ crate-type = ["lib", "staticlib"]
 
 [dependencies]
 blake3 = "1"
+chacha20poly1305 = "0.10"
+futures-lite = "2"
+getrandom = "0.3"
 iroh = "1.6"
 iroh-mainline-address-lookup = "0.6"
+n0-mainline = "0.7"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 
 [dev-dependencies]
+n0-mainline = "0.7"
 tokio = { version = "1", features = ["full"] }

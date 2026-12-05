@@ -3,14 +3,22 @@
 
 mod identity;
 mod node;
+mod records;
 
 pub use identity::{Identity, friend_code, invite, read_invite};
 pub use node::{ALPN, Node, Relays, Settings};
+pub use records::{RecordKey, Records};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not a relay address: {0}")]
     Relay(String),
+    #[error("could not seal a record")]
+    Seal,
+    #[error("could not publish a record: {0}")]
+    Publish(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
     #[error(transparent)]
     Bind(#[from] iroh::endpoint::BindError),
     #[error(transparent)]
