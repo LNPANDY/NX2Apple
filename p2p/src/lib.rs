@@ -7,12 +7,14 @@ mod mailbox;
 mod messages;
 mod node;
 mod records;
+mod relay;
 
 pub use identity::{Identity, friend_code, invite, read_invite};
 pub use mailbox::{Letter, SLOTS};
 pub use messages::{Message, Presence};
 pub use node::{Node, Relays, Settings};
 pub use records::{RecordKey, Records};
+pub use relay::{Room, lan_address};
 
 uniffi::setup_scaffolding!();
 

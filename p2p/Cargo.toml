@@ -20,6 +20,7 @@ bindgen = ["uniffi/cli"]
 [dependencies]
 argon2 = "0.5"
 blake3 = "1"
+bytes = "1"
 chacha20poly1305 = "0.10"
 crypto_box = { version = "0.9", features = ["seal"] }
 futures-lite = "2"
@@ -31,7 +32,7 @@ postcard = { version = "1", features = ["use-std"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
 uniffi = { version = "0.33", features = ["tokio"] }
 
 [dev-dependencies]

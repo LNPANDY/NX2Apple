@@ -31,7 +31,10 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { relays: Relays::Public, dht: true }
+        Self {
+            relays: Relays::Public,
+            dht: true,
+        }
     }
 }
 
@@ -40,21 +43,33 @@ pub struct Node {
     endpoint: Endpoint,
     links: Mutex<HashMap<EndpointId, Connection>>,
     messages: Mutex<mpsc::Receiver<(EndpointId, Message)>>,
+    rooms: Rooms,
 }
+
+type Rooms = Arc<std::sync::Mutex<Option<mpsc::Sender<Connection>>>>;
+
+/// The protocol of a room's traffic: the virtual LAN a game plays local wireless on (relay.rs).
+pub const ROOM_ALPN: &[u8] = b"nx2a-online/room/1";
 
 impl Node {
     pub async fn start(identity: &Identity, settings: &Settings) -> Result<Arc<Self>, Error> {
         let mut builder = Endpoint::builder(presets::Minimal)
             .secret_key(identity.secret().clone())
-            .alpns(vec![FRIENDS_ALPN.to_vec()])
+            .alpns(vec![FRIENDS_ALPN.to_vec(), ROOM_ALPN.to_vec()])
             .relay_mode(relay_mode(&settings.relays)?);
         if settings.dht {
             builder = builder.address_lookup(DhtAddressLookup::builder());
         }
         let endpoint = builder.bind().await?;
         let (sender, messages) = mpsc::channel(64);
-        tokio::spawn(accept(endpoint.clone(), sender));
-        Ok(Arc::new(Self { endpoint, links: Mutex::default(), messages: Mutex::new(messages) }))
+        let rooms = Arc::new(std::sync::Mutex::new(None));
+        tokio::spawn(accept(endpoint.clone(), sender, rooms.clone()));
+        Ok(Arc::new(Self {
+            endpoint,
+            links: Mutex::default(),
+            messages: Mutex::new(messages),
+            rooms,
+        }))
     }
 
     pub fn id(&self) -> EndpointId {
@@ -82,6 +97,18 @@ impl Node {
         self.messages.lock().await.recv().await
     }
 
+    /// Room connections from other players go to `rooms` from now on (one room at a time).
+    pub(crate) fn take_rooms(&self, rooms: Option<mpsc::Sender<Connection>>) {
+        *self.rooms.lock().expect("rooms") = rooms;
+    }
+
+    pub(crate) async fn connect_room(
+        &self,
+        to: impl Into<EndpointAddr>,
+    ) -> Result<Connection, Error> {
+        Ok(self.endpoint.connect(to, ROOM_ALPN).await?)
+    }
+
     pub async fn close(&self) {
         self.endpoint.close().await;
     }
@@ -99,19 +126,32 @@ impl Node {
 
 async fn write(connection: &Connection, message: &Message) -> Result<(), Error> {
     let mut stream = connection.open_uni().await?;
-    stream.write_all(&message.encode()).await.map_err(|e| Error::Stream(e.to_string()))?;
+    stream
+        .write_all(&message.encode())
+        .await
+        .map_err(|e| Error::Stream(e.to_string()))?;
     stream.finish().map_err(|e| Error::Stream(e.to_string()))?;
     Ok(())
 }
 
-async fn accept(endpoint: Endpoint, sender: mpsc::Sender<(EndpointId, Message)>) {
+async fn accept(endpoint: Endpoint, sender: mpsc::Sender<(EndpointId, Message)>, rooms: Rooms) {
     while let Some(incoming) = endpoint.accept().await {
         let sender = sender.clone();
+        let rooms = rooms.clone();
         tokio::spawn(async move {
-            let Ok(accepting) = incoming.accept() else { return };
-            let Ok(connection) = accepting.await else { return };
+            let Ok(accepting) = incoming.accept() else {
+                return;
+            };
+            let Ok(connection) = accepting.await else {
+                return;
+            };
             if connection.alpn() == FRIENDS_ALPN {
                 read(connection, sender).await;
+            } else if connection.alpn() == ROOM_ALPN {
+                let room = rooms.lock().expect("rooms").clone();
+                if let Some(room) = room {
+                    let _ = room.send(connection).await;
+                }
             }
         });
     }
@@ -120,7 +160,9 @@ async fn accept(endpoint: Endpoint, sender: mpsc::Sender<(EndpointId, Message)>)
 async fn read(connection: Connection, sender: mpsc::Sender<(EndpointId, Message)>) {
     let from = connection.remote_id();
     while let Ok(mut stream) = connection.accept_uni().await {
-        let Ok(bytes) = stream.read_to_end(MAX_MESSAGE).await else { continue };
+        let Ok(bytes) = stream.read_to_end(MAX_MESSAGE).await else {
+            continue;
+        };
         if let Some(message) = Message::decode(&bytes) {
             if sender.send((from, message)).await.is_err() {
                 return;
@@ -135,7 +177,10 @@ fn relay_mode(relays: &Relays) -> Result<RelayMode, Error> {
         Relays::None => RelayMode::Disabled,
         Relays::Own(urls) => RelayMode::Custom(
             urls.iter()
-                .map(|url| url.parse::<RelayUrl>().map_err(|_| Error::Relay(url.clone())))
+                .map(|url| {
+                    url.parse::<RelayUrl>()
+                        .map_err(|_| Error::Relay(url.clone()))
+                })
                 .collect::<Result<RelayMap, _>>()?,
         ),
     })

@@ -30,8 +30,14 @@ impl Records {
         let signature = from.secret().sign(&signed(&to, body));
         let letter = [from.id().as_bytes().as_slice(), &signature.to_bytes(), body].concat();
         let recipient = PublicKey::from(to.as_verifying_key().to_montgomery().to_bytes());
-        let sealed = recipient.seal(&mut OsRng, &letter).map_err(|_| Error::Seal)?;
-        self.publish(&slot(&to, (OsRng.next_u32() % u32::from(SLOTS)) as u8), &sealed).await
+        let sealed = recipient
+            .seal(&mut OsRng, &letter)
+            .map_err(|_| Error::Seal)?;
+        self.publish(
+            &slot(&to, (OsRng.next_u32() % u32::from(SLOTS)) as u8),
+            &sealed,
+        )
+        .await
     }
 
     /// The letters waiting for `me` that open and carry their sender's signature.
@@ -39,8 +45,12 @@ impl Records {
         let secret = SecretKey::from(me.secret().as_signing_key().to_scalar_bytes());
         let mut letters = Vec::new();
         for index in 0..SLOTS {
-            let Some(sealed) = self.read(&slot(&me.id(), index)).await else { continue };
-            let Ok(letter) = secret.unseal(&sealed) else { continue };
+            let Some(sealed) = self.read(&slot(&me.id(), index)).await else {
+                continue;
+            };
+            let Ok(letter) = secret.unseal(&sealed) else {
+                continue;
+            };
             if let Some(letter) = read_letter(&me.id(), &letter) {
                 letters.push(letter);
             }
@@ -53,6 +63,10 @@ fn read_letter(to: &EndpointId, letter: &[u8]) -> Option<Letter> {
     let (from, rest) = letter.split_first_chunk::<32>()?;
     let (signature, body) = rest.split_first_chunk::<64>()?;
     let from = EndpointId::from_bytes(from).ok()?;
-    from.verify(&signed(to, body), &Signature::from_bytes(signature)).ok()?;
-    Some(Letter { from, body: body.to_vec() })
+    from.verify(&signed(to, body), &Signature::from_bytes(signature))
+        .ok()?;
+    Some(Letter {
+        from,
+        body: body.to_vec(),
+    })
 }
