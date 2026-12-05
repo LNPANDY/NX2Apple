@@ -19358,7 +19358,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host"
+            "value": "Ospitante"
           }
         },
         "ja": {
@@ -30332,7 +30332,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴好友发给你的邀请链接；登录 %@ 后也可以输入对方的好友码。"
+            "value": "粘贴好友发给你的邀请链接。登录 %@ 后也可以输入对方的好友码。"
           }
         }
       }

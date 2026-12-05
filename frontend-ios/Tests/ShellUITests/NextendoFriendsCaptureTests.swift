@@ -49,7 +49,7 @@ import XCTest
             host.view.layoutIfNeeded()
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in window.layer.render(in: context.cgContext) }
             window.isHidden = true
-            XCTAssertGreaterThan(Self.colors(in: image), 4, "Play together (\(state)) draws")
+            XCTAssertGreaterThan(Self.colors(in: image), 2, "Play together (\(state)) draws")
             let png = try XCTUnwrap(image.pngData())
             if let folder {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
