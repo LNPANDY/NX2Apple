@@ -6,10 +6,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out=apple
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-declare -A platform=([aarch64-apple-darwin]=macos [aarch64-apple-ios]=ios [aarch64-apple-ios-sim]=ios-sim)
-rustup target add "${!platform[@]}" >/dev/null
-for target in "${!platform[@]}"; do
-  cargo build --locked --release --lib --target "$target"
+builds="aarch64-apple-darwin:macos aarch64-apple-ios:ios aarch64-apple-ios-sim:ios-sim"
+for build in $builds; do
+  rustup target add "${build%%:*}" >/dev/null
+  cargo build --locked --release --lib --target "${build%%:*}"
 done
 rm -rf "$out/NXP2PFFI.xcframework" "$out/Sources/P2PKit/nxp2p.swift" "$out/build"
 cargo run --locked --features bindgen --bin uniffi-bindgen -- generate \
@@ -34,9 +34,10 @@ PLIST
 }
 
 args=()
-for target in "${!platform[@]}"; do
-  fw="$out/build/${platform[$target]}/NXP2PFFI.framework"
-  if [ "${platform[$target]}" = macos ]; then
+for build in $builds; do
+  target=${build%%:*} platform=${build##*:}
+  fw="$out/build/$platform/NXP2PFFI.framework"
+  if [ "$platform" = macos ]; then
     root="$fw/Versions/A"
     mkdir -p "$root/Headers" "$root/Modules" "$root/Resources"
     plist LSMinimumSystemVersion 13.0 > "$root/Resources/Info.plist"
