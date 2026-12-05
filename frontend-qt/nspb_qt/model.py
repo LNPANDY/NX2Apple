@@ -278,7 +278,6 @@ class Model(DeviceDeployMixin, QObject):
     deviceStateChanged = Signal()
     deviceProgress = Signal(object, object)      # done_bytes, total_bytes
     deviceFinished = Signal(bool, bool, str)     # ok, cancelled, info
-    deviceCodeRequested = Signal(bool)           # can_sms
 
     #: Set by the window: asks for a folder (QFileDialog lives in the UI layer) and returns the
     #: path, or '' when the user cancelled. `pick_dep_folder` calls it, so the model stays UI-free.

@@ -3,7 +3,7 @@ player's Apple ID through plumesign) and automatic push of freshly built game da
 app, so a build ends with the game ready to play on the device.
 
 Mixed into `Model`; the signals it emits are declared on `Model` (`deviceStateChanged`,
-`deviceProgress`, `deviceFinished`, `deviceCodeRequested`). All device work runs on one worker
+`deviceProgress`, `deviceFinished`). All device work runs on one worker
 thread; the window only reads the plain attributes below.
 
 100% original implementation. Cleanroom boundary: no code copied from external repositories.
@@ -28,7 +28,7 @@ S_STAMPS = 'deviceShellIpaStamps'      # {udid: stamp of the IPA last installed 
 class DeviceDeployMixin:
     # ---- state the window reads -------------------------------------------------------------
     device_busy: bool = False
-    device_phase: str = ''          # '', 'install', 'push', 'login'
+    device_phase: str = ''          # '', 'install', 'push'
     device_status: str = ''         # last one-line result / progress text
     device_done: int = 0
     device_total: int = 0
@@ -43,8 +43,6 @@ class DeviceDeployMixin:
         self.device_total = 0
         self._device_lock = threading.RLock()
         self._device_cancel: threading.Event | None = None
-        self._device_code_event = threading.Event()
-        self._device_code_value: str | None = None
         self._device_pending_auto: list[str] | None = None
         self.device_auto = bool(self.settings_value(S_AUTO, False))
         self.device_udid = str(self.settings_value(S_UDID, '') or '')
@@ -146,37 +144,6 @@ class DeviceDeployMixin:
                 or not self._device_json(S_BUNDLES).get(udid))
 
     # ---- actions ----------------------------------------------------------------------------
-    def provide_device_code(self, code: str | None) -> None:
-        """The window's answer to `deviceCodeRequested` (6 digits, 'sms', or None to cancel)."""
-        self._device_code_value = code
-        self._device_code_event.set()
-
-    def _ask_code(self, can_sms: bool) -> str | None:
-        self._device_code_event.clear()
-        self._device_code_value = None
-        try:
-            self.deviceCodeRequested.emit(bool(can_sms))
-        except RuntimeError:
-            return None
-        cancel = self._device_cancel
-        while not self._device_code_event.wait(0.25):
-            if cancel is not None and cancel.is_set():
-                return None
-        return self._device_code_value
-
-    def start_apple_login(self, apple_id: str, password: str) -> bool:
-        exe = self.find_plumesign()
-        if not exe:
-            self.deviceFinished.emit(False, False, self.t('device.noPlumesign'))
-            return False
-
-        def job(_cancel: threading.Event) -> str:
-            di = self._di()
-            email, team = di.login(exe, apple_id, password, self._ask_code, log=self.log)
-            return self.t('device.loggedIn', email + (f' ({team})' if team else ''))
-
-        return self._device_start('login', job)
-
     def start_device_deploy(self, *, install: bool | None = None, title_ids: Iterable[str] | None = None,
                             push_all: bool = False) -> bool:
         """Install (when `install` is True, or None and the IPA changed) and push game data.
@@ -257,7 +224,6 @@ class DeviceDeployMixin:
         ev = self._device_cancel
         if ev is not None:
             ev.set()
-        self._device_code_event.set()
 
     # ---- automatic deploy after builds ------------------------------------------------------
     def _device_auto_ready(self) -> bool:

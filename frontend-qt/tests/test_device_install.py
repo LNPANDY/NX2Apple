@@ -233,7 +233,6 @@ class TestDeviceDeployMixin(unittest.TestCase):
                 self.deviceStateChanged = _FakeSignal()
                 self.deviceProgress = _FakeSignal()
                 self.deviceFinished = _FakeSignal()
-                self.deviceCodeRequested = _FakeSignal()
                 self._arch = arch_dir
                 self.logs: list[str] = []
                 self._device_init()

@@ -24,12 +24,9 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -332,7 +329,6 @@ class MainWindow(QMainWindow):
             ('deviceStateChanged', self._refresh_install_card),
             ('deviceProgress', self._on_device_progress),
             ('deviceFinished', self._on_device_finished),
-            ('deviceCodeRequested', self._on_device_code_requested),
         ):
             sig = getattr(self.m, sig_name, None)
             if sig is not None:
@@ -2444,11 +2440,10 @@ class MainWindow(QMainWindow):
         self.device_plumesign_btn.clicked.connect(self._pick_plumesign_exe)
         dev_btns.addWidget(self.device_plumesign_btn)
 
-        self.device_account_btn = QPushButton(self.m.t('device.signIn'))
-        self.device_account_btn.clicked.connect(self._open_apple_login_dialog)
-        dev_btns.addWidget(self.device_account_btn)
-
-        dev_btns.addStretch(1)
+        self.device_account_lbl = QLabel(self.m.t('device.needLogin'))
+        self.device_account_lbl.setObjectName('muted')
+        self.device_account_lbl.setWordWrap(True)
+        dev_btns.addWidget(self.device_account_lbl, 1)
 
         self.device_push_btn = QPushButton(self.m.t('device.pushImg'))
         self.device_push_btn.clicked.connect(self._device_push_clicked)
@@ -2775,9 +2770,9 @@ class MainWindow(QMainWindow):
 
         acct = self.m.apple_account()
         if acct:
-            self.device_account_btn.setText(t('device.accountSignedIn', acct[0]))
+            self.device_account_lbl.setText(t('device.accountSignedIn', acct[0]))
         else:
-            self.device_account_btn.setText(t('device.signIn'))
+            self.device_account_lbl.setText(t('device.needLogin'))
 
         busy = bool(getattr(self.m, 'device_busy', False))
         phase = str(getattr(self.m, 'device_phase', '') or '')
@@ -2792,7 +2787,6 @@ class MainWindow(QMainWindow):
         self.device_combo.setEnabled(not busy and bool(devs))
         self.device_refresh_btn.setEnabled(not busy)
         self.device_plumesign_btn.setEnabled(not busy)
-        self.device_account_btn.setEnabled(not busy and has_plume)
 
         has_ipa = bool(self.m.shell_ipa_for_device())
         has_arch = bool(self._effective_archive_path() and os.path.isdir(self._effective_archive_path()))
@@ -2834,46 +2828,13 @@ class MainWindow(QMainWindow):
         if path:
             self.m.set_plumesign_path(path)
 
-    def _open_apple_login_dialog(self) -> None:
-        dlg = QDialog(self)
-        dlg.setWindowTitle(self.m.t('device.signIn'))
-        lay = QVBoxLayout(dlg)
-        form = QFormLayout()
-        email_edit = QLineEdit()
-        acct = self.m.apple_account()
-        if acct:
-            email_edit.setText(acct[0])
-        pwd_edit = QLineEdit()
-        pwd_edit.setEchoMode(QLineEdit.Password)
-        form.addRow(self.m.t('device.appleId'), email_edit)
-        form.addRow(self.m.t('device.password'), pwd_edit)
-        lay.addLayout(form)
-        note = QLabel(self.m.t('device.loginNote'))
-        note.setWordWrap(True)
-        note.setObjectName('muted')
-        lay.addWidget(note)
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(dlg.accept)
-        btns.rejected.connect(dlg.reject)
-        lay.addWidget(btns)
-        if dlg.exec() != QDialog.Accepted:
-            return
-        email = email_edit.text().strip()
-        pwd = pwd_edit.text()
-        if email and pwd:
-            self.m.start_apple_login(email, pwd)
-
-    def _on_device_code_requested(self, can_sms: bool) -> None:
-        prompt = self.m.t('device.2faPromptSms' if can_sms else 'device.2faPrompt')
-        code, ok = QInputDialog.getText(self, self.m.t('device.2faTitle'), prompt)
-        self.m.provide_device_code(code.strip() if ok and code.strip() else None)
-
     def _device_install_clicked(self) -> None:
         if getattr(self.m, 'device_busy', False):
             self.m.cancel_device_job()
             return
         if not self.m.apple_account():
-            self._open_apple_login_dialog()
+            self.m.device_status = self.m.t('device.needLogin')
+            self._refresh_install_card()
             return
         tid = (getattr(self.m, 'packed_title_id', '') or '').strip().upper()
         self.m.start_device_deploy(install=True, title_ids=[tid] if tid else [])

@@ -5,10 +5,10 @@ Same end-to-end shape as S2Arm's Windows install line (sign + install with the p
 `plumesign`, then push the resource files over house_arrest + AFC), written for NX2Apple:
 
 * Signing and installing: `plumesign sign --apple-id --register-and-install` (the official command line
-  shipped with PlumeImpactor). It uses the Apple ID saved by Impactor / `plumesign account login`
-  (`%APPDATA%\\PlumeImpactor\\accounts.json`), registers the device, creates the App ID and the
-  development profile, signs and installs. We never store the password: `login()` only pipes it to
-  `plumesign account login` once.
+  shipped with PlumeImpactor). It uses the Apple ID session already saved by PlumeImpactor /
+  `plumesign account login` (`%APPDATA%\\PlumeImpactor\\accounts.json`), registers the device, creates
+  the App ID and the development profile, signs and installs. NX2Apple never collects or touches Apple
+  ID passwords or 2FA codes.
 * Talking to the device: the Apple Mobile Device service (`usbmuxd`, 127.0.0.1:27015, installed by
   iTunes or the "Apple Devices" app) -> lockdownd (TLS with the saved pair record) -> house_arrest
   (`VendContainer`, falling back to `VendDocuments` since the shell has `UIFileSharingEnabled`) -> AFC.
@@ -648,8 +648,6 @@ def push_games(dev: Device, bundle_id: str, items: list[PushItem], *,
 
 PLUMESIGN_ENV = 'NX2APPLE_PLUMESIGN'
 IMPACTOR_RELEASES = 'https://github.com/khcrysalis/Impactor/releases'
-NEED_CODE = re.compile(r'enter (?:the code sent|2fa code)', re.I)
-LOGIN_OK = re.compile(r'successfully logged in', re.I)
 ALREADY_REGISTERED = re.compile(r'already exists on this team', re.I)
 EXPLAIN: tuple[tuple[str, str], ...] = (
     (r'anisette error|dns error|os error 1100[1-4]', 'signing_server_unreachable'),
@@ -706,8 +704,8 @@ def _plumesign_names() -> tuple[str, ...]:
 
 
 def find_plumesign(explicit: str = '', extra_dirs: Iterable[str] = ()) -> str | None:
-    """explicit > NX2APPLE_PLUMESIGN / S2A_PLUMESIGN > PATH > next to Impactor or in an S2Arm checkout."""
-    cands: list[str] = [explicit, os.environ.get(PLUMESIGN_ENV, ''), os.environ.get('S2A_PLUMESIGN', '')]
+    """explicit > NX2APPLE_PLUMESIGN > PATH > next to Impactor or extra_dirs."""
+    cands: list[str] = [explicit, os.environ.get(PLUMESIGN_ENV, '')]
     for n in _plumesign_names():
         cands.append(shutil.which(n) or '')
     dirs = [d for d in extra_dirs if d]
@@ -725,68 +723,6 @@ def find_plumesign(explicit: str = '', extra_dirs: Iterable[str] = ()) -> str | 
         if c and os.path.isfile(c) and (os.name != 'nt' or c.lower().endswith('.exe')):
             return c
     return None
-
-
-def login(exe: str, apple_id: str, password: str, ask_code: Callable[[bool], str | None],
-          log: LogCb | None = None, timeout: float = 900.0) -> tuple[str, str]:
-    """`plumesign account login -u <id>`: password and 2FA code go to its standard input only.
-    `ask_code(can_sms)` returns the 6-digit code, 'sms', or None to give up. -> (Apple ID, team)."""
-    say = log or (lambda _m: None)
-    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    proc = subprocess.Popen([exe, 'account', 'login', '-u', apple_id], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=plume_env(),
-                            creationflags=flags)
-    text = bytearray()
-    lock = threading.Lock()
-
-    def pump() -> None:
-        while True:
-            b = proc.stdout.read1(4096) if hasattr(proc.stdout, 'read1') else proc.stdout.read(1)
-            if not b:
-                return
-            with lock:
-                text.extend(b)
-
-    th = threading.Thread(target=pump, daemon=True)
-    th.start()
-    try:
-        proc.stdin.write((password + '\n').encode())
-        proc.stdin.flush()
-    except OSError:
-        pass
-    answered = 0
-    end = time.monotonic() + timeout
-    while proc.poll() is None and time.monotonic() < end:
-        time.sleep(0.2)
-        with lock:
-            seen = text.decode('utf-8', 'replace')
-        if len(NEED_CODE.findall(seen)) > answered:
-            answered = len(NEED_CODE.findall(seen))
-            if answered > 3:
-                proc.kill()
-                raise DeviceError('Apple keeps asking for a new code; sign in with the Apple ID of your own device',
-                                  'two_factor_wrong')
-            code = ask_code("type 'sms'" in seen.lower())
-            if not code:
-                proc.kill()
-                raise Cancelled()
-            try:
-                proc.stdin.write((code.strip() + '\n').encode())
-                proc.stdin.flush()
-            except OSError:
-                pass
-    if proc.poll() is None:
-        proc.kill()
-    th.join(2)
-    out = text.decode('utf-8', 'replace')
-    say('[plumesign] ' + '\n[plumesign] '.join(ln for ln in out.splitlines() if ln.strip() and password not in ln))
-    acct = account()
-    if proc.returncode == 0 and (LOGIN_OK.search(out) or acct):
-        return acct or (apple_id, '')
-    code = explain(out)
-    tail = [ln for ln in out.splitlines() if ln.strip() and 'RUST_BACKTRACE' not in ln][-1:] or ['(no output)']
-    raise DeviceError(f'Apple ID sign-in failed ({code}): {tail[0][-300:]}',
-                      code if code != 'device_install_failed' else 'apple_login_failed')
 
 
 def ipa_bundle_id(ipa: str | os.PathLike) -> str:
