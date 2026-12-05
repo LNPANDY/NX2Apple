@@ -54,6 +54,7 @@ from . import archive_guard as ag
 from . import build_failure as bf
 from . import build_notes
 from . import build_queue as bq
+from .device_deploy import DeviceDeployMixin
 from . import engine
 from . import input_staging
 from . import inputs
@@ -252,7 +253,7 @@ def pso_archive_progress(work_dir: str, batch_size: int = 1000) -> tuple[int, in
 
 # ---------------------------------------------------------------- the model
 
-class Model(QObject):
+class Model(DeviceDeployMixin, QObject):
     """Everything the window reads, and every action it can take.
 
     Long work runs on a thread and reports through signals, so the window never blocks: Qt
@@ -274,6 +275,9 @@ class Model(QObject):
     upstreamStateChanged = Signal()
     queueChanged = Signal()
     queueBatchCompleted = Signal(int, int, int)  # done, failed, skipped
+    deviceStateChanged = Signal()
+    deviceProgress = Signal(object, object)      # done_bytes, total_bytes
+    deviceFinished = Signal(bool, bool, str)     # ok, cancelled, info
 
     #: Set by the window: asks for a folder (QFileDialog lives in the UI layer) and returns the
     #: path, or '' when the user cancelled. `pick_dep_folder` calls it, so the model stays UI-free.
@@ -446,6 +450,7 @@ class Model(QObject):
             schedule_next=self._schedule_queue_next,
         )
         self.finished.connect(self._on_finished_for_queue)
+        self._device_init()
 
     # ---- strings
 
