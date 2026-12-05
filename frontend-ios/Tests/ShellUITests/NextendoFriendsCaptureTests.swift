@@ -34,6 +34,42 @@ import XCTest
         }
     }
 
+    func testPlayTogetherDrawsOnAPhone() throws {
+        let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        for (state, hosting) in [("start", nil), ("hosting", true)] as [(String, Bool?)] {
+            let view = Form {
+                NextendoGameSectionPreview(p2p: .sample(hosting: hosting))
+            }
+            let host = UIHostingController(rootView: view)
+            let window = UIWindow(frame: CGRect(origin: .zero, size: CGSize(width: 402, height: 874)))
+            window.rootViewController = host
+            window.isHidden = false
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            host.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in window.layer.render(in: context.cgContext) }
+            window.isHidden = true
+            XCTAssertGreaterThan(Self.colors(in: image), 4, "Play together (\(state)) draws")
+            let png = try XCTUnwrap(image.pngData())
+            if let folder {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try png.write(to: folder.appendingPathComponent("together-iphone-\(state)-\(language).png"))
+            }
+        }
+    }
+
+    /// The game page's Play together section as it sits in the game's settings.
+    private struct NextendoGameSectionPreview: View {
+        let p2p: P2PFriends
+        var body: some View {
+            Section { RoomControls(titleID: "0400C3F00006E000", name: "Mario Kart World", play: {}, p2p: p2p) } header: {
+                Text(ShellStrings.text("Play together"))
+            } footer: {
+                Text(ShellStrings.text("Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list."))
+            }
+        }
+    }
+
     /// How many distinct colours a coarse grid of the image holds: a blank capture has one.
     private static func colors(in image: UIImage) -> Int {
         guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }

@@ -16,7 +16,12 @@ pub enum Message {
 pub enum Presence {
     Offline,
     Online,
-    Playing { title_id: u64, game: String },
+    /// `room`: the link of a room of the game this player hosts, for friends to join without asking.
+    Playing {
+        title_id: u64,
+        game: String,
+        room: Option<String>,
+    },
 }
 
 pub(crate) const MAX_MESSAGE: usize = 4096;

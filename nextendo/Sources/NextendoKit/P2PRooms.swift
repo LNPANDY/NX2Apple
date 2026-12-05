@@ -41,9 +41,10 @@ public struct OnlineRoom: Equatable, Sendable {
 }
 
 extension P2PFriends {
-    /// Opens a room for the game: other players join with `room.link`. False when the network cannot be reached.
+    /// Opens a room for the game: other players join with `room.link`, and friends see it on the player's row while their game
+    /// shows. False when the network cannot be reached.
     @discardableResult
-    public func hostRoom(titleID: String) async -> Bool {
+    public func hostRoom(titleID: String, game: String = "") async -> Bool {
         leaveRoom()
         await reload()
         guard let node, let records, let player, let title = UInt64(titleID, radix: 16) else { notice = .unreachable; return false }
@@ -55,6 +56,9 @@ extension P2PFriends {
                 try? await records.openRoom(titleId: title, passphrase: code, host: player)
             }
             notice = nil
+            if NextendoPresenceFeed.shared.visibility == .playing {
+                await share(OnlinePresence(status: .playing, titleID: titleID.uppercased(), game: game))
+            }
             return true
         } catch {
             notice = .unreachable
@@ -86,11 +90,13 @@ extension P2PFriends {
     }
 
     public func leaveRoom() {
+        let hosted = room?.hosting == true
         roomKeeper?.cancel()
         roomKeeper = nil
         current?.close()
         current = nil
         room = nil
+        if hosted, let lastShared { Task { await share(lastShared) } }
     }
 
     /// The game's environment while a room of it is open: its local wireless plays in the room.

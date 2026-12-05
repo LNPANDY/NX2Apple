@@ -171,6 +171,10 @@ struct OnlineFriendsView: View {
                     NextendoFriendDetail(friend: friend, friends: friends)
                 } label: {
                     FriendLine(player: friend, detail: friend.presence.text, friends: friends) {
+                        if let room = friend.presence.room, friends.p2p.room?.link != room {
+                            Button(ShellStrings.text("Join")) { Task { await OnlineLinks.join(room, friends: friends.p2p) } }
+                                .buttonStyle(.borderless).accessibilityIdentifier("friends.join.\(friend.key.tag)")
+                        }
                         if friend.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
                     }
                 }

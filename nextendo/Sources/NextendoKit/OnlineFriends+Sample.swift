@@ -4,7 +4,8 @@ extension OnlineFriends {
     /// Fixture players for the design gallery and the captures: friends of the fork's own network playing, online and offline, a
     /// friend from Nextendo, a request each way, a block and two games played. It never asks anyone.
     public static func sample() -> OnlineFriends {
-        let kart = OnlinePresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour")
+        let kart = OnlinePresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour",
+                                  room: "nx2a-online://room/0400C3F00006E000/K7P4-QX2M-9TDA")
         let now = Date(timeIntervalSince1970: 1_796_000_000)
         func own(_ id: String, _ name: String, _ code: String, _ color: String? = nil, presence: OnlinePresence = .offline,
                  favorite: Bool = false) -> OnlinePlayer {
@@ -24,5 +25,15 @@ extension OnlineFriends {
             blocked: [own("spam", "spam", "0000-1111-2222")],
             played: [PlayedGame(titleID: "0400C3F00006E000", name: "Mario Kart World", seconds: 41 * 3600, lastPlayed: now),
                      PlayedGame(titleID: "0100000000010000", name: "Super Mario Odyssey", seconds: 18 * 3600, lastPlayed: now - 9 * 86_400)])
+    }
+}
+
+extension P2PFriends {
+    /// A player with no room (`hosting` nil), or in a room of Mario Kart World with two others, for the captures. It never asks anyone.
+    public static func sample(hosting: Bool?) -> P2PFriends {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("p2p-sample-\(UUID().uuidString)")
+        let friends = P2PFriends(folder: folder, defaults: UserDefaults(suiteName: "p2p-sample-\(UUID().uuidString)") ?? .standard)
+        if let hosting { friends.room = OnlineRoom(titleID: "0400C3F00006E000", code: "K7P4-QX2M-9TDA", hosting: hosting, players: 2) }
+        return friends
     }
 }

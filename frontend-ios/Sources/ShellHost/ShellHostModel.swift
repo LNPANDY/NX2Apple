@@ -1756,6 +1756,7 @@ public struct ShellHostConfig: Sendable {
 
     @discardableResult
     public func handleDeepLink(_ url: URL) -> Bool {
+        if OnlineLinks.open(url) { return true }   // NX2Apple Online: room and friend links
         guard DeepLinkRouter.isLaunchURL(url) else { return false }
         guard let request = DeepLinkRouter.parse(url) else {
             let message = hostText("No game was specified in the shortcut link.")

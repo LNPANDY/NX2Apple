@@ -58,7 +58,9 @@ struct NextendoAccountSection: View {
 /// A game's page: whether it plays online.
 struct NextendoGameSection: View {
     let titleID: String
+    var name = ""
     let native: Bool
+    var play: (() -> Void)?
     @State private var on = false
 
     var body: some View {
@@ -78,10 +80,10 @@ struct NextendoGameSection: View {
         .shellTarget("set.nextendo.online") { on.toggle(); NextendoSession.shared.games.set(titleID, on) }
         .onAppear { on = NextendoSession.shared.games.isEnabled(titleID) }
         if native {
-            Section { RoomControls(titleID: titleID) } header: { Text(ShellStrings.text("Play together")) } footer: { Text(ShellStrings.text("Open a room and send the link, or paste a friend's. Then start the game as usual: its local wireless plays with everyone in the room.")) }
+            Section { RoomControls(titleID: titleID, name: name, play: play) } header: { Text(ShellStrings.text("Play together")) } footer: { Text(ShellStrings.text("Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list.")) }
             Section { toggle } header: { Text(verbatim: NextendoSession.shared.server.name) } footer: { Text(ShellStrings.text("A game plays online only when it is on here. Its other settings stay as they are.")) }
         } else {
-            SettingsGroup(title: ShellStrings.text("Play together")) { RoomControls(titleID: titleID) }
+            SettingsGroup(title: ShellStrings.text("Play together")) { RoomControls(titleID: titleID, name: name, play: play) }
             SettingsGroup(title: NextendoSession.shared.server.name) { toggle }
         }
     }
@@ -91,7 +93,9 @@ struct NextendoGameSection: View {
 /// as usual and its local wireless plays with everyone in the room (P2PRooms.swift).
 struct RoomControls: View {
     let titleID: String
-    @ObservedObject private var p2p = P2PFriends.shared
+    var name = ""
+    var play: (() -> Void)?
+    @ObservedObject var p2p: P2PFriends = .shared
     @State private var link = ""
     @State private var busy = false
     @State private var copied = false
@@ -111,10 +115,10 @@ struct RoomControls: View {
                 }
             }
         } else {
-            Button(ShellStrings.text("Open a room"), action: open).disabled(busy).accessibilityIdentifier("room.open")
+            Button(ShellStrings.text("Open a room and play"), action: open).disabled(busy).accessibilityIdentifier("room.open")
             HStack {
                 TextField(ShellStrings.text("Paste a room link or code"), text: $link).onSubmit(join).accessibilityIdentifier("room.link")
-                Button(ShellStrings.text("Join"), action: join).disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button(ShellStrings.text("Join and play"), action: join).disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("room.join")
             }
             if let notice = p2p.notice {
@@ -126,7 +130,10 @@ struct RoomControls: View {
     private func open() {
         busy = true
         Task {
-            if await p2p.hostRoom(titleID: titleID), let room = p2p.room { copy(room) }
+            if await p2p.hostRoom(titleID: titleID, game: name), let room = p2p.room {
+                copy(room)
+                play?()
+            }
             busy = false
         }
     }
@@ -134,7 +141,10 @@ struct RoomControls: View {
     private func join() {
         busy = true
         Task {
-            if await p2p.joinRoom(link, titleID: titleID) { link = "" }
+            if await p2p.joinRoom(link, titleID: titleID) {
+                link = ""
+                play?()
+            }
             busy = false
         }
     }

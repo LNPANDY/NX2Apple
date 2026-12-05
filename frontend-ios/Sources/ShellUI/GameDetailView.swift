@@ -297,6 +297,7 @@ public struct GameDetailView: View {
             }
         }
         NextendoGameSection(titleID: detail.game.id, native: nativeSections)
+        NextendoGameSection(titleID: detail.game.id, name: detail.game.title, native: nativeSections, play: { actions.onPlay(detail.id) })
         if askHomeScreen != nil || actions.supportsHomeScreen {
             if nativeSections {
                 Section { homeScreenButton.id("set.homeScreen") }

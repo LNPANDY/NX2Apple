@@ -17,6 +17,8 @@ public final class P2PFriends: ObservableObject {
     @Published public internal(set) var room: OnlineRoom?
     var current: P2pRoom?
     var roomKeeper: Task<Void, Never>?
+    /// What was shared last, shared again without the room once the room closes.
+    var lastShared: OnlinePresence?
 
     private let folder: URL
     private let secrets: NextendoTokenStore
@@ -122,11 +124,13 @@ public final class P2PFriends: ObservableObject {
 
     /// Tells the friends who are online what the player is doing.
     public func share(_ presence: OnlinePresence) async {
+        lastShared = presence
         guard let node else { return }
         let message: Presence = switch presence.status {
         case .offline: .offline
         case .online: .online
-        case .playing: .playing(titleId: UInt64(presence.titleID, radix: 16) ?? 0, game: presence.game)
+        case .playing: .playing(titleId: UInt64(presence.titleID, radix: 16) ?? 0, game: presence.game,
+                                room: room.flatMap { $0.hosting && $0.titleID == presence.titleID.uppercased() ? $0.link : nil })
         }
         for id in stored.friends.keys {
             try? await node.send(to: id, message: .presence(message))
@@ -228,7 +232,9 @@ public final class P2PFriends: ObservableObject {
             presences[id] = switch presence {
             case .offline: .offline
             case .online: OnlinePresence(status: .online)
-            case .playing(let titleID, let game): OnlinePresence(status: .playing, titleID: String(format: "%016llX", titleID), game: game)
+            case .playing(let titleID, let game, let room):
+                OnlinePresence(status: .playing, titleID: String(format: "%016llX", titleID), game: game,
+                               room: room.flatMap { OnlineRoom.read($0) != nil ? $0 : nil })
             }
             refresh()
             return

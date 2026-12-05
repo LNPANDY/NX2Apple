@@ -312,7 +312,8 @@ def rules(fork):
         r('frontend-ios/Sources/ShellUI/ShellSettingsView.swift', '                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }',
           '                NextendoAccountSection()\n\n                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }'),
         r('frontend-ios/Sources/ShellUI/GameDetailView.swift', '        if askHomeScreen != nil || actions.supportsHomeScreen {\n',
-          '        NextendoGameSection(titleID: detail.game.id, native: nativeSections)\n        if askHomeScreen != nil || actions.supportsHomeScreen {\n'),
+          '        NextendoGameSection(titleID: detail.game.id, name: detail.game.title, native: nativeSections, play: { actions.onPlay(detail.id) })\n'
+          '        if askHomeScreen != nil || actions.supportsHomeScreen {\n'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', 'import Foundation\nimport Observation\n', 'import Foundation\nimport NextendoKit\nimport Observation\n'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        var game = baseGame\n        // Remembered when Play is triggered',
           '        var game = baseGame\n        game.environment.merge(await NextendoSession.shared.launchEnvironment(titleID: game.titleID)) { $1 }\n'
@@ -324,6 +325,39 @@ def rules(fork):
         # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
         r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|p2p/|\.github/workflows/tests"),
         r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|p2p/|"),
+        # rooms: the game's Play together button beside Play, and the fork's links open the app (fork/p2p.md)
+        r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '                    heroPrimary(game)\n                    heroEngineMenu(game)\n',
+          '                    heroPrimary(game)\n                    heroEngineMenu(game)\n                    heroPlayTogether(game)\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroManage(game) }',
+          'HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroPlayTogether(game); heroManage(game) }'),
+        r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '    private func heroManage(_ game: LibraryGame) -> some View {\n',
+          '    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {   // NX2Apple Online: rooms (NXOnline/PlayTogether.swift)\n'
+          '        if game.isReady && game.primary != .openOnDevice {\n'
+          '            PlayTogether(titleID: game.titleID, name: game.displayName(loc.lang), play: { primaryAction(game) }) {\n'
+          '                heroUtilityButton("person.2.fill", label: loc.t("nextendo.rooms.title"), id: "hero.together", action: $0)\n'
+          '            }\n'
+          '            .onAppear {\n'
+          '                OnlineLinkHandler.play { titleID in\n'
+          '                    if let game = library.games.first(where: { $0.titleID.uppercased() == titleID && $0.isReady }) { primaryAction(game) }\n'
+          '                }\n'
+          '            }\n'
+          '        }\n'
+          '    }\n\n'
+          '    private func heroManage(_ game: LibraryGame) -> some View {\n'),
+        r('frontend/Sources/NX2Apple/NX2AppleApp.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
+        r('frontend/Sources/NX2Apple/NX2AppleApp.swift', '    func applicationDidFinishLaunching(_ notification: Notification) {\n',
+          '    func application(_ application: NSApplication, open urls: [URL]) {   // nx2a-online:// links (Info.plist)\n'
+          '        OnlineLinkHandler.open(urls)\n'
+          '    }\n\n'
+          '    func applicationDidFinishLaunching(_ notification: Notification) {\n'),
+        *[r(path, '<key>CFBundlePackageType</key><string>APPL</string>',
+            '<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Rooms and friends</string>'
+            '<key>CFBundleURLSchemes</key><array><string>nx2a-online</string></array></dict></array>'
+            '<key>CFBundlePackageType</key><string>APPL</string>') for path in ('.github/workflows/build-mac-app.yml', 'tools/try-local')],
+        r('frontend-ios/Shell/project-shell.yml', '            CFBundleURLSchemes:\n              - nx2apple\n',
+          '            CFBundleURLSchemes:\n              - nx2apple\n              - nx2a-online\n'),
+        r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '    public func handleDeepLink(_ url: URL) -> Bool {\n',
+          '    public func handleDeepLink(_ url: URL) -> Bool {\n        if OnlineLinks.open(url) { return true }   // NX2Apple Online: room and friend links\n'),
         Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
         *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
         ShellCatalog('ShellUI'),

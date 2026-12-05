@@ -12,6 +12,7 @@ import NextendoKit
 @MainActor final class FriendsCaptureTests: XCTestCase {
     static let sheetSize = CGSize(width: 640, height: 720)
     static let cardSize = CGSize(width: 760, height: 420)
+    static let panelSize = CGSize(width: 420, height: 400)
 
     func testTheFriendsViewsDrawInEveryLanguage() throws {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -28,6 +29,13 @@ import NextendoKit
             if let folder {
                 try sheet.write(to: folder.appendingPathComponent("friends-sheet-\(lang.code).png"))
                 try card.write(to: folder.appendingPathComponent("online-card-\(lang.code).png"))
+            }
+            for (state, hosting) in [("start", nil), ("hosting", true), ("joined", false)] as [(String, Bool?)] {
+                let panel = PlayTogetherPanel(titleID: "0400C3F00006E000", name: "Mario Kart World", p2p: .sample(hosting: hosting), play: {})
+                let png = try XCTUnwrap(Self.png(CardPage { panel.background(DS.Color.surface).clipShape(RoundedRectangle(cornerRadius: 12)) },
+                                                 loc: loc, size: Self.panelSize), lang.code)
+                XCTAssertGreaterThan(png.count, 5_000, "Play together (\(state)) draws in \(lang.code)")
+                if let folder { try png.write(to: folder.appendingPathComponent("together-\(state)-\(lang.code).png")) }
             }
         }
     }

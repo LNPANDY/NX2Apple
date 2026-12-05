@@ -186,6 +186,11 @@ package struct FriendsSheet: View {
                 if index > 0 { CardDivider() }
                 Button { toggle(friend) } label: {
                     row(friend, detail: loc.presence(friend.presence), open: open == friend.key) {
+                        if let room = friend.presence.room, friends.p2p.room?.link != room {
+                            Button(loc.t("nextendo.rooms.friendJoin")) { join(room) }
+                                .buttonStyle(LauncherSecondaryButtonStyle())
+                                .padTarget("friends.join.\(friend.key.tag)", scope: "main") { join(room) }
+                        }
                         if friend.favorite { Image(systemName: "star.fill").foregroundStyle(DS.Color.symbolDefault) }
                     }
                     .contentShape(Rectangle())
@@ -194,6 +199,14 @@ package struct FriendsSheet: View {
                 .padTarget("friends.friend.\(friend.key.tag)", scope: "main") { toggle(friend) }
                 if open == friend.key { details(friend) }
             }
+        }
+    }
+
+    /// Joins a friend's room and starts its game, then gets out of the way.
+    private func join(_ room: String) {
+        Task {
+            await OnlineLinks.join(room, friends: friends.p2p)
+            if friends.p2p.room != nil { close() }
         }
     }
 

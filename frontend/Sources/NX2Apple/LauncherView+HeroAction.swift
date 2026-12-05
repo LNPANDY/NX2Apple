@@ -113,18 +113,32 @@ extension LauncherView {
                 HStack(spacing: 12) {
                     heroPrimary(game)
                     heroEngineMenu(game)
+                    heroPlayTogether(game)
                     if showsRefresh { heroSingleRefreshButton(game, compact: compact) }
                     heroDeviceActions(game)
                     heroManage(game)
                 }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroManage(game) }
+                    HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroPlayTogether(game); heroManage(game) }
                     if showsRefresh { heroSingleRefreshButton(game, compact: compact) }
                     heroDeviceActions(game)
                 }
             }
         }
         .launcherGlassLayer()   // the hero's actions float over its artwork: glass (#1458)
+    }
+
+    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {   // NX2Apple Online: rooms (NXOnline/PlayTogether.swift)
+        if game.isReady && game.primary != .openOnDevice {
+            PlayTogether(titleID: game.titleID, name: game.displayName(loc.lang), play: { primaryAction(game) }) {
+                heroUtilityButton("person.2.fill", label: loc.t("nextendo.rooms.title"), id: "hero.together", action: $0)
+            }
+            .onAppear {
+                OnlineLinkHandler.play { titleID in
+                    if let game = library.games.first(where: { $0.titleID.uppercased() == titleID && $0.isReady }) { primaryAction(game) }
+                }
+            }
+        }
     }
 
     private func heroManage(_ game: LibraryGame) -> some View {

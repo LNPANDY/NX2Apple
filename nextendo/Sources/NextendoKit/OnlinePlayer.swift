@@ -13,12 +13,15 @@ public struct OnlinePresence: Equatable, Sendable {
     public var game: String
     /// The game's own line under its name (a mode, a course), empty for none.
     public var detail: String
+    /// The link of the room the player hosts for the game, to join it from their row. Friends on the fork's network only.
+    public var room: String?
 
-    public init(status: Status, titleID: String = "", game: String = "", detail: String = "") {
+    public init(status: Status, titleID: String = "", game: String = "", detail: String = "", room: String? = nil) {
         self.status = status
         self.titleID = titleID
         self.game = game
         self.detail = detail
+        self.room = room
     }
 
     public static let offline = OnlinePresence(status: .offline)

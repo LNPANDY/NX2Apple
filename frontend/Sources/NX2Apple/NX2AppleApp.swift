@@ -1,6 +1,7 @@
 import SwiftUI
 import NXCore
 import NXLauncher
+import NXOnline
 
 /// The terminal switches run before any window exists: `--install-shell` is the shell install of Route C without the GUI
 /// (ShellInstall.swift). Everything else starts the app.
@@ -58,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated { Self.deferTermination() } ? .terminateCancel : .terminateNow
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {   // nx2a-online:// links (Info.plist)
+        OnlineLinkHandler.open(urls)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
