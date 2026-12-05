@@ -24,9 +24,11 @@ Compared with the others:
 
 ## Internet play for local-wireless games
 
-The engine already plays local wireless over ldn_mitm's LAN protocol (UDP/TCP 11452) with peers from `DM_LAN_PEERS`. The app runs the tunnel: each remote player in the room becomes a local address that iroh carries, and the engine sees a LAN. The engine keeps its protocol. A small patch in the queue lets it admit the tunnel's peers, which its on-link checks refuse today.
+The engine already plays local wireless over ldn_mitm's LAN protocol (UDP/TCP 11452) between real addresses on one Wi-Fi network, and it keeps that traffic on the link on purpose (a TTL of one, interface pinning, only on-link peers). It cannot be pointed at players across the internet as it is, and an app on iPhone cannot make a network interface for them.
 
-A room is a game and a passphrase. The DHT key is derived from both, so only players who know the passphrase find the room. The host publishes its key under it, and the others dial it to join. Rooms of friends skip the passphrase: you see a friend's open room in their presence.
+So the engine gets a virtual LAN: a patch in the queue adds a mode where the game's local-wireless sockets talk to addresses in a private subnet that exists only in the engine, and every packet to or from that subnet goes through one UDP socket on 127.0.0.1 to the app. The app (the launcher on the Mac, the shell on iPhone) carries those packets over iroh to the other players in the room and back. The engine knows nothing about iroh, keys or rooms, and the patch is about plain sockets, so it could go upstream as a general way to bridge local play.
+
+A room is a game and a passphrase. The DHT key is derived from both (Argon2id, salted with the game), so only players who know the passphrase find the room. The host publishes its key under it, and the others dial it to join. Rooms of friends skip the passphrase: you see a friend's open room in their presence.
 
 ## Friends
 

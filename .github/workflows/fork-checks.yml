@@ -5,8 +5,13 @@ name: Fork checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # closed: a merged or closed pull request's run in progress is cancelled by the next one in its group, which does nothing
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
+
+concurrency:
+  group: fork-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ jobs:
   # The macOS jobs run on the tip of a stack only, as tests.yml's (CONTRIBUTING.md, "CI on stacks"). A skipped job counts as passed.
   stack:
     name: Stack (is this the tip?)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -40,6 +46,7 @@ jobs:
 
   fork:
     name: Fork rules and tools
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -52,6 +59,7 @@ jobs:
 
   p2p:
     name: Play without an account (p2p, cargo test)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -68,6 +76,27 @@ jobs:
             p2p/target
           key: p2p-${{ hashFiles('p2p/Cargo.lock') }}
       - run: cargo test --locked
+
+  p2p-apple:
+    name: The p2p library on Apple platforms (P2PKit, swift test)
+    needs: stack
+    if: needs.stack.outputs.is_tip == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            p2p/target
+          key: p2p-apple-${{ hashFiles('p2p/Cargo.lock') }}
+      - run: p2p/apple.sh
+      - run: swift test --package-path p2p/apple
 
   nextendo:
     name: NextendoKit and the online views (swift test)

@@ -1,12 +1,16 @@
+use std::{collections::HashMap, sync::Arc};
+
 use iroh::{
-    Endpoint, EndpointAddr, RelayMap, RelayMode, RelayUrl,
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl,
     endpoint::{Connection, presets},
 };
 use iroh_mainline_address_lookup::DhtAddressLookup;
+use tokio::sync::{Mutex, mpsc};
 
-use crate::{Error, Identity};
-
-pub const ALPN: &[u8] = b"nx2a-online/p2p/1";
+use crate::{
+    Error, Identity,
+    messages::{FRIENDS_ALPN, MAX_MESSAGE, Message},
+};
 
 /// Where connections go when hole punching fails.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,23 +35,29 @@ impl Default for Settings {
     }
 }
 
+/// This player on the network: reachable by their key, talking to other players' nodes.
 pub struct Node {
     endpoint: Endpoint,
+    links: Mutex<HashMap<EndpointId, Connection>>,
+    messages: Mutex<mpsc::Receiver<(EndpointId, Message)>>,
 }
 
 impl Node {
-    pub async fn start(identity: &Identity, settings: &Settings) -> Result<Self, Error> {
+    pub async fn start(identity: &Identity, settings: &Settings) -> Result<Arc<Self>, Error> {
         let mut builder = Endpoint::builder(presets::Minimal)
             .secret_key(identity.secret().clone())
-            .alpns(vec![ALPN.to_vec()])
+            .alpns(vec![FRIENDS_ALPN.to_vec()])
             .relay_mode(relay_mode(&settings.relays)?);
         if settings.dht {
             builder = builder.address_lookup(DhtAddressLookup::builder());
         }
-        Ok(Self { endpoint: builder.bind().await? })
+        let endpoint = builder.bind().await?;
+        let (sender, messages) = mpsc::channel(64);
+        tokio::spawn(accept(endpoint.clone(), sender));
+        Ok(Arc::new(Self { endpoint, links: Mutex::default(), messages: Mutex::new(messages) }))
     }
 
-    pub fn id(&self) -> iroh::EndpointId {
+    pub fn id(&self) -> EndpointId {
         self.endpoint.id()
     }
 
@@ -55,24 +65,68 @@ impl Node {
         self.endpoint.addr()
     }
 
-    /// A player by key alone (found on the DHT), or with the addresses already known.
-    pub async fn connect(&self, to: impl Into<EndpointAddr>) -> Result<Connection, Error> {
-        Ok(self.endpoint.connect(to, ALPN).await?)
+    /// A message to a player, by key alone (found on the DHT) or with addresses already known. The connection stays
+    /// open for the next one.
+    pub async fn send(&self, to: impl Into<EndpointAddr>, message: &Message) -> Result<(), Error> {
+        let to = to.into();
+        let connection = self.link(to.clone()).await?;
+        if let Err(error) = write(&connection, message).await {
+            self.links.lock().await.remove(&to.id);
+            return Err(error);
+        }
+        Ok(())
     }
 
-    /// The next player who connects, None once the node is closed.
-    pub async fn accept(&self) -> Option<Result<Connection, Error>> {
-        let incoming = self.endpoint.accept().await?;
-        Some(accept(incoming).await)
+    /// The next message from another player, None once the node is closed.
+    pub async fn next_message(&self) -> Option<(EndpointId, Message)> {
+        self.messages.lock().await.recv().await
     }
 
     pub async fn close(&self) {
         self.endpoint.close().await;
     }
+
+    async fn link(&self, to: EndpointAddr) -> Result<Connection, Error> {
+        let mut links = self.links.lock().await;
+        if let Some(connection) = links.get(&to.id).filter(|c| c.close_reason().is_none()) {
+            return Ok(connection.clone());
+        }
+        let connection = self.endpoint.connect(to.clone(), FRIENDS_ALPN).await?;
+        links.insert(to.id, connection.clone());
+        Ok(connection)
+    }
 }
 
-async fn accept(incoming: iroh::endpoint::Incoming) -> Result<Connection, Error> {
-    Ok(incoming.accept()?.await?)
+async fn write(connection: &Connection, message: &Message) -> Result<(), Error> {
+    let mut stream = connection.open_uni().await?;
+    stream.write_all(&message.encode()).await.map_err(|e| Error::Stream(e.to_string()))?;
+    stream.finish().map_err(|e| Error::Stream(e.to_string()))?;
+    Ok(())
+}
+
+async fn accept(endpoint: Endpoint, sender: mpsc::Sender<(EndpointId, Message)>) {
+    while let Some(incoming) = endpoint.accept().await {
+        let sender = sender.clone();
+        tokio::spawn(async move {
+            let Ok(accepting) = incoming.accept() else { return };
+            let Ok(connection) = accepting.await else { return };
+            if connection.alpn() == FRIENDS_ALPN {
+                read(connection, sender).await;
+            }
+        });
+    }
+}
+
+async fn read(connection: Connection, sender: mpsc::Sender<(EndpointId, Message)>) {
+    let from = connection.remote_id();
+    while let Ok(mut stream) = connection.accept_uni().await {
+        let Ok(bytes) = stream.read_to_end(MAX_MESSAGE).await else { continue };
+        if let Some(message) = Message::decode(&bytes) {
+            if sender.send((from, message)).await.is_err() {
+                return;
+            }
+        }
+    }
 }
 
 fn relay_mode(relays: &Relays) -> Result<RelayMode, Error> {
