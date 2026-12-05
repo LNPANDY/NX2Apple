@@ -298,6 +298,10 @@ public struct ShellHostConfig: Sendable {
         // the game files are kept out of the iCloud backup (#618), also what an earlier version put there. A joined file can make a
         // game playable, so the library is read again.
         scheduleJoinAndClaim(isStartup: true)
+        OnlineLinks.play = { [weak self] titleID in   // NX2Apple Online: a room joined from a friend's row or a link starts its game
+            guard let url = URL(string: "nx2apple://launch/\(titleID)") else { return }
+            _ = self?.handleDeepLink(url)
+        }
         let watcher = GameDirectoryWatcher(
             appDataRoot: config.appDataRoot,
             hotFrameworksRoot: config.hotFrameworksRoot,
