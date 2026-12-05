@@ -1,4 +1,4 @@
-# Two ecosystems, each in one pull request a week.
+# Two ecosystems, one pull request per dependency each week.
 #
 # github-actions: the workflows pin each action to a commit SHA with its tag in a comment, and Dependabot moves both when an action publishes a
 # new release.
@@ -18,9 +18,6 @@ updates:
     labels: [dependencies, ci]
     commit-message:
       prefix: "ci"
-    groups:
-      actions:
-        patterns: ['*']
   - package-ecosystem: pip
     directory: /frontend/bundled-python
     schedule:
@@ -28,6 +25,3 @@ updates:
     labels: [dependencies, build]
     commit-message:
       prefix: "build"
-    groups:
-      bundled-python:
-        patterns: ['*']
