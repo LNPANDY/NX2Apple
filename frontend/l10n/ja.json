@@ -2721,7 +2721,6 @@
   "nxkit.available": "%@ が利用可能",
   "nxkit.badSignature": "nxkit %@ の署名が一致しません。インストールしません",
   "nxkit.betaNote": "このバージョンの新機能です。テスト済みのゲームはまだ少ないため、フィードバックが役立ちます。",
-  "nxkit.builtWith": "nxkit (Beta) でビルド",
   "nxkit.checkForUpdates": "アップデートを確認",
   "nxkit.checking": "アップデートを確認中",
   "nxkit.checksumFailed": "nxkit %@ がチェックサムと一致しません。インストールしません",

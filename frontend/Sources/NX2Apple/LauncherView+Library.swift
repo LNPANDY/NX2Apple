@@ -150,13 +150,6 @@ extension LauncherView {
                                         .id(game.id).transition(.opacity)
                                 }
                                 .animation(LibraryHeroTransition.metadata(reduceMotion: reduceMotion), value: game.id)
-                                if game.playableMacBundle?.upstream == .nxkit {
-                                    // A quiet property under the title (#1460): nxkit (Beta) built this app
-                                    Label(loc.t("nxkit.builtWith"), systemImage: "hammer")
-                                        .font(DS.Font.body).foregroundStyle(DS.Color.textSecondary)
-                                        .help(m.nxkitRecord(game.titleID).map { String(format: loc.t("nxkit.version"), $0.version) } ?? loc.t("nxkit.builtWith"))
-                                        .accessibilityIdentifier("hero.nxkit")
-                                }
                             }
                             heroActions(game, compact: width < 760)
                             if let generic = nxkitGenericBuild(game) {
@@ -323,6 +316,13 @@ extension LauncherView {
         )
     }
 
+    static func heroEngineBadgeHelp(_ badge: LibraryGameCard.TunedBadge, game: LibraryGame, nxkitRecord: NxkitBuildRecord?, t: (String) -> String) -> String {
+        guard game.playableMacBundle?.upstream == .nxkit, let version = nxkitRecord?.version, !version.isEmpty else {
+            return badge.help
+        }
+        return "\(badge.help) · \(String(format: t("nxkit.version"), version))"
+    }
+
     var queuedLibraryTitleIDs: Set<String> {
         Set(buildQueue.queued.map { $0.titleID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
     }
@@ -404,9 +404,10 @@ extension LauncherView {
                     .accessibilityLabel("\(loc.t("activity.totalTime")) \(played)")
             }
             if let badge = Self.tunedMetadataBadge(for: game, t: { loc.t($0) }) {
+                let help = Self.heroEngineBadgeHelp(badge, game: game, nxkitRecord: m.nxkitRecord(game.titleID), t: { loc.t($0) })
                 DSTag(badge.title, emphasized: true, width: badge.fixedWidth)
-                    .help(badge.help)
-                    .accessibilityLabel(badge.help)
+                    .help(help)
+                    .accessibilityLabel(help)
             }
             if game.playableMacBundle?.upstream == .nxkit, NxkitBuildProfile.read(app: game.appPath) != nil {
                 // built without a game profile (v0lumehi/nxkit#54): a quiet tag, the row under the actions says what it means

@@ -389,4 +389,76 @@ import XCTest
             .environmentObject(PadFocus())
         try renderPNG(installCard, size: CGSize(width: 780, height: 420), fitHeight: true, file: "ios_shell_note_\(lang.code).png")
     }
+
+    func testNxkitHeroShowsEngineOnceWithoutDuplicateBuiltWithLine() throws {
+        let t: (String) -> String = { L10n.string($0, .en) }
+        let nxkitApp = root.appendingPathComponent("NxkitGame.app")
+        let macOS = nxkitApp.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        try fm.createDirectory(at: macOS, withIntermediateDirectories: true)
+        try fm.createDirectory(at: nxkitApp.appendingPathComponent("Contents/Resources/nxkit"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: macOS.appendingPathComponent("nxkit-host"), withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+        let plist: [String: Any] = [
+            "DMTitleID": "0100152000022000",
+            "DMUpstream": "nxkit",
+            "CFBundleDisplayName": "Mario Kart 8 Deluxe",
+            "CFBundleExecutable": "nxkit-host",
+            "CFBundleIdentifier": TestPreferences.domain(in: root, "nxkit-hero-help"),
+        ]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: nxkitApp.appendingPathComponent("Contents/Info.plist"))
+
+        var nxkitGame = LibraryGame(titleID: "0100152000022000", name: "Mario Kart 8 Deluxe")
+        nxkitGame.appPath = nxkitApp.path
+        let badge = try XCTUnwrap(LauncherView.tunedMetadataBadge(for: nxkitGame, t: t))
+        XCTAssertEqual(badge.title, "nxkit (Beta)")
+
+        let record = NxkitBuildRecord(version: "0.10.3", hostBuild: "e01c63121447", buildID: "build-1", date: Date(timeIntervalSince1970: 1_789_000_000))
+        XCTAssertEqual(
+            LauncherView.heroEngineBadgeHelp(badge, game: nxkitGame, nxkitRecord: record, t: t),
+            "\(badge.help) · nxkit 0.10.3"
+        )
+        XCTAssertEqual(LauncherView.heroEngineBadgeHelp(badge, game: nxkitGame, nxkitRecord: nil, t: t), badge.help)
+
+        let mngURL = try makeBundle(name: "BOTW [MacNativeGames].app", titleID: botwTID, upstream: .macNativeGames)
+        var mngGame = LibraryGame(titleID: botwTID, name: "Breath of the Wild")
+        mngGame.appPath = mngURL.path
+        let mngBadge = try XCTUnwrap(LauncherView.tunedMetadataBadge(for: mngGame, t: t))
+        XCTAssertEqual(LauncherView.heroEngineBadgeHelp(mngBadge, game: mngGame, nxkitRecord: record, t: t), mngBadge.help)
+
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        let previous = NSApplication.shared.accessibilityAttributeValue(enhanced)
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(previous ?? false, forAttribute: enhanced) }
+
+        let fixtures = GalleryFixtures(lang: .en)
+        let window = OffscreenWindow(size: GalleryScene.nxkitLibrary.size)
+        let host = NSHostingView(rootView: fixtures.view(.nxkitLibrary))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.contentView = nil; window.orderOut(nil); window.close() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        host.layoutSubtreeIfNeeded()
+
+        var identifiers: Set<String> = []
+        var texts: Set<String> = []
+        func visit(_ node: NSObject) {
+            for selector in ["accessibilityIdentifier", "accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
+                let method = NSSelectorFromString(selector)
+                if node.responds(to: method), let value = node.perform(method)?.takeUnretainedValue() as? String, !value.isEmpty {
+                    if selector == "accessibilityIdentifier" { identifiers.insert(value) }
+                    else { texts.insert(value) }
+                }
+            }
+            let children = NSSelectorFromString("accessibilityChildren")
+            if node.responds(to: children), let next = node.perform(children)?.takeUnretainedValue() as? [NSObject] {
+                next.forEach(visit)
+            }
+        }
+        visit(window)
+
+        XCTAssertFalse(identifiers.contains("hero.nxkit"))
+        XCTAssertFalse(texts.contains("Built with nxkit (Beta)"))
+        XCTAssertTrue(texts.contains { $0.contains("nxkit (Beta)") && $0.contains("nxkit 0.10.3") })
+    }
 }
