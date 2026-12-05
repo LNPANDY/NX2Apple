@@ -107,10 +107,12 @@ jobs:
         run: |
           if [ "${{ steps.merge.outputs.changed }}" = yes ]; then
             # main may have taken pull requests while the merge was tested: they are checked on their own, so they join it
-            until git push origin HEAD:main; do
+            for _ in 1 2 3; do
+              git push origin HEAD:main && break
               git fetch --no-tags origin main
               git merge --no-edit origin/main
             done
+            [ "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" ]
             git push origin --delete "$BRANCH" || true
           fi
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
