@@ -9,7 +9,16 @@ publish = false
 [lib]
 crate-type = ["lib", "staticlib"]
 
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
 [dependencies]
+argon2 = "0.5"
 blake3 = "1"
 chacha20poly1305 = "0.10"
 crypto_box = { version = "0.9", features = ["seal"] }
@@ -21,6 +30,7 @@ n0-mainline = "0.7"
 rand_core = { version = "0.6", features = ["getrandom"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+uniffi = { version = "0.33", features = ["tokio"] }
 
 [dev-dependencies]
 n0-mainline = "0.7"

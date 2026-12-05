@@ -69,6 +69,27 @@ jobs:
           key: p2p-${{ hashFiles('p2p/Cargo.lock') }}
       - run: cargo test --locked
 
+  p2p-apple:
+    name: The p2p library on Apple platforms (P2PKit, swift test)
+    needs: stack
+    if: needs.stack.outputs.is_tip == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            p2p/target
+          key: p2p-apple-${{ hashFiles('p2p/Cargo.lock') }}
+      - run: p2p/apple.sh
+      - run: swift test --package-path p2p/apple
+
   nextendo:
     name: NextendoKit and the online views (swift test)
     needs: stack

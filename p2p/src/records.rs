@@ -1,5 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, Payload},
@@ -29,10 +30,17 @@ impl RecordKey {
         Self { signer: SigningKey::from_bytes(&seed), seal }
     }
 
-    /// A room of one game, found by everyone who knows its passphrase and by no one else.
+    /// A room of one game, found by everyone who knows its passphrase and by no one else. The key is stretched with
+    /// Argon2id, salted with the game, as anyone walking the DHT can try passphrases against it offline.
     pub fn room(title_id: u64, passphrase: &str) -> Self {
-        let normalized: String = passphrase.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-        Self::derive("room v1", &[&title_id.to_be_bytes(), normalized.as_bytes()].concat())
+        let normalized = passphrase.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        let salt = [b"nx2a-online room v2 ".as_slice(), &title_id.to_be_bytes()].concat();
+        let params = Params::new(64 * 1024, 3, 1, Some(32)).expect("valid parameters");
+        let mut stretched = [0u8; 32];
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+            .hash_password_into(normalized.as_bytes(), &salt, &mut stretched)
+            .expect("a 32-byte output");
+        Self::derive("room v2", &stretched)
     }
 
     fn seal(&self, value: &[u8]) -> Result<Vec<u8>, Error> {

@@ -1,6 +1,7 @@
 //! Play and friends without an account: a key pair as the player, connections by key over iroh, and records on the
 //! Mainline DHT. The plan is in fork/p2p.md.
 
+mod ffi;
 mod identity;
 mod mailbox;
 mod node;
@@ -10,6 +11,8 @@ pub use identity::{Identity, friend_code, invite, read_invite};
 pub use mailbox::{Letter, SLOTS};
 pub use node::{ALPN, Node, Relays, Settings};
 pub use records::{RecordKey, Records};
+
+uniffi::setup_scaffolding!();
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
