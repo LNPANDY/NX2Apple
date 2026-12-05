@@ -78,10 +78,72 @@ struct NextendoGameSection: View {
         .shellTarget("set.nextendo.online") { on.toggle(); NextendoSession.shared.games.set(titleID, on) }
         .onAppear { on = NextendoSession.shared.games.isEnabled(titleID) }
         if native {
+            Section { RoomControls(titleID: titleID) } header: { Text(ShellStrings.text("Play together")) } footer: { Text(ShellStrings.text("Open a room and send the link, or paste a friend's. Then start the game as usual: its local wireless plays with everyone in the room.")) }
             Section { toggle } header: { Text(verbatim: NextendoSession.shared.server.name) } footer: { Text(ShellStrings.text("A game plays online only when it is on here. Its other settings stay as they are.")) }
         } else {
+            SettingsGroup(title: ShellStrings.text("Play together")) { RoomControls(titleID: titleID) }
             SettingsGroup(title: NextendoSession.shared.server.name) { toggle }
         }
+    }
+}
+
+/// A room of this game on the fork's own network: open one and send the link, or paste a friend's link or code. Then the game starts
+/// as usual and its local wireless plays with everyone in the room (P2PRooms.swift).
+struct RoomControls: View {
+    let titleID: String
+    @ObservedObject private var p2p = P2PFriends.shared
+    @State private var link = ""
+    @State private var busy = false
+    @State private var copied = false
+
+    var body: some View {
+        if let room = p2p.room, room.titleID == titleID.uppercased() {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ShellStrings.text("\(String(room.players)) other players connected")).font(.footnote).foregroundStyle(.secondary)
+                if room.hosting { Text(verbatim: room.code).font(.body.monospaced()) }
+                HStack {
+                    if room.hosting {
+                        Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy link")) { copy(room) }
+                            .buttonStyle(.bordered).accessibilityIdentifier("room.copy")
+                    }
+                    Button(room.hosting ? ShellStrings.text("Close room") : ShellStrings.text("Leave room"), role: .destructive) { p2p.leaveRoom() }
+                        .buttonStyle(.bordered).accessibilityIdentifier("room.leave")
+                }
+            }
+        } else {
+            Button(ShellStrings.text("Open a room"), action: open).disabled(busy).accessibilityIdentifier("room.open")
+            HStack {
+                TextField(ShellStrings.text("Paste a room link or code"), text: $link).onSubmit(join).accessibilityIdentifier("room.link")
+                Button(ShellStrings.text("Join"), action: join).disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("room.join")
+            }
+            if let notice = p2p.notice {
+                Text(notice.text(server: NextendoSession.shared.server.name)).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func open() {
+        busy = true
+        Task {
+            if await p2p.hostRoom(titleID: titleID), let room = p2p.room { copy(room) }
+            busy = false
+        }
+    }
+
+    private func join() {
+        busy = true
+        Task {
+            if await p2p.joinRoom(link, titleID: titleID) { link = "" }
+            busy = false
+        }
+    }
+
+    private func copy(_ room: OnlineRoom) {
+        #if os(iOS)
+        UIPasteboard.general.string = room.link
+        #endif
+        copied = true
     }
 }
 
@@ -111,6 +173,7 @@ extension NextendoNotice {
         case .friendsScope: return ShellStrings.text("Sign out and sign in again to let the app see your friends.")
         case .notAnInvite: return ShellStrings.text("This is not an invite link. Ask your friend for theirs, or sign in to \(server) to add them by friend code.")
         case .unreachable: return ShellStrings.text("Other players cannot be reached right now. Check the connection.")
+        case .noRoom: return ShellStrings.text("No room with this link is open right now. Ask the host for a new one.")
         }
     }
 }

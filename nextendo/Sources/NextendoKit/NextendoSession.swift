@@ -24,6 +24,8 @@ public enum NextendoNotice: Equatable, Sendable {
     case notAnInvite
     /// The fork's own network cannot be reached (no connection, or the player could not be found).
     case unreachable
+    /// No room with that link or code is open.
+    case noRoom
 
     init(_ error: Error) {
         switch error as? NextendoError {
@@ -135,10 +137,11 @@ public final class NextendoSession: ObservableObject {
         if let refresh, !clientID.isEmpty { await api.revoke(refresh, clientID: clientID) }
     }
 
-    /// The environment of a game that starts now: empty when online play is off for it, else DM_NEXTENDO=1 with the session's game
+    /// The environment of a game that starts now: its room's while one is open (P2PRooms.swift), empty when online play is off for it, else DM_NEXTENDO=1 with the session's game
     /// token and Nextendo's network configuration. A start waits for Nextendo `launchDeadline` seconds at most: past it, or when the
     /// session cannot be made ready, the game starts offline and the notice says why. What was asked goes on and serves the next start.
     public func launchEnvironment(titleID: String) async -> [String: String] {
+        if let room = P2PFriends.shared.roomEnvironment(titleID: titleID) { return room }   // a room plays local wireless, not Nextendo
         guard games.isEnabled(titleID) else { return [:] }
         do {
             var env = try await readyEnvironment(within: api.config.launchDeadline)

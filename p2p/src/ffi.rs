@@ -1,8 +1,8 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use iroh::EndpointId;
 
-use crate::{Identity, Message, Node, RecordKey, Records, Relays, Settings};
+use crate::{Identity, Message, Node, RecordKey, Records, Relays, Room, Settings};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
@@ -137,5 +137,44 @@ impl P2pNode {
 
     pub async fn close(&self) {
         self.node.close().await;
+    }
+}
+
+/// A room this player hosts or joined, carrying the engine's virtual LAN (relay.rs).
+#[derive(uniffi::Object)]
+pub struct P2pRoom {
+    room: Arc<Room>,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl P2pRoom {
+    #[uniffi::constructor]
+    pub async fn host(node: Arc<P2pNode>) -> Result<Arc<Self>, P2pError> {
+        Ok(Arc::new(Self { room: Room::host(node.node.clone()).await? }))
+    }
+
+    /// Joins the room `host` (a player's key, as find_room gives it) hosts.
+    #[uniffi::constructor]
+    pub async fn join(node: Arc<P2pNode>, host: String) -> Result<Arc<Self>, P2pError> {
+        Ok(Arc::new(Self { room: Room::join(node.node.clone(), player(&host)?).await? }))
+    }
+
+    /// This player's address on the virtual LAN.
+    pub fn address(&self) -> String {
+        self.room.address().to_string()
+    }
+
+    /// DM_NETWORK, DM_VLAN_IP and DM_VLAN_RELAY for the game.
+    pub fn engine_env(&self) -> HashMap<String, String> {
+        self.room.engine_env().into_iter().collect()
+    }
+
+    /// The other players this side talks to: everyone at the host, the host at a guest.
+    pub fn players(&self) -> Vec<String> {
+        self.room.players().iter().map(|id| id.to_z32()).collect()
+    }
+
+    pub fn close(&self) {
+        self.room.close();
     }
 }

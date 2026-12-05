@@ -13,13 +13,17 @@ public final class P2PFriends: ObservableObject {
     @Published public private(set) var list = FriendList()
     @Published public private(set) var blocked: [OnlinePlayer] = []
     @Published public var notice: NextendoNotice?
+    /// The room this player hosts or joined (P2PRooms.swift).
+    @Published public internal(set) var room: OnlineRoom?
+    var current: P2pRoom?
+    var roomKeeper: Task<Void, Never>?
 
     private let folder: URL
     private let secrets: NextendoTokenStore
     private let defaults: UserDefaults
-    private var player: P2pPlayer?
-    private var node: P2pNode?
-    private var records: P2pRecords?
+    var player: P2pPlayer?
+    var node: P2pNode?
+    var records: P2pRecords?
     private var stored = Stored()
     private var presences: [String: OnlinePresence] = [:]
     private var inbox: Task<Void, Never>?
