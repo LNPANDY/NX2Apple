@@ -7,3 +7,5 @@ DM_NEXTENDO_PID	switch	The Nextendo account's PID, the network service account I
 DM_NEXTENDO_SERVER	switch	Nextendo's server host (`server_host` of its network configuration), where the other Nintendo names go (`nex.nextendo.network` when unset)
 DM_NEXTENDO_TOKEN	switch	The nx2 game token from Nextendo's `/api/nex-token`, put in the `nnex` claim of the id token. The launcher passes it in the environment at start and never writes it to a file
 DM_NEXTENDO_VERSION	switch	The `tv` claim of the id token online, the game's display version (read from control.nacp when unset)
+DM_VLAN_IP	switch	This player's address on the virtual LAN with its prefix, `10.13.0.2/16` (NX2Apple Online rooms, set by the launcher with `DM_NETWORK=vlan`). Local wireless then plays on that LAN through the relay at `DM_VLAN_RELAY` (`net_vlan.h`). Unset, or not an address, leaves `vlan` off
+DM_VLAN_RELAY	switch	The relay's UDP and TCP port on 127.0.0.1 (`41234` or `127.0.0.1:41234`) that carries the virtual LAN to the other players, set by the launcher with `DM_NETWORK=vlan` and `DM_VLAN_IP`
