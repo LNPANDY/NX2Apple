@@ -342,6 +342,12 @@ def rules(fork):
         # a release candidate is a draft until fork-sync.yml has seen its tests and its build green, then it publishes it
         r('.github/workflows/build-mac-app.yml', 'gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"',
           'gh release create "$GITHUB_REF_NAME" --draft --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"'),
+        r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        scheduleJoinAndClaim(isStartup: true)\n',
+          '        scheduleJoinAndClaim(isStartup: true)\n'
+          '        OnlineLinks.play = { [weak self] titleID in   // NX2Apple Online: a room joined from a friend\'s row or a link starts its game\n'
+          '            guard let url = URL(string: "nx2apple://launch/\\(titleID)") else { return }\n'
+          '            _ = self?.handleDeepLink(url)\n'
+          '        }\n'),
         # rooms: the game's Play together button beside Play, and the fork's links open the app (fork/p2p.md)
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '                    heroPrimary(game)\n                    heroEngineMenu(game)\n',
           '                    heroPrimary(game)\n                    heroEngineMenu(game)\n                    heroPlayTogether(game)\n'),

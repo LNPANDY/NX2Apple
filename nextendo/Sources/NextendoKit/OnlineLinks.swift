@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 public enum OnlineLinks {
     /// Starts a game by title ID, set by the launcher that can: a room joined from a link or a friend's row then plays at once.
-    public static var play: ((String) -> Void)?
+    public static var play: (@MainActor (String) -> Void)?
 
     /// Joins a room by its link, then starts its game when the launcher said how.
     public static func join(_ link: String, friends: P2PFriends = .shared) async {
