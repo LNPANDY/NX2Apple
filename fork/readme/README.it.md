@@ -1,0 +1,61 @@
+<div align="center">
+
+<img src="fork/icon/AppIcon.png" width="128" alt="NX2Apple Online">
+
+# NX2Apple Online
+
+**I tuoi giochi Switch su Mac e iPhone, con gli amici.**
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · **Italiano** · [Português (Brasil)](README.pt-BR.md) · [Svenska](README.sv.md)
+
+</div>
+
+NX2Apple Online trasforma i giochi Switch che possiedi in app per Mac, iPhone e iPad, e ti fa giocare insieme via internet. I giochi pensati per il gioco in locale wireless si trovano come se foste nella stessa stanza. Non serve un account e non c’è nessun nostro server in mezzo.
+
+È [NX2Apple](https://github.com/LNPANDY/NX2Apple) con il gioco online in più. Si installa accanto a NX2Apple e tiene le proprie impostazioni.
+
+<img src="fork/readme/play-together-it.png" width="384" alt="Gioca insieme">
+
+## Download
+
+Scarica l’app dall’[ultima versione](https://github.com/Lumysia/nx2apple-online/releases/latest) ed estraila. La prima volta aprila con clic destro, poi Apri. Per il resto ti guida la configurazione, e l’app si tiene aggiornata da sola.
+
+Ti servono un Mac con chip Apple e i tuoi dump dei giochi e le tue chiavi. La versione per iPhone e iPad la crea l’app per te.
+
+## Gioca insieme
+
+1. Apri una stanza dalla pagina del gioco e manda il link ai tuoi amici.
+2. I tuoi amici aprono il link ed entrano.
+3. Nel gioco, scegli il gioco in locale wireless o in LAN.
+
+Serve a tutti lo stesso gioco, nella stessa versione. La stanza mostra chi c’è, e una connessione caduta si riprende da sola.
+
+## Amici
+
+Aggiungi un amico con il link d’invito che ti manda. Vedi quando i tuoi amici giocano e puoi entrare nella loro stanza direttamente dall’elenco. La tua identità è una chiave creata sul tuo dispositivo, quindi non c’è niente a cui iscriversi.
+
+## Giochi con server online
+
+Alcuni giochi chiedono un vero servizio online invece del gioco in locale. Per quelli puoi accedere a [Nextendo Network](https://nextendo.network), un servizio della community con i propri account. È facoltativo e resta spento finché non lo attivi per un gioco.
+
+## Cosa passa per i computer di altri
+
+- **Trovarsi**: stanze e amici sono pubblicati come record firmati sulla DHT Mainline, la rete pubblica che usa BitTorrent.
+- **Relay**: quando due dispositivi non riescono a collegarsi direttamente, la connessione passa da un relay. Di base è il relay pubblico gratuito di n0. Puoi indicare un relay tuo, o nessuno, in `online-server.json` ([come](fork/README.md#another-server)).
+- Le connessioni sono cifrate end-to-end: un relay non vede mai a cosa giochi né cosa dici.
+- Nextendo Network si usa solo per i giochi con cui vi accedi.
+
+## Riconoscimenti
+
+- [NX2Apple](https://github.com/LNPANDY/NX2Apple) di LNPANDY e dei suoi collaboratori: l’app su cui si basa questa. Quali giochi funzionano bene è nell’[elenco di compatibilità di NX2Apple](https://lnpandy.github.io/NX2Apple/).
+- [nxnative](https://github.com/seedds/nxnative) di seedds, che esegue i giochi in modo nativo, e tutto ciò su cui poggia.
+- [iroh](https://github.com/n0-computer/iroh) di n0: le connessioni tra i giocatori.
+- Il lavoro online su cui si basa: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) di MJC626, seedds/nxnative#3257 di cyril94440 e [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) di RobiiAragon.
+
+Come questo repository segue NX2Apple è spiegato in [fork/README.md](fork/README.md) (in inglese).
+
+## Licenza e note legali
+
+MIT, vedi [LICENSE](LICENSE) e [NOTICE](NOTICE).
+
+È uno strumento per i giochi che possiedi già. Non contiene giochi, chiavi né codice Nintendo, e non te li procura. Non affiliato con Nintendo né con Nextendo Network. Le leggi sulle copie di backup personali cambiano da paese a paese: rispetta le tue, e non condividere mai file di gioco o chiavi.

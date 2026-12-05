@@ -222,6 +222,18 @@ class Merge(unittest.TestCase):
         self.assertEqual(kv.get('report'), '- GAMES.md: a conflict no rule covers')
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
 
+    def test_the_readmes_stay_the_forks_whatever_upstream_does(self):
+        self.upstream_commit('README.md', lambda t: t + 'upstream news\n')
+        git(self.repo, 'rm', '-q', 'README.de.md')
+        (self.repo / 'README.ja.md').write_text('upstream Japanese\n', encoding='utf-8')
+        git(self.repo, 'add', 'README.ja.md')
+        git(self.repo, 'commit', '-q', '-m', 'upstream edits, deletes and adds READMEs')
+        r, kv = self.merge()
+        self.assertEqual(kv.get('changed'), 'yes', r.stderr)
+        for name in ('README.md', 'README.de.md', 'README.ja.md'):
+            self.assertEqual((self.repo / name).read_bytes(), (ROOT / 'fork/readme' / name).read_bytes(), name)
+        self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
+
     def test_upstream_deleting_a_ruled_file_stops_as_a_stale_rule(self):
         path = 'frontend/Sources/NXCore/Uninstall.swift'
         git(self.repo, 'checkout', '-q', 'ours')

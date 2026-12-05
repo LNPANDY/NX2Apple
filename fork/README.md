@@ -1,10 +1,10 @@
 # How this fork works
 
-NX2Apple Online is NX2Apple with online play through Nextendo Network, a different name and update source, so it installs next to NX2Apple, and the automation that keeps it in step with NX2Apple. Everything that is only the fork's lives in new files where it can. The few lines it has to change in NX2Apple's own files are written as rules.
+NX2Apple Online is NX2Apple with online play (rooms and friends over P2P with no account, and Nextendo Network for the games that need an online server), a different name and update source, so it installs next to NX2Apple, and the automation that keeps it in step with NX2Apple. Everything that is only the fork's lives in new files where it can. The few lines it has to change in NX2Apple's own files are written as rules.
 
 ## The rules
 
-`fork/rewrite.py` lists every change this fork makes to a file NX2Apple owns: the update repository, the engine download address, the public key that checks the engine manifest, the bundle identifier and name, the version, the patch series, the top of the README and of AGENTS.md. Whole files the fork owns instead of upstream's (the night app icon in `fork/icon/`) are copied over upstream's: a change NX2Apple makes to its icon does not reach the fork's. Each rule says what upstream has and what the fork wants.
+`fork/rewrite.py` lists every change this fork makes to a file NX2Apple owns: the update repository, the engine download address, the public key that checks the engine manifest, the bundle identifier and name, the version, the patch series, the top of AGENTS.md. Whole files the fork owns instead of upstream's are copied over upstream's, so a change NX2Apple makes to its own does not reach the fork's: the night app icon (`fork/icon/`) and the READMEs, one per language the app speaks (`fork/readme/`, English first, the others translated from it). A README NX2Apple deletes stays, and one it adds in a language the fork has is the fork's. Each rule says what upstream has and what the fork wants.
 
 ```sh
 python3 fork/rewrite.py apply    # turn upstream's text into the fork's (a no-op when it is already there)
@@ -39,7 +39,7 @@ The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip h
 
 ## Online play
 
-The fork's own layer, internet play and friends with no account or server of ours, is planned in [p2p.md](p2p.md). Nextendo Network stays for the games that need an official-style game server.
+The fork's own layer, internet play and friends with no account or server of ours, is described in [p2p.md](p2p.md). Nextendo Network stays for the games that need an official-style game server.
 
 The online part is one patch in the engine queue, `patches/9000-nextendo-online.patch`, and the sign-in in the launcher and the iPhone shell. The client ID of the fork's Nextendo application comes from the repository variable `NEXTENDO_CLIENT_ID` when CI builds the app.
 
@@ -54,6 +54,8 @@ Nextendo Network is the default server, not the only one. A server that speaks N
 ```
 
 The same file with Nextendo Network's address (`https://nextendo.network/api`) and a `client_id` signs in through a Nextendo application of your own instead of the fork's. The launcher has no field for it. The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
+
+The same file names the relays rooms and friends connect through when two devices cannot reach each other directly: `"relays": ["https://relay.example"]` for relays of your own (iroh's relay server), `"relays": []` for direct connections only. Without it they are n0's public relays. A file with only `relays` leaves the Nextendo server as it is. The app reads it when the online features start.
 
 ## Upstream's code
 

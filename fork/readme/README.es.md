@@ -1,0 +1,61 @@
+<div align="center">
+
+<img src="fork/icon/AppIcon.png" width="128" alt="NX2Apple Online">
+
+# NX2Apple Online
+
+**Tus juegos de Switch en Mac y iPhone, con amigos.**
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español** · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Svenska](README.sv.md)
+
+</div>
+
+NX2Apple Online convierte los juegos de Switch que tienes en apps para Mac, iPhone y iPad, y te deja jugarlos juntos por internet. Los juegos pensados para el modo inalámbrico local se encuentran como si estuvierais en la misma habitación. No hace falta cuenta y no hay ningún servidor nuestro de por medio.
+
+Es [NX2Apple](https://github.com/LNPANDY/NX2Apple) con juego en línea. Se instala junto a NX2Apple y guarda sus propios ajustes.
+
+<img src="fork/readme/play-together-es.png" width="384" alt="Jugar juntos">
+
+## Descarga
+
+Descarga la app de la [última versión](https://github.com/Lumysia/nx2apple-online/releases/latest) y descomprímela. La primera vez, ábrela con clic derecho y luego Abrir. La configuración te guía en lo demás, y la app se mantiene actualizada sola.
+
+Necesitas un Mac con chip de Apple y tus propios volcados de juegos y claves. La app crea por ti la versión para iPhone y iPad.
+
+## Jugar juntos
+
+1. Abre una sala desde la página del juego y envía el enlace a tus amigos.
+2. Tus amigos abren el enlace y se unen.
+3. En el juego, elige el modo inalámbrico local o LAN.
+
+Todos necesitan el mismo juego en la misma versión. La sala muestra quién está dentro, y si la conexión se corta, vuelve sola.
+
+## Amigos
+
+Añade a un amigo con el enlace de invitación que te mande. Ves cuándo están jugando tus amigos y puedes unirte a su sala directamente desde la lista. Tu identidad es una clave creada en tu dispositivo, así que no hay nada en lo que registrarse.
+
+## Juegos con servidores en línea
+
+Algunos juegos necesitan un servicio en línea de verdad en vez del juego local. Para ellos puedes iniciar sesión en [Nextendo Network](https://nextendo.network), un servicio de la comunidad con sus propias cuentas. Es opcional y está desactivado hasta que lo actives para un juego.
+
+## Qué pasa por ordenadores de otras personas
+
+- **Encontrarse**: las salas y los amigos se publican como registros firmados en la DHT Mainline, la red pública que usa BitTorrent.
+- **Relés**: cuando dos dispositivos no pueden conectarse directamente, la conexión pasa por un relé. Por defecto es el relé público y gratuito de n0. Puedes indicar tu propio relé, o ninguno, en `online-server.json` ([cómo](fork/README.md#another-server)).
+- Las conexiones están cifradas de extremo a extremo: un relé nunca ve a qué juegas ni lo que dices.
+- Nextendo Network solo se usa en los juegos en los que inicias sesión con él.
+
+## Créditos
+
+- [NX2Apple](https://github.com/LNPANDY/NX2Apple), de LNPANDY y sus colaboradores: la app sobre la que se construye esta. Qué juegos funcionan bien está en [la lista de compatibilidad de NX2Apple](https://lnpandy.github.io/NX2Apple/).
+- [nxnative](https://github.com/seedds/nxnative), de seedds, que ejecuta los juegos de forma nativa, y todo aquello en lo que se apoya.
+- [iroh](https://github.com/n0-computer/iroh), de n0: las conexiones entre jugadores.
+- El trabajo en línea en el que se apoya: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) de MJC626, seedds/nxnative#3257 de cyril94440 y [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) de RobiiAragon.
+
+Cómo sigue este repositorio a NX2Apple está en [fork/README.md](fork/README.md) (en inglés).
+
+## Licencia y aviso legal
+
+MIT, consulta [LICENSE](LICENSE) y [NOTICE](NOTICE).
+
+Es una herramienta para juegos que ya tienes. No incluye juegos, claves ni código de Nintendo, y tampoco te los consigue. Sin relación con Nintendo ni con Nextendo Network. Las leyes sobre copias de seguridad personales cambian según el país: cumple las tuyas y no compartas nunca archivos de juegos ni claves.

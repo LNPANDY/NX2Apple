@@ -37,13 +37,29 @@ public struct NextendoServer: Equatable, Sendable, Decodable {
     public static func load(in folder: URL = NextendoStores.appFolder()) throws -> NextendoServer? {
         let file = folder.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        return try JSONDecoder().decode(NextendoServer.self, from: Data(contentsOf: file))
+        let data = try Data(contentsOf: file)
+        // a file with only `relays` (P2PRelays) names no server
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["api"] == nil, object["relays"] != nil { return nil }
+        return try JSONDecoder().decode(NextendoServer.self, from: data)
     }
 
     public var isNextendo: Bool { api == Self.nextendo.api }
 
     /// What the session's files and settings of this server are named by: its host.
     public var key: String { (api.host ?? "server").lowercased() }
+}
+
+/// Where rooms and friends connect through when two devices cannot reach each other directly: n0's public relays unless
+/// `online-server.json` has `"relays": ["https://…"]`, the player's own, or `"relays": []`, direct connections only.
+public enum P2PRelays {
+    /// nil for n0's public relays.
+    public static func load(in folder: URL = NextendoStores.appFolder()) -> [String]? {
+        let file = folder.appendingPathComponent(NextendoServer.fileName)
+        guard let data = try? Data(contentsOf: file),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let relays = object["relays"] as? [String] else { return nil }
+        return relays.allSatisfy({ $0.hasPrefix("https://") || $0.hasPrefix("http://") }) ? relays : nil
+    }
 }
 
 public struct NextendoConfig: Sendable {

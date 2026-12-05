@@ -148,17 +148,6 @@ def dump_texts(texts):
     return json.dumps(texts, indent=2, ensure_ascii=False, sort_keys=True) + '\n'
 
 
-class Intro:
-    path = 'README.md'
-    START, END = '<!-- nx2apple-online -->\n', '<!-- /nx2apple-online -->\n'
-
-    def apply(self, text):
-        block = self.START + (ROOT / 'fork/readme-intro.md').read_text(encoding='utf-8') + self.END + '\n'
-        if text.startswith(self.START) and self.END in text:
-            text = text.split(self.END, 1)[1].lstrip('\n')
-        return block + text
-
-
 def r(path, old, new, every=False):
     return Replace(path, old, new, every)
 
@@ -247,6 +236,10 @@ def rules(fork):
           f'rm -rf fork-zip && mkdir fork-zip && ditto "$APP" "fork-zip/{app}.app" && (cd fork-zip && ditto -c -k --keepParent "{app}.app" ../NX2Apple-macOS-arm64.zip)'),
         r('.github/workflows/build-mac-app.yml', '--title "NX2Apple $VERSION release candidate $RC"', f'--title "{app} $VERSION release candidate $RC"', every=True),
         r('.github/workflows/build-mac-app.yml', '"Release candidate $RC of NX2Apple $VERSION.', f'"Release candidate $RC of {app} $VERSION.'),
+        r('.github/workflows/build-mac-app.yml', 'notes="NX2Apple $GITHUB_REF_NAME"', f'notes="{app} $GITHUB_REF_NAME"'),
+        r('frontend-ios/Sources/ShellDemo/HostDemo.swift', f'"{github}/releases"', f'"{ours}/releases"'),
+        # the iPhone shell's check needs swift as the launcher's does: without it (Linux), CI runs it
+        r('tools/githooks.py', "if c.cwd == 'frontend' and not shutil.which('swift'):", "if c.cwd in ('frontend', 'frontend-ios') and not shutil.which('swift'):"),
         r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),
         r('tools/try-pr', 'app="$dir/NX2Apple.app"', f'app="$dir/{app}.app"'),
         r('tools/try-pr', 'die "the zip has no NX2Apple.app"', f'die "the zip has no {app}.app"'),
@@ -389,7 +382,8 @@ def rules(fork):
           for part in ('AppIcon.icon/icon.json', 'AppIcon.icon/Assets/glow-soft.svg')],
         Copy('frontend-ios/AppIcon.png', 'fork/icon/AppIcon.png'),
         SeriesTail(fork['patches']),
-        Intro(),
+        # the READMEs are the fork's own, one per language the app speaks (fork/readme): upstream's edits to its own do not reach them
+        *[Copy(f.name, f'fork/readme/{f.name}') for f in sorted((ROOT / 'fork/readme').glob('README*.md'))],
     ]
 
 
@@ -404,13 +398,15 @@ def run(rules, only=None, write=True):
         if only is not None and path not in only:
             continue
         f = ROOT / path
-        if not f.is_file():
+        copies = [rule for rule in rules if rule.path == path and isinstance(rule, Copy)]
+        if not f.is_file() and not copies:
             stale.append(f'{path}: the file is gone')
             continue
-        copies = [rule for rule in rules if rule.path == path and isinstance(rule, Copy)]
         if copies:
-            data = copies[-1].apply_bytes(f.read_bytes())
-            if data != f.read_bytes():
+            # a whole file of the fork's: upstream may not have it, or may have deleted it
+            had = f.read_bytes() if f.is_file() else None
+            data = copies[-1].apply_bytes(had)
+            if data != had:
                 changed.append(path)
                 if write:
                     f.write_bytes(data)

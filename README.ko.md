@@ -1,0 +1,61 @@
+<div align="center">
+
+<img src="fork/icon/AppIcon.png" width="128" alt="NX2Apple Online">
+
+# NX2Apple Online
+
+**내 Switch 게임을 Mac과 iPhone에서 친구와 함께.**
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Svenska](README.sv.md)
+
+</div>
+
+NX2Apple Online은 내가 가진 Switch 게임을 Mac, iPhone, iPad용 앱으로 빌드하고, 인터넷을 통해 함께 플레이할 수 있게 해 줍니다. 로컬 무선 플레이용 게임들이 마치 같은 방에 있는 것처럼 서로를 찾습니다. 계정이 필요 없고, 중간에 저희 서버도 없습니다.
+
+온라인 플레이를 더한 [NX2Apple](https://github.com/LNPANDY/NX2Apple)입니다. NX2Apple 옆에 따로 설치되며 설정도 각자 따로 둡니다.
+
+<img src="fork/readme/play-together-ko.png" width="384" alt="함께 플레이">
+
+## 다운로드
+
+[최신 릴리스](https://github.com/Lumysia/nx2apple-online/releases/latest)에서 앱을 받아 압축을 풉니다. 처음 열 때는 마우스 오른쪽 버튼을 눌러 '열기'를 선택하세요. 나머지는 설정 안내를 따라가면 되고, 앱은 알아서 최신 상태를 유지합니다.
+
+Apple 실리콘 Mac과 직접 만든 게임 덤프 및 키가 필요합니다. iPhone·iPad 버전은 앱이 대신 빌드해 줍니다.
+
+## 함께 플레이
+
+1. 게임 페이지에서 방을 열고 친구에게 링크를 보냅니다.
+2. 친구가 링크를 열어 참가합니다.
+3. 게임 안에서 로컬 무선 또는 LAN 플레이를 고릅니다.
+
+모두 같은 게임의 같은 버전이 있어야 합니다. 방에 누가 있는지 보이고, 연결이 끊겨도 저절로 다시 이어집니다.
+
+## 친구
+
+친구가 보낸 초대 링크로 친구를 추가합니다. 친구가 플레이 중인지 보이고, 목록에서 바로 친구의 방에 들어갈 수 있습니다. 내 신원은 기기에서 만든 키이므로 가입할 것이 없습니다.
+
+## 온라인 서버가 필요한 게임
+
+로컬 플레이가 아니라 실제 온라인 서비스를 요구하는 게임도 있습니다. 그런 게임은 자체 계정을 쓰는 커뮤니티 서비스 [Nextendo Network](https://nextendo.network)에 로그인해서 즐길 수 있습니다. 선택 사항이며, 게임별로 켜기 전까지는 꺼져 있습니다.
+
+## 다른 사람의 컴퓨터를 거치는 것
+
+- **서로 찾기**: 방과 친구 정보는 서명된 레코드로 Mainline DHT(BitTorrent가 쓰는 공개 네트워크)에 게시됩니다.
+- **릴레이**: 두 기기가 직접 연결되지 못하면 연결이 릴레이를 거칩니다. 기본값은 n0의 무료 공개 릴레이입니다. `online-server.json`에서 직접 운영하는 릴레이를 지정하거나 릴레이를 아예 쓰지 않도록 할 수 있습니다([방법](fork/README.md#another-server)).
+- 연결은 종단 간 암호화되므로, 릴레이는 내가 무엇을 플레이하고 무슨 말을 하는지 볼 수 없습니다.
+- Nextendo Network는 로그인한 게임에서만 쓰입니다.
+
+## 크레딧
+
+- LNPANDY와 기여자들의 [NX2Apple](https://github.com/LNPANDY/NX2Apple): 이 앱의 바탕입니다. 어떤 게임이 잘 돌아가는지는 [NX2Apple 호환성 목록](https://lnpandy.github.io/NX2Apple/)에서 볼 수 있습니다.
+- seedds의 [nxnative](https://github.com/seedds/nxnative): 게임을 네이티브로 실행하는 부분과 그 바탕이 된 모든 것.
+- n0의 [iroh](https://github.com/n0-computer/iroh): 플레이어 사이의 연결.
+- 온라인 기능의 바탕이 된 작업: MJC626의 [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online), cyril94440의 seedds/nxnative#3257, RobiiAragon의 [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio).
+
+이 저장소가 NX2Apple을 어떻게 따라가는지는 [fork/README.md](fork/README.md)(영어)에 있습니다.
+
+## 라이선스와 법적 고지
+
+MIT 라이선스입니다. [LICENSE](LICENSE)와 [NOTICE](NOTICE)를 보세요.
+
+이미 가진 게임을 위한 도구입니다. 게임, 키, Nintendo 코드를 전혀 포함하지 않으며, 그것들을 구해 주지도 않습니다. Nintendo 및 Nextendo Network와 관련이 없습니다. 개인 백업에 관한 법은 나라마다 다릅니다. 사는 곳의 법을 따르고, 게임 파일이나 키는 절대 공유하지 마세요.

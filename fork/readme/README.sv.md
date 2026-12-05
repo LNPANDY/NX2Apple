@@ -1,0 +1,61 @@
+<div align="center">
+
+<img src="fork/icon/AppIcon.png" width="128" alt="NX2Apple Online">
+
+# NX2Apple Online
+
+**Dina Switch-spel på Mac och iPhone, tillsammans med vänner.**
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · **Svenska**
+
+</div>
+
+NX2Apple Online bygger Switch-spelen du äger till appar för Mac, iPhone och iPad, och låter er spela tillsammans över internet. Spel som är gjorda för lokalt trådlöst spel hittar varandra som om ni satt i samma rum. Du behöver inget konto, och ingen server av våra sitter emellan.
+
+Det är [NX2Apple](https://github.com/LNPANDY/NX2Apple) med onlinespel. Den installeras bredvid NX2Apple och har sina egna inställningar.
+
+<img src="fork/readme/play-together-sv.png" width="384" alt="Spela tillsammans">
+
+## Ladda ner
+
+Hämta appen från [senaste versionen](https://github.com/Lumysia/nx2apple-online/releases/latest) och packa upp den. Första gången öppnar du den med högerklick och sedan Öppna. Konfigurationen guidar dig genom resten, och appen håller sig själv uppdaterad.
+
+Du behöver en Mac med Apple-chip och dina egna speldumpar och nycklar. Versionen för iPhone och iPad bygger appen åt dig.
+
+## Spela tillsammans
+
+1. Öppna ett rum på spelets sida och skicka länken till dina vänner.
+2. Dina vänner öppnar länken och går med.
+3. Välj lokalt trådlöst spel eller LAN-spel i spelet.
+
+Alla behöver samma spel i samma version. Rummet visar vilka som är med, och en bruten anslutning kopplas upp igen av sig själv.
+
+## Vänner
+
+Lägg till en vän med inbjudningslänken som hen skickar dig. Du ser när vänner spelar och kan gå med i deras rum direkt från listan. Din identitet är en nyckel som skapas på din enhet, så det finns inget att registrera sig för.
+
+## Spel med onlineservrar
+
+Vissa spel kräver en riktig onlinetjänst i stället för lokalt spel. För dem kan du logga in på [Nextendo Network](https://nextendo.network), en communitytjänst med egna konton. Det är frivilligt och avstängt tills du slår på det för ett spel.
+
+## Vad som går via andras datorer
+
+- **Hitta varandra**: rum och vänner publiceras som signerade poster i Mainline-DHT, det publika nätverk som BitTorrent använder.
+- **Reläer**: när två enheter inte kan ansluta direkt går anslutningen via ett relä. Som standard är det n0:s kostnadsfria publika relä. Du kan ange ett eget relä, eller inget alls, i `online-server.json` ([hur](fork/README.md#another-server)).
+- Anslutningarna är krypterade hela vägen: ett relä ser aldrig vad du spelar eller säger.
+- Nextendo Network används bara för de spel du loggar in på det med.
+
+## Tack
+
+- [NX2Apple](https://github.com/LNPANDY/NX2Apple) av LNPANDY och bidragsgivarna: appen som den här bygger på. Vilka spel som fungerar bra står i [NX2Apples kompatibilitetslista](https://lnpandy.github.io/NX2Apple/).
+- [nxnative](https://github.com/seedds/nxnative) av seedds, som kör spelen nativt, och allt det bygger på.
+- [iroh](https://github.com/n0-computer/iroh) av n0: anslutningarna mellan spelarna.
+- Onlinearbetet som det här bygger på: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) av MJC626, seedds/nxnative#3257 av cyril94440 och [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) av RobiiAragon.
+
+Hur det här repositoriet följer NX2Apple står i [fork/README.md](fork/README.md) (på engelska).
+
+## Licens och juridik
+
+MIT, se [LICENSE](LICENSE) och [NOTICE](NOTICE).
+
+Det här är ett verktyg för spel du redan äger. Det innehåller inga spel, nycklar eller Nintendo-kod och skaffar dem inte åt dig. Inte knutet till Nintendo eller Nextendo Network. Lagar om privata säkerhetskopior skiljer sig mellan länder: följ dina, och dela aldrig spelfiler eller nycklar.

@@ -59,10 +59,16 @@ def resolve_conflicts(rules):
     """Take upstream's side of every conflicted file the rules cover, for the rules to be applied again. Returns
     (taken, left, gone): the files taken, the conflicts no rule covers, and the covered files upstream deleted."""
     covered = set(rewrite.paths(rules))
+    owned = {rule.path for rule in rules if isinstance(rule, rewrite.Copy)}
     taken, left, gone = [], [], []
     for path, stages in sorted(unmerged().items()):
         if path not in covered:
             left.append(path)
+        elif path in owned:
+            # a whole file of the fork's: whatever upstream did to its own, the rule writes the fork's again
+            (ROOT / path).write_bytes(next(r for r in rules if r.path == path and isinstance(r, rewrite.Copy)).apply_bytes(None))
+            git('add', '--', path)
+            taken.append(path)
         elif 3 not in stages:
             gone.append(path)
         else:
@@ -106,6 +112,7 @@ def cmd_merge(args):
         out(changed='stale', report='\n'.join(report))
         return 1
     git('add', '-u')
+    git('add', '--', *{rule.path for rule in rewrite.rules(rewrite.load(ROOT)) if isinstance(rule, rewrite.Copy)})
     git('commit', '--no-edit', '-m', f'fork: merge NX2Apple {sha[:12]}')
     out(changed='yes', upstream=sha)
     return 0

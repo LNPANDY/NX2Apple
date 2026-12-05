@@ -162,7 +162,7 @@ public final class P2PFriends: ObservableObject {
             invite = player.invite()
             stored = Stored.read(from: file)
             refresh()
-            let node = try await P2pNode.start(player: player, relays: nil)
+            let node = try await P2pNode.start(player: player, relays: P2PRelays.load(in: folder))
             self.node = node
             records = try await P2pRecords.start()
             inbox = Task { [weak self] in

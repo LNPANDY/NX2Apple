@@ -225,7 +225,7 @@ struct HostDemoScreen: View {
         let suite = Self.suite
         let config = ShellHostConfig(gamesRoot: gamesRoot, appDataRoot: appData,
                                      environment: HostEnvironment(chain: "b-3f9a2c"),
-                                     updateURL: URL(string: "https://github.com/LNPANDY/NX2Apple/releases"),
+                                     updateURL: URL(string: "https://github.com/Lumysia/nx2apple-online/releases"),
                                      defaults: { UserDefaults(suiteName: suite + $0) ?? .standard },
                                      fetchCheatsTransport: fetchTransport,
                                      sideloadCertBacking: InMemoryCertBacking())

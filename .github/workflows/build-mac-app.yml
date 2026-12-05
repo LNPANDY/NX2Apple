@@ -526,7 +526,7 @@ jobs:
                 --notes "Release candidate $RC of NX2Apple Online $VERSION. The engine is published next, then these notes name it."
             fi
           else
-            notes="NX2Apple $GITHUB_REF_NAME"
+            notes="NX2Apple Online $GITHUB_REF_NAME"
             if [ "$PROMOTE" = true ]; then
               src="$RC_DIR"
               notes="$notes"$'\n\n'"The files of the release candidate $RC_TAG, which was tested on the same commit (${GITHUB_SHA:0:12})."

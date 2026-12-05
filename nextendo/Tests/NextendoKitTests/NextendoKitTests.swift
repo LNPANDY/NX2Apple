@@ -244,4 +244,24 @@ final class NextendoKitTests: XCTestCase {
         try Data(#"{"api":"http://127.0.0.1:8080/api"}"#.utf8).write(to: file)
         XCTAssertEqual(NextendoConfig.configured(in: folder).server.name, "127.0.0.1", "http to this machine, the name defaults to the host")
     }
+
+    func testRelaysAreTheFilesToo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertNil(P2PRelays.load(in: folder), "no file: n0's public relays")
+        let file = folder.appendingPathComponent(NextendoServer.fileName)
+        try Data(#"{"relays":["https://relay.example"]}"#.utf8).write(to: file)
+        XCTAssertEqual(P2PRelays.load(in: folder), ["https://relay.example"])
+        let config = NextendoConfig.configured(in: folder)
+        XCTAssertEqual(config.server, .nextendo, "relays alone name no server")
+        XCTAssertFalse(config.serverFileUnreadable)
+        try Data(#"{"relays":[]}"#.utf8).write(to: file)
+        XCTAssertEqual(P2PRelays.load(in: folder), [], "direct connections only")
+        try Data(#"{"api":"https://online.example/api","relays":["https://relay.example"]}"#.utf8).write(to: file)
+        XCTAssertEqual(P2PRelays.load(in: folder), ["https://relay.example"])
+        XCTAssertEqual(NextendoConfig.configured(in: folder).server.api, URL(string: "https://online.example/api"))
+        try Data(#"{"relays":["relay.example"]}"#.utf8).write(to: file)
+        XCTAssertNil(P2PRelays.load(in: folder), "not an address: the public relays")
+    }
 }
