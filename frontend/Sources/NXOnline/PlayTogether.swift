@@ -71,11 +71,11 @@ package struct PlayTogetherPanel: View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Text(String(format: loc.t("nextendo.rooms.hostNote"), name)).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(loc.t("nextendo.rooms.open"), action: host)
+            Button(action: host) { LauncherHeroActionLabel(title: loc.t("nextendo.rooms.open"), symbol: "person.2.fill", loading: busy) }
                 .buttonStyle(LauncherActionButtonStyle())
                 .disabled(busy)
                 .padTarget("rooms.open", scope: "main", activate: host)
-            CardDivider().padding(.vertical, DS.Space.xs)
+            Divider().padding(.vertical, DS.Space.xs)
             Text(loc.t("nextendo.rooms.joinNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: DS.Space.s) {
@@ -85,7 +85,6 @@ package struct PlayTogetherPanel: View {
                     .disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
                     .padTarget("rooms.join", scope: "main", activate: join)
             }
-            if busy { ProgressView().controlSize(.small) }
         }
     }
 
@@ -103,7 +102,7 @@ package struct PlayTogetherPanel: View {
                 }
             }
             HStack(spacing: DS.Space.s) {
-                Button(loc.t("nextendo.rooms.play"), action: play)
+                Button(action: play) { LauncherHeroActionLabel(title: loc.t("nextendo.rooms.play"), symbol: "play.fill") }
                     .buttonStyle(LauncherActionButtonStyle())
                     .padTarget("rooms.play", scope: "main", activate: play)
                 Spacer(minLength: DS.Space.s)
