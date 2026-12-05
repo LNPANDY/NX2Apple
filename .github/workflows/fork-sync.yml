@@ -103,16 +103,18 @@ jobs:
           { echo "kind=$kind"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
           echo "$kind release of $version"
 
+      # A release is tested on exactly its tree, also when there is nothing to merge: these runs are the only tests it gets.
       - name: tests.yml and fork-checks.yml on the merge
         id: tests
-        if: steps.merge.outputs.changed == 'yes'
+        if: steps.merge.outputs.changed == 'yes' || steps.plan.outputs.kind == 'rc' || steps.plan.outputs.kind == 'final'
         env:
           UPSTREAM: ${{ steps.merge.outputs.upstream }}
           KIND: ${{ steps.plan.outputs.kind }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          branch="fork-sync/${UPSTREAM:0:12}"
           sha=$(git rev-parse HEAD)
+          branch="fork-sync/${UPSTREAM:0:12}"
+          [ -n "$UPSTREAM" ] || branch="fork-sync/release-${sha:0:12}"   # nothing merged: main as it is, for the release
           git push -f origin "HEAD:refs/heads/$branch"
           { echo "branch=$branch"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
           gh workflow run tests.yml --ref "$branch"
@@ -151,8 +153,8 @@ jobs:
               git merge --no-edit origin/main
             done
             [ "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" ]
-            git push origin --delete "$BRANCH" || true
           fi
+          [ -z "$BRANCH" ] || git push origin --delete "$BRANCH" || true
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Workflows this fork runs

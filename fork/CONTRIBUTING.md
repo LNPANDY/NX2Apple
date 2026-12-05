@@ -20,3 +20,7 @@ Pull requests are welcome. Keep one change per pull request and say why it is ne
 - Install the git hooks once with `git config core.hooksPath .githooks`, and do not skip them.
 
 Agents and other tools: follow [AGENTS.md](AGENTS.md) as well.
+
+## NX2Apple's process
+
+The rest of how work goes in (fixes, features and ideas, CI on stacks, short and plain texts, and the notes for AI agents and other tools) is NX2Apple's and holds here too: see [NX2Apple's CONTRIBUTING.md](https://github.com/LNPANDY/NX2Apple/blob/main/CONTRIBUTING.md).
