@@ -22,22 +22,24 @@ announces to the relay with a hello), so accept looks the source up and
 never waits: a connection nobody named is closed. Sources that are not
 another player on the virtual LAN are dropped. The LDN service takes its
 address, its peers and its scan broadcast from the virtual LAN in this
-mode. net_vlan.h has weak definitions that keep vlan off in every build
+mode. The relay can also send lines about the room, which a reader
+thread on the inbox prints to the game's log as "[dm] room: ...".
+net_vlan.h has weak definitions that keep vlan off in every build
 and test that does not link hle_net_vlan.c.
 
 Upstream-Status: fork-only
 Reason: NX2Apple Online: local wireless over the internet, carried by the fork's p2p relay (fork/p2p.md); general enough to offer upstream later
 Issue: Lumysia/nx2apple-online#19
 ---
- dm/host/hle_ldn.c          |  84 ++++++++-----
- dm/host/hle_net_backend.c  | 136 +++++++++++++++++++++
- dm/host/hle_net_vlan.c     | 239 +++++++++++++++++++++++++++++++++++++
+ dm/host/hle_ldn.c          |  84 +++++++-----
+ dm/host/hle_net_backend.c  | 136 +++++++++++++++++++
+ dm/host/hle_net_vlan.c     | 269 +++++++++++++++++++++++++++++++++++++
  dm/host/net_socket.h       |   6 +-
- dm/host/net_vlan.h         |  54 +++++++++
- dm/host/tests/Makefile     |  14 +++
- dm/host/tests/t_vlan.c     | 121 +++++++++++++++++++
- dm/host/tests/t_vlan_net.c | 176 +++++++++++++++++++++++++++
- 8 files changed, 799 insertions(+), 31 deletions(-)
+ dm/host/net_vlan.h         |  56 ++++++++
+ dm/host/tests/Makefile     |  14 ++
+ dm/host/tests/t_vlan.c     | 140 +++++++++++++++++++
+ dm/host/tests/t_vlan_net.c | 176 ++++++++++++++++++++++++
+ 8 files changed, 850 insertions(+), 31 deletions(-)
  create mode 100644 dm/host/hle_net_vlan.c
  create mode 100644 dm/host/net_vlan.h
  create mode 100644 dm/host/tests/t_vlan.c
@@ -587,10 +589,10 @@ index d63d2fa..6003a84 100644
          if (h && h->wifi_ipconfig && !h->wifi_ipconfig(address, mask)) return 0;
 diff --git a/dm/host/hle_net_vlan.c b/dm/host/hle_net_vlan.c
 new file mode 100644
-index 0000000..553ea18
+index 0000000..3aa1390
 --- /dev/null
 +++ b/dm/host/hle_net_vlan.c
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,269 @@
 +// DM_NETWORK=vlan (net_vlan.h): the virtual LAN's address, the relay's port, the header and the socket calls on 127.0.0.1. Named hle_* so the host Makefile picks it up.
 +#define DM_VLAN_IMPL
 +#include "net_vlan.h"
@@ -599,6 +601,7 @@ index 0000000..553ea18
 +#include <fcntl.h>
 +#include <poll.h>
 +#include <pthread.h>
++#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
 +#include <sys/socket.h>
@@ -618,6 +621,19 @@ index 0000000..553ea18
 +static unsigned g_vlan_next;
 +
 +static void vlan_hello(void);
++static void vlan_drain(void);
++
++// The inbox's own reader: the relay's lines for the log come any time, and a connection's name is ready before accept asks.
++static void *vlan_inbox_reader(void *unused) {
++    (void)unused;
++    for (;;) {
++        struct pollfd p = {.fd = g_vlan_inbox, .events = POLLIN};
++        if (poll(&p, 1, -1) < 0 && errno != EINTR) return NULL;
++        pthread_mutex_lock(&g_vlan_lock);
++        vlan_drain();
++        pthread_mutex_unlock(&g_vlan_lock);
++    }
++}
 +
 +static void vlan_read(void) {
 +    const char *ip = getenv("DM_VLAN_IP");
@@ -720,6 +736,8 @@ index 0000000..553ea18
 +        struct sockaddr_in a = dm_vlan_loopback(0);
 +        if (bind(fd, (const struct sockaddr *)&a, sizeof a) < 0 || fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) { close(fd); return; }
 +        g_vlan_inbox = fd;
++        pthread_t reader;
++        if (pthread_create(&reader, NULL, vlan_inbox_reader, NULL) == 0) pthread_detach(reader);
 +    }
 +    uint8_t header[DM_VLAN_HEADER];
 +    dm_vlan_header_write(header, DM_VLAN_HELLO, 0, 0, vlan_local_port(g_vlan_inbox));
@@ -727,23 +745,37 @@ index 0000000..553ea18
 +    (void)sendto(g_vlan_inbox, header, sizeof header, MSG_DONTWAIT, (const struct sockaddr *)&relay, sizeof relay);
 +}
 +
-+// Takes what the relay put in the inbox into g_vlan_arrivals. Called with g_vlan_lock held.
++// The relay's line for the log, printable characters only.
++static void vlan_log(const uint8_t *text, size_t len) {
++    char line[DM_VLAN_LOG_MAX + 1];
++    size_t n = len < DM_VLAN_LOG_MAX ? len : DM_VLAN_LOG_MAX;
++    for (size_t i = 0; i < n; i++) line[i] = text[i] < 0x20 || text[i] == 0x7f ? '?' : (char)text[i];
++    line[n] = 0;
++    fprintf(stderr, "[dm] room: %s\n", line);
++}
++
++// Takes what the relay put in the inbox: names of connections into g_vlan_arrivals, lines into the log. Called with g_vlan_lock held.
 +static void vlan_drain(void) {
 +    if (g_vlan_inbox < 0) return;
 +    for (;;) {
-+        uint8_t header[DM_VLAN_HEADER];
++        uint8_t message[DM_VLAN_HEADER + DM_VLAN_LOG_MAX];
++        uint8_t *header = message;
 +        struct sockaddr_in from = {0};
 +        socklen_t n = sizeof from;
-+        ssize_t got = recvfrom(g_vlan_inbox, header, sizeof header, MSG_DONTWAIT, (struct sockaddr *)&from, &n);
++        ssize_t got = recvfrom(g_vlan_inbox, message, sizeof message, MSG_DONTWAIT, (struct sockaddr *)&from, &n);
 +        if (got < 0 && errno == EINTR) continue;
 +        if (got < 0) return;
 +        int kind;
 +        uint32_t address;
 +        uint16_t port, local_port;
-+        if (got != DM_VLAN_HEADER || from.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || from.sin_port != g_vlan_relay ||
-+            dm_vlan_header_read(header, &kind, &address, &port, &local_port) || kind != DM_VLAN_CONNECT || !local_port ||
-+            !vlan_player(address))
++        if (got < DM_VLAN_HEADER || from.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || from.sin_port != g_vlan_relay ||
++            dm_vlan_header_read(header, &kind, &address, &port, &local_port))
 +            continue;
++        if (kind == DM_VLAN_LOG) {
++            vlan_log(message + DM_VLAN_HEADER, (size_t)got - DM_VLAN_HEADER);
++            continue;
++        }
++        if (got != DM_VLAN_HEADER || kind != DM_VLAN_CONNECT || !local_port || !vlan_player(address)) continue;
 +        unsigned slot = g_vlan_next++ % VLAN_ARRIVALS;
 +        g_vlan_arrivals[slot].from = local_port;
 +        g_vlan_arrivals[slot].address = address;
@@ -853,10 +885,10 @@ index defeea3..ecbb444 100644
  // Optional LAN discovery hooks registered by lan_discovery.m (or a test fixture). Points to static/process-lifetime storage, or NULL to clear.
 diff --git a/dm/host/net_vlan.h b/dm/host/net_vlan.h
 new file mode 100644
-index 0000000..1cf44fb
+index 0000000..d5293ec
 --- /dev/null
 +++ b/dm/host/net_vlan.h
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,56 @@
 +// DM_NETWORK=vlan: local wireless over a virtual LAN that a host app carries, for play over the internet.
 +// The game's sockets on the virtual LAN are real sockets on 127.0.0.1 with the same port numbers, so poll and the guest's waits work as
 +// on any socket. Everything they send to the LAN goes to the relay (DM_VLAN_RELAY, a UDP and TCP port on 127.0.0.1): a UDP datagram with
@@ -876,6 +908,8 @@ index 0000000..1cf44fb
 +    DM_VLAN_DATA = 0,      // a UDP datagram: to the relay with its destination, from the relay with its source
 +    DM_VLAN_CONNECT = 1,   // to the relay: a TCP connection from local_port is for the destination. To the inbox: one from local_port is from the source
 +    DM_VLAN_HELLO = 2,     // to the relay from the inbox: send connect messages here
++    DM_VLAN_LOG = 3,       // to the inbox: a line about the room for the game's log (text after the header, at most DM_VLAN_LOG_MAX bytes)
++    DM_VLAN_LOG_MAX = 400,
 +};
 +
 +#ifdef DM_VLAN_IMPL
@@ -935,10 +969,10 @@ index 38c4a23..c886c4f 100644
 +	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_vlan_net.c ../hle_net_backend.c ../hle_net_vlan.c ../hle_net_resolve.c
 diff --git a/dm/host/tests/t_vlan.c b/dm/host/tests/t_vlan.c
 new file mode 100644
-index 0000000..2b21731
+index 0000000..29eaee9
 --- /dev/null
 +++ b/dm/host/tests/t_vlan.c
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,140 @@
 +// DM_NETWORK=vlan (hle_net_vlan.c): the virtual LAN's address, the header, and datagrams and connections through a relay on 127.0.0.1,
 +// with this test as the relay.
 +#include "../net_vlan.h"
@@ -1056,6 +1090,25 @@ index 0000000..2b21731
 +    connect(liar, (struct sockaddr *)&gl, sizeof gl);
 +    int itself = accept(game_listener, NULL, NULL);
 +    CHECK(dm_vlan_accepted(itself, &a, &p) < 0, "a name that is this player is not taken");
++
++    // A line about the room: the inbox's reader puts it in the game's log (stderr), control characters made harmless
++    fflush(stderr);
++    char path[] = "/tmp/t_vlan_log_XXXXXX";
++    int logfd = mkstemp(path), saved = dup(2);
++    CHECK(logfd >= 0 && saved >= 0 && dup2(logfd, 2) == 2, "stderr to a file");
++    uint8_t line[DM_VLAN_HEADER + 16];
++    dm_vlan_header_write(line, DM_VLAN_LOG, 0, 0, 0);
++    memcpy(line + DM_VLAN_HEADER, "Kaito is back\x01", 14);
++    sendto(relay, line, DM_VLAN_HEADER + 14, 0, (struct sockaddr *)&box, sizeof box);
++    char logged[256] = {0};
++    for (int i = 0; i < 100 && !strstr(logged, "\n"); i++) {
++        usleep(10000);
++        pread(logfd, logged, sizeof logged - 1, 0);
++    }
++    fflush(stderr);
++    dup2(saved, 2);
++    close(saved); close(logfd); unlink(path);
++    CHECK(!strcmp(logged, "[dm] room: Kaito is back?\n"), "the line in the log");
 +
 +    printf("t_vlan: %d checks, %d failed\n", checks, failures);
 +    return failures != 0;

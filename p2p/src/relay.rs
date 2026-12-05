@@ -13,7 +13,7 @@
 //! with it otherwise: the game then sees it closed, as when a console walks out of range.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex,
@@ -23,6 +23,7 @@ use std::{
 };
 
 use bytes::Bytes;
+use futures_lite::StreamExt;
 use iroh::{
     EndpointAddr, EndpointId,
     endpoint::{Connection, ConnectionError},
@@ -42,6 +43,11 @@ const HEADER: usize = 12;
 const DATA: u8 = 0;
 const CONNECT: u8 = 1;
 const HELLO: u8 = 2;
+/// A line about the room for the game's log, after the header (net_vlan.h).
+const LOG: u8 = 3;
+const LOG_MAX: usize = 400;
+/// The lines kept for an engine that says hello later (the room opens before the game starts).
+const LOG_KEPT: usize = 64;
 /// Between players: from, to, from port, to port, then the datagram or the connection's bytes.
 const FRAME: usize = 12;
 const MAX_DATAGRAM: usize = 65535;
@@ -168,6 +174,8 @@ struct Shared {
     announcements: Notify,
     /// The engine's inbox, where a connection is named before it is made. 0 until the engine says hello.
     inbox: AtomicU16,
+    /// What happened in the room, for the game's log: names, addresses on the LAN, paths and reasons, never keys.
+    events: Mutex<VecDeque<String>>,
 }
 
 /// A room this player hosts or joined. The engine plays in it with `engine_env`.
@@ -182,6 +190,7 @@ impl Room {
     /// Opens a room on this player's node: other players join with this node's address. `name` is how they see this player.
     pub async fn host(node: Arc<Node>, name: String) -> Result<Arc<Self>, Error> {
         let room = Self::start(node.clone(), true, name).await?;
+        room.shared.say(format!("opened a room as {} ({})", room.shared.me, room.shared.name));
         let (sender, mut guests) = mpsc::channel(16);
         node.take_rooms(Some(sender));
         let shared = room.shared.clone();
@@ -207,12 +216,19 @@ impl Room {
                 shared.publish();
                 let shared = shared.clone();
                 links.spawn(async move {
-                    link(shared.clone(), address, connection).await;
+                    link(shared.clone(), address, connection.clone()).await;
                     let gone = !shared.links.lock().expect("links").contains_key(&address);
                     if gone {
-                        if let Some(guest) = shared.guests.lock().expect("guests").get_mut(&address) {
+                        let name = shared.guests.lock().expect("guests").get_mut(&address).map(|guest| {
                             guest.dropped = Some(Instant::now());
-                        }
+                            guest.name.clone()
+                        });
+                        let reason = connection.close_reason().map(|r| r.to_string()).unwrap_or_default();
+                        shared.say(format!(
+                            "{} lost the link ({reason}), keeping their place for {} s",
+                            name.unwrap_or_default(),
+                            KEEP_PLACE.as_secs()
+                        ));
                         shared.publish();
                     }
                 });
@@ -222,13 +238,16 @@ impl Room {
         tasks.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
-                let expired = {
+                let expired: Vec<String> = {
                     let mut guests = shared.guests.lock().expect("guests");
-                    let before = guests.len();
-                    guests.retain(|_, g| g.dropped.is_none_or(|at| at.elapsed() < KEEP_PLACE));
-                    guests.len() != before
+                    let gone: Vec<Ipv4Addr> =
+                        guests.iter().filter(|(_, g)| g.dropped.is_some_and(|at| at.elapsed() >= KEEP_PLACE)).map(|(a, _)| *a).collect();
+                    gone.iter().filter_map(|a| guests.remove(a)).map(|g| g.name).collect()
                 };
-                if expired {
+                for name in &expired {
+                    shared.say(format!("{name} left the room (away for {} s)", KEEP_PLACE.as_secs()));
+                }
+                if !expired.is_empty() {
                     shared.publish();
                 }
             }
@@ -243,6 +262,7 @@ impl Room {
         let connection = node.connect_room(host.clone()).await?;
         let room = Self::start(node.clone(), false, name).await?;
         let address = lan_address(&connection.remote_id());
+        room.shared.say(format!("joined the room of {address} as {} ({})", room.shared.me, room.shared.name));
         room.shared.links.lock().expect("links").insert(address, connection.clone());
         room.tasks.lock().expect("tasks").spawn(guest(room.shared.clone(), node, host, address, connection));
         Ok(room)
@@ -267,6 +287,7 @@ impl Room {
             announced: Mutex::default(),
             announcements: Notify::new(),
             inbox: AtomicU16::new(0),
+            events: Mutex::default(),
         });
         let mut tasks = JoinSet::new();
         tasks.spawn(engine_datagrams(shared.clone()));
@@ -312,6 +333,9 @@ impl Room {
     }
 
     pub fn close(&self) {
+        if !self.shared.links.lock().expect("links").is_empty() || self.shared.hosting {
+            self.shared.say(if self.shared.hosting { "closed the room".into() } else { "left the room".into() });
+        }
         if self.shared.hosting {
             self.node.take_rooms(None);
         }
@@ -329,6 +353,42 @@ impl Drop for Room {
 }
 
 impl Shared {
+    /// A line about the room for the game's log, kept for an engine that starts later.
+    fn say(&self, line: String) {
+        let mut line = line;
+        while line.len() > LOG_MAX {
+            line.pop();
+        }
+        {
+            let mut events = self.events.lock().expect("events");
+            if events.len() == LOG_KEPT {
+                events.pop_front();
+            }
+            events.push_back(line.clone());
+        }
+        self.tell_engine(&line);
+    }
+
+    fn tell_engine(&self, line: &str) {
+        let inbox = self.inbox.load(Ordering::Relaxed);
+        if inbox != 0 {
+            let mut out = header(LOG, Ipv4Addr::UNSPECIFIED, 0, 0).to_vec();
+            out.extend_from_slice(line.as_bytes());
+            let _ = self.udp.try_send_to(&out, (Ipv4Addr::LOCALHOST, inbox).into());
+        }
+    }
+
+    /// Who is at the other end of a link, for the log.
+    fn who(&self, address: Ipv4Addr) -> String {
+        if !self.hosting {
+            return "the host".into();
+        }
+        match self.guests.lock().expect("guests").get(&address) {
+            Some(guest) if !guest.name.is_empty() => format!("{} ({address})", guest.name),
+            _ => address.to_string(),
+        }
+    }
+
     /// The room as it is, at the host: the host, then the guests it has or keeps.
     fn roster(&self) -> Vec<Member> {
         let links = self.links.lock().expect("links");
@@ -365,8 +425,13 @@ impl Shared {
         match message {
             Control::Hello { name } if self.hosting => {
                 let name: String = name.trim().chars().take(32).collect();
-                if let Some(guest) = self.guests.lock().expect("guests").get_mut(&address) {
-                    guest.name = name;
+                let back = self.guests.lock().expect("guests").get_mut(&address).map(|guest| {
+                    let back = !guest.name.is_empty();
+                    guest.name = name.clone();
+                    back
+                });
+                if let Some(back) = back {
+                    self.say(format!("{name} {} ({address})", if back { "is back" } else { "joined" }));
                 }
                 self.publish();
             }
@@ -476,7 +541,13 @@ async fn engine_datagrams(shared: Arc<Shared>) {
                 shared.announced.lock().expect("announced").insert(local_port, (to, to_port));
                 shared.announcements.notify_waiters();
             }
-            HELLO => shared.inbox.store(from.port(), Ordering::Relaxed),
+            HELLO => {
+                shared.inbox.store(from.port(), Ordering::Relaxed);
+                let events: Vec<String> = shared.events.lock().expect("events").iter().cloned().collect();
+                for line in events {
+                    shared.tell_engine(&line);
+                }
+            }
             _ => {}
         }
     }
@@ -560,7 +631,19 @@ async fn link(shared: Arc<Shared>, address: Ipv4Addr, connection: Connection) {
             });
         }
     };
-    tokio::join!(datagrams, streams, connections);
+    let paths = async {
+        let mut paths = connection.paths_stream();
+        let mut last = None;
+        while let Some(list) = paths.next().await {
+            let relay = list.iter().find(|p| p.is_selected()).map(|p| p.is_relay());
+            if relay.is_some() && relay != last {
+                last = relay;
+                let how = if relay == Some(true) { "through a relay" } else { "direct" };
+                shared.say(format!("path to {}: {how}", shared.who(address)));
+            }
+        }
+    };
+    tokio::join!(datagrams, streams, connections, paths);
     let mut links = shared.links.lock().expect("links");
     if links.get(&address).is_some_and(|c| c.stable_id() == connection.stable_id()) {
         links.remove(&address);
@@ -591,11 +674,15 @@ async fn guest(shared: Arc<Shared>, node: Arc<Node>, host: EndpointAddr, address
         shared.links.lock().expect("links").insert(address, connection.clone());
         send_control(connection.clone(), &Control::Hello { name: shared.name.clone() });
         link(shared.clone(), address, connection.clone()).await;
+        let reason = connection.close_reason().map(|r| r.to_string()).unwrap_or_default();
         if on_purpose(&connection) {
+            shared.say(format!("the room ended: {reason}"));
             shared.ended.store(true, Ordering::Relaxed);
             return;
         }
+        shared.say(format!("lost the link to the host ({reason}), reconnecting"));
         let mut wait = RETRY_FIRST;
+        let lost = Instant::now();
         connection = loop {
             tokio::time::sleep(wait).await;
             match node.connect_room(host.clone()).await {
@@ -603,6 +690,7 @@ async fn guest(shared: Arc<Shared>, node: Arc<Node>, host: EndpointAddr, address
                 Err(_) => wait = (wait * 2).min(RETRY_MOST),
             }
         };
+        shared.say(format!("back in the room after {:.1} s", lost.elapsed().as_secs_f32()));
     }
 }
 
@@ -714,5 +802,47 @@ mod tests {
         host.close();
         until("the room ended", || guest.ended()).await;
         assert_eq!(seen(&guest)[0], ("Mio".into(), true, false));
+    }
+
+    /// The lines an engine's inbox hears, read until one contains `want`.
+    async fn hear(inbox: &UdpSocket, want: &str, heard: &mut Vec<String>) {
+        let mut buffer = [0; 1024];
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !heard.iter().any(|l| l.contains(want)) {
+            assert!(Instant::now() < deadline, "never heard {want:?}, only {heard:?}");
+            if let Ok(Ok((size, _))) = tokio::time::timeout(Duration::from_millis(200), inbox.recv_from(&mut buffer)).await {
+                if read_header(&buffer[..size]).map(|h| h.0) == Some(LOG) {
+                    heard.push(String::from_utf8_lossy(&buffer[HEADER..size]).into_owned());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_game_log_hears_about_the_room() {
+        let (host_node, guest_node) = (node().await, node().await);
+        let host = Room::host(host_node.clone(), "Mio".into()).await.unwrap();
+        let guest = Room::join(guest_node, host_node.addr(), "Kaito".into()).await.unwrap();
+        until("the guest joined", || seen(&host) == everyone(true)).await;
+
+        // an engine that starts after the room hears what happened before, then what happens next
+        let (at_host, at_guest) =
+            (UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap(), UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap());
+        for (inbox, room) in [(&at_host, &host), (&at_guest, &guest)] {
+            let hello = header(HELLO, Ipv4Addr::UNSPECIFIED, 0, inbox.local_addr().unwrap().port());
+            inbox.send_to(&hello, (Ipv4Addr::LOCALHOST, room.port())).await.unwrap();
+        }
+        let (mut host_lines, mut guest_lines) = (Vec::new(), Vec::new());
+        hear(&at_host, "opened a room as", &mut host_lines).await;
+        hear(&at_host, "Kaito joined", &mut host_lines).await;
+        hear(&at_guest, "joined the room of", &mut guest_lines).await;
+
+        let cut = host.shared.links.lock().unwrap().values().next().cloned().unwrap();
+        cut.close(2u32.into(), b"cut");
+        hear(&at_guest, "lost the link to the host", &mut guest_lines).await;
+        hear(&at_guest, "back in the room", &mut guest_lines).await;
+        hear(&at_host, "Kaito is back", &mut host_lines).await;
+        let all = [host_lines, guest_lines].concat();
+        assert!(all.iter().all(|l| !l.contains(&host_node.id().to_z32())), "no keys in the log: {all:?}");
     }
 }

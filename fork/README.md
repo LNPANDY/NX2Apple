@@ -12,7 +12,7 @@ python3 fork/rewrite.py check    # fails when a file still has upstream's text o
 python3 fork/rewrite.py version  # the fork's version
 ```
 
-A change to one of these values is a change to `fork/fork.json` or to a rule, followed by `apply`. Never edit the rewritten lines by hand, the next sync would put the rule's text back. `python3 -m unittest discover -s fork/tests` tests the rules and the sync.
+A change to one of these values is a change to `fork/fork.json` or to a rule, followed by `apply`. Before a change to the strings (`fork/l10n`), the rules, the patch queue or `p2p/` goes in, run `fork/precheck.sh`: the checks that run on Linux in seconds (rules, the fork's tests, the shell's string catalogs, the Qt front end's key tests, dashes and semicolons in strings, words left in English, the patch queue, the p2p crate's tests), which the macOS jobs would otherwise fail on much later. Never edit the rewritten lines by hand, the next sync would put the rule's text back. `python3 -m unittest discover -s fork/tests` tests the rules and the sync.
 
 ## The daily sync
 

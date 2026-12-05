@@ -12,6 +12,8 @@ use tokio::{
 const DATA: u8 = 0;
 const CONNECT: u8 = 1;
 const HELLO: u8 = 2;
+/// Lines about the room for the game's log, which the inbox also gets.
+const LOG: u8 = 3;
 
 fn header(kind: u8, address: Ipv4Addr, port: u16, local_port: u16) -> Vec<u8> {
     let mut out = vec![b'N', b'V', kind, 0];
@@ -113,8 +115,13 @@ async fn the_host_forwards_between_guests() {
     one.socket.send_to(&header(CONNECT, guests[1].address(), listening, from), (Ipv4Addr::LOCALHOST, guests[0].port())).await.unwrap();
     let mut out = tcp.connect((Ipv4Addr::LOCALHOST, guests[0].port()).into()).await.unwrap();
 
-    let mut notice = [0; 64];
-    let (size, relay) = timeout(Duration::from_secs(10), inbox.recv_from(&mut notice)).await.expect("a notice").unwrap();
+    let mut notice = [0; 512];
+    let (size, relay) = loop {
+        let (size, relay) = timeout(Duration::from_secs(10), inbox.recv_from(&mut notice)).await.expect("a notice").unwrap();
+        if notice[2] != LOG {
+            break (size, relay);
+        }
+    };
     assert_eq!((size, relay.port()), (12, guests[1].port()), "the room names the connection in the inbox first");
     assert_eq!(read(&notice), (CONNECT, guests[0].address(), from));
     let (mut inbound, peer) = timeout(Duration::from_secs(10), listener.accept()).await.expect("a connection").unwrap();
