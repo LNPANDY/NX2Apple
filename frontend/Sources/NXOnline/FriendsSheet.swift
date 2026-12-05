@@ -6,25 +6,25 @@ import NXModel
 import NextendoKit
 
 /// Settings > Library > Online play > Friends: the player's profile and friend code, adding a friend, the requests, the friends with
-/// what they play and their play history, the player's own recent games and the blocked players. Every change goes to Nextendo,
-/// then the lists are read again (NextendoFriends).
+/// what they play and their play history, the player's own recent games and the blocked players, of the fork's own network and of a
+/// Nextendo server while signed in (OnlineFriends).
 package struct FriendsSheet: View {
-    @ObservedObject private var friends: NextendoFriends
+    @ObservedObject private var friends: OnlineFriends
     @ObservedObject private var presence: NextendoPresenceFeed
     @EnvironmentObject private var loc: Localizer
     @State private var code = ""
     @State private var copied = false
-    @State private var open: Int?
+    @State private var open: PlayerKey?
     @State private var asking: Question?
     private let close: () -> Void
 
     /// A removal or a block waits for a yes under the friend's row.
     struct Question: Equatable {
         var action: NextendoFriendAction
-        var pid: Int
+        var key: PlayerKey
     }
 
-    package init(friends: NextendoFriends = .shared, presence: NextendoPresenceFeed = .shared, close: @escaping () -> Void) {
+    package init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared, close: @escaping () -> Void) {
         self.friends = friends
         self.presence = presence
         self.close = close
@@ -58,7 +58,7 @@ package struct FriendsSheet: View {
     private var profile: some View {
         CardGroup("") {
             HStack(spacing: DS.Space.s) {
-                FriendAvatar(url: friends.me.map(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
+                FriendAvatar(url: friends.me.flatMap(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
                              status: presence.visibility.status, size: 48)
                     .padding(.leading, DS.Space.m)
                 PlayerRow(name: friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "",
@@ -98,19 +98,19 @@ package struct FriendsSheet: View {
     }
 
     private func copyCode() {
-        guard let code = friends.me?.friendCode else { return }
+        guard !friends.invite.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(code, forType: .string)
+        NSPasteboard.general.setString(friends.invite, forType: .string)
         copied = true
     }
 
     private var addFriend: some View {
         CardGroup(loc.t("nextendo.friends.add")) {
             VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(loc.t("nextendo.friends.addNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                Text(String(format: loc.t("nextendo.friends.addNote"), friends.serverName)).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: DS.Space.s) {
-                    TextField("0000-0000-0000", text: $code).textFieldStyle(.roundedBorder).monospacedDigit().onSubmit(send)
+                    TextField("nx2a-online://friend/…", text: $code).textFieldStyle(.roundedBorder).onSubmit(send)
                         .accessibilityLabel(loc.t("nextendo.friends.code"))
                     Button(loc.t("nextendo.friends.send"), action: send)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -118,7 +118,7 @@ package struct FriendsSheet: View {
                         .launcherRowControls()
                 }
                 if let notice = friends.notice {
-                    DSRowMessageView(.warning(loc.nextendo(notice, server: friends.session.server.name)))
+                    DSRowMessageView(.warning(loc.nextendo(notice, server: friends.serverName)))
                 }
             }
             .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
@@ -127,7 +127,7 @@ package struct FriendsSheet: View {
     }
 
     private func send() {
-        Task { if await friends.sendRequest(friendCode: code) { code = "" } }
+        Task { if await friends.sendRequest(code) { code = "" } }
     }
 
     // MARK: Requests
@@ -136,9 +136,9 @@ package struct FriendsSheet: View {
         CardGroup(loc.t("nextendo.friends.requests")) {
             rows(friends.list.requests) { player in
                 Button(loc.t("nextendo.friends.decline")) { act(.decline, player) }
-                    .padTarget("friends.decline.\(player.pid)", scope: "main") { act(.decline, player) }
+                    .padTarget("friends.decline.\(player.key.tag)", scope: "main") { act(.decline, player) }
                 Button(loc.t("nextendo.friends.accept")) { act(.accept, player) }
-                    .padTarget("friends.accept.\(player.pid)", scope: "main") { act(.accept, player) }
+                    .padTarget("friends.accept.\(player.key.tag)", scope: "main") { act(.accept, player) }
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
@@ -154,32 +154,32 @@ package struct FriendsSheet: View {
 
     private var friendList: some View {
         CardGroup(loc.t("nextendo.friends.list"), footnote: friends.list.friends.isEmpty ? loc.t("nextendo.friends.none") : "") {
-            ForEach(Array(friends.list.sortedFriends.enumerated()), id: \.element.pid) { index, friend in
+            ForEach(Array(friends.list.sortedFriends.enumerated()), id: \.element.key) { index, friend in
                 if index > 0 { CardDivider() }
                 Button { toggle(friend) } label: {
-                    row(friend, detail: loc.presence(friend.presence), open: open == friend.pid) {
+                    row(friend, detail: loc.presence(friend.presence), open: open == friend.key) {
                         if friend.favorite { Image(systemName: "star.fill").foregroundStyle(DS.Color.symbolDefault) }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padTarget("friends.friend.\(friend.pid)", scope: "main") { toggle(friend) }
-                if open == friend.pid { details(friend) }
+                .padTarget("friends.friend.\(friend.key.tag)", scope: "main") { toggle(friend) }
+                if open == friend.key { details(friend) }
             }
         }
     }
 
-    private func toggle(_ friend: NextendoPlayer) {
+    private func toggle(_ friend: OnlinePlayer) {
         asking = nil
-        open = open == friend.pid ? nil : friend.pid
-        if open != nil, friends.histories[friend.pid] == nil { Task { await friends.loadHistory(of: friend) } }
+        open = open == friend.key ? nil : friend.key
+        if open != nil, friends.histories[friend.key] == nil { Task { await friends.loadHistory(of: friend) } }
     }
 
-    private func details(_ friend: NextendoPlayer) -> some View {
+    private func details(_ friend: OnlinePlayer) -> some View {
         CardDisclosureBody {
             VStack(alignment: .leading, spacing: DS.Space.s) {
                 Text(loc.t("nextendo.friends.history")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                let history = friends.histories[friend.pid] ?? []
+                let history = friends.histories[friend.key] ?? []
                 if history.isEmpty {
                     Text(loc.t("nextendo.friends.noHistory")).font(DS.Font.callout).foregroundStyle(DS.Color.textTertiary)
                 }
@@ -190,7 +190,7 @@ package struct FriendsSheet: View {
                         Text(loc.played(game)).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                     }
                 }
-                if let asking, asking.pid == friend.pid {
+                if let asking, asking.key == friend.key {
                     let blocking = asking.action == .block
                     DSRowMessageView(.warning(String(format: blocking ? loc.t("nextendo.friends.blockAsk") : loc.t("nextendo.friends.removeAsk"),
                                                      friend.displayName)))
@@ -204,8 +204,8 @@ package struct FriendsSheet: View {
                             Task { await friends.setFavorite(!friend.favorite, for: friend) }
                         }
                         Spacer(minLength: DS.Space.s)
-                        Button(loc.t("nextendo.friends.remove")) { asking = Question(action: .remove, pid: friend.pid) }
-                        Button(loc.t("nextendo.friends.block")) { asking = Question(action: .block, pid: friend.pid) }
+                        Button(loc.t("nextendo.friends.remove")) { asking = Question(action: .remove, key: friend.key) }
+                        Button(loc.t("nextendo.friends.block")) { asking = Question(action: .block, key: friend.key) }
                     }
                     .buttonStyle(LauncherSecondaryButtonStyle())
                 }
@@ -228,7 +228,7 @@ package struct FriendsSheet: View {
         CardGroup(loc.t("nextendo.friends.blocked")) {
             rows(friends.blocked) { player in
                 Button(loc.t("nextendo.friends.unblock")) { act(.unblock, player) }
-                    .padTarget("friends.unblock.\(player.pid)", scope: "main") { act(.unblock, player) }
+                    .padTarget("friends.unblock.\(player.key.tag)", scope: "main") { act(.unblock, player) }
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
@@ -237,15 +237,15 @@ package struct FriendsSheet: View {
     // MARK: Rows
 
     /// Rows with each player's friend code, or with `detail` instead.
-    private func rows<Trailing: View>(_ players: [NextendoPlayer], detail: ((NextendoPlayer) -> String)? = nil,
-                                      @ViewBuilder trailing: @escaping (NextendoPlayer) -> Trailing) -> some View {
-        ForEach(Array(players.enumerated()), id: \.element.pid) { index, player in
+    private func rows<Trailing: View>(_ players: [OnlinePlayer], detail: ((OnlinePlayer) -> String)? = nil,
+                                      @ViewBuilder trailing: @escaping (OnlinePlayer) -> Trailing) -> some View {
+        ForEach(Array(players.enumerated()), id: \.element.key) { index, player in
             if index > 0 { CardDivider() }
             row(player, detail: detail?(player) ?? player.friendCode, code: detail == nil) { trailing(player) }
         }
     }
 
-    private func row<Trailing: View>(_ player: NextendoPlayer, detail: String, code: Bool = false, open: Bool? = nil,
+    private func row<Trailing: View>(_ player: OnlinePlayer, detail: String, code: Bool = false, open: Bool? = nil,
                                      @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
         HStack(spacing: 0) {
             FriendAvatar(url: friends.avatarURL(player), name: player.displayName, color: player.color, status: player.presence.status)
@@ -254,7 +254,7 @@ package struct FriendsSheet: View {
         }
     }
 
-    private func act(_ action: NextendoFriendAction, _ player: NextendoPlayer) {
+    private func act(_ action: NextendoFriendAction, _ player: OnlinePlayer) {
         asking = nil
         if action == .remove || action == .block { open = nil }
         Task { await friends.perform(action, on: player) }

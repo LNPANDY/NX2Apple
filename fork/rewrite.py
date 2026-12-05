@@ -171,6 +171,10 @@ TESTS_NAMING_THE_REPOSITORY = [
     'tools/tests/test_release_manifest.py',
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
+P2P_STEP = '      - name: The p2p library (p2p/apple.sh)\n        run: p2p/apple.sh\n'
+# The launcher links the p2p library's framework: it goes into the bundle, where the executable looks for it.
+P2P_FRAMEWORK = ('          mkdir -p "{app}/Contents/Frameworks" && ditto {build}/release/NXP2PFFI.framework "{app}/Contents/Frameworks/NXP2PFFI.framework"'
+                 ' && install_name_tool -add_rpath @executable_path/../Frameworks "{app}/Contents/MacOS/NSPortBuilder"\n')
 SYNC_PUSH_SKIP = "    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'\n"
 QUESTIONS = """  - name: Questions and ideas
     url: {github}/discussions
@@ -281,11 +285,24 @@ def rules(fork):
           'proceed: { choice in NextendoLaunch.start(game.titleID) { online in startMacGame(game, environment: environment.merging(online) { $1 }, cloudChoice: choice) } },'),
         r('.github/workflows/build-mac-app.yml', '      # swift build -c release with the SDK on the link,',
           '      - name: Nextendo client ID\n        env:\n          NEXTENDO_CLIENT_ID: ${{ vars.NEXTENDO_CLIENT_ID }}\n        run: python3 fork/client_id.py\n\n'
+          + P2P_STEP + '\n'
           '      # swift build -c release with the SDK on the link,'),
+        r('.github/workflows/build-mac-app.yml', 'cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"\n',
+          'cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"\n' + P2P_FRAMEWORK.format(app='$APP', build='.build')),
+        r('tools/try-local', 'cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"\n',
+          'cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"\n' + P2P_FRAMEWORK.format(app='$app', build='frontend/.build').lstrip()),
+        r('tools/try-local', '\nfrontend/tools/build_launcher.sh\n', '\np2p/apple.sh\nfrontend/tools/build_launcher.sh\n'),
+        r('.github/workflows/tests.yml', "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n",
+          "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n" + P2P_STEP),
+        r('.github/workflows/tests.yml', '      - name: iOS shell package (frontend-ios, swift test)\n',
+          "      - name: The p2p library (p2p/apple.sh)\n        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n        working-directory: .\n        run: p2p/apple.sh\n"
+          '      - name: iOS shell package (frontend-ios, swift test)\n'),
         r('.github/workflows/build-mac-app.yml', 'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"',
-          'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"'),
+          'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"'
+          ' && rsync -a --exclude .build --exclude .swiftpm ../p2p/apple/ "$APP/Contents/Resources/p2p/apple/"'),
         r('tools/try-local', 'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/"',
-          'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"'),
+          'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"'
+          ' && rsync -a --exclude .build --exclude .swiftpm p2p/apple/ "$app/Contents/Resources/p2p/apple/"'),
         r('frontend-ios/Package.swift', '    ],\n    targets: [\n', '    ],\n    dependencies: [.package(path: "../nextendo")],\n    targets: [\n'),
         r('frontend-ios/Package.swift', '.target(name: "ShellUI", resources:', '.target(name: "ShellUI", dependencies: [.product(name: "NextendoKit", package: "nextendo")], resources:'),
         r('frontend-ios/Package.swift', '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers"],',
@@ -305,8 +322,8 @@ def rules(fork):
         r('.github/workflows/tests.yml', '    name: Stack (is this the tip?)\n', '    name: Stack (is this the tip?)\n' + SYNC_PUSH_SKIP),
         r('.github/workflows/build-mac-app.yml', '    name: Stack (tip, packaging)\n', '    name: Stack (tip, packaging)\n' + SYNC_PUSH_SKIP),
         # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
-        r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|\.github/workflows/tests"),
-        r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|"),
+        r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|p2p/|\.github/workflows/tests"),
+        r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|p2p/|"),
         Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
         *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
         ShellCatalog('ShellUI'),

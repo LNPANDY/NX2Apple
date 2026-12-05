@@ -57,15 +57,15 @@ final class NextendoFriendsTests: XCTestCase {
         XCTAssertNil(friends.notice)
         XCTAssertEqual(friends.me?.friendCode, "1234-5678-9012")
         XCTAssertEqual(friends.me?.presence.status, .online)
-        XCTAssertEqual(friends.list.friends.map(\.pid), [8, 9])
+        XCTAssertEqual(friends.list.friends.map(\.key), [.nextendo(8), .nextendo(9)])
         let mo = friends.list.friends[0]
-        XCTAssertEqual(mo.presence, NextendoPresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour"))
+        XCTAssertEqual(mo.presence, OnlinePresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour"))
         XCTAssertTrue(mo.favorite)
         XCTAssertNotNil(mo.since)
         XCTAssertEqual(friends.list.friends[1].displayName, "Kit")
         XCTAssertEqual(friends.list.requests.map(\.username), ["new"])
         XCTAssertEqual(friends.list.sent.map(\.username), ["asked"])
-        XCTAssertEqual(friends.blocked.map(\.pid), [12])
+        XCTAssertEqual(friends.blocked.map(\.key), [.nextendo(12)])
         XCTAssertEqual(friends.played.first?.seconds, 5400)
         XCTAssertEqual(friends.played.first?.lastPlayed, Date(timeIntervalSince1970: 1764900000))
         XCTAssertEqual(StubProtocol.seen.filter { $0.url?.path == "/api/oauth/token" }.count, 1, "the four reads share one access token")
@@ -88,14 +88,14 @@ final class NextendoFriendsTests: XCTestCase {
         XCTAssertEqual(request.map(body)?["friend_code"] as? String, "123456789012")
 
         StubProtocol.routes["POST /api/friends/remove"] = (403, "{}")
-        await friends.perform(.remove, on: NextendoPlayer(pid: 8, username: "mo"))
+        await friends.perform(.remove, on: OnlinePlayer(key: .nextendo(8), username: "mo"))
         XCTAssertEqual(friends.notice, .friendsScope)
     }
 
     func testAnActionSendsThePlayerAndReadsTheListsAgain() async {
         let session = signedIn(["POST /api/friends/accept": (200, #"{"friend":{"pid":10}}"#), "GET /api/me": (200, #"{"account":{"pid":7}}"#)])
         let friends = NextendoFriends(session: session)
-        await friends.perform(.accept, on: NextendoPlayer(pid: 10, username: "new"))
+        await friends.perform(.accept, on: OnlinePlayer(key: .nextendo(10), username: "new"))
         let accept = StubProtocol.seen.first { $0.url?.path == "/api/friends/accept" }
         XCTAssertEqual(accept.map(body)?["pid"] as? Int, 10)
         XCTAssertTrue(StubProtocol.seen.contains { $0.url?.path == "/api/me" }, "the lists are read again")
@@ -103,7 +103,7 @@ final class NextendoFriendsTests: XCTestCase {
 
     func testThePresenceNamesTheGameAndTheEmulator() async throws {
         let session = signedIn(["POST /api/presence": (200, #"{"ok":true}"#)])
-        try await session.authorized { try await session.api.publish(NextendoPresence(status: .playing, titleID: "0400C3F00006E000",
+        try await session.authorized { try await session.api.publish(OnlinePresence(status: .playing, titleID: "0400C3F00006E000",
                                                                                       detail: String(repeating: "x", count: 80)), access: $0) }
         let sent = try XCTUnwrap(StubProtocol.seen.first { $0.url?.path == "/api/presence" }.map(body))
         XCTAssertEqual(sent["status"] as? Int, 2)

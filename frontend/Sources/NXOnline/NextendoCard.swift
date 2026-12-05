@@ -16,18 +16,18 @@ package struct OnlineGame: Equatable {
     }
 }
 
-/// Settings > Library > Online play: the Nextendo account, the friends and the games that play online. Another server, or a client
+/// Settings > Library > Online play: the friends, the Nextendo account and the games that play online on its server. Another server, or a client
 /// ID of a player's own, is online-server.json's (NextendoServer).
 package struct NextendoCard: View {
     @ObservedObject private var session: NextendoSession
-    @ObservedObject private var friends: NextendoFriends
+    @ObservedObject private var friends: OnlineFriends
     @EnvironmentObject private var loc: Localizer
     @State private var enabled: Set<String>
     @State private var showsFriends = false
     private let games: [OnlineGame]
 
     /// `games`: the library's, one row per title ID, by name.
-    package init(games: [OnlineGame], session: NextendoSession = .shared, friends: NextendoFriends = .shared) {
+    package init(games: [OnlineGame], session: NextendoSession = .shared, friends: OnlineFriends = .shared) {
         self.session = session
         self.friends = friends
         _enabled = State(initialValue: session.games.enabled)
@@ -38,6 +38,11 @@ package struct NextendoCard: View {
 
     package var body: some View {
         CardGroup(loc.t("nextendo.title"), footnote: String(format: loc.t("nextendo.note"), server, server)) {
+            CardRow(loc.t("nextendo.friends.title"), detail: friendsDetail) {
+                Button(loc.t("nextendo.friends.open")) { showsFriends = true }
+                    .padTarget("nextendo.friends", scope: "main") { showsFriends = true }
+            }
+            CardDivider()
             CardRow(String(format: loc.t("nextendo.account"), server), detail: accountDetail, message: session.notice.map { .warning(loc.nextendo($0, server: server)) }) {
                 if session.busy {
                     ProgressView().controlSize(.small)
@@ -47,13 +52,6 @@ package struct NextendoCard: View {
                 } else {
                     Button(loc.t("nextendo.signIn")) { signIn() }
                         .padTarget("nextendo.signIn", scope: "main") { signIn() }
-                }
-            }
-            if session.signedIn {
-                CardDivider()
-                CardRow(loc.t("nextendo.friends.title"), detail: friendsDetail) {
-                    Button(loc.t("nextendo.friends.open")) { showsFriends = true }
-                        .padTarget("nextendo.friends", scope: "main") { showsFriends = true }
                 }
             }
             CardDivider()
@@ -150,6 +148,8 @@ extension Localizer {
         case .ownFriendCode: return t("nextendo.friends.error.ownCode")
         case .friendListFull: return t("nextendo.friends.error.full")
         case .friendsScope: return t("nextendo.friends.error.scope")
+        case .notAnInvite: return String(format: t("nextendo.friends.error.notAnInvite"), server)
+        case .unreachable: return t("nextendo.error.unreachable")
         }
     }
 }

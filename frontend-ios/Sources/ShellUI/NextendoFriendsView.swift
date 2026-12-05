@@ -2,15 +2,15 @@ import NextendoKit
 import SwiftUI
 
 /// Settings > Friends: the player's profile and friend code, adding a friend, the requests, the friends with what they play, the
-/// player's own recent games and the blocked players. Every change goes to Nextendo, then the lists are read again (NextendoFriends).
-struct NextendoFriendsView: View {
-    @ObservedObject var friends: NextendoFriends
+/// player's own recent games and the blocked players. Friends of the fork's own network, and of a Nextendo server while signed in (OnlineFriends).
+struct OnlineFriendsView: View {
+    @ObservedObject var friends: OnlineFriends
     @ObservedObject var presence: NextendoPresenceFeed
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var copied = false
 
-    init(friends: NextendoFriends = .shared, presence: NextendoPresenceFeed = .shared) {
+    init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared) {
         self.friends = friends
         self.presence = presence
     }
@@ -66,7 +66,7 @@ struct NextendoFriendsView: View {
                 Spacer()
                 Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy")) {
                     #if os(iOS)
-                    UIPasteboard.general.string = friends.me?.friendCode
+                    UIPasteboard.general.string = friends.invite
                     #endif
                     copied = true
                 }
@@ -99,10 +99,11 @@ struct NextendoFriendsView: View {
     private var addFriend: some View {
         Section {
             HStack {
-                TextField("0000-0000-0000", text: $code)
+                TextField("nx2a-online://friend/…", text: $code)
                     .autocorrectionDisabled()
                     #if os(iOS)
-                    .keyboardType(.numbersAndPunctuation)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
                     #endif
                     .onSubmit(send)
                     .accessibilityIdentifier("friends.code")
@@ -113,12 +114,12 @@ struct NextendoFriendsView: View {
         } header: {
             Text(ShellStrings.text("Add a friend"))
         } footer: {
-            Text(friends.notice.map { $0.text(server: friends.session.server.name) } ?? ShellStrings.text("Enter the friend code of the player you want to add."))
+            Text(friends.notice.map { $0.text(server: friends.serverName) } ?? ShellStrings.text("Paste the invite link a friend sent you, or their friend code on \(friends.serverName) while you are signed in."))
         }
     }
 
     private func send() {
-        Task { if await friends.sendRequest(friendCode: code) { code = "" } }
+        Task { if await friends.sendRequest(code) { code = "" } }
     }
 
     private var requests: some View {
@@ -143,7 +144,7 @@ struct NextendoFriendsView: View {
                         if friend.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
                     }
                 }
-                .accessibilityIdentifier("friends.friend.\(friend.pid)")
+                .accessibilityIdentifier("friends.friend.\(friend.key.tag)")
             }
         } header: {
             Text(ShellStrings.text("Friends"))
@@ -165,8 +166,8 @@ struct NextendoFriendsView: View {
 
 /// A friend's page: what they play, their play history and what can be done with them.
 struct NextendoFriendDetail: View {
-    let friend: NextendoPlayer
-    @ObservedObject var friends: NextendoFriends
+    let friend: OnlinePlayer
+    @ObservedObject var friends: OnlineFriends
     @Environment(\.dismiss) private var dismiss
     @State private var asking: NextendoFriendAction?
 
@@ -176,7 +177,7 @@ struct NextendoFriendDetail: View {
                 FriendLine(player: friend, detail: friend.presence.text, friends: friends)
             }
             Section(ShellStrings.text("Play history")) {
-                let history = friends.histories[friend.pid] ?? []
+                let history = friends.histories[friend.key] ?? []
                 if history.isEmpty { Text(ShellStrings.text("No games played yet")).foregroundStyle(.secondary) }
                 ForEach(history) { PlayedLine(game: $0) }
             }
@@ -212,14 +213,14 @@ struct NextendoFriendDetail: View {
 
 /// One player in a list: picture with presence, name and a line under it, and the row's buttons.
 struct FriendLine<Trailing: View>: View {
-    let player: NextendoPlayer
+    let player: OnlinePlayer
     let detail: String
     /// The detail is a friend code: it stays whole, and the name gives way.
     let code: Bool
-    let friends: NextendoFriends
+    let friends: OnlineFriends
     let trailing: Trailing
 
-    init(player: NextendoPlayer, detail: String, code: Bool = false, friends: NextendoFriends,
+    init(player: OnlinePlayer, detail: String, code: Bool = false, friends: OnlineFriends,
          @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.player = player
         self.detail = detail
@@ -246,11 +247,11 @@ struct FriendLine<Trailing: View>: View {
 
 /// A player's picture from Nextendo on their profile colour, with their initial until it loads and a dot when they are online.
 struct FriendPicture: View {
-    let player: NextendoPlayer?
-    let friends: NextendoFriends
+    let player: OnlinePlayer?
+    let friends: OnlineFriends
     let size: CGFloat
     /// The dot, the player's presence unless given.
-    var status: NextendoPresence.Status?
+    var status: OnlinePresence.Status?
 
     var body: some View {
         ZStack {
@@ -275,7 +276,7 @@ struct FriendPicture: View {
 
 /// A game of a play history: its name, how long it was played and when last.
 struct PlayedLine: View {
-    let game: NextendoPlayed
+    let game: PlayedGame
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -293,7 +294,7 @@ struct PlayedLine: View {
     }
 }
 
-extension NextendoPresence {
+extension OnlinePresence {
     /// What the player is doing, in a row's line.
     var text: String {
         switch status {
@@ -317,5 +318,5 @@ extension Color {
 
 extension NextendoPresenceFeed.Visibility {
     /// The dot the player's own picture shows for the choice: none when they appear offline.
-    var status: NextendoPresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
+    var status: OnlinePresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
 }

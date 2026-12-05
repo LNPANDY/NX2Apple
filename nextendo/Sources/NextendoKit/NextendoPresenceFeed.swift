@@ -1,7 +1,7 @@
 import Foundation
 
-/// Tells the player's friends which game they are playing while it runs: Nextendo shows a presence for 90 seconds, so it is sent
-/// again every minute, and set back to offline when the game ends. The player picks what friends see on the friends page.
+/// Tells the player's friends which game they are playing while it runs, on the fork's own network and on Nextendo while signed in:
+/// Nextendo shows a presence for 90 seconds, so it is sent again every minute, and set back to offline when the game ends. The player picks what friends see on the friends page.
 @MainActor
 public final class NextendoPresenceFeed: ObservableObject {
     /// What friends see while the player plays, the player's choice on the friends page.
@@ -26,13 +26,15 @@ public final class NextendoPresenceFeed: ObservableObject {
     }
 
     private let session: NextendoSession
+    private let p2p: P2PFriends
     private let defaults: UserDefaults
     private var feed: Task<Void, Never>?
     /// The title ID of the game the presence follows now.
     private var current: String?
 
-    public init(session: NextendoSession = .shared, defaults: UserDefaults = .standard) {
+    public init(session: NextendoSession = .shared, p2p: P2PFriends = .shared, defaults: UserDefaults = .standard) {
         self.session = session
+        self.p2p = p2p
         self.defaults = defaults
         visibility = defaults.string(forKey: Self.visibilityKey).flatMap(Visibility.init(rawValue:)) ?? .playing
     }
@@ -40,7 +42,6 @@ public final class NextendoPresenceFeed: ObservableObject {
     /// Follows `titleID` from when `running` first says the game runs (a start that fails shows nothing) until it says the game
     /// ended, checked every few seconds at first, then each time the presence is sent. The game started last replaces any other.
     public func playing(_ titleID: String, while running: @escaping @MainActor () -> Bool) {
-        guard session.signedIn else { return }
         feed?.cancel()
         current = nil
         let config = session.api.config
@@ -58,10 +59,10 @@ public final class NextendoPresenceFeed: ObservableObject {
         }
     }
 
-    func presence(_ titleID: String) -> NextendoPresence {
+    func presence(_ titleID: String) -> OnlinePresence {
         switch visibility {
-        case .playing: return NextendoPresence(status: .playing, titleID: titleID)
-        case .online: return NextendoPresence(status: .online)
+        case .playing: return OnlinePresence(status: .playing, titleID: titleID)
+        case .online: return OnlinePresence(status: .online)
         case .offline: return .offline
         }
     }
@@ -77,7 +78,9 @@ public final class NextendoPresenceFeed: ObservableObject {
         return false
     }
 
-    private func send(_ presence: NextendoPresence) async {
+    private func send(_ presence: OnlinePresence) async {
+        await p2p.share(presence)
+        guard session.signedIn else { return }
         let api = session.api
         _ = try? await session.authorized { try await api.publish(presence, access: $0) }
     }

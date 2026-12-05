@@ -9,7 +9,7 @@ struct FriendAvatar: View {
     let url: URL?
     let name: String
     let color: String?
-    var status: NextendoPresence.Status?
+    var status: OnlinePresence.Status?
     var size: CGFloat = 32
 
     var body: some View {
@@ -35,10 +35,10 @@ struct FriendAvatar: View {
 
 extension NextendoPresenceFeed.Visibility {
     /// The dot the player's own picture shows for the choice: none when they appear offline.
-    var status: NextendoPresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
+    var status: OnlinePresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
 }
 
-extension NextendoPresence.Status {
+extension OnlinePresence.Status {
     /// Playing in the success colour, online in the info colour.
     var tone: Color { self == .playing ? DS.Color.statusSuccess : DS.Color.statusInfo }
 }
@@ -53,7 +53,7 @@ extension Color {
 
 extension Localizer {
     /// What a player is doing, in a row's secondary line.
-    func presence(_ presence: NextendoPresence) -> String {
+    func presence(_ presence: OnlinePresence) -> String {
         switch presence.status {
         case .offline: return t("nextendo.friends.offline")
         case .online: return t("nextendo.friends.online")
@@ -65,7 +65,7 @@ extension Localizer {
     }
 
     /// How long a game was played and when last, in a row's secondary line.
-    func played(_ game: NextendoPlayed) -> String {
+    func played(_ game: PlayedGame) -> String {
         let locale = Locale(identifier: lang.locales.first ?? lang.code)
         var calendar = Calendar.current
         calendar.locale = locale

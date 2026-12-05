@@ -20,6 +20,10 @@ public enum NextendoNotice: Equatable, Sendable {
     case unknownFriendCode, ownFriendCode, friendListFull
     /// The session was signed in before the friends features and has not their scopes: sign in again.
     case friendsScope
+    /// What was typed to add a friend is neither an invite link nor, while signed in to a server, a friend code.
+    case notAnInvite
+    /// The fork's own network cannot be reached (no connection, or the player could not be found).
+    case unreachable
 
     init(_ error: Error) {
         switch error as? NextendoError {

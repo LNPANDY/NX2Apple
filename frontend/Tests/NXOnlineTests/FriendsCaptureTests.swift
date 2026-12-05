@@ -19,11 +19,11 @@ import NextendoKit
         if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         for lang in Lang.all {
             let loc = Localizer(lang)
-            let friends = NextendoFriends.sample()
-            let sheet = try XCTUnwrap(Self.png(FriendsSheet(friends: friends, presence: NextendoPresenceFeed(session: friends.session), close: {}),
+            let friends = OnlineFriends.sample()
+            let sheet = try XCTUnwrap(Self.png(FriendsSheet(friends: friends, presence: NextendoPresenceFeed(session: friends.nextendo.session), close: {}),
                                                loc: loc, size: Self.sheetSize), lang.code)
             XCTAssertGreaterThan(sheet.count, 10_000, "the friends sheet draws in \(lang.code)")
-            let card = try XCTUnwrap(Self.png(CardPage { NextendoCard(games: Self.games, session: friends.session, friends: friends) }, loc: loc, size: Self.cardSize), lang.code)
+            let card = try XCTUnwrap(Self.png(CardPage { NextendoCard(games: Self.games, session: friends.nextendo.session, friends: friends) }, loc: loc, size: Self.cardSize), lang.code)
             XCTAssertGreaterThan(card.count, 5_000, "the online card draws in \(lang.code)")
             if let folder {
                 try sheet.write(to: folder.appendingPathComponent("friends-sheet-\(lang.code).png"))

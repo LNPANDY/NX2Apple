@@ -109,7 +109,7 @@ jobs:
               # What the engine jobs read: engine/ is made from .upstream-ref and patches/ by tools/engine.py (dm/, scripts/ and docs/ are
               # listed in case a change reaches them), the iOS shell package, and this file. A launcher (frontend/) or Qt (frontend-qt/)
               # change alone leaves them out. Anything else (docs, .github/scripts) is no input of theirs either.
-              if echo "$files" | grep -Eq '^(dm/|scripts/|docs/|ref/|patches/|tools/|\.upstream-ref$|frontend-ios/|nextendo/|\.github/workflows/tests\.yml$|\.github/scripts/(build_gfx_tests_ci|run_host_tests_ci)\.py$)'; then
+              if echo "$files" | grep -Eq '^(dm/|scripts/|docs/|ref/|patches/|tools/|\.upstream-ref$|frontend-ios/|nextendo/|p2p/|\.github/workflows/tests\.yml$|\.github/scripts/(build_gfx_tests_ci|run_host_tests_ci)\.py$)'; then
                 engine=true
               else
                 engine=false
@@ -118,7 +118,7 @@ jobs:
               # ubuntu-latest by launcher-qt's test_localization_*.py and patch-queue's test_l10n_shell_catalogs.py / test_launcher_texts.py,
               # and top-level frontend/*.md docs), the synced engine (.upstream-ref, patches/, tools/engine.py, dm/, scripts/), and this file.
               # A Windows-only (frontend-qt/), l10n-only, or top-level frontend doc change skips the xcode-27 runner.
-              if echo "$files" | grep -v -E '^frontend/(l10n/|[^/]+\.[mM][dD]$|README[^/]*$)' | grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|dm/|scripts/|patches/|tools/engine\.py$|\.upstream-ref$|\.github/workflows/tests\.yml$|\.github/scripts/run_swift_tests_sharded\.py$)'; then
+              if echo "$files" | grep -v -E '^frontend/(l10n/|[^/]+\.[mM][dD]$|README[^/]*$)' | grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|p2p/|nextendo/|dm/|scripts/|patches/|tools/engine\.py$|\.upstream-ref$|\.github/workflows/tests\.yml$|\.github/scripts/run_swift_tests_sharded\.py$)'; then
                 launcher=true
               else
                 launcher=false
@@ -461,6 +461,8 @@ jobs:
           persist-credentials: false
       - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)
         run: python3 tools/engine.py sync
+      - name: The p2p library (p2p/apple.sh)
+        run: p2p/apple.sh
       # swift test builds the package in debug, so a pull request does not build it again. The release build (optimizer, whole-module
       # compile, the code outside #if DEBUG) runs on main and on tags. build-mac-app.yml builds the release app for a PR that changes the packaging.
       - name: Release build
@@ -558,6 +560,10 @@ jobs:
           find dm/host/gen/vpx -name '*.a' -exec touch {} +
       # The views, the host layer (catalogue from embedded frameworks, the engine launch plan, settings, bookmarks) and the
       # controller mapping, on the Mac. The language-row contract test reads the synced engine. The UI tests need a Simulator and stay local.
+      - name: The p2p library (p2p/apple.sh)
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        working-directory: .
+        run: p2p/apple.sh
       - name: iOS shell package (frontend-ios, swift test)
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         working-directory: frontend-ios

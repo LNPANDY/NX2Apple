@@ -31,14 +31,12 @@ struct NextendoAccountSection: View {
                 }
                 .labelStyle(SettingsRowLabelStyle())
             }
-            if session.signedIn {
-                Button { showsFriends = true } label: {
-                    Label(ShellStrings.text("Friends"), systemImage: "person.2").labelStyle(SettingsRowLabelStyle())
-                }
-                .accessibilityIdentifier("shellSettings.nextendo.friends")
-                .shellTarget("shs.nextendo.friends") { showsFriends = true }
-                .sheet(isPresented: $showsFriends) { NextendoFriendsView() }
+            Button { showsFriends = true } label: {
+                Label(ShellStrings.text("Friends"), systemImage: "person.2").labelStyle(SettingsRowLabelStyle())
             }
+            .accessibilityIdentifier("shellSettings.nextendo.friends")
+            .shellTarget("shs.nextendo.friends") { showsFriends = true }
+            .sheet(isPresented: $showsFriends) { NextendoFriendsView() }
         } header: {
             Text(ShellStrings.text("Online play"))
         } footer: {
@@ -111,6 +109,8 @@ extension NextendoNotice {
         case .ownFriendCode: return ShellStrings.text("This is your own friend code.")
         case .friendListFull: return ShellStrings.text("A friend list is full: 300 friends at most.")
         case .friendsScope: return ShellStrings.text("Sign out and sign in again to let the app see your friends.")
+        case .notAnInvite: return ShellStrings.text("This is not an invite link. Ask your friend for theirs, or sign in to \(server) to add them by friend code.")
+        case .unreachable: return ShellStrings.text("Other players cannot be reached right now. Check the connection.")
         }
     }
 }

@@ -18,22 +18,22 @@ public enum NextendoFriendAction: String, CaseIterable, Sendable {
 /// The account routes of the friends features, each with a website access token (NextendoSession.authorized).
 extension NextendoAPI {
     /// The signed-in player, with their presence.
-    public func me(access: String) async throws -> NextendoPlayer {
+    public func me(access: String) async throws -> OnlinePlayer {
         let j = try await call(.me, method: "GET", bearer: access)
-        guard let account = j.object("account"), var me = NextendoPlayer(account) else { throw NextendoError.badResponse }
-        me.presence = NextendoPresence(j.object("presence"))
+        guard let account = j.object("account"), var me = OnlinePlayer(account) else { throw NextendoError.badResponse }
+        me.presence = OnlinePresence(j.object("presence"))
         return me
     }
 
-    public func friends(access: String) async throws -> NextendoFriendList {
+    public func friends(access: String) async throws -> FriendList {
         let j = try await call(.friends, method: "GET", query: [URLQueryItem(name: "images", value: "0")], bearer: access)
-        return NextendoFriendList(friends: j.list("friends").compactMap(NextendoPlayer.init),
-                                  requests: j.list("requests").compactMap(NextendoPlayer.init),
-                                  sent: j.list("sent").compactMap(NextendoPlayer.init))
+        return FriendList(friends: j.list("friends").compactMap(OnlinePlayer.init),
+                                  requests: j.list("requests").compactMap(OnlinePlayer.init),
+                                  sent: j.list("sent").compactMap(OnlinePlayer.init))
     }
 
-    public func blocked(access: String) async throws -> [NextendoPlayer] {
-        try await call(.blocked, method: "GET", bearer: access).list("blocked").compactMap(NextendoPlayer.init)
+    public func blocked(access: String) async throws -> [OnlinePlayer] {
+        try await call(.blocked, method: "GET", bearer: access).list("blocked").compactMap(OnlinePlayer.init)
     }
 
     /// Asks the owner of `friendCode` to be friends (NextendoError.http 404: no such code, 400: the player's own, 409: a list is full).
@@ -50,17 +50,17 @@ extension NextendoAPI {
     }
 
     /// The play history of a friend, or the player's own when `pid` is nil.
-    public func history(of pid: Int?, access: String) async throws -> [NextendoPlayed] {
+    public func history(of pid: Int?, access: String) async throws -> [PlayedGame] {
         let j = if let pid {
             try await call(.friendHistory, method: "GET", query: [URLQueryItem(name: "pid", value: String(pid))], bearer: access)
         } else {
             try await call(.history, method: "GET", bearer: access)
         }
-        return j.list("history").compactMap(NextendoPlayed.init)
+        return j.list("history").compactMap(PlayedGame.init)
     }
 
     /// Shows the player's friends what they are doing (presence scope). Nextendo forgets it after 90 seconds.
-    public func publish(_ presence: NextendoPresence, access: String) async throws {
+    public func publish(_ presence: OnlinePresence, access: String) async throws {
         _ = try await call(.presence, json: ["status": presence.status.rawValue, "app_id": presence.titleID,
                                              "app_detail": String(presence.detail.prefix(64)), "platform": "emulator"], bearer: access)
     }

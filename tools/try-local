@@ -90,6 +90,7 @@ python3 tools/engine.py tree --out "$work/engine-tree"
 done_step
 
 step "swift build -c release (frontend/tools/build_launcher.sh, as in the workflow)"
+p2p/apple.sh
 frontend/tools/build_launcher.sh
 done_step
 
@@ -133,13 +134,14 @@ done_step
 step "assemble the bundle (mirrors the step 'Assemble the bundle' of build-mac-app.yml)"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"
+mkdir -p "$app/Contents/Frameworks" && ditto frontend/.build/release/NXP2PFFI.framework "$app/Contents/Frameworks/NXP2PFFI.framework" && install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/NSPortBuilder"
 if [ "$have_icon" = 1 ]; then cp "$icon_cache/Assets.car" "$icon_cache/AppIcon.icns" "$app/Contents/Resources/"; fi
 ditto "$tools_cache/res/tools" "$app/Contents/Resources/tools"
 ditto "$tools_cache/res/python" "$app/Contents/Resources/python"
 python3 frontend/tools/nxbuild.py fetch "$app/Contents/Resources" "$work/nxbuild"   # nxkit (Beta), nxb and nxkit-host of the pinned release (#1460)
 ditto "$work/engine-tree" "$app/Contents/Resources/engine"
 frontend/tools/sign_engine_tree.sh "$app/Contents/Resources/engine" "$work/engine-tree"
-rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"
+rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/" && rsync -a --exclude .build --exclude .swiftpm p2p/apple/ "$app/Contents/Resources/p2p/apple/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"
 rsync -a frontend/l10n/ "$app/Contents/Resources/l10n/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a player is doing, as their friends see it.
-public struct NextendoPresence: Equatable, Sendable {
+public struct OnlinePresence: Equatable, Sendable {
     public enum Status: Int, Sendable {
         case offline = 0, online = 1, playing = 2
     }
@@ -21,7 +21,7 @@ public struct NextendoPresence: Equatable, Sendable {
         self.detail = detail
     }
 
-    public static let offline = NextendoPresence(status: .offline)
+    public static let offline = OnlinePresence(status: .offline)
 
     init(_ json: NextendoJSON?) {
         guard let json else { self = .offline; return }
@@ -31,22 +31,44 @@ public struct NextendoPresence: Equatable, Sendable {
     }
 }
 
-/// A Nextendo player: the signed-in one, a friend, someone who asked or was asked to be one, or a blocked player.
-public struct NextendoPlayer: Identifiable, Equatable, Sendable {
-    public var pid: Int
+/// Who a player is: an account on a Nextendo server, or a key of the fork's own network.
+public enum PlayerKey: Hashable, Sendable {
+    case nextendo(Int)
+    case p2p(String)
+
+    public var nextendo: Int? {
+        if case .nextendo(let pid) = self { pid } else { nil }
+    }
+
+    public var p2p: String? {
+        if case .p2p(let id) = self { id } else { nil }
+    }
+
+    /// A name for the player in identifiers: controller targets, accessibility.
+    public var tag: String {
+        switch self {
+        case .nextendo(let pid): "n\(pid)"
+        case .p2p(let id): "p\(id)"
+        }
+    }
+}
+
+/// A player: the one using the app, a friend, someone who asked or was asked to be one, or a blocked player.
+public struct OnlinePlayer: Identifiable, Equatable, Sendable {
+    public var key: PlayerKey
     public var username: String
     /// The display name, empty when the player has not set one.
     public var name: String
     public var friendCode: String
     /// The profile's colour (#RRGGBB), behind the avatar.
     public var color: String?
-    public var presence: NextendoPresence
+    public var presence: OnlinePresence
     public var favorite: Bool
     public var since: Date?
 
-    public init(pid: Int, username: String, name: String = "", friendCode: String = "", color: String? = nil,
-                presence: NextendoPresence = .offline, favorite: Bool = false, since: Date? = nil) {
-        self.pid = pid
+    public init(key: PlayerKey, username: String, name: String = "", friendCode: String = "", color: String? = nil,
+                presence: OnlinePresence = .offline, favorite: Bool = false, since: Date? = nil) {
+        self.key = key
         self.username = username
         self.name = name
         self.friendCode = friendCode
@@ -56,31 +78,32 @@ public struct NextendoPlayer: Identifiable, Equatable, Sendable {
         self.since = since
     }
 
-    public var id: Int { pid }
+    public var id: PlayerKey { key }
     public var displayName: String { name.isEmpty ? username : name }
 
     init?(_ json: NextendoJSON) {
         guard let pid = json.int("pid") else { return nil }
-        self.init(pid: pid, username: json.string("username") ?? "", name: json.string("name") ?? json.string("display_name") ?? "",
-                  friendCode: json.string("friend_code") ?? "", color: json.string("color"), presence: NextendoPresence(json.object("presence")),
+        self.init(key: .nextendo(pid), username: json.string("username") ?? "",
+                  name: json.string("name") ?? json.string("display_name") ?? "", friendCode: json.string("friend_code") ?? "",
+                  color: json.string("color"), presence: OnlinePresence(json.object("presence")),
                   favorite: json.bool("favorite") ?? false, since: json.date("since"))
     }
 }
 
 /// The friends, the requests the player has received and the ones they have sent.
-public struct NextendoFriendList: Equatable, Sendable {
-    public var friends: [NextendoPlayer]
-    public var requests: [NextendoPlayer]
-    public var sent: [NextendoPlayer]
+public struct FriendList: Equatable, Sendable {
+    public var friends: [OnlinePlayer]
+    public var requests: [OnlinePlayer]
+    public var sent: [OnlinePlayer]
 
-    public init(friends: [NextendoPlayer] = [], requests: [NextendoPlayer] = [], sent: [NextendoPlayer] = []) {
+    public init(friends: [OnlinePlayer] = [], requests: [OnlinePlayer] = [], sent: [OnlinePlayer] = []) {
         self.friends = friends
         self.requests = requests
         self.sent = sent
     }
 
     /// Favourites first, then who is playing, who is online and who is not, each by name.
-    public var sortedFriends: [NextendoPlayer] {
+    public var sortedFriends: [OnlinePlayer] {
         friends.sorted {
             if $0.favorite != $1.favorite { return $0.favorite }
             if $0.presence.status != $1.presence.status { return $0.presence.status.rawValue > $1.presence.status.rawValue }
@@ -90,7 +113,7 @@ public struct NextendoFriendList: Equatable, Sendable {
 }
 
 /// A game in a play history.
-public struct NextendoPlayed: Identifiable, Equatable, Sendable {
+public struct PlayedGame: Identifiable, Equatable, Sendable {
     public var titleID: String
     public var name: String
     public var icon: URL?

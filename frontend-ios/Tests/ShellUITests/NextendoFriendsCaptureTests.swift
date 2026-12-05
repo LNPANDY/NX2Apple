@@ -12,8 +12,8 @@ import XCTest
         let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
         let language = Locale.current.language.languageCode?.identifier ?? "en"
         for (device, size) in [("iphone", CGSize(width: 402, height: 874)), ("ipad-sheet", CGSize(width: 704, height: 1000))] {
-            let friends = NextendoFriends.sample()
-            let host = UIHostingController(rootView: NextendoFriendsView(friends: friends, presence: NextendoPresenceFeed(session: friends.session)))
+            let friends = OnlineFriends.sample()
+            let host = UIHostingController(rootView: NextendoFriendsView(friends: friends, presence: NextendoPresenceFeed(session: friends.nextendo.session)))
             let window = UIWindow(frame: CGRect(origin: .zero, size: size))
             window.rootViewController = host
             window.isHidden = false

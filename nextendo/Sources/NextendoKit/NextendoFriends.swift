@@ -7,12 +7,12 @@ import Foundation
 public final class NextendoFriends: ObservableObject {
     public static let shared = NextendoFriends()
 
-    @Published public private(set) var me: NextendoPlayer?
-    @Published public private(set) var list = NextendoFriendList()
-    @Published public private(set) var blocked: [NextendoPlayer] = []
-    @Published public private(set) var played: [NextendoPlayed] = []
+    @Published public private(set) var me: OnlinePlayer?
+    @Published public private(set) var list = FriendList()
+    @Published public private(set) var blocked: [OnlinePlayer] = []
+    @Published public private(set) var played: [PlayedGame] = []
     /// The play histories of friends, read when one is opened.
-    @Published public private(set) var histories: [Int: [NextendoPlayed]] = [:]
+    @Published public private(set) var histories: [Int: [PlayedGame]] = [:]
     @Published public private(set) var loading = false
     @Published public var notice: NextendoNotice?
 
@@ -32,9 +32,9 @@ public final class NextendoFriends: ObservableObject {
     }
 
     /// A store that shows `me` and its lists as they are, for the design gallery and the captures.
-    public convenience init(showing me: NextendoPlayer, list: NextendoFriendList, blocked: [NextendoPlayer] = [],
-                            played: [NextendoPlayed] = [], histories: [Int: [NextendoPlayed]] = [:]) {
-        self.init(session: NextendoSession(showing: NextendoAccount(name: me.username, pid: String(me.pid))), live: false)
+    public convenience init(showing me: OnlinePlayer, list: FriendList, blocked: [OnlinePlayer] = [],
+                            played: [PlayedGame] = [], histories: [Int: [PlayedGame]] = [:]) {
+        self.init(session: NextendoSession(showing: NextendoAccount(name: me.username, pid: String(me.key.nextendo ?? 0))), live: false)
         self.me = me
         self.list = list
         self.blocked = blocked
@@ -42,7 +42,7 @@ public final class NextendoFriends: ObservableObject {
         self.histories = histories
     }
 
-    public func avatarURL(_ player: NextendoPlayer) -> URL { session.api.avatarURL(pid: player.pid) }
+    public func avatarURL(_ player: OnlinePlayer) -> URL { session.api.avatarURL(pid: player.key.nextendo ?? 0) }
 
     public func reload() async {
         guard live, session.signedIn, !loading else { return }
@@ -69,16 +69,19 @@ public final class NextendoFriends: ObservableObject {
         return await change(sendingRequest: true) { try await self.session.api.sendRequest(friendCode: digits, access: $0) }
     }
 
-    public func perform(_ action: NextendoFriendAction, on player: NextendoPlayer) async {
-        await change { try await self.session.api.perform(action, pid: player.pid, access: $0) }
+    public func perform(_ action: NextendoFriendAction, on player: OnlinePlayer) async {
+        guard let pid = player.key.nextendo else { return }
+        await change { try await self.session.api.perform(action, pid: pid, access: $0) }
     }
 
-    public func setFavorite(_ favorite: Bool, for player: NextendoPlayer) async {
-        await change { try await self.session.api.setFavorite(favorite, pid: player.pid, access: $0) }
+    public func setFavorite(_ favorite: Bool, for player: OnlinePlayer) async {
+        guard let pid = player.key.nextendo else { return }
+        await change { try await self.session.api.setFavorite(favorite, pid: pid, access: $0) }
     }
 
-    public func loadHistory(of player: NextendoPlayer) async {
-        await run { self.histories[player.pid] = try await self.session.authorized { try await self.session.api.history(of: player.pid, access: $0) } }
+    public func loadHistory(of player: OnlinePlayer) async {
+        guard let pid = player.key.nextendo else { return }
+        await run { self.histories[pid] = try await self.session.authorized { try await self.session.api.history(of: pid, access: $0) } }
     }
 
     @discardableResult
@@ -103,7 +106,7 @@ public final class NextendoFriends: ObservableObject {
 
     private func clear() {
         me = nil
-        list = NextendoFriendList()
+        list = FriendList()
         blocked = []
         played = []
         histories = [:]

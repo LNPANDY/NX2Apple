@@ -13889,70 +13889,6 @@
         }
       }
     },
-    "Enter the friend code of the player you want to add.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib den Freundescode der Person ein, die du hinzufügen möchtest."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the friend code of the player you want to add."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe el código de amigo del jugador que quieres añadir."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisis le code ami du joueur à ajouter."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci il codice amico del giocatore da aggiungere."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "追加したいプレイヤーのフレンドコードを入力してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "추가할 플레이어의 친구 코드를 입력하세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Digite o código de amigo do jogador que você quer adicionar."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ange vänkoden för spelaren du vill lägga till."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入想添加的玩家的好友码。"
-          }
-        }
-      }
-    },
     "Enter the password for %@. Leave it blank if the certificate has no password.": {
       "localizations": {
         "de": {
@@ -29377,6 +29313,70 @@
         }
       }
     },
+    "Other players cannot be reached right now. Check the connection.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Spieler sind gerade nicht erreichbar. Prüf die Verbindung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other players cannot be reached right now. Check the connection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora mismo no se puede contactar con otros jugadores. Revisa la conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les autres joueurs sont injoignables pour le moment. Vérifie la connexion."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al momento non si riesce a raggiungere gli altri giocatori. Controlla la connessione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今はほかのプレイヤーにつながりません。接続を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 다른 플레이어와 연결할 수 없습니다. 연결을 확인하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não dá para alcançar outros jogadores agora. Verifique a conexão."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andra spelare går inte att nå just nu. Kontrollera anslutningen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时连不上其他玩家，请检查网络。"
+          }
+        }
+      }
+    },
     "Over the picture": {
       "localizations": {
         "de": {
@@ -29437,6 +29437,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "叠在画面上"
+          }
+        }
+      }
+    },
+    "Paste the invite link a friend sent you, or their friend code on %@ while you are signed in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge den Einladungslink ein, den dir jemand geschickt hat, oder angemeldet bei %@ dessen Freundescode."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the invite link a friend sent you, or their friend code on %@ while you are signed in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega el enlace de invitación que te envió tu amigo, o su código de amigo en %@ si has iniciado sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colle le lien d'invitation qu'un ami t'a envoyé, ou son code ami sur %@ si tu es connecté."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incolla il link d'invito che ti ha mandato un amico, oppure il suo codice amico su %@ se hai effettuato l'accesso."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレンドから届いた招待リンクを貼り付けてください。%@ にサインイン中ならフレンドコードでも追加できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "친구가 보낸 초대 링크를 붙여 넣으세요. %@에 로그인했다면 친구 코드로도 추가할 수 있어요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cole o link de convite que seu amigo enviou, ou o código de amigo dele no %@ se você estiver conectado."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klistra in inbjudningslänken du fått av en vän, eller vännens vänkod på %@ när du är inloggad."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴好友发给你的邀请链接；登录 %@ 后也可以输入对方的好友码。"
           }
         }
       }
@@ -42941,6 +43005,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法打开这张图片，请更换其他照片。"
+          }
+        }
+      }
+    },
+    "This is not an invite link. Ask your friend for theirs, or sign in to %@ to add them by friend code.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist kein Einladungslink. Frag nach dem Link oder melde dich bei %@ an, um per Freundescode hinzuzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not an invite link. Ask your friend for theirs, or sign in to %@ to add them by friend code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto no es un enlace de invitación. Pídele el suyo a tu amigo o inicia sesión en %@ para añadirlo con su código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce n'est pas un lien d'invitation. Demande le sien à ton ami, ou connecte-toi à %@ pour l'ajouter avec son code ami."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo non è un link d'invito. Chiedi il suo al tuo amico, oppure accedi a %@ per aggiungerlo con il codice amico."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは招待リンクではありません。フレンドにリンクをもらうか、%@ にサインインしてフレンドコードで追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초대 링크가 아닙니다. 친구에게 링크를 받거나 %@에 로그인해 친구 코드로 추가하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isto não é um link de convite. Peça o link ao seu amigo ou entre no %@ para adicioná-lo pelo código de amigo."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det här är ingen inbjudningslänk. Be din vän om länken eller logga in på %@ för att lägga till med vänkod."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是邀请链接。请向好友要他们的邀请链接，或登录 %@ 后用好友码添加。"
           }
         }
       }
