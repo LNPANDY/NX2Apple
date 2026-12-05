@@ -181,7 +181,7 @@ def find_issue(repo):
 
 def cmd_issue(args):
     repo = fork()['repository']
-    body = issue_body(Path(args[1]).read_text(encoding='utf-8'))
+    body = issue_body(Path(args[0]).read_text(encoding='utf-8'))
     n = find_issue(repo)
     if n:
         gh('issue', 'comment', n, '-R', repo, '--body', body)

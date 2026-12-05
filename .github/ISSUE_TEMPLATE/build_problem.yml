@@ -8,6 +8,16 @@ body:
         **Do not report failures inside the nxnative build tools here** (`nx_extract`, code rewrite or `Pipeline`, `dmsh` shader capture / split / translation, or unsupported games). Those tools live in https://github.com/seedds/nxnative and cannot be fixed in this repository. Report them at https://github.com/seedds/nxnative/issues instead, as well as any game that builds and then crashes, freezes or looks wrong.
         **Never attach game files, keys, title keys or anything extracted from a game.** Logs and screenshots are fine.
   - type: dropdown
+    id: upstream
+    attributes:
+      label: Does it happen in plain NX2Apple too?
+      description: NX2Apple Online is NX2Apple with online play. A problem plain NX2Apple has too is fixed there, report it at https://github.com/LNPANDY/NX2Apple/issues.
+      options:
+        - Only in NX2Apple Online
+        - I have not tried plain NX2Apple
+    validations:
+      required: true
+  - type: dropdown
     id: step
     attributes:
       label: Which step failed

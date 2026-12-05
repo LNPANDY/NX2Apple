@@ -1,0 +1,57 @@
+name: Online play, friends or multiplayer
+description: A problem with what NX2Apple Online adds, signing in to the online server, playing a game online, the friends page, or local wireless play
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for what this fork adds to NX2Apple. A problem with the launcher itself that plain NX2Apple has too belongs to [NX2Apple](https://github.com/LNPANDY/NX2Apple/issues), and a game that crashes, freezes or looks wrong once it runs belongs to [nxnative](https://github.com/seedds/nxnative/issues).
+        A problem with your Nextendo account (e-mail check, Discord link, a ban) is for [Nextendo's community](https://discord.gg/XPfeCMwnzQ).
+        Never attach keys, game files or anything extracted from a game. The app's logs never hold your sign-in tokens, they are fine to attach.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Signing in
+        - Playing a game online
+        - The friends page or what friends see
+        - Local wireless play
+        - Another server (online-server.json)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The steps and what you saw, with the message the app or the game showed (a screenshot helps).
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game and its version
+      placeholder: Mario Kart World 1.8.0
+  - type: input
+    id: version
+    attributes:
+      label: NX2Apple Online version
+      description: The release you installed.
+      placeholder: v1.5.4.1
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: On
+      options:
+        - Mac
+        - iPhone
+        - iPad
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The game's log from the launcher (Mac) or from the app's folder in the Files app (iPhone and iPad).
+      render: text

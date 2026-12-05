@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -118,6 +119,34 @@ class Releases(unittest.TestCase):
     def test_the_next_candidate_counts_up(self):
         self.assertEqual(sync.next_rc('1.5.4.1', []), 'v1.5.4.1-rc1')
         self.assertEqual(sync.next_rc('1.5.4.1', ['v1.5.4.1-rc1', 'v1.5.4.1-rc3', 'v1.5.4-rc9', 'v1.5.4.10-rc7']), 'v1.5.4.1-rc4')
+
+
+class Issue(unittest.TestCase):
+    def run_issue(self, open_issues):
+        calls = []
+
+        def gh(*args, check=True):
+            calls.append(args)
+            out = json.dumps(open_issues) if args[:2] == ('issue', 'list') else ''
+            return subprocess.CompletedProcess(args, 0, out, '')
+
+        real, sync.gh = sync.gh, gh
+        self.addCleanup(setattr, sync, 'gh', real)
+        with tempfile.TemporaryDirectory() as tmp:
+            body = Path(tmp, 'issue.md')
+            body.write_text('The fork sync stopped.\n', encoding='utf-8')
+            with unittest.mock.patch('sys.stdout'):
+                self.assertEqual(sync.main(['issue', str(body)]), 0)
+        return calls[-1]
+
+    def test_a_failed_sync_opens_the_issue(self):
+        call = self.run_issue([])
+        self.assertEqual(call[:2], ('issue', 'create'))
+        self.assertIn('The fork sync stopped.', call[call.index('--body') + 1])
+
+    def test_a_second_failure_comments_on_the_open_issue(self):
+        call = self.run_issue([{'number': 7, 'title': sync.ISSUE_TITLE}])
+        self.assertEqual(call[:3], ('issue', 'comment', '7'))
 
 
 class Merge(unittest.TestCase):

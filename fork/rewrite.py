@@ -172,6 +172,28 @@ TESTS_NAMING_THE_REPOSITORY = [
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
 SYNC_PUSH_SKIP = "    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'\n"
+QUESTIONS = """  - name: Questions and ideas
+    url: {github}/discussions
+    about: Ask how something works in Q&A, or suggest and talk over an idea in Ideas. Bugs stay as issues, with the forms here.
+"""
+FORK_QUESTIONS = """  - name: Questions about online play and Nextendo accounts
+    url: https://discord.gg/XPfeCMwnzQ
+    about: Nextendo Network's community answers questions about accounts, servers and the games that play online.
+  - name: Questions and ideas about NX2Apple
+    url: {github}/discussions
+    about: NX2Apple's discussions, for how the launcher works and ideas for it. This fork has no discussions of its own.
+"""
+ALSO_UPSTREAM = """  - type: dropdown
+    id: upstream
+    attributes:
+      label: Does it happen in plain NX2Apple too?
+      description: NX2Apple Online is NX2Apple with online play. A problem plain NX2Apple has too is fixed there, report it at {github}/issues.
+      options:
+        - Only in NX2Apple Online
+        - I have not tried plain NX2Apple
+    validations:
+      required: true
+"""
 AGENTS_FIRST = '\n\n- **Install the git hooks first.**'
 AGENTS_FORK = ('- **This repository is a fork.** It is {repo}, NX2Apple ({upstream}) with online play. Read [fork/README.md](fork/README.md) '
                'first. A change to a line of a file upstream owns is a rule in `fork/rewrite.py`, never a hand edit. The `Fork sync` workflow '
@@ -219,6 +241,10 @@ def rules(fork):
         r('tools/release_manifest.py', f"GITHUB_REPO = '{upstream}'", f"GITHUB_REPO = '{repo}'"),
         r('tools/release_notes.py', f"DEFAULT_REPO = '{upstream}'", f"DEFAULT_REPO = '{repo}'"),
         r('.github/ISSUE_TEMPLATE/config.yml', f'url: {github}#readme', f'url: {ours}#readme'),
+        # the issue forms: questions go where they are answered, a launcher problem plain NX2Apple has too goes upstream
+        r('.github/ISSUE_TEMPLATE/config.yml', QUESTIONS.format(github=github), FORK_QUESTIONS.format(github=github)),
+        *[r(f'.github/ISSUE_TEMPLATE/{form}', f'  - type: dropdown\n    id: {first}\n', ALSO_UPSTREAM.format(github=github) + f'  - type: dropdown\n    id: {first}\n')
+          for form, first in (('launcher.yml', 'kind'), ('build_problem.yml', 'step'))],
         *[r(path, github, ours, every=True) for path in TESTS_NAMING_THE_REPOSITORY],
         r('AGENTS.md', AGENTS_FIRST, '\n\n' + AGENTS_FORK.format(repo=repo, upstream=upstream) + AGENTS_FIRST.lstrip('\n')),
         # online play: NextendoKit in both apps, the Mac launcher's card and Play, the iPhone shell's sections and launch
