@@ -65,7 +65,7 @@ import XCTest
             Section { RoomControls(titleID: "0400C3F00006E000", name: "Mario Kart World", play: {}, p2p: p2p) } header: {
                 Text(ShellStrings.text("Play together"))
             } footer: {
-                Text(ShellStrings.text("Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list."))
+                RoomFooter(titleID: "0400C3F00006E000", p2p: p2p)
             }
         }
     }

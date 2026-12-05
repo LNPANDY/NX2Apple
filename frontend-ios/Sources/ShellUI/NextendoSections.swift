@@ -80,11 +80,25 @@ struct NextendoGameSection: View {
         .shellTarget("set.nextendo.online") { on.toggle(); NextendoSession.shared.games.set(titleID, on) }
         .onAppear { on = NextendoSession.shared.games.isEnabled(titleID) }
         if native {
-            Section { RoomControls(titleID: titleID, name: name, play: play) } header: { Text(ShellStrings.text("Play together")) } footer: { Text(ShellStrings.text("Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list.")) }
+            Section { RoomControls(titleID: titleID, name: name, play: play) } header: { Text(ShellStrings.text("Play together")) } footer: { RoomFooter(titleID: titleID) }
             Section { toggle } header: { Text(verbatim: NextendoSession.shared.server.name) } footer: { Text(ShellStrings.text("A game plays online only when it is on here. Its other settings stay as they are.")) }
         } else {
             SettingsGroup(title: ShellStrings.text("Play together")) { RoomControls(titleID: titleID, name: name, play: play) }
             SettingsGroup(title: NextendoSession.shared.server.name) { toggle }
+        }
+    }
+}
+
+/// One line under Play together: how to start, or how friends come in once the room is open.
+struct RoomFooter: View {
+    let titleID: String
+    @ObservedObject var p2p: P2PFriends = .shared
+
+    var body: some View {
+        if let room = p2p.room, room.titleID == titleID.uppercased(), room.hosting {
+            Text(ShellStrings.text("Friends tap the link, or Join on your row in their friends list."))
+        } else {
+            Text(ShellStrings.text("Open a room and send the link: friends tap it to play with you."))
         }
     }
 }
@@ -102,20 +116,30 @@ struct RoomControls: View {
 
     var body: some View {
         if let room = p2p.room, room.titleID == titleID.uppercased() {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text(ShellStrings.text("\(String(room.players)) other players connected")).font(.footnote).foregroundStyle(.secondary)
-                if room.hosting { Text(verbatim: room.code).font(.body.monospaced()) }
-                HStack {
-                    if room.hosting {
+                if room.hosting {
+                    Text(verbatim: room.code).font(.body.monospaced())
+                    HStack {
+                        if let url = URL(string: room.link) {
+                            ShareLink(item: url) { Label(ShellStrings.text("Share link"), systemImage: "square.and.arrow.up") }
+                                .buttonStyle(.borderedProminent).accessibilityIdentifier("room.share")
+                        }
                         Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy link")) { copy(room) }
                             .buttonStyle(.bordered).accessibilityIdentifier("room.copy")
                     }
+                }
+                HStack {
+                    if let play {
+                        Button(ShellStrings.text("Play"), action: play).buttonStyle(.bordered).accessibilityIdentifier("room.play")
+                    }
+                    Spacer()
                     Button(room.hosting ? ShellStrings.text("Close room") : ShellStrings.text("Leave room"), role: .destructive) { p2p.leaveRoom() }
                         .buttonStyle(.bordered).accessibilityIdentifier("room.leave")
                 }
             }
         } else {
-            Button(ShellStrings.text("Open a room and play"), action: open).disabled(busy).accessibilityIdentifier("room.open")
+            Button(ShellStrings.text("Open a room"), action: open).disabled(busy).accessibilityIdentifier("room.open")
             HStack {
                 TextField(ShellStrings.text("Paste a room link or code"), text: $link).onSubmit(join).accessibilityIdentifier("room.link")
                 Button(ShellStrings.text("Join and play"), action: join).disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -130,10 +154,7 @@ struct RoomControls: View {
     private func open() {
         busy = true
         Task {
-            if await p2p.hostRoom(titleID: titleID, game: name), let room = p2p.room {
-                copy(room)
-                play?()
-            }
+            _ = await p2p.hostRoom(titleID: titleID, game: name)   // then Share: on a phone the link goes out through a message
             busy = false
         }
     }

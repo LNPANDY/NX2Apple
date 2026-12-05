@@ -86,13 +86,26 @@ struct PlayerRow<Trailing: View>: View {
     let detail: String
     var code = false
     var open: Bool?
+    /// Set for the player's own row: the name is a button that edits it.
+    var rename: (() -> Void)?
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: DS.Space.s) {
             VStack(alignment: .leading, spacing: DS.Space.xxs) {
                 HStack(spacing: DS.Space.xs) {
-                    Text(name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
+                    if let rename {
+                        Button(action: rename) {
+                            HStack(spacing: DS.Space.xxs) {
+                                Text(name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
+                                Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.Color.textSecondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
+                    }
                     if let open {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(DS.Color.textSecondary)
                             .rotationEffect(.degrees(open ? 90 : 0))

@@ -8,8 +8,8 @@ struct OnlineFriendsView: View {
     @ObservedObject var presence: NextendoPresenceFeed
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
-    @State private var copied = false
     @State private var nameDraft = ""
+    @State private var renaming = false
 
     init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared) {
         self.friends = friends
@@ -58,24 +58,30 @@ struct OnlineFriendsView: View {
             HStack(spacing: 12) {
                 FriendPicture(player: friends.me, friends: friends, size: 52, status: presence.visibility.status)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(friends.me?.displayName ?? "").font(.headline)
+                    if friends.p2p.needsName {
+                        Text(friends.me?.displayName ?? "").font(.headline)
+                    } else {
+                        Button { nameDraft = friends.p2p.name; renaming = true } label: {
+                            HStack(spacing: 4) {
+                                Text(friends.me?.displayName ?? "").font(.headline).foregroundStyle(.primary)
+                                Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.borderless).accessibilityIdentifier("friends.rename")
+                    }
                     if let code = friends.me?.friendCode {
                         Text(verbatim: "\(ShellStrings.text("Friend code")) \(code)").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                             .lineLimit(1).fixedSize(horizontal: true, vertical: false).textSelection(.enabled)
                     }
                 }
                 Spacer()
-                Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy invite link")) {
-                    #if os(iOS)
-                    UIPasteboard.general.string = friends.invite
-                    #endif
-                    copied = true
+                if let invite = URL(string: friends.invite), !friends.invite.isEmpty {
+                    ShareLink(item: invite) { Text(ShellStrings.text("Share invite link")) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("friends.share")
                 }
-                .buttonStyle(.bordered)
-                .disabled(friends.me == nil)
-                .accessibilityIdentifier("friends.copy")
             }
-            nameRow
+            if friends.p2p.needsName || renaming { nameRow }
             Picker(ShellStrings.text("What friends see"), selection: $presence.visibility) {
                 Text(ShellStrings.text("My game")).tag(NextendoPresenceFeed.Visibility.playing)
                 Text(ShellStrings.text("Online only")).tag(NextendoPresenceFeed.Visibility.online)
@@ -116,6 +122,7 @@ struct OnlineFriendsView: View {
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         friends.p2p.name = draft.isEmpty ? friends.p2p.suggestedName : draft
         nameDraft = friends.p2p.name
+        renaming = false
     }
 
     private var visibilityNote: String {

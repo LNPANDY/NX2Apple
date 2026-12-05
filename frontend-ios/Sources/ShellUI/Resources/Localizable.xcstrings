@@ -16833,6 +16833,70 @@
         }
       }
     },
+    "Friends tap the link, or Join on your row in their friends list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freunde tippen auf den Link oder auf Beitreten in deiner Zeile ihrer Freundesliste."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Friends tap the link, or Join on your row in their friends list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus amigos tocan el enlace, o Unirse en tu fila de su lista de amigos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes amis touchent le lien, ou Rejoindre sur ta ligne dans leur liste d'amis."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli amici toccano il link, o Entra sulla tua riga nella loro lista amici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレンドはリンクをタップするか、フレンドリストのあなたの行で「参加」を押せば入れます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "친구는 링크를 누르거나 친구 목록의 내 줄에서 '참가'를 누르면 들어와요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seus amigos tocam no link, ou em Entrar na sua linha da lista de amigos deles."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vännerna trycker på länken, eller på Gå med på din rad i sin vänlista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "朋友点开链接，或在好友列表里你的那一行点「加入」就能进来。"
+          }
+        }
+      }
+    },
     "From %@ · %@": {
       "localizations": {
         "de": {
@@ -29569,130 +29633,130 @@
         }
       }
     },
-    "Open a room and play": {
+    "Open a room": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Raum öffnen und spielen"
+            "value": "Raum öffnen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a room and play"
+            "value": "Open a room"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir sala y jugar"
+            "value": "Abrir una sala"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir un salon et jouer"
+            "value": "Ouvrir un salon"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri una stanza e gioca"
+            "value": "Apri una stanza"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルームを作って遊ぶ"
+            "value": "ルームを作る"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "방 만들고 플레이"
+            "value": "방 만들기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir sala e jogar"
+            "value": "Abrir uma sala"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öppna rum och spela"
+            "value": "Öppna ett rum"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开房间并开始"
+            "value": "开房间"
           }
         }
       }
     },
-    "Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list.": {
+    "Open a room and send the link: friends tap it to play with you.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne einen Raum, und das Spiel startet, der Link ist für deine Freunde kopiert. Oder füge den Link oder Code eines Freundes ein. Offene Räume von Freunden stehen auch in der Freundesliste."
+            "value": "Öffne einen Raum und schick den Link: Deine Freunde tippen darauf und spielen mit."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a room and the game starts, with the link copied for your friends. Or paste a friend's link or code. Friends' open rooms also show in the friends list."
+            "value": "Open a room and send the link: friends tap it to play with you."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre una sala y el juego empieza, con el enlace copiado para tus amigos. O pega el enlace o código de un amigo. Las salas abiertas de tus amigos también aparecen en la lista de amigos."
+            "value": "Abre una sala y envía el enlace: tus amigos lo tocan para jugar contigo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvre un salon et le jeu se lance, avec le lien copié pour tes amis. Ou colle le lien ou le code d'un ami. Les salons ouverts par tes amis apparaissent aussi dans la liste d'amis."
+            "value": "Ouvre un salon et envoie le lien : tes amis le touchent pour jouer avec toi."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri una stanza e il gioco si avvia, con il link copiato per i tuoi amici. Oppure incolla il link o il codice di un amico. Le stanze aperte dagli amici compaiono anche nella lista amici."
+            "value": "Apri una stanza e manda il link: gli amici lo toccano per giocare con te."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルームを作るとゲームが始まり、リンクもコピーされます。フレンドのリンクやコードを貼り付けて参加することもできます。フレンドが開いたルームはフレンドリストにも表示されます。"
+            "value": "ルームを作ってリンクを送れば、タップするだけで一緒に遊べます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "방을 만들면 게임이 시작되고 링크도 복사돼요. 친구의 링크나 코드를 붙여 넣어도 돼요. 친구가 연 방은 친구 목록에도 보여요."
+            "value": "방을 만들고 링크를 보내면 친구가 눌러서 바로 함께 해요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abra uma sala e o jogo começa, com o link copiado para seus amigos. Ou cole o link ou código de um amigo. As salas abertas dos amigos também aparecem na lista de amigos."
+            "value": "Abra uma sala e mande o link: seus amigos tocam nele para jogar com você."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öppna ett rum så startar spelet, och länken kopieras till dina vänner. Eller klistra in en väns länk eller kod. Vänners öppna rum syns också i vänlistan."
+            "value": "Öppna ett rum och skicka länken: vännerna trycker på den för att spela med dig."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开一个房间，游戏随即启动，链接也会复制好方便发给好友。也可以粘贴好友的链接或房间码。好友开的房间也会显示在好友列表里。"
+            "value": "开房间后把链接发给朋友，点开就能一起玩。"
           }
         }
       }
@@ -38525,6 +38589,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享 .txt 到电脑快刷写入"
+          }
+        }
+      }
+    },
+    "Share invite link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladungslink teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share invite link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir enlace de invitación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le lien d'invitation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi link di invito"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "招待リンクを共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초대 링크 공유"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhar link de convite"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dela inbjudningslänk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享邀请链接"
+          }
+        }
+      }
+    },
+    "Share link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir enlace"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le lien"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi link"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクを共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 공유"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhar link"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dela länk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享链接"
           }
         }
       }

@@ -15,6 +15,7 @@ package struct FriendsSheet: View {
     @State private var code = ""
     @State private var copied = false
     @State private var nameDraft = ""
+    @State private var renaming = false
     @State private var open: PlayerKey?
     @State private var asking: Question?
     private let close: () -> Void
@@ -41,17 +42,16 @@ package struct FriendsSheet: View {
             if !friends.played.isEmpty { recentlyPlayed }
             if !friends.blocked.isEmpty { blocked }
         } leading: {
-            if friends.loading {
-                ProgressView().controlSize(.small)
-            } else {
-                Button(loc.t("nextendo.friends.reload")) { Task { await friends.reload() } }
-                    .buttonStyle(DSTextButtonStyle())
-                    .padTarget("friends.reload", scope: "main") { Task { await friends.reload() } }
-            }
+            if friends.loading { ProgressView().controlSize(.small) }
         } buttons: {
             DSSheetPrimaryButton(loc.t("nextendo.friends.done"), action: close)
         }
-        .task { await friends.reload() }
+        .task {   // the lists keep themselves current while the sheet is open: no button for it
+            while !Task.isCancelled {
+                await friends.reload()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
     }
 
     // MARK: The player
@@ -62,15 +62,29 @@ package struct FriendsSheet: View {
                 FriendAvatar(url: friends.me.flatMap(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
                              status: presence.visibility.status, size: 48)
                     .padding(.leading, DS.Space.m)
-                PlayerRow(name: friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "",
-                          code: true) {
-                    Button(copied ? loc.t("nextendo.friends.copied") : loc.t("nextendo.friends.copy"), action: copyCode)
-                        .disabled(friends.me == nil)
-                        .padTarget("friends.copy", scope: "main", activate: copyCode)
+                if renaming {
+                    HStack(spacing: DS.Space.s) {
+                        TextField(friends.p2p.suggestedName, text: $nameDraft).textFieldStyle(.roundedBorder).onSubmit(saveName)
+                            .onExitCommand { renaming = false }
+                            .accessibilityLabel(loc.t("nextendo.friends.name"))
+                        Button(loc.t("nextendo.friends.nameSave"), action: saveName)
+                            .padTarget("friends.name", scope: "main", activate: saveName)
+                            .launcherRowControls()
+                    }
+                    .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
+                } else {
+                    PlayerRow(name: friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "",
+                              code: true, rename: friends.p2p.needsName ? nil : { nameDraft = friends.p2p.name; renaming = true }) {
+                        Button(copied ? loc.t("nextendo.friends.copied") : loc.t("nextendo.friends.copy"), action: copyCode)
+                            .disabled(friends.me == nil)
+                            .padTarget("friends.copy", scope: "main", activate: copyCode)
+                    }
                 }
             }
-            CardDivider()
-            nameRow
+            if friends.p2p.needsName {
+                CardDivider()
+                nameRow
+            }
             CardDivider()
             CardRow(loc.t("nextendo.friends.status"), detail: visibilityNote) {
                 LauncherSegmented(options: [(NextendoPresenceFeed.Visibility.playing.rawValue, loc.t("nextendo.friends.status.playing")),
@@ -109,6 +123,7 @@ package struct FriendsSheet: View {
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         friends.p2p.name = draft.isEmpty ? friends.p2p.suggestedName : draft
         nameDraft = friends.p2p.name
+        renaming = false
     }
 
     private var visibilityNote: String {
