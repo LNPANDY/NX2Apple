@@ -1,7 +1,10 @@
 # Daily: follow LNPANDY/NX2Apple. Merges its main (fork/sync.py, the rules in fork/rewrite.py settle conflicts in the files the fork
 # rewrites), checks the patch queue with the fork's patches, runs tests.yml on the merge and lands it on main. It then publishes main's
 # engine to engine-experimental and, when NX2Apple has published a final release this fork has not followed yet, releases the fork's
-# build of it (a release candidate, then the final release on the same commit). Anything that stops it opens or updates one issue.
+# build of it (a release candidate, then the final release on the same commit). A release candidate is tagged on the merge that is
+# tested, as soon as its tests start: build-mac-app.yml builds it next to them as a draft, and it is published only when both are green
+# (a red run deletes the draft and the tag). What lands on main meanwhile never rides into a release untested. Anything that stops it
+# opens or updates one issue.
 # Runs on other branches merge and check without landing anything (the way to try a change to this workflow). Pushes use the sync
 # App's token (fork/README.md), everything else the workflow's own.
 name: Fork sync
@@ -39,6 +42,10 @@ jobs:
       head: ${{ steps.land.outputs.head }}
       tested: ${{ steps.tests.outputs.sha }}
       report: ${{ steps.merge.outputs.report }}
+      kind: ${{ steps.plan.outputs.kind }}
+      version: ${{ steps.plan.outputs.version }}
+      missed: ${{ steps.plan.outputs.report }}
+      tag: ${{ steps.tests.outputs.tag }}
     steps:
       - name: Sync token
         id: app
@@ -75,19 +82,49 @@ jobs:
           python3 -m unittest discover -s fork/tests
           python3 tools/engine.py check
 
+      - name: What to release
+        id: plan
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.release != 'none')
+        env:
+          ASKED: ${{ inputs.release || 'auto' }}
+        run: |
+          version=$(python3 fork/rewrite.py version)
+          if [ "$ASKED" = auto ]; then
+            plan=$(python3 fork/sync.py release-plan)
+            echo "$plan"
+            kind=$(sed -n 's/^release=//p' <<< "$plan")
+            if [ "$kind" = missed ]; then
+              reason=$(sed -n 's/^reason=//p' <<< "$plan")
+              echo "report=- $reason: release the fork's build of it by hand (fork/README.md)" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            kind="$ASKED"
+          fi
+          { echo "kind=$kind"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+          echo "$kind release of $version"
+
       - name: tests.yml and fork-checks.yml on the merge
         id: tests
         if: steps.merge.outputs.changed == 'yes'
         env:
           UPSTREAM: ${{ steps.merge.outputs.upstream }}
+          KIND: ${{ steps.plan.outputs.kind }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
           branch="fork-sync/${UPSTREAM:0:12}"
           sha=$(git rev-parse HEAD)
           git push -f origin "HEAD:refs/heads/$branch"
           { echo "branch=$branch"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
-          for workflow in tests.yml fork-checks.yml; do
-            gh workflow run "$workflow" --ref "$branch"
-          done
+          gh workflow run tests.yml --ref "$branch"
+          gh workflow run fork-checks.yml --ref "$branch" -f captures=false   # the captures are for reviewing views, not for a sync
+          if [ "$KIND" = rc ]; then
+            # the candidate of this very merge builds while it is tested: a draft until the release job sees both green
+            tag=$(python3 fork/sync.py next-rc "$VERSION")
+            git tag "$tag" "$sha"
+            git push origin "refs/tags/$tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "$tag builds next to the tests"
+          fi
           for workflow in tests.yml fork-checks.yml; do
             id=""
             for _ in $(seq 30); do
@@ -176,11 +213,11 @@ jobs:
 
   release:
     needs: sync
-    if: github.ref == 'refs/heads/main' && needs.sync.result == 'success' && (github.event_name == 'schedule' || inputs.release != 'none')
+    if: github.ref == 'refs/heads/main' && needs.sync.result == 'success' && needs.sync.outputs.kind != ''
     runs-on: ubuntu-latest
     timeout-minutes: 240
     outputs:
-      report: ${{ steps.plan.outputs.report }}
+      report: ${{ needs.sync.outputs.missed }}
     steps:
       - name: Sync token
         id: app
@@ -194,61 +231,77 @@ jobs:
           permission-workflows: write
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.sync.outputs.head }}
+          # the merge that was tested, not what landed: main may have taken pull requests since, which were not tested with it
+          ref: ${{ needs.sync.outputs.tested || needs.sync.outputs.head }}
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
+      - name: A release NX2Apple published that this fork missed
+        if: needs.sync.outputs.kind == 'missed'
+        env:
+          REPORT: ${{ needs.sync.outputs.missed }}
+        run: |
+          echo "::error::${REPORT#- }"
+          exit 1
       - name: Workflows this fork runs
         # again right before tagging: a tag push starts every active workflow (build-qt.yml attached a Windows zip to rc1)
+        if: needs.sync.outputs.kind == 'rc' || needs.sync.outputs.kind == 'final'
         run: python3 fork/sync.py workflows
-      - name: What to release
-        id: plan
-        env:
-          ASKED: ${{ inputs.release || 'auto' }}
-        run: |
-          version=$(python3 fork/rewrite.py version)
-          if [ "$ASKED" = auto ]; then
-            plan=$(python3 fork/sync.py release-plan)
-            echo "$plan"
-            kind=$(sed -n 's/^release=//p' <<< "$plan")
-            if [ "$kind" = missed ]; then
-              reason=$(sed -n 's/^reason=//p' <<< "$plan")
-              echo "report=- $reason: release the fork's build of it by hand (fork/README.md)" >> "$GITHUB_OUTPUT"
-              echo "::error::$reason"
-              exit 1
-            fi
-          else
-            kind="$ASKED"
-          fi
-          echo "kind=$kind" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "$kind release of $version"
       - name: Build a tag
-        if: steps.plan.outputs.kind == 'rc' || steps.plan.outputs.kind == 'final'
+        if: needs.sync.outputs.kind == 'rc' || needs.sync.outputs.kind == 'final'
         env:
-          KIND: ${{ steps.plan.outputs.kind }}
-          VERSION: ${{ steps.plan.outputs.version }}
+          KIND: ${{ needs.sync.outputs.kind }}
+          VERSION: ${{ needs.sync.outputs.version }}
+          BUILDING: ${{ needs.sync.outputs.tag }}
         run: |
           sha=$(git rev-parse HEAD)
-          build() {   # the tag's push starts build-mac-app.yml
-            git tag "$1" "$sha"
-            git push origin "refs/tags/$1"
+          watch() {   # the tag's push started build-mac-app.yml: a release candidate comes out of it as a draft
             id=""
             for _ in $(seq 30); do
-              sleep 10
               id=$(gh run list --workflow build-mac-app.yml --branch "$1" --event push --json databaseId --jq '.[0].databaseId // empty')
               [ -n "$id" ] && break
+              sleep 10
             done
             [ -n "$id" ] || { echo "::error::build-mac-app.yml did not start on $1"; exit 1; }
             echo "$1: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
             gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::the build of $1 failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
+            if [ "$(gh release view "$1" --json isDraft --jq .isDraft)" = true ]; then
+              gh release edit "$1" --draft=false --prerelease --latest=false
+            fi
+            echo "$1 is published"
           }
-          rc_here=$(git tag --points-at "$sha" | grep -E "^v${VERSION//./\\.}-rc[1-9][0-9]*$" | head -1 || true)
-          if [ "$KIND" = rc ] || [ -z "$rc_here" ]; then
-            build "$(python3 fork/sync.py next-rc "$VERSION")"
+          build() {
+            git tag "$1" "$sha"
+            git push origin "refs/tags/$1"
+            watch "$1"
+          }
+          if [ -n "$BUILDING" ]; then
+            watch "$BUILDING"   # tagged on the merge when its tests started, green now
+          else
+            rc_here=$(git tag --points-at "$sha" | grep -E "^v${VERSION//./\\.}-rc[1-9][0-9]*$" | head -1 || true)
+            if [ "$KIND" = rc ] || [ -z "$rc_here" ]; then
+              build "$(python3 fork/sync.py next-rc "$VERSION")"
+            fi
           fi
           if [ "$KIND" = final ]; then
             build "v$VERSION"
           fi
+
+  discard:
+    # a red merge publishes nothing: the candidate tagged when its tests started goes, with its build and its draft
+    needs: sync
+    if: always() && needs.sync.result != 'success' && needs.sync.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.sync.outputs.tag }}
+    steps:
+      - name: Delete the release candidate of the red merge
+        run: |
+          for id in $(gh run list --workflow build-mac-app.yml --branch "$TAG" --event push --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'); do
+            gh run cancel "$id" || true
+          done
+          gh release delete "$TAG" --yes --cleanup-tag 2> /dev/null || gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" || true
+          echo "$TAG is gone"
 
   report:
     needs: [sync, experimental, release]

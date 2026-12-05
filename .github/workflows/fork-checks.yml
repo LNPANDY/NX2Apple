@@ -8,6 +8,11 @@ on:
     # closed: a merged or closed pull request's run in progress is cancelled by the next one in its group, which does nothing
     types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
+    inputs:
+      captures:
+        description: 'draw the online views in every language for review (the daily sync skips them)'
+        type: boolean
+        default: true
 
 concurrency:
   group: fork-checks-${{ github.event.pull_request.number || github.ref }}
@@ -94,8 +99,10 @@ jobs:
           path: |
             ~/.cargo/registry
             p2p/target
-          key: p2p-apple-${{ hashFiles('p2p/Cargo.lock') }}
+          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
       - run: p2p/apple.sh
+        env:
+          P2P_PROFILE: ci
       - run: swift test --package-path p2p/apple
 
   nextendo:
@@ -115,11 +122,14 @@ jobs:
           path: |
             ~/.cargo/registry
             p2p/target
-          key: p2p-apple-${{ hashFiles('p2p/Cargo.lock') }}
+          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
       - name: The p2p library (p2p/apple.sh)
+        env:
+          P2P_PROFILE: ci
         run: p2p/apple.sh
       - run: swift test --package-path nextendo
       - name: The online views in every language (NXOnlineTests, with their captures)
+        if: github.event_name != 'workflow_dispatch' || inputs.captures
         env:
           NX_ONLINE_CAPTURE_DIR: ${{ runner.temp }}/captures
         run: swift test --package-path frontend --filter NXOnlineTests
@@ -147,8 +157,10 @@ jobs:
           path: |
             ~/.cargo/registry
             p2p/target
-          key: p2p-apple-${{ hashFiles('p2p/Cargo.lock') }}
+          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
       - name: The p2p library (p2p/apple.sh)
+        env:
+          P2P_PROFILE: ci
         run: p2p/apple.sh
       - name: Engine (the shell's contract tests read it)
         run: python3 tools/engine.py sync
@@ -169,6 +181,7 @@ jobs:
           xcodebuild test -scheme ShellUI-Package -destination "id=${{ steps.sim.outputs.id }}" -derivedDataPath "$RUNNER_TEMP/dd-package" -quiet \
             -only-testing:ShellUITests -resultBundlePath "$RUNNER_TEMP/results/ShellUI.xcresult"
       - name: The friends screen in Chinese
+        if: github.event_name != 'workflow_dispatch' || inputs.captures
         working-directory: frontend-ios
         env:
           TEST_RUNNER_NX_ONLINE_CAPTURE_DIR: ${{ runner.temp }}/captures

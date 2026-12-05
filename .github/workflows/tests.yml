@@ -461,7 +461,16 @@ jobs:
           persist-credentials: false
       - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)
         run: python3 tools/engine.py sync
+      - name: The p2p library's cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            p2p/target
+          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
       - name: The p2p library (p2p/apple.sh)
+        env:
+          P2P_PROFILE: ci
         run: p2p/apple.sh
       # swift test builds the package in debug, so a pull request does not build it again. The release build (optimizer, whole-module
       # compile, the code outside #if DEBUG) runs on main and on tags. build-mac-app.yml builds the release app for a PR that changes the packaging.
@@ -560,9 +569,19 @@ jobs:
           find dm/host/gen/vpx -name '*.a' -exec touch {} +
       # The views, the host layer (catalogue from embedded frameworks, the engine launch plan, settings, bookmarks) and the
       # controller mapping, on the Mac. The language-row contract test reads the synced engine. The UI tests need a Simulator and stay local.
+      - name: The p2p library's cache
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            p2p/target
+          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
       - name: The p2p library (p2p/apple.sh)
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         working-directory: .
+        env:
+          P2P_PROFILE: ci
         run: p2p/apple.sh
       - name: iOS shell package (frontend-ios, swift test)
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}

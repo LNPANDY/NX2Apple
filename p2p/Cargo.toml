@@ -44,3 +44,10 @@ lto = true
 codegen-units = 1
 opt-level = "s"
 strip = "debuginfo"
+
+# What tests in CI build (p2p/apple.sh with P2P_PROFILE=ci): the same code, quick to compile rather than small.
+[profile.ci]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1

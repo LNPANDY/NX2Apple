@@ -171,7 +171,19 @@ TESTS_NAMING_THE_REPOSITORY = [
     'tools/tests/test_release_manifest.py',
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
-P2P_STEP = '      - name: The p2p library (p2p/apple.sh)\n        run: p2p/apple.sh\n'
+# The p2p library's build keeps its dependencies in a cache (never on a tag, as upstream's other caches). Tests build the quick ci profile.
+P2P_CACHE = ('      - name: The p2p library\'s cache\n'
+             '{cond}'
+             '        uses: actions/cache@v5\n'
+             '        with:\n'
+             '          path: |\n'
+             '            ~/.cargo/registry\n'
+             '            p2p/target\n'
+             "          key: p2p-{profile}-${{{{ runner.os }}}}-${{{{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}}}\n")
+P2P_STEP = (P2P_CACHE.format(profile='release', cond="        if: ${{ !startsWith(github.ref, 'refs/tags/') }}\n")
+            + '      - name: The p2p library (p2p/apple.sh)\n        run: p2p/apple.sh\n')
+P2P_STEP_CI = (P2P_CACHE.format(profile='ci', cond='')
+               + '      - name: The p2p library (p2p/apple.sh)\n        env:\n          P2P_PROFILE: ci\n        run: p2p/apple.sh\n')
 # The launcher links the p2p library's framework: it goes into the bundle, where the executable looks for it.
 P2P_FRAMEWORK = ('          mkdir -p "{app}/Contents/Frameworks" && ditto {build}/release/NXP2PFFI.framework "{app}/Contents/Frameworks/NXP2PFFI.framework"'
                  ' && install_name_tool -add_rpath @executable_path/../Frameworks "{app}/Contents/MacOS/NSPortBuilder"\n')
@@ -293,9 +305,11 @@ def rules(fork):
           'cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"\n' + P2P_FRAMEWORK.format(app='$app', build='frontend/.build').lstrip()),
         r('tools/try-local', '\nfrontend/tools/build_launcher.sh\n', '\np2p/apple.sh\nfrontend/tools/build_launcher.sh\n'),
         r('.github/workflows/tests.yml', "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n",
-          "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n" + P2P_STEP),
+          "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n" + P2P_STEP_CI),
         r('.github/workflows/tests.yml', '      - name: iOS shell package (frontend-ios, swift test)\n',
-          "      - name: The p2p library (p2p/apple.sh)\n        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n        working-directory: .\n        run: p2p/apple.sh\n"
+          P2P_CACHE.format(profile='ci', cond="        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n")
+          + "      - name: The p2p library (p2p/apple.sh)\n        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n        working-directory: .\n"
+          "        env:\n          P2P_PROFILE: ci\n        run: p2p/apple.sh\n"
           '      - name: iOS shell package (frontend-ios, swift test)\n'),
         r('.github/workflows/build-mac-app.yml', 'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"',
           'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"'
@@ -325,6 +339,9 @@ def rules(fork):
         # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
         r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|p2p/|\.github/workflows/tests"),
         r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|p2p/|"),
+        # a release candidate is a draft until fork-sync.yml has seen its tests and its build green, then it publishes it
+        r('.github/workflows/build-mac-app.yml', 'gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"',
+          'gh release create "$GITHUB_REF_NAME" --draft --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"'),
         # rooms: the game's Play together button beside Play, and the fork's links open the app (fork/p2p.md)
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '                    heroPrimary(game)\n                    heroEngineMenu(game)\n',
           '                    heroPrimary(game)\n                    heroEngineMenu(game)\n                    heroPlayTogether(game)\n'),
