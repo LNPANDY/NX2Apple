@@ -14,7 +14,7 @@ pub use mailbox::{Letter, SLOTS};
 pub use messages::{Message, Presence};
 pub use node::{Node, Relays, Settings};
 pub use records::{RecordKey, Records};
-pub use relay::{Room, lan_address};
+pub use relay::{KEEP_PLACE, Member, Room, lan_address};
 
 uniffi::setup_scaffolding!();
 
@@ -34,6 +34,8 @@ pub enum Error {
     Bind(#[from] iroh::endpoint::BindError),
     #[error(transparent)]
     Connect(#[from] iroh::endpoint::ConnectError),
+    #[error(transparent)]
+    ConnectWithOpts(#[from] iroh::endpoint::ConnectWithOptsError),
     #[error(transparent)]
     Connecting(#[from] iroh::endpoint::ConnectingError),
     #[error(transparent)]

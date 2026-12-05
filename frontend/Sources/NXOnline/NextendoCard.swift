@@ -157,6 +157,7 @@ extension Localizer {
         case .notAnInvite: return String(format: t("nextendo.friends.error.notAnInvite"), server)
         case .unreachable: return t("nextendo.error.unreachable")
         case .noRoom: return t("nextendo.error.noRoom")
+        case .roomClosed: return t("nextendo.error.roomClosed")
         }
     }
 }

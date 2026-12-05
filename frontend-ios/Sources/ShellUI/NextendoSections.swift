@@ -117,7 +117,24 @@ struct RoomControls: View {
     var body: some View {
         if let room = p2p.room, room.titleID == titleID.uppercased() {
             VStack(alignment: .leading, spacing: 10) {
-                Text(ShellStrings.text("\(String(room.players)) other players connected")).font(.footnote).foregroundStyle(.secondary)
+                if room.members.isEmpty {
+                    Text(ShellStrings.text("Waiting for friends to join…")).font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(room.members) { member in
+                    HStack(spacing: 10) {
+                        FriendPicture(player: member.player, friends: .shared, size: 28)
+                        Text(member.name.isEmpty ? "…" : member.name).lineLimit(1)
+                        if member.host {
+                            Text(ShellStrings.text("Host")).font(.caption).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 1).overlay(Capsule().stroke(.secondary.opacity(0.5)))
+                        }
+                        Spacer()
+                        if !member.connected {
+                            Text(ShellStrings.text("Reconnecting…")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .opacity(member.connected ? 1 : 0.6)
+                }
                 if room.hosting {
                     Text(verbatim: room.code).font(.body.monospaced())
                     HStack {
@@ -205,6 +222,7 @@ extension NextendoNotice {
         case .notAnInvite: return ShellStrings.text("This is not an invite link. Ask your friend for theirs, or sign in to \(server) to add them by friend code.")
         case .unreachable: return ShellStrings.text("Other players cannot be reached right now. Check the connection.")
         case .noRoom: return ShellStrings.text("No room with this link is open right now. Ask the host for a new one.")
+        case .roomClosed: return ShellStrings.text("The host closed the room.")
         }
     }
 }

@@ -140,6 +140,15 @@ impl P2pNode {
     }
 }
 
+#[derive(uniffi::Record)]
+pub struct P2pMember {
+    pub id: String,
+    pub name: String,
+    pub host: bool,
+    /// False while their link is down and the room keeps their place.
+    pub connected: bool,
+}
+
 /// A room this player hosts or joined, carrying the engine's virtual LAN (relay.rs).
 #[derive(uniffi::Object)]
 pub struct P2pRoom {
@@ -148,15 +157,16 @@ pub struct P2pRoom {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl P2pRoom {
+    /// `name`: how the others in the room see this player.
     #[uniffi::constructor]
-    pub async fn host(node: Arc<P2pNode>) -> Result<Arc<Self>, P2pError> {
-        Ok(Arc::new(Self { room: Room::host(node.node.clone()).await? }))
+    pub async fn host(node: Arc<P2pNode>, name: String) -> Result<Arc<Self>, P2pError> {
+        Ok(Arc::new(Self { room: Room::host(node.node.clone(), name).await? }))
     }
 
-    /// Joins the room `host` (a player's key, as find_room gives it) hosts.
+    /// Joins the room `host` (a player's key, as find_room gives it) hosts, and stays across outages until it closes.
     #[uniffi::constructor]
-    pub async fn join(node: Arc<P2pNode>, host: String) -> Result<Arc<Self>, P2pError> {
-        Ok(Arc::new(Self { room: Room::join(node.node.clone(), player(&host)?).await? }))
+    pub async fn join(node: Arc<P2pNode>, host: String, name: String) -> Result<Arc<Self>, P2pError> {
+        Ok(Arc::new(Self { room: Room::join(node.node.clone(), player(&host)?, name).await? }))
     }
 
     /// This player's address on the virtual LAN.
@@ -169,9 +179,23 @@ impl P2pRoom {
         self.room.engine_env().into_iter().collect()
     }
 
-    /// The other players this side talks to: everyone at the host, the host at a guest.
-    pub fn players(&self) -> Vec<String> {
-        self.room.players().iter().map(|id| id.to_z32()).collect()
+    /// Everyone in the room, this player included, the host first.
+    pub fn members(&self) -> Vec<P2pMember> {
+        self.room
+            .members()
+            .into_iter()
+            .map(|m| P2pMember {
+                id: EndpointId::from_bytes(&m.id).map(|id| id.to_z32()).unwrap_or_default(),
+                name: m.name,
+                host: m.host,
+                connected: m.connected,
+            })
+            .collect()
+    }
+
+    /// The host closed the room or turned this player away.
+    pub fn ended(&self) -> bool {
+        self.room.ended()
     }
 
     pub fn close(&self) {

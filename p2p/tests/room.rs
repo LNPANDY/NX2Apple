@@ -32,13 +32,13 @@ async fn node() -> Arc<Node> {
 
 async fn room(players: usize) -> (Arc<Room>, Vec<Arc<Room>>) {
     let host = node().await;
-    let room = Room::host(host.clone()).await.unwrap();
+    let room = Room::host(host.clone(), "Host".into()).await.unwrap();
     let mut guests = Vec::new();
     for _ in 1..players {
-        guests.push(Room::join(node().await, host.addr()).await.unwrap());
+        guests.push(Room::join(node().await, host.addr(), format!("Guest {}", guests.len() + 1)).await.unwrap());
     }
     timeout(Duration::from_secs(10), async {
-        while room.players().len() < players - 1 {
+        while room.members().iter().filter(|m| m.connected).count() < players {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })

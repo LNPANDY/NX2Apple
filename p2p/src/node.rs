@@ -1,8 +1,8 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl,
-    endpoint::{Connection, presets},
+    endpoint::{ConnectOptions, Connection, IdleTimeout, QuicTransportConfig, presets},
 };
 use iroh_mainline_address_lookup::DhtAddressLookup;
 use tokio::sync::{Mutex, mpsc};
@@ -94,8 +94,14 @@ impl Node {
         *self.rooms.lock().expect("rooms") = rooms;
     }
 
+    /// A connection for a room: a keep-alive every second and 15 quiet seconds before it counts as gone (relay.rs).
     pub(crate) async fn connect_room(&self, to: impl Into<EndpointAddr>) -> Result<Connection, Error> {
-        Ok(self.endpoint.connect(to, ROOM_ALPN).await?)
+        let config = QuicTransportConfig::builder()
+            .keep_alive_interval(Duration::from_secs(1))
+            .max_idle_timeout(Some(IdleTimeout::try_from(Duration::from_secs(15)).expect("15 s is a valid idle timeout")))
+            .build();
+        let options = ConnectOptions::new().with_transport_config(config);
+        Ok(self.endpoint.connect_with_opts(to, ROOM_ALPN, options).await?.await?)
     }
 
     pub async fn close(&self) {

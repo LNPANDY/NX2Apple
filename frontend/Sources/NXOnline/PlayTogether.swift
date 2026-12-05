@@ -58,7 +58,7 @@ package struct PlayTogetherPanel: View {
             } else {
                 start
             }
-            if let notice = p2p.notice, notice == .noRoom || notice == .unreachable {
+            if let notice = p2p.notice, notice == .noRoom || notice == .unreachable || notice == .roomClosed {
                 DSRowMessageView(.warning(loc.nextendo(notice, server: "")))
             }
         }
@@ -92,7 +92,7 @@ package struct PlayTogetherPanel: View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Text(room.hosting ? loc.t("nextendo.rooms.hostingNote") : loc.t("nextendo.rooms.joinedNote"))
                 .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
-            Text(String(format: loc.t("nextendo.rooms.players"), String(room.players))).font(DS.Font.callout)
+            members(room)
             if room.hosting {
                 HStack(spacing: DS.Space.s) {
                     Text(room.code).font(DS.Font.body.monospaced()).textSelection(.enabled)
@@ -108,6 +108,31 @@ package struct PlayTogetherPanel: View {
                 Spacer(minLength: DS.Space.s)
                 Button(room.hosting ? loc.t("nextendo.rooms.close") : loc.t("nextendo.rooms.leave")) { p2p.leaveRoom() }
                     .padTarget("rooms.leave", scope: "main") { p2p.leaveRoom() }
+            }
+        }
+    }
+
+    /// Who is in the room, as the friends list shows players: the host marked, and a player whose link dropped as reconnecting.
+    private func members(_ room: OnlineRoom) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            if room.members.isEmpty {
+                Text(loc.t("nextendo.rooms.waiting")).font(DS.Font.callout).foregroundStyle(DS.Color.textTertiary)
+            }
+            ForEach(room.members) { member in
+                HStack(spacing: DS.Space.s) {
+                    FriendAvatar(url: nil, name: member.name, color: nil, status: member.connected ? .online : .offline, size: 28)
+                    Text(member.name.isEmpty ? "…" : member.name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
+                    if member.host {
+                        Text(loc.t("nextendo.rooms.hostBadge")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                            .padding(.horizontal, DS.Space.xs).padding(.vertical, 1)
+                            .overlay(Capsule().stroke(DS.Color.textTertiary, lineWidth: 1))
+                    }
+                    Spacer(minLength: DS.Space.s)
+                    if !member.connected {
+                        Text(loc.t("nextendo.rooms.reconnecting")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                    }
+                }
+                .opacity(member.connected ? 1 : 0.6)
             }
         }
     }

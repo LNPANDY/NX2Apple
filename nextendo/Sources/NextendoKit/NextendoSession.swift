@@ -26,6 +26,8 @@ public enum NextendoNotice: Equatable, Sendable {
     case unreachable
     /// No room with that link or code is open.
     case noRoom
+    /// The host closed the room this player was in.
+    case roomClosed
 
     init(_ error: Error) {
         switch error as? NextendoError {

@@ -33,7 +33,12 @@ extension P2PFriends {
     public static func sample(hosting: Bool?) -> P2PFriends {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("p2p-sample-\(UUID().uuidString)")
         let friends = P2PFriends(folder: folder, defaults: UserDefaults(suiteName: "p2p-sample-\(UUID().uuidString)") ?? .standard)
-        if let hosting { friends.room = OnlineRoom(titleID: "0400C3F00006E000", code: "K7P4-QX2M-9TDA", hosting: hosting, players: 2) }
+        if let hosting {
+            let members = hosting
+                ? [RoomMember(id: "kaito", name: "Kaito", host: false, connected: true), RoomMember(id: "haru", name: "Haru", host: false, connected: false)]
+                : [RoomMember(id: "mio", name: "Mio", host: true, connected: true), RoomMember(id: "kaito", name: "Kaito", host: false, connected: true)]
+            friends.room = OnlineRoom(titleID: "0400C3F00006E000", code: "K7P4-QX2M-9TDA", hosting: hosting, players: 2, members: members)
+        }
         return friends
     }
 }

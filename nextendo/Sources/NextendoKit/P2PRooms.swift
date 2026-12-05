@@ -7,8 +7,18 @@ public struct OnlineRoom: Equatable, Sendable {
     public var titleID: String
     public var code: String
     public var hosting: Bool
-    /// The other players this side is connected to: everyone at the host, the host at a guest.
+    /// The other players connected right now.
     public var players: Int
+    /// The other players in the room, the host first: a guest sees the host and the other guests.
+    public var members: [RoomMember] = []
+
+    public init(titleID: String, code: String, hosting: Bool, players: Int, members: [RoomMember] = []) {
+        self.titleID = titleID
+        self.code = code
+        self.hosting = hosting
+        self.players = players
+        self.members = members
+    }
 
     /// What the host shares: the game and the code in one link.
     public var link: String { "nx2a-online://room/\(titleID.uppercased())/\(code)" }
@@ -40,6 +50,28 @@ public struct OnlineRoom: Equatable, Sendable {
     }
 }
 
+/// Someone in a room, as its roster says.
+public struct RoomMember: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var host: Bool
+    /// False while their link is down: the room keeps their place for a minute and they come back by themselves.
+    public var connected: Bool
+
+    public init(id: String, name: String, host: Bool, connected: Bool) {
+        self.id = id
+        self.name = name
+        self.host = host
+        self.connected = connected
+    }
+
+    /// As the friends lists show players.
+    public var player: OnlinePlayer {
+        OnlinePlayer(key: .p2p(id), username: name, friendCode: (try? playerFriendCode(id: id)) ?? "",
+                     presence: connected ? OnlinePresence(status: .online) : .offline)
+    }
+}
+
 extension P2PFriends {
     /// Opens a room for the game: other players join with `room.link`, and friends see it on the player's row while their game
     /// shows. False when the network cannot be reached.
@@ -49,7 +81,7 @@ extension P2PFriends {
         await reload()
         guard let node, let records, let player, let title = UInt64(titleID, radix: 16) else { notice = .unreachable; return false }
         do {
-            let opened = try await P2pRoom.host(node: node)
+            let opened = try await P2pRoom.host(node: node, name: name)
             let code = OnlineRoom.makeCode()
             try await records.openRoom(titleId: title, passphrase: code, host: player)
             settle(opened, OnlineRoom(titleID: titleID.uppercased(), code: code, hosting: true, players: 0)) {
@@ -79,7 +111,7 @@ extension P2PFriends {
         guard let node, let records else { notice = .unreachable; return false }
         guard let host = await records.findRoom(titleId: title, passphrase: code) else { notice = .noRoom; return false }
         do {
-            let joined = try await P2pRoom.join(node: node, host: host)
+            let joined = try await P2pRoom.join(node: node, host: host, name: name)
             settle(joined, OnlineRoom(titleID: titleID, code: code, hosting: false, players: 1)) {}
             notice = nil
             return true
@@ -105,16 +137,27 @@ extension P2PFriends {
         return current.engineEnv()
     }
 
-    /// Keeps the room: who is in it every few seconds, and the host's record fresh on the DHT.
+    /// Keeps the room: who is in it every second, the host's record fresh on the DHT, and the end of a room its host closed.
     private func settle(_ opened: P2pRoom, _ room: OnlineRoom, refresh: @escaping @Sendable () async -> Void) {
         current = opened
         self.room = room
         roomKeeper = Task { [weak self] in
             var since = Date()
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let current = self.current, self.room != nil else { return }
-                self.room?.players = current.players().count
+                if current.ended() {
+                    self.leaveRoom()
+                    self.notice = .roomClosed
+                    return
+                }
+                let me = self.player?.id()
+                let members = current.members().filter { $0.id != me }
+                    .map { RoomMember(id: $0.id, name: $0.name, host: $0.host, connected: $0.connected) }
+                if self.room?.members != members {
+                    self.room?.members = members
+                    self.room?.players = members.filter(\.connected).count
+                }
                 if room.hosting, Date().timeIntervalSince(since) > 30 * 60 {
                     since = Date()
                     await refresh()
