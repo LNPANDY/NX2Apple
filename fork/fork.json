@@ -10,7 +10,8 @@
     "email": "40706446+Lumysia@users.noreply.github.com"
   },
   "patches": [
-    "9000-nextendo-online.patch"
+    "9000-nextendo-online.patch",
+    "9001-virtual-lan.patch"
   ],
   "workflows": [
     "fork-sync.yml",
