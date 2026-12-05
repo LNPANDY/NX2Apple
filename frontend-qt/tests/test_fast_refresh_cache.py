@@ -183,6 +183,7 @@ class TestBuildSeedCache(unittest.TestCase):
         chain: str = 'aabbccdd',
         gfx_api: str = 'nvn',
         romfs_id: str | None = 'DMROMFSID1 size=1000 index=0',
+        has_aoc: bool = False,
     ) -> Path:
         sdir = seed_root / tid.upper()
         sdir.mkdir(parents=True, exist_ok=True)
@@ -192,6 +193,7 @@ class TestBuildSeedCache(unittest.TestCase):
             'chain': chain,
             'gfx_api': gfx_api,
             'romfs_identity': romfs_id,
+            'has_aoc': has_aoc,
         }
         (sdir / 'seed.json').write_text(json.dumps(manifest), encoding='utf-8')
         (sdir / 'ExeFS').mkdir(parents=True, exist_ok=True)
@@ -199,9 +201,16 @@ class TestBuildSeedCache(unittest.TestCase):
         (sdir / 'shader' / 'pkg').mkdir(parents=True, exist_ok=True)
         (sdir / 'shader' / 'ios').mkdir(parents=True, exist_ok=True)
         if gfx_api == 'nvn':
+            (sdir / 'shader' / 'pkg' / 'p0.bin').write_bytes(b'BTCDBTCD' + b'\x00' * 7 + b'\x01')
             (sdir / 'shader' / 'tables').mkdir(parents=True, exist_ok=True)
-            (sdir / 'shader' / 'tables' / 'c1_full.tsv').write_text('key\tval\n', encoding='utf-8')
-            (sdir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('key\tval\n', encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'shader_map.tsv').write_text(
+                'package\tindex\tstage\tkey\tsource\np0.bin\t0\tvs\t0000000000000001\tsrc\n',
+                encoding='utf-8',
+            )
+            (sdir / 'shader' / 'tables' / 'shader_facts.tsv').write_text('0000000000000001\tvs\t0\n', encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('0000000000000001\t0000000000000001\n', encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# chain b-' + chain + ' inputs 000000000000\n', encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('# chain b-' + chain + ' inputs 000000000000\n', encoding='utf-8')
         return sdir
 
     def test_inspect_seed_path_a_and_path_b(self):
@@ -281,12 +290,25 @@ class TestBuildSeedCache(unittest.TestCase):
         self.assertFalse(info['valid'])
         self.assertIn('ExeFS missing or empty', str(info['reason']))
 
-        # Missing nvn tables
-        self._create_seed_tree(seed_root, tid, gfx_api='nvn')
+        # Missing or placeholder nvn chain tables allow resplit without failing inspect, exposing needs_chain_tables
+        self._create_seed_tree(seed_root, tid, gfx_api='nvn', has_aoc=True)
         (sdir / 'shader' / 'tables' / 'c1_full.tsv').unlink()
         info = build_seed_cache.inspect_seed(seed_root, tid)
-        self.assertFalse(info['valid'])
-        self.assertIn('shader/tables', str(info['reason']))
+        self.assertTrue(info['valid'])
+        self.assertTrue(info['needs_chain_tables'])
+        self.assertTrue(info['has_split_tables'])
+        self.assertTrue(info['has_aoc'])
+
+        (sdir / 'shader' / 'tables' / 'c1_full.tsv').write_text('# empty table placeholder\n', encoding='utf-8')
+        info_ph = build_seed_cache.inspect_seed(seed_root, tid)
+        self.assertTrue(info_ph['valid'])
+        self.assertTrue(info_ph['needs_chain_tables'])
+
+        # Missing shader_map or unkeyed pkg sets has_split_tables=False
+        (sdir / 'shader' / 'tables' / 'shader_map.tsv').unlink()
+        info_no_map = build_seed_cache.inspect_seed(seed_root, tid)
+        self.assertTrue(info_no_map['valid'])
+        self.assertFalse(info_no_map['has_split_tables'])
 
     def test_prefill_candidates_and_trailer_magic(self):
         out_dir = self.root / 'out'
@@ -1411,6 +1433,103 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
             m.start_fast_refresh(tid, out_dir=str(self.root / 'out_arch'))
 
         self.assertEqual(seen_archive_dirs, [str(arch_dir)])
+
+    def test_start_fast_refresh_collects_aoc_extracts_ipa_and_blocks_missing_has_aoc(self):
+        import zipfile
+
+        m = self.m
+        tid = '0100181800001818'
+        seed_root = self.root / 'seeds_aoc'
+        seed_root.mkdir()
+        m.target = 'mac-app'
+
+        def inline_thread(*, target, daemon):
+            return mock.MagicMock(start=target)
+
+        # 1. has_aoc=True without any local aoc or .ipa blocks cleanly before Popen
+        finished_missing: list[tuple[bool, str]] = []
+        m.finished.connect(lambda ok, note: finished_missing.append((ok, note)))
+        empty_out = self.root / 'out_aoc_empty'
+        empty_out.mkdir()
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'A', 'has_aoc': True}), \
+                mock.patch('subprocess.Popen') as mock_popen, \
+                mock.patch('threading.Thread', side_effect=inline_thread):
+            m.start_fast_refresh(tid, out_dir=str(empty_out), game_name='AocGame')
+
+        mock_popen.assert_not_called()
+        self.assertEqual(finished_missing, [(False, m.t('msg.fastRefreshMissingAoc'))])
+
+        # 2. Local games/<Game>/aoc/1.img passes --aoc-dir
+        local_out = self.root / 'out_aoc_local'
+        local_aoc = local_out / 'games' / 'AocGame' / 'aoc'
+        local_aoc.mkdir(parents=True)
+        (local_aoc / '1.img').write_bytes(b'DMROMFS1_DLC1')
+        cmds_local: list[list[str]] = []
+
+        def fake_popen_local(cmd, **_kw):
+            cmds_local.append([str(c) for c in cmd])
+            return mock.MagicMock(stdout=iter(['[1/1] done\n']), returncode=0)
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'A', 'has_aoc': True}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen_local), \
+                mock.patch('threading.Thread', side_effect=inline_thread):
+            m.start_fast_refresh(tid, out_dir=str(local_out), game_name='AocGame')
+
+        build_cmds = [c for c in cmds_local if '--from-seed' in c]
+        self.assertEqual(len(build_cmds), 1)
+        self.assertIn('--aoc-dir', build_cmds[0])
+        self.assertEqual(build_cmds[0][build_cmds[0].index('--aoc-dir') + 1], str(local_aoc))
+
+        # 3. Existing .ipa with Payload/DmIOS.app/aoc/2.img extracts to staging, passes --aoc-dir, and cleans up
+        ipa_out = self.root / 'out_aoc_ipa'
+        ipa_out.mkdir()
+        ipa_file = ipa_out / f'{tid}.ipa'
+        with zipfile.ZipFile(ipa_file, 'w') as zf:
+            zf.writestr('Payload/DmIOS.app/aoc/2.img', b'DMROMFS1_DLC2')
+            zf.writestr('Payload/DmIOS.app/Info.plist', b'plist')
+        cmds_ipa: list[list[str]] = []
+        staged_ok: list[bool] = []
+
+        def fake_popen_ipa(cmd, **_kw):
+            s = [str(c) for c in cmd]
+            cmds_ipa.append(s)
+            if '--aoc-dir' in s:
+                ad = Path(s[s.index('--aoc-dir') + 1])
+                staged_ok.append((ad / '2.img').is_file() and (ad / '2.img').read_bytes() == b'DMROMFS1_DLC2')
+            return mock.MagicMock(stdout=iter(['[1/1] done\n']), returncode=0)
+
+        m.target = 'ios'
+        m.ipa_kind = 'oneGame'
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'A', 'has_aoc': True}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen_ipa), \
+                mock.patch('threading.Thread', side_effect=inline_thread), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(ipa_out), game_name='AocGame')
+
+        self.assertEqual(staged_ok, [True])
+        self.assertFalse((ipa_out / f'{tid}_build' / 'tmp' / 'ipa-aoc').exists())
+
+        # 4. pack_archive on fast refresh preserves existing games/<TID>/aoc/1.img when work/aoc is absent (#1818)
+        work_pack = self.root / f'{tid}_pack_work'
+        (work_pack / 'extract').mkdir(parents=True)
+        arch_dest = local_out / 'games' / 'AocGame'
+        (arch_dest / 'AocGame.img').write_bytes(b'DMROMFS1_KEEP')
+        m.effective_work_dir = str(work_pack)
+        m.out_dir = str(local_out)
+        m.target = 'ios'
+        m.ipa_kind = 'shared'
+        with mock.patch.object(m, '_resolve_archive_game_name', return_value='AocGame'), \
+                mock.patch.object(m, '_inject_msl_trailer', return_value=True), \
+                mock.patch.object(m, '_export_shell_after_archive', return_value=(True, '')):
+            ok_p, _note = m.pack_archive(tid, export_shell=True)
+        self.assertTrue(ok_p)
+        self.assertEqual((local_aoc / '1.img').read_bytes(), b'DMROMFS1_DLC1')
 
 
 if __name__ == '__main__':

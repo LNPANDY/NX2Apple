@@ -504,8 +504,8 @@ def place_aoc(src: str | os.PathLike, dst: str | os.PathLike) -> int:
         entries = [p for p in src_p.iterdir() if not p.name.startswith('.')]
 
     if not entries:
-        shutil.rmtree(dst_p, ignore_errors=True)
-        shutil.rmtree(src_p, ignore_errors=True)
+        if src_p.is_dir() and not src_p.is_symlink():
+            shutil.rmtree(src_p, ignore_errors=True)
         if src_p.parent.is_dir():
             (src_p.parent / 'aoc.key').unlink(missing_ok=True)
         return 0
@@ -552,6 +552,38 @@ def place_aoc(src: str | os.PathLike, dst: str | os.PathLike) -> int:
     if src_p.parent.is_dir():
         (src_p.parent / 'aoc.key').unlink(missing_ok=True)
         shutil.rmtree(src_p.parent / 'aoc.partial', ignore_errors=True)
+    return len(entries)
+
+
+def copy_aoc_if_absent(src: str | os.PathLike, dst: str | os.PathLike) -> int:
+    """Copy `<work>/external-dlc/aoc` into `<dest>/aoc` only when `<dest>/aoc` is missing or empty."""
+    src_p = Path(src)
+    dst_p = Path(dst)
+    if not src_p.is_dir() or src_p.is_symlink():
+        return 0
+    if dst_p.is_dir():
+        try:
+            existing = [p for p in dst_p.iterdir() if not p.name.startswith('.')]
+            if existing:
+                return 0
+        except OSError:
+            return 0
+    entries = [p for p in src_p.iterdir() if not p.name.startswith('.')]
+    if not entries:
+        return 0
+    if _same_path(src_p, dst_p):
+        return len(entries)
+
+    dst_p.parent.mkdir(parents=True, exist_ok=True)
+    partial = dst_p.parent / f'.{dst_p.name}.copy-{uuid.uuid4().hex[:8]}'
+    try:
+        shutil.copytree(src_p, partial, symlinks=False)
+        if dst_p.exists() and dst_p.is_dir():
+            shutil.rmtree(dst_p, ignore_errors=True)
+        os.replace(partial, dst_p)
+    finally:
+        if partial.exists():
+            shutil.rmtree(partial, ignore_errors=True)
     return len(entries)
 
 

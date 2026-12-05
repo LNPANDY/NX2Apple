@@ -4,10 +4,13 @@ Pure Python module (NO PySide6 dependency). Mirrors the Swift BuildSeedCache imp
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import os
 import re
 import stat
+import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,6 +18,35 @@ from typing import Any
 TRAILER_MAGIC = b'DMMSLTR1'
 FOOTER_SIZE = 64
 _REPARSE_ATTR = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x0400)
+_ROMFS_HEADER_MAGIC = b'DMROMFS1'
+_ROMFS_HEADER_SIZE = 32
+_ROMFS_ENTRY_SIZE = 24
+_ROMFS_MAX_INDEX_BYTES = 64 * 1024 * 1024
+_SHADER_PKG_MAGIC = b'BTCDBTCD'
+_SHADER_PKG_ZERO_KEY = b'\x00' * 8
+_SHADER_PKG_SCAN_CHUNK = 65_536
+_EMPTY_PLACEHOLDER_BYTES = b'# empty table placeholder\n'
+_HEX16_LOWER_RE = re.compile(r'^[0-9a-f]{16}$')
+_INPUT_TABLES = (
+    'shader_facts.tsv',
+    'shader_map.tsv',
+    'shader_map.tsv.conflicts.tsv',
+    'shader_pairs.tsv',
+    'pso_pairs.tsv',
+    'bf_want.tsv',
+    'geo_mesh.tsv',
+    'geo_pairs.tsv',
+)
+_GENERATED_INPUT_TABLES = frozenset({
+    'shader_facts.tsv',
+    'shader_map.tsv',
+    'shader_map.tsv.conflicts.tsv',
+    'shader_pairs.tsv',
+    'pso_pairs.tsv',
+    'bf_want.tsv',
+    'geo_pairs.tsv',
+})
+_TSV_HEADER_PREFIXES = ('package\tindex\tstage\t', 'dm_ctl_sha16\tchosen_pc\t')
 
 
 def _is_symlink_or_reparse(path: Path) -> bool:
@@ -187,6 +219,609 @@ def current_engine_chain(engine_path: str | Path | None) -> str | None:
         return None
 
 
+def is_empty_table_placeholder(path: str | Path) -> bool:
+    """Return True when path matches a synthetic `# empty table placeholder` file."""
+    p = Path(path)
+    try:
+        if _is_symlink_or_reparse(p) or not p.is_file():
+            return False
+        st = os.lstat(p)
+        if st.st_size > 128:
+            return False
+        with open(p, 'rb') as f:
+            return f.read(128) == _EMPTY_PLACEHOLDER_BYTES
+    except OSError:
+        return False
+
+
+def is_table_present(path: str | Path | None) -> bool:
+    """Return True when path is an existing regular non-empty non-placeholder file."""
+    if path is None:
+        return False
+    p = Path(path)
+    try:
+        if _is_symlink_or_reparse(p) or not p.is_file():
+            return False
+        st = os.lstat(p)
+        if st.st_size <= 0:
+            return False
+        return not is_empty_table_placeholder(p)
+    except OSError:
+        return False
+
+
+def is_chain_table_populated(path: str | Path | None) -> bool:
+    """Return True when `c1_full.tsv` or `cb_extent.tsv` has a `# chain ` stamp or real data rows."""
+    if path is None:
+        return False
+    p = Path(path)
+    try:
+        if _is_symlink_or_reparse(p) or not p.is_file():
+            return False
+        if is_empty_table_placeholder(p):
+            return False
+        with open(p, 'r', encoding='utf-8', errors='replace') as f:
+            first_line = f.readline()
+            if not first_line:
+                return False
+            if first_line.startswith('# chain '):
+                return True
+            for ln in (first_line, *f):
+                s = ln.strip()
+                if not s or s.startswith('#'):
+                    continue
+                if ln.startswith(_TSV_HEADER_PREFIXES):
+                    continue
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def chain_tables_match_stamp(
+    chain: str,
+    stamp_inputs: str,
+    tables_dir: str | Path | None,
+    profile_dir: str | Path | None = None,
+) -> bool:
+    """Return True when both `c1_full.tsv` and `cb_extent.tsv` carry the `# chain b-<chain> inputs <stamp_inputs>` header."""
+    norm_chain = normalize_chain(chain)
+    if not norm_chain or not stamp_inputs:
+        return False
+    want = f'# chain b-{norm_chain} inputs {stamp_inputs}'
+
+    def _first_line_matches(cand: Path) -> bool:
+        try:
+            if _is_symlink_or_reparse(cand) or not cand.is_file():
+                return False
+            with open(cand, 'r', encoding='utf-8', errors='replace') as f:
+                head = f.readline().rstrip('\r\n')
+            return head == want or head.startswith(want + ' ')
+        except OSError:
+            return False
+
+    p_dir = Path(profile_dir) if profile_dir else None
+    t_dir = Path(tables_dir) if tables_dir else None
+    for name in ('c1_full.tsv', 'cb_extent.tsv'):
+        if p_dir is not None and _first_line_matches(p_dir / name):
+            continue
+        if t_dir is not None and _first_line_matches(t_dir / name):
+            continue
+        return False
+    return True
+
+
+def _parse_shader_map_info(path: Path) -> tuple[set[str], list[str], str] | None:
+    """Return `(keys_16hex, referenced_bins_sorted, sha256_digest)` for a populated `shader_map.tsv`, else None."""
+    try:
+        if _is_symlink_or_reparse(path) or not path.is_file():
+            return None
+        if is_empty_table_placeholder(path):
+            return None
+        keys: set[str] = set()
+        bins: set[str] = set()
+        h = hashlib.sha256()
+        has_row = False
+        with open(path, 'r', encoding='utf-8', errors='replace') as f:
+            for ln in f:
+                s = ln.strip()
+                if not s or s.startswith('#'):
+                    continue
+                cols = ln.rstrip('\r\n').split('\t')
+                if len(cols) > 4 and cols[0].endswith('.bin'):
+                    has_row = True
+                    bins.add(cols[0])
+                    if _HEX16_LOWER_RE.fullmatch(cols[3]):
+                        keys.add(cols[3])
+                    h.update(('\t'.join(cols) + '\n').encode('utf-8'))
+        if not has_row:
+            return None
+        return keys, sorted(bins), h.hexdigest()
+    except OSError:
+        return None
+
+
+def _scan_shader_pkg_dir(pkg_dir: Path) -> tuple[set[str], set[str], bool]:
+    """Safely scan regular `.bin` files under `pkg_dir`, returning `(rel_bins, keys_16hex, has_unkeyed)`."""
+    if not pkg_dir or _is_symlink_or_reparse(pkg_dir) or not pkg_dir.is_dir():
+        return set(), set(), False
+    base_abs = os.path.abspath(pkg_dir)
+    bins: set[str] = set()
+    keys: set[str] = set()
+    has_unkeyed = False
+    visited: set[tuple[Any, ...]] = set()
+    stack: list[Path] = [pkg_dir]
+
+    while stack:
+        cur = stack.pop()
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            continue
+        if _is_symlink_or_reparse(cur):
+            continue
+        loop_key: tuple[Any, ...] = (
+            ('ino', getattr(st, 'st_dev', 0), st.st_ino)
+            if getattr(st, 'st_ino', 0)
+            else ('path', os.path.normcase(os.path.realpath(cur)))
+        )
+        if loop_key in visited:
+            continue
+        visited.add(loop_key)
+        try:
+            with os.scandir(cur) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            continue
+        subdirs: list[Path] = []
+        for entry in entries:
+            name = entry.name
+            if name.startswith('.') or '.tmp' in name or entry.is_symlink():
+                continue
+            ep = Path(entry.path)
+            if entry.is_dir(follow_symlinks=False):
+                subdirs.append(ep)
+            elif entry.is_file(follow_symlinks=False) and name.endswith('.bin'):
+                rel = os.path.relpath(os.path.abspath(ep), base_abs).replace('\\', '/')
+                bins.add(rel)
+                kset, unkeyed = _scan_shader_bin_keys(ep)
+                if unkeyed:
+                    has_unkeyed = True
+                keys.update(kset)
+        for sd in reversed(subdirs):
+            stack.append(sd)
+    return bins, keys, has_unkeyed
+
+
+def _scan_shader_bin_keys(bin_path: Path) -> tuple[set[str], bool]:
+    """Scan `BTCDBTCD` headers inside one `.bin` file, returning `(nonzero_keys_16hex, has_unkeyed)`."""
+    keys: set[str] = set()
+    has_unkeyed = False
+    try:
+        st = os.lstat(bin_path)
+    except OSError:
+        return keys, False
+    if not stat.S_ISREG(st.st_mode) or st.st_size < 16:
+        return keys, False
+    try:
+        tail = b''
+        with open(bin_path, 'rb') as f:
+            while True:
+                chunk = f.read(_SHADER_PKG_SCAN_CHUNK)
+                if not chunk:
+                    break
+                buf = tail + chunk
+                start = 0
+                tail = b''
+                while True:
+                    pos = buf.find(_SHADER_PKG_MAGIC, start)
+                    if pos == -1:
+                        tail = buf[-15:] if len(buf) > 15 else buf
+                        break
+                    if pos + 16 > len(buf):
+                        tail = buf[pos:]
+                        break
+                    raw_key = buf[pos + 8:pos + 16]
+                    if raw_key == _SHADER_PKG_ZERO_KEY:
+                        has_unkeyed = True
+                    else:
+                        keys.add(raw_key.hex())
+                    start = pos + 16
+    except OSError:
+        return keys, has_unkeyed
+    return keys, has_unkeyed
+
+
+def inspect_nvn_split_tables_and_pkg(
+    pkg_dir: str | Path,
+    tables_dirs: list[str | Path],
+    profile_dir: str | Path | None = None,
+) -> str:
+    """Validate NVN `shader/pkg` `.bin` records and `shader_map.tsv`/`shader_facts.tsv`/`shader_pairs.tsv`.
+
+    Returns `'ok'` or a reason code matching `build_seed_hooks._seed_pkg_resplit_reason`.
+    """
+    pkg_p = Path(pkg_dir)
+    pkg_bins, pkg_keys, has_unkeyed = _scan_shader_pkg_dir(pkg_p)
+    if has_unkeyed:
+        return 'unkeyed'
+
+    p_dir = Path(profile_dir) if profile_dir else None
+    t_dirs = [Path(d) for d in tables_dirs if d]
+    prof_map = _parse_shader_map_info(p_dir / 'shader_map.tsv') if p_dir is not None else None
+    seed_map = None
+    for td in t_dirs:
+        parsed = _parse_shader_map_info(td / 'shader_map.tsv')
+        if parsed is not None:
+            seed_map = parsed
+            break
+
+    if prof_map is not None and seed_map is not None and prof_map[2] != seed_map[2]:
+        return 'map_mismatch'
+
+    if not pkg_bins:
+        return 'empty_pkg'
+
+    active_map = prof_map if prof_map is not None else seed_map
+    if active_map is None:
+        return 'missing_shader_map'
+
+    map_keys, ref_bins, _digest = active_map
+    for raw_ref in ref_bins:
+        norm = raw_ref.replace('\\', '/')
+        if not norm or norm.startswith('/') or ':' in norm or '..' in norm.split('/'):
+            return 'missing_bins'
+        if norm not in pkg_bins:
+            return 'missing_bins'
+
+    if pkg_keys and (pkg_keys - map_keys):
+        return 'stale_shader_map'
+
+    all_dirs = ([p_dir] if p_dir is not None else []) + t_dirs
+    if not any(is_table_present(d / 'shader_facts.tsv') for d in all_dirs):
+        return 'missing_shader_facts'
+    if not any(is_table_present(d / 'shader_pairs.tsv') for d in all_dirs):
+        return 'missing_shader_pairs'
+    return 'ok'
+
+
+def _read_build_versions(game_tsv: Path) -> set[str] | None:
+    try:
+        text = game_tsv.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    versions: set[str] = set()
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith('#'):
+            continue
+        cols = raw.split('\t')
+        if len(cols) >= 2 and cols[0].strip() == 'build':
+            versions.add(cols[1].strip())
+    return versions
+
+
+def resolve_profile_dir(
+    title_id: str,
+    *,
+    base_title_id: str = '',
+    profile_id: str = '',
+    profile_kind: str = 'registered',
+    pkg_ver: str = '',
+    seed_dir: str | Path | None = None,
+    engine_path: str | Path | None = None,
+) -> Path | None:
+    """Resolve the authoritative profile directory (`dm/games/<id>` preferred for registered/upgraded games)."""
+    games_root = Path(engine_path) / 'dm' / 'games' if engine_path else None
+    repo_prof: Path | None = None
+    if games_root is not None and games_root.is_dir():
+        if profile_id and (games_root / profile_id / 'game.tsv').is_file():
+            repo_prof = games_root / profile_id
+        else:
+            cands = [x.strip().upper() for x in (base_title_id, title_id) if x and x.strip()]
+            for cand in cands:
+                low_dir = games_root / cand.lower()
+                if (low_dir / 'game.tsv').is_file():
+                    repo_prof = low_dir
+                    break
+            if repo_prof is None:
+                try:
+                    for entry in sorted(games_root.iterdir(), key=lambda p: p.name):
+                        if entry.name.startswith('.') or not entry.is_dir():
+                            continue
+                        tsv = entry / 'game.tsv'
+                        if not tsv.is_file():
+                            continue
+                        for ln in tsv.read_text(encoding='utf-8', errors='replace').splitlines():
+                            cols = ln.split('\t')
+                            if len(cols) >= 2 and cols[0].strip() == 'title_id':
+                                if cols[1].strip().upper() in cands:
+                                    repo_prof = entry
+                                break
+                        if repo_prof is not None:
+                            break
+                except OSError:
+                    pass
+
+    seed_prof: Path | None = None
+    if seed_dir is not None:
+        sprof_root = Path(seed_dir) / 'profile'
+        if sprof_root.is_dir():
+            cand_dir: Path | None = None
+            if profile_id and (sprof_root / profile_id / 'game.tsv').is_file():
+                cand_dir = sprof_root / profile_id
+            else:
+                try:
+                    for entry in sorted(sprof_root.iterdir(), key=lambda p: p.name):
+                        if not entry.name.startswith('.') and entry.is_dir() and (entry / 'game.tsv').is_file():
+                            cand_dir = entry
+                            break
+                except OSError:
+                    pass
+            if cand_dir is not None:
+                builds = _read_build_versions(cand_dir / 'game.tsv') if pkg_ver else None
+                if not pkg_ver or not builds or pkg_ver in builds:
+                    seed_prof = cand_dir
+
+    kind = (profile_kind or 'registered').strip().lower()
+    if kind == 'derived':
+        return seed_prof or repo_prof
+    return repo_prof or seed_prof
+
+
+def compute_profile_inputs_digest(
+    profile_dir: str | Path,
+    fallback_tables_dir: str | Path | None = None,
+) -> str | None:
+    """Compute the 12-hex inputs digest matching `dm/gfx/tools/dmsh_chain.py:inputs(g)`."""
+    prof_p = Path(profile_dir)
+    game_tsv = prof_p / 'game.tsv'
+    if not game_tsv.is_file():
+        return None
+    try:
+        game_text = game_tsv.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+
+    fb_p = Path(fallback_tables_dir) if fallback_tables_dir else None
+    h = hashlib.sha256()
+    for table in _INPUT_TABLES:
+        h.update(f'game/{table}'.encode('utf-8') + b'\0')
+        tp = prof_p / table
+        payload: bytes | None = None
+        if not _is_symlink_or_reparse(tp) and tp.is_file():
+            try:
+                payload = tp.read_bytes()
+            except OSError:
+                payload = None
+        if payload is None and fb_p is not None and table in _GENERATED_INPUT_TABLES:
+            fp = fb_p / table
+            if not _is_symlink_or_reparse(fp) and fp.is_file() and not is_empty_table_placeholder(fp):
+                try:
+                    payload = fp.read_bytes()
+                except OSError:
+                    payload = None
+        h.update(payload if payload is not None else b'missing')
+        h.update(b'\0')
+
+    manifest_text: str | None = None
+    gz_p = prof_p / 'pso_manifest.tsv.gz'
+    raw_p = prof_p / 'pso_manifest.tsv'
+    if gz_p.is_file() and not _is_symlink_or_reparse(gz_p):
+        try:
+            raw_b = gz_p.read_bytes()
+            manifest_text = (gzip.decompress(raw_b) if raw_b.startswith(b'\x1f\x8b') else raw_b).decode('utf-8')
+        except (OSError, ValueError, EOFError):
+            manifest_text = None
+    elif raw_p.is_file() and not _is_symlink_or_reparse(raw_p):
+        try:
+            manifest_text = raw_p.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            manifest_text = None
+
+    if manifest_text:
+        pairs: set[tuple[str, str]] = set()
+        for raw_ln in manifest_text.splitlines():
+            cols = raw_ln.split('\t')
+            if cols and cols[0] == 'G' and len(cols) >= 3 and cols[1] and cols[2]:
+                pairs.add((cols[1][:16], cols[2][:16]))
+        if pairs:
+            h.update(b'game/pso_manifest.tsv G\0')
+            h.update(''.join(f'{v}\t{g}\n' for v, g in sorted(pairs)).encode('utf-8'))
+            h.update(b'\0')
+
+    prof_rows = []
+    for raw_ln in game_text.splitlines():
+        if not raw_ln.strip() or raw_ln.lstrip().startswith('#'):
+            continue
+        cols = raw_ln.split('\t')
+        key = cols[0].strip()
+        if key.startswith(('nvn_', 'shader_')):
+            vals = '\t'.join(v.strip() for v in cols[1:])
+            prof_rows.append(f'{key}\t{vals}\n')
+    h.update(''.join(prof_rows).encode('utf-8'))
+    return h.hexdigest()[:12]
+
+
+def _parse_inputs_tsv_text(text: str) -> tuple[str | None, str | None]:
+    game_id: str | None = None
+    digest: str | None = None
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s or s.startswith('#') or '\t' not in s:
+            continue
+        k, v = s.split('\t', 1)
+        val = v.strip()
+        if k == 'game' and val:
+            game_id = val
+        elif k == 'inputs' and val:
+            digest = val
+    return game_id, digest
+
+
+def _read_single_shader_lib_stamp(base_path: Path) -> dict[str, Any]:
+    folder = base_path.with_suffix('') if base_path.name.endswith('.img') else base_path
+    image = folder.with_name(folder.name + '.img')
+    stamp_out: dict[str, Any] = {
+        'exists': False,
+        'has_library': False,
+        'has_left_out_pulling': False,
+        'game_id': None,
+        'inputs_digest': None,
+    }
+    if image.is_file() and not (folder / 'inputs.tsv').is_file():
+        return _read_shader_lib_image_stamp(image)
+    if folder.is_dir() and not _is_symlink_or_reparse(folder):
+        try:
+            entries = [e.name for e in folder.iterdir() if not e.name.startswith('.') and '.tmp' not in e.name]
+        except OSError:
+            return stamp_out
+        has_lib = any(n.endswith('_b.metallib') for n in entries)
+        has_left_out = '_bp_left_out' in entries
+        game_id = None
+        inputs_digest = None
+        if (folder / 'inputs.tsv').is_file():
+            try:
+                game_id, inputs_digest = _parse_inputs_tsv_text((folder / 'inputs.tsv').read_text(encoding='utf-8', errors='replace'))
+            except OSError:
+                pass
+        return {
+            'exists': True,
+            'has_library': has_lib,
+            'has_left_out_pulling': has_left_out,
+            'game_id': game_id,
+            'inputs_digest': inputs_digest,
+        }
+    if image.is_file():
+        return _read_shader_lib_image_stamp(image)
+    return stamp_out
+
+
+def _read_shader_lib_image_stamp(image: Path) -> dict[str, Any]:
+    empty: dict[str, Any] = {
+        'exists': False,
+        'has_library': False,
+        'has_left_out_pulling': False,
+        'game_id': None,
+        'inputs_digest': None,
+    }
+    if _is_symlink_or_reparse(image):
+        return empty
+    try:
+        st = os.lstat(image)
+        if not stat.S_ISREG(st.st_mode) or st.st_size < _ROMFS_HEADER_SIZE:
+            return empty
+        file_size = st.st_size
+        with open(image, 'rb') as f:
+            head = f.read(_ROMFS_HEADER_SIZE)
+            if len(head) != _ROMFS_HEADER_SIZE or head[:8] != _ROMFS_HEADER_MAGIC:
+                return empty
+            ioff, isz, count = struct.unpack('<QQQ', head[8:32])
+            if (
+                count <= 0
+                or count > 0xFFFFFFFF
+                or ioff < _ROMFS_HEADER_SIZE
+                or ioff > file_size
+                or isz > file_size - ioff
+                or isz > _ROMFS_MAX_INDEX_BYTES
+                or count > isz // _ROMFS_ENTRY_SIZE
+            ):
+                return empty
+            f.seek(ioff)
+            index = f.read(isz)
+            if len(index) != isz:
+                return empty
+            pool_off = count * _ROMFS_ENTRY_SIZE
+            has_lib = False
+            has_left_out = False
+            game_id = None
+            inputs_digest = None
+            for k in range(1, count):
+                base = k * _ROMFS_ENTRY_SIZE
+                data_off, data_size, name_off, name_len, entry_type = struct.unpack_from('<QQIHB', index, base)
+                if (
+                    entry_type != 1
+                    or name_off > len(index) - pool_off
+                    or name_len > len(index) - pool_off - name_off
+                    or data_off < _ROMFS_HEADER_SIZE
+                    or data_off > ioff
+                    or data_size > ioff - data_off
+                ):
+                    continue
+                name = index[pool_off + name_off:pool_off + name_off + name_len].decode('utf-8', errors='replace')
+                if name.endswith('_b.metallib'):
+                    has_lib = True
+                if name == '_bp_left_out':
+                    has_left_out = True
+                if name == 'inputs.tsv' and data_size <= 65536:
+                    f.seek(data_off)
+                    txt = f.read(data_size).decode('utf-8', errors='replace')
+                    game_id, inputs_digest = _parse_inputs_tsv_text(txt)
+            return {
+                'exists': True,
+                'has_library': has_lib,
+                'has_left_out_pulling': has_left_out,
+                'game_id': game_id,
+                'inputs_digest': inputs_digest,
+            }
+    except (OSError, struct.error):
+        return empty
+
+
+def read_shader_library_stamp(
+    parent_dir: str | Path,
+    chain: str,
+    *,
+    is_multi_program: bool = False,
+) -> dict[str, Any]:
+    """Read `inputs.tsv`, `_bp_left_out`, and `*_b.metallib` presence from `b-<chain>` folder or `.img`."""
+    norm = normalize_chain(chain) or chain
+    tag = f'b-{norm}'
+    parent = Path(parent_dir)
+    primary = _read_single_shader_lib_stamp(parent / tag)
+    if primary['exists']:
+        return primary
+    if is_multi_program:
+        p0 = _read_single_shader_lib_stamp(parent / 'p0' / tag)
+        if p0['exists']:
+            return p0
+    return primary
+
+
+def has_other_chain_libraries(
+    parent_dir: str | Path,
+    excluding_chain: str,
+    *,
+    is_multi_program: bool = False,
+) -> bool:
+    """Return True if `parent_dir` holds compiled `*_b.metallib` libraries for another chain."""
+    target = f'b-{normalize_chain(excluding_chain)}'
+
+    def _scan_dir(folder: Path) -> bool:
+        if not folder.is_dir():
+            return False
+        try:
+            entries = list(folder.iterdir())
+        except OSError:
+            return False
+        for entry in entries:
+            if not entry.name.startswith('b-'):
+                continue
+            stem = entry.name[:-4] if entry.name.endswith('.img') else entry.name
+            if stem == target or len(stem) != 14:
+                continue
+            if _read_single_shader_lib_stamp(folder / stem)['has_library']:
+                return True
+        return False
+
+    parent = Path(parent_dir)
+    if _scan_dir(parent):
+        return True
+    if is_multi_program and _scan_dir(parent / 'p0'):
+        return True
+    return False
+
+
 def inspect_seed(
     seed_root: str | Path,
     title_id: str,
@@ -194,9 +829,8 @@ def inspect_seed(
 ) -> dict[str, Any]:
     """Inspect and validate a persistent build seed for a title ID.
 
-    Returns a dict describing whether the seed is valid, its path type ('A' when the shader
-    chain matches the current engine, 'B' when it differs and requires prefill recompile),
-    extracted metadata, and reasons if invalid.
+    Exposes `has_split_tables`, `needs_chain_tables`, and `has_aoc` without invalidating
+    NVN seeds solely because regenerable chain tables (`c1_full.tsv`/`cb_extent.tsv`) are absent.
     """
     tid_clean = title_id.strip()
     tid_up = tid_clean.upper()
@@ -218,6 +852,9 @@ def inspect_seed(
         'seed_data': {},
         'romfs_identity': None,
         'has_metal_sources': False,
+        'has_split_tables': True,
+        'needs_chain_tables': False,
+        'has_aoc': False,
         'reason': None,
     }
 
@@ -245,10 +882,11 @@ def inspect_seed(
     result['chain'] = seed_chain
     result['gfx_api'] = gfx_api
     result['romfs_identity'] = data.get('romfs_identity')
+    result['has_aoc'] = bool(data.get('has_aoc'))
 
     # Structural verification: ExeFS, shader/pkg, shader/ios
     exefs_dir = seed_dir / 'ExeFS'
-    if not exefs_dir.is_dir() or not any(exefs_dir.iterdir()):
+    if not exefs_dir.is_dir() or not any(not p.name.startswith('.') for p in exefs_dir.iterdir()):
         result['reason'] = f'ExeFS missing or empty in {seed_dir}'
         return result
 
@@ -277,11 +915,25 @@ def inspect_seed(
 
     if gfx_api in ('', 'nvn'):
         tables_dir = seed_dir / 'shader' / 'tables'
-        c1 = tables_dir / 'c1_full.tsv'
-        cb = tables_dir / 'cb_extent.tsv'
-        if not tables_dir.is_dir() or not c1.is_file() or not cb.is_file():
-            result['reason'] = f'shader/tables (c1_full.tsv/cb_extent.tsv) missing in {seed_dir}'
-            return result
+        prof_dir = resolve_profile_dir(
+            tid_up,
+            base_title_id=str(data.get('base_title_id') or ''),
+            profile_id=str(data.get('profile_id') or ''),
+            profile_kind=str(data.get('profile_kind') or 'registered'),
+            pkg_ver=str(data.get('pkg_ver') or ''),
+            seed_dir=seed_dir,
+            engine_path=engine_path,
+        )
+        c1_ok = is_chain_table_populated(tables_dir / 'c1_full.tsv') or (
+            prof_dir is not None and is_chain_table_populated(prof_dir / 'c1_full.tsv')
+        )
+        cb_ok = is_chain_table_populated(tables_dir / 'cb_extent.tsv') or (
+            prof_dir is not None and is_chain_table_populated(prof_dir / 'cb_extent.tsv')
+        )
+        result['needs_chain_tables'] = not (c1_ok and cb_ok)
+        result['has_split_tables'] = inspect_nvn_split_tables_and_pkg(
+            shader_pkg, [tables_dir], prof_dir
+        ) == 'ok'
 
     # Path A vs Path B determination: OpenGL and Vulkan do not depend on the NVN shader chain
     if gfx_api in ('gl', 'vulkan'):

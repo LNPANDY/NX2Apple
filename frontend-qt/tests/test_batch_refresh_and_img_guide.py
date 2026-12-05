@@ -62,6 +62,28 @@ class RefreshFlowCoreTests(unittest.TestCase):
         script.write_text('# --from-seed\n', encoding='utf-8')
         return repo
 
+    def _pack_shader_lib(self, lib_dir: Path, game_id: str, inputs_digest: str) -> None:
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        (lib_dir / '0000000000000001_b.metallib').write_bytes(b'metallib')
+        (lib_dir / 'inputs.tsv').write_text(
+            f'game\t{game_id}\ninputs\t{inputs_digest}\n',
+            encoding='utf-8',
+        )
+        tools_dir = ROOT / 'engine' / 'dm' / 'tools'
+        proc = subprocess.run(
+            [
+                sys.executable,
+                '-c',
+                'import sys; sys.path.insert(0, sys.argv[1]); import shader_lib; assert shader_lib.pack(sys.argv[2])',
+                str(tools_dir),
+                str(lib_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
     def _create_seed(
         self,
         seed_root: Path,
@@ -69,16 +91,41 @@ class RefreshFlowCoreTests(unittest.TestCase):
         *,
         chain: str = 'a5e7fb6e4fa4',
         romfs_identity: str = 'DMROMFSID1 size=64 index=1',
-    ) -> None:
+        gfx_api: str = 'nvn',
+        profile_dir: Path | None = None,
+        inputs_digest: str | None = None,
+    ) -> Path:
+        from nspb_qt import build_seed_cache
+
         sdir = seed_root / tid.upper()
         (sdir / 'ExeFS').mkdir(parents=True, exist_ok=True)
         (sdir / 'shader' / 'pkg').mkdir(parents=True, exist_ok=True)
         (sdir / 'shader' / 'tables').mkdir(parents=True, exist_ok=True)
         (sdir / 'shader' / 'ios').mkdir(parents=True, exist_ok=True)
         (sdir / 'ExeFS' / 'main').write_bytes(b'bin')
-        (sdir / 'shader' / 'tables' / 'c1_full.tsv').write_text('c1', encoding='utf-8')
-        (sdir / 'shader' / 'tables' / 'cb_extent.tsv').write_text('cb', encoding='utf-8')
-        (sdir / 'shader' / 'ios' / f'b-{chain}.img').write_bytes(b'msl')
+        if gfx_api == 'nvn':
+            (sdir / 'shader' / 'pkg' / 'p0.bin').write_bytes(b'BTCDBTCD' + b'\x00' * 7 + b'\x01')
+            (sdir / 'shader' / 'tables' / 'shader_map.tsv').write_text(
+                'package\tindex\tstage\tkey\tsource\np0.bin\t0\tvs\t0000000000000001\tsrc\n',
+                encoding='utf-8',
+            )
+            (sdir / 'shader' / 'tables' / 'shader_facts.tsv').write_text('0000000000000001\tvs\t0\n', encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'shader_pairs.tsv').write_text('0000000000000001\t0000000000000001\n', encoding='utf-8')
+
+        resolved_digest = inputs_digest
+        if resolved_digest is None and profile_dir is not None:
+            resolved_digest = build_seed_cache.compute_profile_inputs_digest(
+                profile_dir, fallback_tables_dir=sdir / 'shader' / 'tables'
+            )
+        if not resolved_digest:
+            resolved_digest = 'deadbeef0001'
+
+        if gfx_api == 'nvn':
+            head = f'# chain b-{chain} inputs {resolved_digest} fixture\n'
+            (sdir / 'shader' / 'tables' / 'c1_full.tsv').write_text(head, encoding='utf-8')
+            (sdir / 'shader' / 'tables' / 'cb_extent.tsv').write_text(head, encoding='utf-8')
+            self._pack_shader_lib(sdir / 'shader' / 'ios' / f'b-{chain}', tid.lower(), resolved_digest)
+
         (sdir / 'seed.json').write_text(
             json.dumps(
                 {
@@ -86,13 +133,16 @@ class RefreshFlowCoreTests(unittest.TestCase):
                     'title_id': tid.upper(),
                     'base_title_id': tid.upper(),
                     'app_name': 'Sample Game',
-                    'gfx_api': 'nvn',
-                    'chain': chain,
+                    'gfx_api': gfx_api,
+                    'chain': chain if gfx_api == 'nvn' else '',
+                    'profile_id': tid.lower(),
+                    'profile_kind': 'registered',
                     'romfs_identity': romfs_identity,
                 }
             ),
             encoding='utf-8',
         )
+        return sdir
 
     def test_import_succeeds_without_pyside6_installed(self) -> None:
         code = (
@@ -414,6 +464,124 @@ class RefreshFlowCoreTests(unittest.TestCase):
         self.assertFalse(ok_bad)
         self.assertFalse(any('.pull.tmp' in p.name for p in dest_bad.iterdir()))
 
+    def test_assess_post_9b1d34a8_no_static_shader_map_and_split_pkg_validation(self) -> None:
+        from nspb_qt import build_seed_cache
+
+        tid = '0100E65002BB8000'
+        chain = '108c5f92c3c4'
+        repo = self._make_repo(chain)
+        prof_dst = repo / 'dm' / 'games' / tid.upper()
+        prof_src = next(
+            (p for p in (ROOT / 'engine' / 'dm' / 'games' / tid.upper(), ROOT / 'engine' / 'dm' / 'games' / tid.lower()) if p.is_dir()),
+            None,
+        )
+        if prof_src is not None:
+            shutil.copytree(prof_src, prof_dst)
+            (prof_dst / 'shader_map.tsv').unlink(missing_ok=True)
+        else:
+            prof_dst.mkdir(parents=True, exist_ok=True)
+            (prof_dst / 'game.tsv').write_text('name\tTestGame\ngfx\tnvn\n', encoding='utf-8')
+        (prof_dst / 'geo_mesh.tsv').write_text('0000000000000001\t0000000000000002\n', encoding='utf-8')
+
+        seeds = self.tmp / 'seeds-9b1d34a8'
+        out_dir = self.tmp / 'out-9b1d34a8'
+        out_dir.mkdir(parents=True, exist_ok=True)
+        sdir = self._create_seed(seeds, tid, chain=chain, profile_dir=prof_dst)
+
+        # Verify inputs digest matches real dmsh_chain.py --inputs on merged directory when engine/ is present
+        dmsh_tool = ROOT / 'engine' / 'dm' / 'gfx' / 'tools' / 'dmsh_chain.py'
+        if dmsh_tool.is_file():
+            merged_prof = self.tmp / 'merged-prof' / tid.upper()
+            shutil.copytree(prof_dst, merged_prof)
+            for tname in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv'):
+                shutil.copy2(sdir / 'shader' / 'tables' / tname, merged_prof / tname)
+            py_res = subprocess.run(
+                [sys.executable, str(dmsh_tool), '--inputs'],
+                env=dict(os.environ, DM_GAME=str(merged_prof)),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(py_res.returncode, 0, py_res.stderr)
+            swift_style_digest = build_seed_cache.compute_profile_inputs_digest(
+                prof_dst, fallback_tables_dir=sdir / 'shader' / 'tables'
+            )
+            self.assertEqual(swift_style_digest, py_res.stdout.strip())
+
+        assess_ok = rf.assess_game_refresh(
+            title_id=tid,
+            is_marked_older=True,
+            has_mac_build=False,
+            has_ios_build=True,
+            has_readable_source_inputs=False,
+            out_dir=str(out_dir),
+            game_name='Stardew Valley',
+            app_version='1.5.1',
+            seed_root=seeds,
+            engine_path=str(repo),
+        )
+        self.assertTrue(assess_ok.can_fast_ios)
+        self.assertFalse(assess_ok.needs_img_guide_ios)
+        self.assertFalse(assess_ok.needs_shader_rebuild_ios)
+
+        # Stale shader_map (pkg carries extra key not listed in shader_map.tsv) blocks fast reuse and guides recovery
+        (sdir / 'shader' / 'pkg' / 'p0.bin').write_bytes(
+            b'BTCDBTCD' + b'\x00' * 7 + b'\x01' + b'BTCDBTCD' + b'\x00' * 7 + b'\x02'
+        )
+        assess_stale = rf.assess_game_refresh(
+            title_id=tid,
+            is_marked_older=True,
+            has_mac_build=False,
+            has_ios_build=True,
+            has_readable_source_inputs=False,
+            out_dir=str(out_dir),
+            game_name='Stardew Valley',
+            app_version='1.5.1',
+            seed_root=seeds,
+            engine_path=str(repo),
+        )
+        self.assertFalse(assess_stale.can_fast_ios)
+        self.assertTrue(assess_stale.needs_img_guide_ios)
+        self.assertTrue(assess_stale.needs_shader_rebuild_ios)
+
+        # Non-NVN (vk) without vk_shaders.metallib cannot skip shader build
+        vk_tid = '0100535012974000'
+        vk_seed = self._create_seed(seeds, vk_tid, chain='', gfx_api='vulkan')
+        assess_vk = rf.assess_game_refresh(
+            title_id=vk_tid,
+            is_marked_older=True,
+            has_mac_build=False,
+            has_ios_build=True,
+            has_readable_source_inputs=False,
+            out_dir=str(out_dir),
+            game_name='VKGame',
+            app_version='1.5.1',
+            seed_root=seeds,
+            engine_path=str(repo),
+        )
+        self.assertFalse(assess_vk.can_fast_ios)
+        self.assertTrue(assess_vk.needs_img_guide_ios)
+        self.assertTrue(assess_vk.needs_shader_rebuild_ios)
+
+        vk_lib = vk_seed / 'shader' / 'ios' / 'vk' / 'vk_shaders.metallib'
+        vk_lib.parent.mkdir(parents=True, exist_ok=True)
+        vk_lib.write_bytes(b'VKMETAL')
+        assess_vk_ok = rf.assess_game_refresh(
+            title_id=vk_tid,
+            is_marked_older=True,
+            has_mac_build=False,
+            has_ios_build=True,
+            has_readable_source_inputs=False,
+            out_dir=str(out_dir),
+            game_name='VKGame',
+            app_version='1.5.1',
+            seed_root=seeds,
+            engine_path=str(repo),
+        )
+        self.assertTrue(assess_vk_ok.can_fast_ios)
+        self.assertFalse(assess_vk_ok.needs_img_guide_ios)
+        self.assertFalse(assess_vk_ok.needs_shader_rebuild_ios)
+
 
 class DetectBuiltGameOlderTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -601,6 +769,8 @@ sys.meta_path[:] = [_BlockingFinderWrapper(f) for f in sys.meta_path]
 assert importlib.util.find_spec('PySide6') is None
 
 sys.path.insert(0, {str(QT)!r})
+from nspb_qt import build_seed_cache as bsc
+from nspb_qt import post_build_cleanup as pbc
 from nspb_qt import refresh_flow as rf
 from nspb_qt import s2arm_builder as sb
 from nspb_qt.win import shell_export as se
@@ -610,6 +780,8 @@ assert sb.sdk_satisfies('10.0.402', '10.0.403', 'latestFeature') is False
 assert sb.sdk_satisfies('10.0.403', '10.0.403', 'latestFeature') is True
 assert se.clean_shell_game_name('Kirby [01004D300C5AE000][v0].nsp') == 'Kirby'
 assert rf.localize_pull_error('Device transfer timed out.', lambda k, *a: f'LOC:{{k}}') == 'LOC:imgGuide.pullErrTimedOut'
+assert bsc.is_empty_table_placeholder('/tmp/nonexistent') is False
+assert pbc.place_aoc('/tmp/nonexistent_aoc_src', '/tmp/nonexistent_aoc_dst') == 0
 """,
             encoding='utf-8',
         )

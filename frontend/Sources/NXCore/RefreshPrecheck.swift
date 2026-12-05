@@ -162,6 +162,8 @@ package enum RefreshPrecheck {
         let isNVN = effectiveGfxAPI == "nvn"
         let isMultiProgram = seedRecord?.isMultiProgram == true
 
+        let tablesDir = hasUsableSeed ? (inspection.seedDir + "/shader/tables") : (workDir + "/shader/tables")
+        let pkgDir = hasUsableSeed ? (inspection.seedDir + "/shader/pkg") : (workDir + "/shader/pkg")
         let profileDir = resolveProfileDir(
             titleID: tid,
             baseTitleID: seedRecord?.baseTitleID,
@@ -172,8 +174,18 @@ package enum RefreshPrecheck {
             repoPath: repoPath,
             fm: fm
         )
-        let currentInputsDigest = profileDir.flatMap { computeProfileInputsDigest(profileDir: $0, fm: fm) }
+        let currentInputsDigest = profileDir.flatMap {
+            computeProfileInputsDigest(profileDir: $0, fallbackTablesDir: tablesDir, fm: fm)
+        }
         let expectedProfileID = profileDir.map { ($0 as NSString).lastPathComponent }
+        let splitCheck: ShaderPkgInspectionResult = isNVN
+            ? inspectNVNSplitTablesAndPkg(
+                pkgDir: pkgDir,
+                tablesDirs: [tablesDir],
+                profileDir: profileDir,
+                fm: fm
+            )
+            : .ok
 
         let effectiveExternalImg = externalIOSImgPath?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasExternalImg = effectiveExternalImg.map { !$0.isEmpty && fm.fileExists(atPath: $0) } ?? false
@@ -182,7 +194,6 @@ package enum RefreshPrecheck {
             || (!workDir.isEmpty && RomFSArchive.extractedVersion(in: workDir + "/extract") != nil)
 
         let iosShaderDir = hasUsableSeed ? (inspection.seedDir + "/shader/ios") : (workDir + "/shader/ios")
-        let tablesDir = hasUsableSeed ? (inspection.seedDir + "/shader/tables") : (workDir + "/shader/tables")
         let seedChain = normalizeChain(seedRecord?.chain)
 
         let iosPlan: PlatformRefreshPlan
@@ -207,6 +218,7 @@ package enum RefreshPrecheck {
                 profileDir: profileDir,
                 expectedProfileID: expectedProfileID,
                 currentInputsDigest: currentInputsDigest,
+                splitCheck: splitCheck,
                 isMultiProgram: isMultiProgram,
                 iosWantsPulling: iosWantsPulling,
                 fm: fm
@@ -227,6 +239,12 @@ package enum RefreshPrecheck {
             let hasSeedMetalSources = hasUsableSeed
                 && (try? fm.destinationOfSymbolicLink(atPath: metalSourcesDir)) == nil
                 && isDirectory(metalSourcesDir, fm: fm)
+            let hasMacRomfsImage = hasMacRomfsSource(
+                workDir: workDir,
+                macAppPath: macAppPath,
+                candidates: candidates,
+                fm: fm
+            )
             let hasMacPrefill = !candidates.isEmpty || hasSeedMetalSources
 
             if !isNVN {
@@ -246,10 +264,14 @@ package enum RefreshPrecheck {
                     macAppPath: macAppPath,
                     macReachable: macReachable,
                     hasMacPrefill: hasMacPrefill,
+                    hasMacRomfsImage: hasMacRomfsImage,
                     hasReadableSourceInputs: hasReadableSourceInputs,
                     candidates: candidates,
+                    tablesDir: tablesDir,
+                    profileDir: profileDir,
                     expectedProfileID: expectedProfileID,
                     currentInputsDigest: currentInputsDigest,
+                    splitCheck: splitCheck,
                     isMultiProgram: isMultiProgram,
                     fm: fm
                 )
@@ -276,6 +298,7 @@ package enum RefreshPrecheck {
         profileDir: String?,
         expectedProfileID: String?,
         currentInputsDigest: String?,
+        splitCheck: ShaderPkgInspectionResult,
         isMultiProgram: Bool,
         iosWantsPulling: Bool,
         fm: FileManager
@@ -295,6 +318,9 @@ package enum RefreshPrecheck {
             return hasOtherChainLibraries(in: iosShaderDir, excluding: repoChain, isMultiProgram: isMultiProgram, fm: fm)
                 ? .chainChanged
                 : .cacheMissing
+        }
+        if splitCheck != .ok {
+            return .tablesMismatch
         }
         guard let libInputs = stamp.inputsDigest, !libInputs.isEmpty else {
             return .inputsChanged
@@ -323,16 +349,26 @@ package enum RefreshPrecheck {
         macAppPath: String,
         macReachable: Bool,
         hasMacPrefill: Bool,
+        hasMacRomfsImage: Bool,
         hasReadableSourceInputs: Bool,
         candidates: [String],
+        tablesDir: String,
+        profileDir: String?,
         expectedProfileID: String?,
         currentInputsDigest: String?,
+        splitCheck: ShaderPkgInspectionResult,
         isMultiProgram: Bool,
         fm: FileManager
     ) -> PlatformRefreshPlan {
         let macAppReachable = macAppPath.isEmpty
             ? hasMacPrefill
             : (fm.fileExists(atPath: macAppPath) || candidates.contains { $0.lowercased().hasSuffix(".img") })
+
+        if splitCheck != .ok {
+            return (hasMacRomfsImage && macReachable)
+                ? .seedRebuildShaders(.tablesMismatch)
+                : .fullRebuild(missingPackage: !hasReadableSourceInputs)
+        }
 
         guard let repoChain else {
             return (hasMacPrefill && macAppReachable)
@@ -353,11 +389,12 @@ package enum RefreshPrecheck {
                 let gameMatches = expectedProfileID == nil || stamp.gameID == nil
                     || stamp.gameID!.caseInsensitiveCompare(expectedProfileID!) == .orderedSame
                 let inputsMatch = currentInputsDigest == nil || libInputs == currentInputsDigest
-                if gameMatches && inputsMatch && macReachable {
+                let tablesMatch = tablesMatchStamp(chain: repoChain, stampInputs: libInputs, tablesDir: tablesDir, profileDir: profileDir, fm: fm)
+                if gameMatches && inputsMatch && tablesMatch && macReachable {
                     return .fastReuse
                 }
                 if hasMacPrefill && macAppReachable {
-                    return .seedRebuildShaders(.inputsChanged)
+                    return .seedRebuildShaders(!tablesMatch ? .tablesMismatch : .inputsChanged)
                 }
             }
         }
@@ -380,6 +417,30 @@ package enum RefreshPrecheck {
             return .seedRebuildShaders(.chainChanged)
         }
         return .seedRebuildShaders(.cacheMissing)
+    }
+
+    private static func hasMacRomfsSource(
+        workDir: String,
+        macAppPath: String,
+        candidates: [String],
+        fm: FileManager
+    ) -> Bool {
+        if !workDir.isEmpty && RomFSArchive.extractedVersion(in: workDir + "/extract") != nil {
+            return true
+        }
+        if !macAppPath.isEmpty && fm.fileExists(atPath: macAppPath + "/Contents/Resources/romfs.img") {
+            return true
+        }
+        for cand in candidates {
+            let low = cand.lowercased()
+            if low.hasSuffix(".img") && !low.contains(".app/") && fm.fileExists(atPath: cand) {
+                return true
+            }
+            if low.hasSuffix(".app") && fm.fileExists(atPath: cand + "/Contents/Resources/romfs.img") {
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: - Helpers
@@ -415,7 +476,7 @@ package enum RefreshPrecheck {
         return text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).first.map(String.init)
     }
 
-    private static func resolveProfileDir(
+    static func resolveProfileDir(
         titleID: String,
         baseTitleID: String?,
         profileID: String?,
@@ -429,32 +490,66 @@ package enum RefreshPrecheck {
         let gamesRoot = engineRoot.isEmpty ? "" : (engineRoot + "/dm/games")
 
         let kind = (profileKind ?? "registered").lowercased()
-        if let seedDir, !seedDir.isEmpty, (kind == "derived" || kind == "provisional") {
-            let seedProfRoot = seedDir + "/profile"
-            var candDir: String?
-            if let profileID, !profileID.isEmpty,
-               fm.fileExists(atPath: seedProfRoot + "/" + profileID + "/game.tsv") {
-                candDir = seedProfRoot + "/" + profileID
-            } else if let entries = try? fm.contentsOfDirectory(atPath: seedProfRoot) {
-                for entry in entries.sorted() where !entry.hasPrefix(".") {
-                    let dir = seedProfRoot + "/" + entry
-                    if fm.fileExists(atPath: dir + "/game.tsv") {
-                        candDir = dir
-                        break
-                    }
-                }
-            }
-            if let candDir {
-                if let pkgVer, !pkgVer.isEmpty,
-                   let builds = readBuildVersions(gameTSV: candDir + "/game.tsv"),
-                   !builds.isEmpty, !builds.contains(pkgVer) {
-                    // Stale derived profile falls back to registered repo profile if present.
-                } else {
-                    return candDir
+        let repoProfile = findRepoProfileDir(
+            gamesRoot: gamesRoot,
+            titleID: titleID,
+            baseTitleID: baseTitleID,
+            profileID: profileID,
+            fm: fm
+        )
+        let seedProfile = findSeedProfileDir(
+            seedDir: seedDir,
+            profileID: profileID,
+            pkgVer: pkgVer,
+            fm: fm
+        )
+
+        if kind == "derived" {
+            return seedProfile ?? repoProfile
+        }
+        if kind == "provisional" {
+            return repoProfile ?? seedProfile
+        }
+        return repoProfile ?? seedProfile
+    }
+
+    private static func findSeedProfileDir(
+        seedDir: String?,
+        profileID: String?,
+        pkgVer: String?,
+        fm: FileManager
+    ) -> String? {
+        guard let seedDir, !seedDir.isEmpty else { return nil }
+        let seedProfRoot = seedDir + "/profile"
+        var candDir: String?
+        if let profileID, !profileID.isEmpty,
+           fm.fileExists(atPath: seedProfRoot + "/" + profileID + "/game.tsv") {
+            candDir = seedProfRoot + "/" + profileID
+        } else if let entries = try? fm.contentsOfDirectory(atPath: seedProfRoot) {
+            for entry in entries.sorted() where !entry.hasPrefix(".") {
+                let dir = seedProfRoot + "/" + entry
+                if fm.fileExists(atPath: dir + "/game.tsv") {
+                    candDir = dir
+                    break
                 }
             }
         }
+        guard let candDir else { return nil }
+        if let pkgVer, !pkgVer.isEmpty,
+           let builds = readBuildVersions(gameTSV: candDir + "/game.tsv"),
+           !builds.isEmpty, !builds.contains(pkgVer) {
+            return nil
+        }
+        return candDir
+    }
 
+    private static func findRepoProfileDir(
+        gamesRoot: String,
+        titleID: String,
+        baseTitleID: String?,
+        profileID: String?,
+        fm: FileManager
+    ) -> String? {
         guard !gamesRoot.isEmpty else { return nil }
         if let profileID, !profileID.isEmpty,
            fm.fileExists(atPath: gamesRoot + "/" + profileID + "/game.tsv") {

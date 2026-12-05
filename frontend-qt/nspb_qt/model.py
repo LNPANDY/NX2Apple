@@ -3337,6 +3337,218 @@ class Model(QObject):
                 out.append(cand)
         return out
 
+    @staticmethod
+    def _is_valid_dlc_img_name(name: str) -> bool:
+        if not name or not name.lower().endswith('.img'):
+            return False
+        stem = name[:-4]
+        return bool(re.fullmatch(r'[1-9][0-9]{0,3}', stem)) and int(stem) <= 2000
+
+    @staticmethod
+    def _is_valid_aoc_dir(path: Path, work_dir: str | Path = '') -> bool:
+        if not path or path.is_symlink() or not path.is_dir():
+            return False
+        if work_dir:
+            try:
+                resolved = path.resolve()
+                ext_base = Path(work_dir).resolve() / 'external-dlc'
+                for forbidden in (
+                    ext_base,
+                    ext_base.with_suffix('.partial'),
+                    ext_base.with_suffix('.old.partial'),
+                ):
+                    if resolved == forbidden or resolved.is_relative_to(forbidden):
+                        return False
+            except OSError:
+                return False
+        try:
+            entries = sorted(path.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return False
+        for entry in entries:
+            if entry.name.startswith('.') or entry.is_symlink() or not entry.is_file():
+                continue
+            if not Model._is_valid_dlc_img_name(entry.name):
+                continue
+            try:
+                with open(entry, 'rb') as f:
+                    if f.read(8) == b'DMROMFS1':
+                        return True
+            except OSError:
+                continue
+        return False
+
+    def _collect_aoc_dir(
+        self,
+        *,
+        tid: str,
+        out_d: str,
+        resolved_game_name: str,
+        work_dir: str,
+        lib_game: Any,
+        existing_app: str | None = None,
+        primary_ipa_path: str = '',
+    ) -> Path | None:
+        """Discover an existing valid `aoc/` directory (`<1..2000>.img`) for `--from-seed`."""
+        from . import build_seed_cache
+        candidates: list[Path] = []
+        seen: set[tuple[object, ...]] = set()
+
+        def add_dir(p: Path | None) -> None:
+            if p is None:
+                return
+            try:
+                key = build_seed_cache.file_identity_key(p)
+            except OSError:
+                key = ('path', os.path.normcase(os.path.abspath(p)))
+            if key not in seen:
+                seen.add(key)
+                candidates.append(p)
+
+        if lib_game is not None and getattr(lib_game, 'archive_path', ''):
+            add_dir(Path(lib_game.archive_path) / 'aoc')
+        if out_d:
+            games_root = Path(out_d, 'games')
+            if resolved_game_name:
+                safe = pbc.sanitize_game_name(resolved_game_name, tid)
+                add_dir(games_root / safe / 'aoc')
+                add_dir(games_root / resolved_game_name / 'aoc')
+            if games_root.is_dir():
+                try:
+                    for sub in sorted(games_root.iterdir(), key=lambda p: p.name):
+                        if sub.is_dir() and not sub.is_symlink() and not sub.name.startswith('.'):
+                            claimed = pbc.folder_claimed_title_id(sub)
+                            if claimed and claimed.upper() == tid.upper():
+                                add_dir(sub / 'aoc')
+                except OSError:
+                    pass
+            add_dir(games_root / tid / 'aoc')
+            add_dir(games_root / tid.lower() / 'aoc')
+
+        for ipa_s in (primary_ipa_path, getattr(lib_game, 'ipa_path', '') if lib_game else '', str(Path(out_d, f'{tid}.ipa')) if out_d else ''):
+            if ipa_s:
+                ip = Path(ipa_s)
+                add_dir(ip.with_name(f'{ip.stem}-romfs') / 'aoc')
+
+        app_cands: list[Path] = []
+        if existing_app:
+            app_cands.append(Path(existing_app))
+        if lib_game is not None and getattr(lib_game, 'app_path', ''):
+            app_cands.append(Path(lib_game.app_path))
+        if out_d:
+            if resolved_game_name:
+                safe = pbc.sanitize_game_name(resolved_game_name, tid)
+                app_cands.append(Path(out_d, f'{safe}.app'))
+                app_cands.append(Path(out_d, f'{resolved_game_name}.app'))
+            app_cands.append(Path(out_d, f'{tid}.app'))
+        for ap in app_cands:
+            add_dir(ap / 'Contents' / 'Resources' / 'aoc')
+
+        if work_dir:
+            add_dir(Path(work_dir, 'aoc'))
+
+        for cand in candidates:
+            if self._is_valid_aoc_dir(cand, work_dir=work_dir):
+                return cand
+        return None
+
+    @staticmethod
+    def _extract_aoc_from_existing_ipa(
+        ipa_paths: list[str],
+        stage_dir: Path,
+        *,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> Path | None:
+        """Safely stream `Payload/*.app/aoc/<1..2000>.img` out of an existing `.ipa` into `stage_dir`."""
+        created_stage = not stage_dir.exists()
+        seen: set[str] = set()
+        pat = re.compile(r'^Payload/[^/]+\.app/aoc/([1-9][0-9]{0,3}\.img)$', re.IGNORECASE)
+        for raw in ipa_paths:
+            if cancel_check is not None and cancel_check():
+                if created_stage and stage_dir.exists():
+                    shutil.rmtree(stage_dir, ignore_errors=True)
+                return None
+            p_str = (raw or '').strip()
+            if not p_str:
+                continue
+            norm = os.path.normcase(os.path.abspath(p_str))
+            if norm in seen:
+                continue
+            seen.add(norm)
+            ipa_p = Path(p_str)
+            if ipa_p.is_symlink() or not ipa_p.is_file():
+                continue
+            try:
+                with zipfile.ZipFile(ipa_p, 'r') as zf:
+                    targets: list[tuple[zipfile.ZipInfo, str]] = []
+                    total_bytes = 0
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        is_sym = ((info.external_attr >> 16) & 0o170000) == 0o120000
+                        if is_sym:
+                            continue
+                        norm_member = info.filename.replace('\\', '/').strip('/')
+                        if ':' in norm_member or '..' in norm_member.split('/'):
+                            continue
+                        m = pat.fullmatch(norm_member)
+                        if not m or info.file_size <= 8:
+                            continue
+                        idx_num = int(m.group(1)[:-4])
+                        if idx_num < 1 or idx_num > 2000:
+                            continue
+                        total_bytes += int(info.file_size)
+                        targets.append((info, f'{idx_num}.img'))
+                    if not targets:
+                        continue
+                    probe = stage_dir
+                    while not probe.exists() and probe.parent != probe:
+                        probe = probe.parent
+                    try:
+                        if shutil.disk_usage(probe).free < total_bytes + (128 << 20):
+                            continue
+                    except OSError:
+                        pass
+                    stage_dir.mkdir(parents=True, exist_ok=True)
+                    extracted_any = False
+                    aborted = False
+                    for info, out_name in targets:
+                        part = stage_dir / f'.{out_name}.partial'
+                        out_img = stage_dir / out_name
+                        try:
+                            with zf.open(info, 'r') as zsrc, open(part, 'wb') as zdst:
+                                head = zsrc.read(8)
+                                if head != b'DMROMFS1':
+                                    continue
+                                zdst.write(head)
+                                while True:
+                                    if cancel_check is not None and cancel_check():
+                                        aborted = True
+                                        break
+                                    chunk = zsrc.read(1 << 20)
+                                    if not chunk:
+                                        break
+                                    zdst.write(chunk)
+                            if aborted:
+                                break
+                            os.replace(part, out_img)
+                            extracted_any = True
+                        finally:
+                            part.unlink(missing_ok=True)
+                    if aborted:
+                        if created_stage and stage_dir.exists():
+                            shutil.rmtree(stage_dir, ignore_errors=True)
+                        return None
+                    if extracted_any and Model._is_valid_aoc_dir(stage_dir):
+                        return stage_dir
+                    if created_stage and stage_dir.exists():
+                        shutil.rmtree(stage_dir, ignore_errors=True)
+            except (zipfile.BadZipFile, OSError, ValueError, EOFError, zlib.error, RuntimeError, NotImplementedError):
+                if created_stage and stage_dir.exists():
+                    shutil.rmtree(stage_dir, ignore_errors=True)
+                continue
+        return None
+
     def _stage_one_game_separate_romfs(self, work_dir: str, ipa_path: str, title_id: str = '') -> str:
         """Expose `<work>/extract/v*/RomFS.img` beside a separate-RomFS `.ipa` if present."""
         if not work_dir or not ipa_path:
@@ -3639,10 +3851,11 @@ class Model(QObject):
             ]
 
             ipa_romfs_stage_dir: Path | None = None
+            ipa_aoc_stage_dir: Path | None = None
+            existing_app: str | None = None
             if mac_app:
                 args += ['--platform', 'mac-app']
                 cand_name = resolved_game_name or self._resolve_archive_game_name(work_dir, tid)
-                existing_app = None
                 if lib_app_path and Path(lib_app_path).is_dir():
                     existing_app = lib_app_path
                 elif cand_name and (Path(out_d, f'{cand_name}.app')).is_dir():
@@ -3712,6 +3925,49 @@ class Model(QObject):
                             one_game_imgs.append(extracted_img)
                     for r_img in one_game_imgs:
                         args += ['--romfs-from', str(r_img)]
+
+            aoc_dir = self._collect_aoc_dir(
+                tid=tid,
+                out_d=out_d,
+                resolved_game_name=resolved_game_name,
+                work_dir=work_dir,
+                lib_game=lib_game,
+                existing_app=existing_app,
+                primary_ipa_path=self.ipa_path,
+            )
+            if aoc_dir is None:
+                aoc_stage_dir = Path(work_dir, 'tmp', 'ipa-aoc')
+                aoc_stage_existed = aoc_stage_dir.exists()
+                aoc_ipa_cands = [
+                    self.ipa_path,
+                    lib_game.ipa_path if (lib_game is not None and lib_game.has_ipa) else '',
+                    str(Path(out_d, f'{tid}.ipa')),
+                ]
+                extracted_aoc = self._extract_aoc_from_existing_ipa(
+                    aoc_ipa_cands, aoc_stage_dir, cancel_check=_aborted
+                )
+                if extracted_aoc is not None or (not aoc_stage_existed and aoc_stage_dir.exists()):
+                    ipa_aoc_stage_dir = aoc_stage_dir
+                if _aborted():
+                    if ipa_romfs_stage_dir is not None:
+                        shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                    if ipa_aoc_stage_dir is not None:
+                        shutil.rmtree(ipa_aoc_stage_dir, ignore_errors=True)
+                    return False, self.t('msg.stopped')
+                if extracted_aoc is not None:
+                    aoc_dir = extracted_aoc
+
+            if aoc_dir is None and bool(status.get('has_aoc')):
+                if ipa_romfs_stage_dir is not None:
+                    shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                if ipa_aoc_stage_dir is not None:
+                    shutil.rmtree(ipa_aoc_stage_dir, ignore_errors=True)
+                err_msg = self.t('msg.fastRefreshMissingAoc')
+                self.log(f'{err_msg}\n')
+                return False, err_msg
+
+            if aoc_dir is not None:
+                args += ['--aoc-dir', str(aoc_dir)]
 
             try:
                 seen_prefill: set[tuple[object, ...]] = set()
@@ -3792,10 +4048,14 @@ class Model(QObject):
                 if _aborted():
                     if ipa_romfs_stage_dir is not None:
                         shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                    if ipa_aoc_stage_dir is not None:
+                        shutil.rmtree(ipa_aoc_stage_dir, ignore_errors=True)
                     return False, self.t('msg.stopped')
             except BaseException:
                 if ipa_romfs_stage_dir is not None:
                     shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                if ipa_aoc_stage_dir is not None:
+                    shutil.rmtree(ipa_aoc_stage_dir, ignore_errors=True)
                 raise
 
             ok = False
@@ -3830,6 +4090,8 @@ class Model(QObject):
                     shutil.rmtree(spool_dir, ignore_errors=True)
                 if ipa_romfs_stage_dir is not None:
                     shutil.rmtree(ipa_romfs_stage_dir, ignore_errors=True)
+                if ipa_aoc_stage_dir is not None:
+                    shutil.rmtree(ipa_aoc_stage_dir, ignore_errors=True)
                 close_out = getattr(getattr(proc, 'stdout', None), 'close', None)
                 if callable(close_out):
                     try:
@@ -6188,8 +6450,10 @@ class Model(QObject):
             aoc_dst = Path(dest, 'aoc')
             aoc_src = Path(work, 'aoc') if work else Path('')
             if ok:
-                if versions or (work and aoc_src.is_dir()):
+                if work and aoc_src.is_dir():
                     pbc.place_aoc(aoc_src, aoc_dst)
+                elif work and Path(work, 'external-dlc', 'aoc').is_dir():
+                    pbc.copy_aoc_if_absent(Path(work, 'external-dlc', 'aoc'), aoc_dst)
                 try:
                     from .win import shell_export as se
                     fw = se.built_framework(work)

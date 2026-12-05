@@ -102,34 +102,64 @@ final class RefreshPrecheckTests: XCTestCase {
         XCTAssertEqual(p.terminationStatus, 0)
     }
 
+    @discardableResult
     private func writeNVNSeed(
         seedRoot: URL,
         tid: String,
         chain: String,
-        inputsDigest: String,
+        profileDirForDigest: String? = nil,
+        inputsDigest: String? = nil,
         tableChain: String? = nil,
         tableInputs: String? = nil,
         leaveOutPulling: Bool = false,
-        withMetalSources: Bool = true
-    ) throws -> URL {
+        withMetalSources: Bool = true,
+        pkgKeyByte: UInt8 = 1,
+        extraMapLines: String = ""
+    ) throws -> (seedDir: URL, inputsDigest: String) {
         let seedDir = URL(fileURLWithPath: BuildSeedCache.seedDirectory(for: tid, seedRoot: seedRoot.path))
+        let pkgDir = seedDir.appendingPathComponent("shader/pkg")
+        let tablesDir = seedDir.appendingPathComponent("shader/tables")
         try fm.createDirectory(at: seedDir.appendingPathComponent("ExeFS"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: seedDir.appendingPathComponent("shader/pkg"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: seedDir.appendingPathComponent("shader/tables"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: pkgDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tablesDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: seedDir.appendingPathComponent("shader/ios"), withIntermediateDirectories: true)
         if withMetalSources {
             try fm.createDirectory(at: seedDir.appendingPathComponent("metal-sources"), withIntermediateDirectories: true)
         }
         try Data("exefs".utf8).write(to: seedDir.appendingPathComponent("ExeFS/main"))
 
+        var binBytes = Array("BTCDBTCD".utf8)
+        binBytes.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, pkgKeyByte])
+        try Data(binBytes).write(to: pkgDir.appendingPathComponent("p0.bin"))
+
+        let hexKey = String(format: "%016x", UInt64(pkgKeyByte))
+        let mapText = "package\tindex\tstage\tkey\tsource\np0.bin\t0\tvs\t\(hexKey)\tsrc\n" + extraMapLines
+        try Data(mapText.utf8).write(to: tablesDir.appendingPathComponent("shader_map.tsv"))
+        try Data("\(hexKey)\tvs\t0\n".utf8).write(to: tablesDir.appendingPathComponent("shader_facts.tsv"))
+        try Data("\(hexKey)\t\(hexKey)\n".utf8).write(to: tablesDir.appendingPathComponent("shader_pairs.tsv"))
+
+        let resolvedDigest: String
+        if let inputsDigest {
+            resolvedDigest = inputsDigest
+        } else if let profileDirForDigest {
+            resolvedDigest = try XCTUnwrap(
+                RefreshPrecheck.computeProfileInputsDigest(
+                    profileDir: profileDirForDigest,
+                    fallbackTablesDir: tablesDir.path
+                )
+            )
+        } else {
+            resolvedDigest = "deadbeef0001"
+        }
+
         let tChain = tableChain ?? chain
-        let tInputs = tableInputs ?? inputsDigest
+        let tInputs = tableInputs ?? resolvedDigest
         let head = "# chain b-\(tChain) inputs \(tInputs) fixture\n"
-        try Data(head.utf8).write(to: seedDir.appendingPathComponent("shader/tables/c1_full.tsv"))
-        try Data(head.utf8).write(to: seedDir.appendingPathComponent("shader/tables/cb_extent.tsv"))
+        try Data(head.utf8).write(to: tablesDir.appendingPathComponent("c1_full.tsv"))
+        try Data(head.utf8).write(to: tablesDir.appendingPathComponent("cb_extent.tsv"))
 
         let libDir = seedDir.appendingPathComponent("shader/ios/b-" + chain)
-        try packShaderLibDirect(at: libDir, gameID: tid.lowercased(), inputsDigest: inputsDigest, leaveOutPulling: leaveOutPulling)
+        try packShaderLibDirect(at: libDir, gameID: tid.lowercased(), inputsDigest: resolvedDigest, leaveOutPulling: leaveOutPulling)
 
         let record = BuildSeedRecord(
             titleID: tid,
@@ -142,7 +172,7 @@ final class RefreshPrecheckTests: XCTestCase {
             romfsIdentity: "DMROMFSID1 title=\(tid) size=64 index=deadbeef"
         )
         try JSONEncoder().encode(record).write(to: seedDir.appendingPathComponent("seed.json"))
-        return seedDir
+        return (seedDir, resolvedDigest)
     }
 
     func testProfileInputsDigestMatchesRealDmshChainTool() throws {
@@ -161,11 +191,10 @@ final class RefreshPrecheckTests: XCTestCase {
         let newChain = "108c5f92c3c4"
         let repo = try makeMockRepo(chain: newChain, copyTIDs: [stardewTID])
         let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased()).path
-        let inputsDigest = try XCTUnwrap(RefreshPrecheck.computeProfileInputsDigest(profileDir: profileDir))
 
         let seedRoot = tempDir.appendingPathComponent("seeds")
         let outDir = tempDir.appendingPathComponent("out")
-        _ = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: oldChain, inputsDigest: inputsDigest)
+        _ = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: oldChain, profileDirForDigest: profileDir)
 
         let localImg = outDir.appendingPathComponent("games/Stardew Valley/Stardew Valley.img")
         try fm.createDirectory(at: localImg.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -198,20 +227,19 @@ final class RefreshPrecheckTests: XCTestCase {
         let chain = "108c5f92c3c4"
         let repo = try makeMockRepo(chain: chain, copyTIDs: [stardewTID])
         let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased())
-        let oldInputsDigest = try XCTUnwrap(RefreshPrecheck.computeProfileInputsDigest(profileDir: profileDir.path))
 
         let seedRoot = tempDir.appendingPathComponent("seeds-inputs")
         let outDir = tempDir.appendingPathComponent("out-inputs")
-        _ = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: chain, inputsDigest: oldInputsDigest)
+        let seedInfo = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: chain, profileDirForDigest: profileDir.path)
+        let seedMap = try String(contentsOf: seedInfo.seedDir.appendingPathComponent("shader/tables/shader_map.tsv"), encoding: .utf8)
 
         let localImg = outDir.appendingPathComponent("games/Stardew Valley/Stardew Valley.img")
         try fm.createDirectory(at: localImg.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("img".utf8).write(to: localImg)
 
-        // Mutate shader_map.tsv in repo profile to simulate a game shader input change under the same dmsh_chain
+        // Mutate shader_map.tsv with an extra comment in repo profile so shader rows match seed_map while input bytes digest changes
         let shaderMap = profileDir.appendingPathComponent("shader_map.tsv")
-        let existing = (try? String(contentsOf: shaderMap, encoding: .utf8)) ?? ""
-        try (existing + "# simulated shader table tweak\n").write(to: shaderMap, atomically: true, encoding: .utf8)
+        try (seedMap + "# simulated shader table tweak\n").write(to: shaderMap, atomically: true, encoding: .utf8)
 
         let plan = RefreshPrecheck.evaluate(
             titleID: stardewTID,
@@ -235,11 +263,10 @@ final class RefreshPrecheckTests: XCTestCase {
         let chain = "108c5f92c3c4"
         let repo = try makeMockRepo(chain: chain, copyTIDs: [stardewTID])
         let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased()).path
-        let inputsDigest = try XCTUnwrap(RefreshPrecheck.computeProfileInputsDigest(profileDir: profileDir))
 
         let seedRoot = tempDir.appendingPathComponent("seeds-mac")
         let outDir = tempDir.appendingPathComponent("out-mac")
-        _ = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: chain, inputsDigest: inputsDigest)
+        let seedInfo = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: chain, profileDirForDigest: profileDir)
 
         let macApp = outDir.appendingPathComponent("Stardew Valley.app")
         try fm.createDirectory(at: macApp.appendingPathComponent("Contents"), withIntermediateDirectories: true)
@@ -265,7 +292,7 @@ final class RefreshPrecheckTests: XCTestCase {
 
         // Create real packed Mac shader cache b-<chain>.img -> Mac becomes fastReuse too
         let macCacheLib = outDir.appendingPathComponent("\(stardewTID)_build/shader/cache/b-" + chain)
-        try packShaderLibDirect(at: macCacheLib, gameID: stardewTID.lowercased(), inputsDigest: inputsDigest)
+        try packShaderLibDirect(at: macCacheLib, gameID: stardewTID.lowercased(), inputsDigest: seedInfo.inputsDigest)
 
         let withMacCache = RefreshPrecheck.evaluate(
             titleID: stardewTID,
@@ -288,7 +315,6 @@ final class RefreshPrecheckTests: XCTestCase {
         let chain = "108c5f92c3c4"
         let repo = try makeMockRepo(chain: chain, copyTIDs: [stardewTID])
         let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased()).path
-        let inputsDigest = try XCTUnwrap(RefreshPrecheck.computeProfileInputsDigest(profileDir: profileDir))
 
         let outDir = tempDir.appendingPathComponent("out-edge")
         let localImg = outDir.appendingPathComponent("games/Stardew Valley/Stardew Valley.img")
@@ -300,7 +326,7 @@ final class RefreshPrecheckTests: XCTestCase {
             seedRoot: pullSeeds,
             tid: stardewTID,
             chain: chain,
-            inputsDigest: inputsDigest,
+            profileDirForDigest: profileDir,
             leaveOutPulling: true
         )
         let pullPlan = RefreshPrecheck.evaluate(
@@ -322,7 +348,7 @@ final class RefreshPrecheckTests: XCTestCase {
             seedRoot: tableSeeds,
             tid: stardewTID,
             chain: chain,
-            inputsDigest: inputsDigest,
+            profileDirForDigest: profileDir,
             tableInputs: "000000000000"
         )
         let tablePlan = RefreshPrecheck.evaluate(
@@ -338,5 +364,120 @@ final class RefreshPrecheckTests: XCTestCase {
         )
         XCTAssertFalse(tablePlan.canFastRefreshIOS)
         XCTAssertEqual(tablePlan.shaderRebuildReasonIOS, .tablesMismatch)
+    }
+
+    func testPost9b1d34a8NoStaticShaderMapFallsBackToSeedTablesAndReturnsFastReuse() throws {
+        let chain = "108c5f92c3c4"
+        let repo = try makeMockRepo(chain: chain, copyTIDs: [stardewTID])
+        let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased())
+        // Ensure static shader_map.tsv is absent in repo profile (post-9b1d34a8 layout) while hand-written geo_mesh.tsv lives in repo
+        try? fm.removeItem(at: profileDir.appendingPathComponent("shader_map.tsv"))
+        try Data("0000000000000001\t0000000000000002\n".utf8).write(to: profileDir.appendingPathComponent("geo_mesh.tsv"))
+
+        let seedRoot = tempDir.appendingPathComponent("seeds-9b1d34a8")
+        let outDir = tempDir.appendingPathComponent("out-9b1d34a8")
+        let seedInfo = try writeNVNSeed(seedRoot: seedRoot, tid: stardewTID, chain: chain, profileDirForDigest: profileDir.path)
+
+        // Compare computeProfileInputsDigest(profileDir, fallbackTablesDir) against real dmsh_chain.py --inputs on merged copy
+        let mergedProfile = tempDir.appendingPathComponent("merged-profile/\(stardewTID.lowercased())")
+        try fm.createDirectory(at: mergedProfile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: profileDir, to: mergedProfile)
+        for name in ["shader_map.tsv", "shader_facts.tsv", "shader_pairs.tsv"] {
+            try fm.copyItem(
+                at: seedInfo.seedDir.appendingPathComponent("shader/tables/" + name),
+                to: mergedProfile.appendingPathComponent(name)
+            )
+        }
+        let dmshChainTool = try engineRoot().appendingPathComponent("dm/gfx/tools/dmsh_chain.py").path
+        let pyDigest = try runPython(dmshChainTool, args: ["--inputs"], env: ["DM_GAME": mergedProfile.path])
+        XCTAssertEqual(seedInfo.inputsDigest, pyDigest)
+
+        let macApp = outDir.appendingPathComponent("Stardew Valley.app")
+        try fm.createDirectory(at: macApp.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let macCacheLib = outDir.appendingPathComponent("\(stardewTID)_build/shader/cache/b-" + chain)
+        try packShaderLibDirect(at: macCacheLib, gameID: stardewTID.lowercased(), inputsDigest: seedInfo.inputsDigest)
+
+        let plan = RefreshPrecheck.evaluate(
+            titleID: stardewTID,
+            hasMacBuild: true,
+            macAppPath: macApp.path,
+            hasIOSBuild: true,
+            hasReadableSourceInputs: false,
+            outDir: outDir.path,
+            gameName: "Stardew Valley",
+            seedRoot: seedRoot.path,
+            repoPath: repo.path
+        )
+        XCTAssertEqual(plan.iosPlan, .fastReuse)
+        XCTAssertEqual(plan.macPlan, .fastReuse)
+    }
+
+    func testMissingOrStaleSplitTablesAndPkgRouteToRebuildOrImgRecovery() throws {
+        let chain = "108c5f92c3c4"
+        let repo = try makeMockRepo(chain: chain, copyTIDs: [stardewTID])
+        let profileDir = repo.appendingPathComponent("dm/games/" + stardewTID.lowercased()).path
+
+        // 1. Stale shader_map.tsv (pkg carries key 0000000000000002 not listed in shader_map.tsv)
+        let staleSeeds = tempDir.appendingPathComponent("seeds-stale-map")
+        let staleInfo = try writeNVNSeed(seedRoot: staleSeeds, tid: stardewTID, chain: chain, profileDirForDigest: profileDir)
+        var twoKeyPkg = Array("BTCDBTCD".utf8)
+        twoKeyPkg.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 1])
+        twoKeyPkg.append(contentsOf: Array("BTCDBTCD".utf8))
+        twoKeyPkg.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 2])
+        try Data(twoKeyPkg).write(to: staleInfo.seedDir.appendingPathComponent("shader/pkg/p0.bin"))
+
+        let outNoImg = tempDir.appendingPathComponent("out-no-img")
+        let noImgPlan = RefreshPrecheck.evaluate(
+            titleID: stardewTID,
+            hasMacBuild: true,
+            macAppPath: "",
+            hasIOSBuild: true,
+            hasReadableSourceInputs: false,
+            outDir: outNoImg.path,
+            gameName: "Stardew Valley",
+            seedRoot: staleSeeds.path,
+            repoPath: repo.path
+        )
+        XCTAssertEqual(noImgPlan.iosPlan, .needsImgRecovery(rebuildsShaders: true))
+        XCTAssertEqual(noImgPlan.macPlan, .fullRebuild(missingPackage: true))
+
+        // With local .img on disk -> iOS & Mac guide/trigger shader resplit rebuild (.tablesMismatch)
+        let outWithImg = tempDir.appendingPathComponent("out-with-img")
+        let localImg = outWithImg.appendingPathComponent("games/Stardew Valley/Stardew Valley.img")
+        try fm.createDirectory(at: localImg.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("DMROMFS1img".utf8).write(to: localImg)
+        let macApp = outWithImg.appendingPathComponent("Stardew Valley.app")
+        try fm.createDirectory(at: macApp.appendingPathComponent("Contents/Resources"), withIntermediateDirectories: true)
+        try Data("DMROMFS1app".utf8).write(to: macApp.appendingPathComponent("Contents/Resources/romfs.img"))
+        let withImgPlan = RefreshPrecheck.evaluate(
+            titleID: stardewTID,
+            hasMacBuild: true,
+            macAppPath: macApp.path,
+            hasIOSBuild: true,
+            hasReadableSourceInputs: false,
+            outDir: outWithImg.path,
+            gameName: "Stardew Valley",
+            seedRoot: staleSeeds.path,
+            repoPath: repo.path
+        )
+        XCTAssertEqual(withImgPlan.iosPlan, .seedRebuildShaders(.tablesMismatch))
+        XCTAssertEqual(withImgPlan.macPlan, .seedRebuildShaders(.tablesMismatch))
+
+        // 2. Missing shader_facts.tsv also blocks fastReuse
+        let factsSeeds = tempDir.appendingPathComponent("seeds-missing-facts")
+        let factsInfo = try writeNVNSeed(seedRoot: factsSeeds, tid: stardewTID, chain: chain, profileDirForDigest: profileDir)
+        try fm.removeItem(at: factsInfo.seedDir.appendingPathComponent("shader/tables/shader_facts.tsv"))
+        let factsPlan = RefreshPrecheck.evaluate(
+            titleID: stardewTID,
+            hasMacBuild: false,
+            macAppPath: "",
+            hasIOSBuild: true,
+            hasReadableSourceInputs: false,
+            outDir: outNoImg.path,
+            gameName: "Stardew Valley",
+            seedRoot: factsSeeds.path,
+            repoPath: repo.path
+        )
+        XCTAssertEqual(factsPlan.iosPlan, .needsImgRecovery(rebuildsShaders: true))
     }
 }

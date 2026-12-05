@@ -24,7 +24,9 @@ final class FastRefreshBuildCacheTests: XCTestCase {
         missingExeFS: Bool = false,
         emptyExeFS: Bool = false,
         missingTables: Bool = false,
-        missingIOSShader: Bool = false
+        missingIOSShader: Bool = false,
+        hasAOC: Bool = false,
+        omitSplitTables: Bool = false
     ) throws -> String {
         let seedDir = tempDir.appendingPathComponent(tid.uppercased()).path
         try fm.createDirectory(atPath: seedDir, withIntermediateDirectories: true)
@@ -48,7 +50,7 @@ final class FastRefreshBuildCacheTests: XCTestCase {
                 profileKind: "game",
                 isMultiProgram: false,
                 usesJIT: false,
-                hasAOC: false,
+                hasAOC: hasAOC,
                 hasHTML: false,
                 hasIcon: true,
                 inputsDigest: "sha256:abc",
@@ -69,10 +71,23 @@ final class FastRefreshBuildCacheTests: XCTestCase {
 
         let pkg = seedDir + "/shader/pkg"
         try fm.createDirectory(atPath: pkg, withIntermediateDirectories: true)
+        if !omitSplitTables {
+            var binBytes = Array("BTCDBTCD".utf8)
+            binBytes.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 1])
+            try Data(binBytes).write(to: URL(fileURLWithPath: pkg + "/p0.bin"))
+        }
+
+        let tables = seedDir + "/shader/tables"
+        try fm.createDirectory(atPath: tables, withIntermediateDirectories: true)
+        if !omitSplitTables && gfxAPI == "nvn" {
+            try "package\tindex\tstage\tkey\tsource\np0.bin\t0\tvs\t0000000000000001\tsrc\n".write(
+                toFile: tables + "/shader_map.tsv", atomically: true, encoding: .utf8
+            )
+            try "0000000000000001\tvs\t0\n".write(toFile: tables + "/shader_facts.tsv", atomically: true, encoding: .utf8)
+            try "0000000000000001\t0000000000000001\n".write(toFile: tables + "/shader_pairs.tsv", atomically: true, encoding: .utf8)
+        }
 
         if !missingTables {
-            let tables = seedDir + "/shader/tables"
-            try fm.createDirectory(atPath: tables, withIntermediateDirectories: true)
             try "tsv1".write(toFile: tables + "/c1_full.tsv", atomically: true, encoding: .utf8)
             try "tsv2".write(toFile: tables + "/cb_extent.tsv", atomically: true, encoding: .utf8)
         }
@@ -213,7 +228,7 @@ final class FastRefreshBuildCacheTests: XCTestCase {
     }
 
     func testInspectMissingShaderTablesForNVN() throws {
-        _ = try createSeedDir(tid: titleID, gfxAPI: "nvn", missingTables: true)
+        let seedDir = try createSeedDir(tid: titleID, gfxAPI: "nvn", missingTables: true, hasAOC: true)
         let repo = try createMockRepo()
 
         let inspection = BuildSeedCache.inspect(
@@ -222,8 +237,36 @@ final class FastRefreshBuildCacheTests: XCTestCase {
             repoPath: repo,
             fm: fm
         )
-        XCTAssertFalse(inspection.isValid)
-        XCTAssertTrue(inspection.reason?.contains("missing shader/tables") == true)
+        XCTAssertTrue(inspection.isValid, "Missing regenerable chain tables must allow seed reuse / resplit")
+        XCTAssertTrue(inspection.isUsable)
+        XCTAssertTrue(inspection.needsChainTables)
+        XCTAssertTrue(inspection.hasSplitTables)
+        XCTAssertTrue(inspection.hasAOC)
+
+        // Placeholder chain tables must also report needsChainTables == true
+        try "# empty table placeholder\n".write(toFile: seedDir + "/shader/tables/c1_full.tsv", atomically: true, encoding: .utf8)
+        try "# empty table placeholder\n".write(toFile: seedDir + "/shader/tables/cb_extent.tsv", atomically: true, encoding: .utf8)
+        let placeholderInspect = BuildSeedCache.inspect(
+            titleID: titleID,
+            seedRoot: tempDir.path,
+            repoPath: repo,
+            fm: fm
+        )
+        XCTAssertTrue(placeholderInspect.isValid)
+        XCTAssertTrue(placeholderInspect.needsChainTables)
+
+        // Missing or mismatched split tables report hasSplitTables == false without failing inspect
+        let brokenTID = "0100111100002222"
+        _ = try createSeedDir(tid: brokenTID, gfxAPI: "nvn", omitSplitTables: true)
+        let brokenInspect = BuildSeedCache.inspect(
+            titleID: brokenTID,
+            seedRoot: tempDir.path,
+            repoPath: repo,
+            fm: fm
+        )
+        XCTAssertTrue(brokenInspect.isValid)
+        XCTAssertFalse(brokenInspect.hasSplitTables)
+        XCTAssertFalse(brokenInspect.hasAOC)
     }
 
     func testInspectHealsMisclassifiedGLAndVulkanSeedsEvenWithEmptyNVNStub() throws {

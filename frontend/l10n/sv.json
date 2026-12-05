@@ -2673,6 +2673,7 @@
   "msg.devicePullFallbackMSL": "Kunde inte hämta .img från %@ (%@), faller tillbaka till shaderkatalogen msl/",
   "msg.done": "Klart",
   "msg.exitCode": "slutkod %d",
+  "msg.fastRefreshMissingAoc": "Snabbuppdatering blockerad: det här spelet förväntar sig DLC (aoc/*.img), men ingen giltig DLC-avbildning hittades lokalt. Bygg om från spelpaketen för att ta med DLC.",
   "msg.fetchCheatsOn": "Automatisk hämtning av fusk är aktiverad för det här bygget.",
   "msg.installingNsz": "Det valda filformatet är komprimerat NSZ/XCZ. Installerar nsz i Python-miljön som används för bygget …",
   "msg.iosSeenShadersOn": "Snabb iOS-shaderkompilering: kompilerar bara testade shaders (--seen-shaders)",

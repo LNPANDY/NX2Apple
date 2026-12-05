@@ -2674,6 +2674,7 @@
   "msg.devicePullFallbackMSL": ".img konnte nicht von %@ abgerufen werden (%@), Wechsel auf msl/-Shaderordner",
   "msg.done": "Fertig",
   "msg.exitCode": "Exit-Code %d",
+  "msg.fastRefreshMissingAoc": "Schnellaktualisierung blockiert: Dieses Spiel erwartet DLC (aoc/*.img), aber lokal wurde kein gültiges DLC-Image gefunden. Erstelle das Spiel aus den Originalpaketen neu, um DLC einzuschließen.",
   "msg.fetchCheatsOn": "Automatisches Abrufen von Cheats ist für diesen Build aktiviert.",
   "msg.installingNsz": "Der gewählte Dump ist NSZ / XCZ. nsz wird in das Build-Python installiert …",
   "msg.iosSeenShadersOn": "Schneller iOS-Shader-Bau: Nur getestete Shader werden erstellt (--seen-shaders)",
