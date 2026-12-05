@@ -2910,7 +2910,6 @@
   "nxkit.available": "%@ 사용 가능",
   "nxkit.badSignature": "nxkit %@의 서명이 일치하지 않습니다. 설치하지 않습니다",
   "nxkit.betaNote": "이번 버전의 새 기능입니다. 아직 테스트된 게임이 적어 피드백이 도움이 됩니다.",
-  "nxkit.builtWith": "nxkit (Beta)로 빌드됨",
   "nxkit.checkForUpdates": "업데이트 확인",
   "nxkit.checking": "업데이트 확인 중",
   "nxkit.checksumFailed": "nxkit %@이 체크섬과 일치하지 않습니다. 설치하지 않습니다",

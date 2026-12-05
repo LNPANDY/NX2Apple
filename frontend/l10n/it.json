@@ -2910,7 +2910,6 @@
   "nxkit.available": "%@ disponibile",
   "nxkit.badSignature": "La firma di nxkit %@ non corrisponde. Non viene installato",
   "nxkit.betaNote": "Novità di questa versione. Pochi giochi sono già testati, il tuo parere aiuta.",
-  "nxkit.builtWith": "Creato con nxkit (Beta)",
   "nxkit.checkForUpdates": "Cerca aggiornamenti",
   "nxkit.checking": "ricerca aggiornamenti",
   "nxkit.checksumFailed": "nxkit %@ non corrisponde ai suoi checksum. Non viene installato",

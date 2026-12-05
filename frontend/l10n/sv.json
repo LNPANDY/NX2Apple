@@ -2910,7 +2910,6 @@
   "nxkit.available": "%@ finns",
   "nxkit.badSignature": "Signaturen för nxkit %@ stämmer inte. Det installeras inte",
   "nxkit.betaNote": "Nytt i den här versionen. Få spel är testade än, din återkoppling hjälper.",
-  "nxkit.builtWith": "Byggt med nxkit (Beta)",
   "nxkit.checkForUpdates": "Sök efter uppdateringar",
   "nxkit.checking": "söker efter uppdateringar",
   "nxkit.checksumFailed": "nxkit %@ stämmer inte med sina kontrollsummor. Det installeras inte",
