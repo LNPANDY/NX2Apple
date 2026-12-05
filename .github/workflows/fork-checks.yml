@@ -22,6 +22,29 @@ permissions:
   contents: read
 
 jobs:
+  # A merged or closed pull request's other runs (tests.yml, build-mac-app.yml) keep going after it: their concurrency only cancels
+  # within the pull request. They hold the few macOS runners the sync's merge and its release candidate wait for, so they stop here.
+  closed:
+    name: Stop the runs of a closed pull request
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - run: |
+          for status in requested waiting pending queued in_progress; do
+            gh run list --branch "$BRANCH" --event pull_request --status "$status" --limit 50 --json databaseId,workflowName \
+              --jq '.[] | select(.workflowName != "Fork checks") | "\(.databaseId) \(.workflowName)"'
+          done | sort -u | while read -r id name; do
+            echo "cancel $name: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+            gh run cancel "$id" || true
+          done
+
   # The macOS jobs run on the tip of a stack only, as tests.yml's (CONTRIBUTING.md, "CI on stacks"). A skipped job counts as passed.
   stack:
     name: Stack (is this the tip?)
