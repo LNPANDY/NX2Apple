@@ -64,6 +64,33 @@ class Rules(unittest.TestCase):
         self.assertEqual(pub, FORK['public_key'])
 
 
+class Texts(unittest.TestCase):
+    def test_every_language_has_every_text_of_the_fork(self):
+        files = sorted((ROOT / 'fork/l10n').glob('*.json'))
+        english = set(json.loads((ROOT / 'fork/l10n/en.json').read_text(encoding='utf-8')))
+        self.assertEqual({f.stem for f in files}, {f.stem for f in (ROOT / 'frontend/l10n').glob('*.json')}, 'one file per launcher language')
+        for f in files:
+            texts = json.loads(f.read_text(encoding='utf-8'))
+            self.assertEqual(set(texts), english, f.name)
+            for key, text in texts.items():
+                self.assertNotIn(';', text, f'{f.name} {key}')
+
+    def test_the_fork_texts_are_lines_of_the_language_files(self):
+        rule = rewrite.Texts('en')
+        merged = json.loads(rule.apply(json.dumps({'_language': {'name': 'English'}, 'a.b': 'x'})))
+        self.assertEqual(merged['a.b'], 'x')
+        self.assertEqual(merged['nextendo.signIn'], 'Sign in')
+        self.assertEqual(rule.apply(rule.apply('{"a": "b"}')), rule.apply('{"a": "b"}'))
+
+
+class Secrets(unittest.TestCase):
+    def test_the_shell_log_never_shows_a_token(self):
+        main = (ROOT / 'frontend-ios/Shell/App/ShellMain.m').read_text(encoding='utf-8')
+        self.assertNotIn('fprintf(stderr, "boot: %s=%s\\n", keys[i], values[i]);', main)
+        self.assertIn('secret ? "(set)" : values[i]', main)
+        self.assertIn('"_TOKEN"', main)
+
+
 class Releases(unittest.TestCase):
     def test_an_upstream_release_is_followed_once_when_main_is_at_it(self):
         plan = sync.release_plan('v1.5.4', '1.5.4', 2, ['v1.5.3.1'])
@@ -73,6 +100,7 @@ class Releases(unittest.TestCase):
     def test_a_release_main_has_moved_past_is_missed(self):
         self.assertEqual(sync.release_plan('v1.5.4', '1.5.5', 1, [])['release'], 'missed')
         self.assertEqual(sync.release_plan('v1.5.4', '1.5.5', 1, ['v1.5.4.1'])['release'], 'none')
+        self.assertEqual(sync.release_plan('v1.5.4', '1.5.5', 1, [], skipped=['v1.5.4'])['release'], 'none', 'a skipped release is not missed')
 
     def test_no_final_release_upstream_or_one_main_has_not_reached(self):
         self.assertEqual(sync.release_plan('', '1.5.4', 1, [])['release'], 'none')

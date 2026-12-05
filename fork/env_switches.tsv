@@ -1,0 +1,9 @@
+DM_NEXTENDO	switch	`1` plays the game online through Nextendo Network (NX2Apple Online, set per game by its launcher): implies `DM_NETWORK=online`, sends the names under `nintendo.net`, `nintendo.com` and `nintendo.co.jp` to Nextendo's servers, trusts Nextendo's certificate authority and serves it as the built-in certificates, and makes the network service account, its id token, the friend list, nsd and the network clock available (`hle_nextendo.c`). Unset or `0` changes nothing
+DM_NEXTENDO_AUD	switch	The `aud` claim of the id token online, the game's online client ID (the launcher sets it for the games it knows, `0000000000000000` otherwise)
+DM_NEXTENDO_CA	switch	PEM text of Nextendo's certificate authority (`ca_pem` of its network configuration), set by the launcher. Unset uses the copy in `hle_nextendo.c`
+DM_NEXTENDO_NAME	switch	The signed-in Nextendo user name, which user 1's nickname becomes online
+DM_NEXTENDO_NAT	switch	Nextendo's NAT check host, where the `nncs2-*` names go (`nat.nextendo.network` when unset)
+DM_NEXTENDO_PID	switch	The Nextendo account's PID, the network service account ID online
+DM_NEXTENDO_SERVER	switch	Nextendo's server host (`server_host` of its network configuration), where the other Nintendo names go (`nex.nextendo.network` when unset)
+DM_NEXTENDO_TOKEN	switch	The nx2 game token from Nextendo's `/api/nex-token`, put in the `nnex` claim of the id token. The launcher passes it in the environment at start and never writes it to a file
+DM_NEXTENDO_VERSION	switch	The `tv` claim of the id token online, the game's display version (read from control.nacp when unset)

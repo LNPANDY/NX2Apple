@@ -43,3 +43,4 @@
 0085-build-seed-validate-shader-facts-tsv-and-shader.patch
 0086-host-prefer-macos-sdk-usr-lib-ahead-of-usr-local.patch
 0087-ios-localize-in-game-screenshot-toast-messages-v.patch
+9000-nextendo-online.patch

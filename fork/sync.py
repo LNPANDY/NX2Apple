@@ -126,7 +126,7 @@ def version_tuple(v):
     return tuple(int(x) for x in v.split('.'))
 
 
-def release_plan(latest, base, revision, finals):
+def release_plan(latest, base, revision, finals, skipped=()):
     """What to release, from NX2Apple's latest release tag, main's upstream version, the fork's revision and the fork's final
     release tags. The fork's build of an NX2Apple release goes out once, when main is at that version. When NX2Apple released a
     version main has already moved past (it bumped the version the same day), the plan says `missed`: that one needs a hand."""
@@ -134,6 +134,8 @@ def release_plan(latest, base, revision, finals):
     if not m:
         return {'release': 'none', 'reason': 'upstream has no final release'}
     upstream = m.group(1)
+    if latest in skipped:
+        return {'release': 'none', 'reason': f'{latest} is skipped (fork.json skipped_releases)'}
     followed = [t for t in finals if re.fullmatch(re.escape(f'v{upstream}.') + r'[1-9][0-9]*', t)]
     if followed:
         return {'release': 'none', 'reason': f'{latest} is followed by {followed[0]}'}
@@ -147,7 +149,8 @@ def release_plan(latest, base, revision, finals):
 def cmd_release_plan(_args):
     data = fork()
     finals = [t for t, (pre, draft) in releases(data['repository']).items() if not pre and not draft]
-    out(**release_plan(upstream_latest(data['upstream']), rewrite.upstream_version(), data['revision'], finals))
+    out(**release_plan(upstream_latest(data['upstream']), rewrite.upstream_version(), data['revision'], finals,
+                       data.get('skipped_releases', [])))
     return 0
 
 

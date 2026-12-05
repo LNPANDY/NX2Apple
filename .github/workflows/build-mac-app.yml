@@ -63,6 +63,7 @@ jobs:
   # Push to main, a tag and workflow_dispatch always build. A skipped job still reports, and a failed lookup builds (fail open).
   stack:
     name: Stack (tip, packaging)
+    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -320,6 +321,11 @@ jobs:
           rm -f "$dir/latest.json" "$dir/latest.json.sig"   # the release gets its own manifest, with its own download URL
           { echo "promote=true"; echo "tag=$rc"; echo "dir=$dir"; } >> "$GITHUB_OUTPUT"
 
+      - name: Nextendo client ID
+        env:
+          NEXTENDO_CLIENT_ID: ${{ vars.NEXTENDO_CLIENT_ID }}
+        run: python3 fork/client_id.py
+
       # swift build -c release with the SDK on the link, then a check that the executable records that SDK and not its deployment
       # target: an app that records SDK 13.0 runs as one built with the macOS 13 SDK (no window from the Dock, #962).
       - name: Build
@@ -383,7 +389,7 @@ jobs:
           tools/sign_engine_tree.sh "$APP/Contents/Resources/engine" "$RUNNER_TEMP/engine-tree"
           # The iPhone shell's Swift package: build_shell.sh links it by DM_SHELL_PACKAGE and the launcher passes this folder (the engine has
           # none since #214). The step runs in frontend/, the package is one level up. No .build or .swiftpm.
-          rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"
+          rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"
           # The launcher's texts, one JSON file per language (#388): L10n reads Contents/Resources/l10n, not SwiftPM resources (this step builds the bundle by hand).
           rsync -a l10n/ "$APP/Contents/Resources/l10n/"
           V="${{ steps.ver.outputs.version }}"

@@ -82,6 +82,62 @@ class SeriesTail:
         return '\n'.join(lines + self.patches) + '\n'
 
 
+class Rows:
+    """Every row of a fork-owned TSV is in an upstream TSV, keyed by its first column."""
+
+    def __init__(self, path, source):
+        self.path, self.source = path, source
+
+    def apply(self, text):
+        ours = [l for l in (ROOT / self.source).read_text(encoding='utf-8').splitlines() if l.strip()]
+        keys = {l.split('\t', 1)[0] for l in ours}
+        kept = [l for l in text.splitlines() if l.split('\t', 1)[0] not in keys]
+        return '\n'.join(kept + ours) + '\n'
+
+
+class Texts:
+    """The fork's launcher texts, `fork/l10n/<code>.json`, are lines of upstream's language file of the same code."""
+
+    def __init__(self, code):
+        self.code, self.path = code, f'frontend/l10n/{code}.json'
+
+    def apply(self, text):
+        return dump_texts(fork_texts(self.code, json.loads(text)))
+
+
+class ShellCatalog:
+    """The iPhone shell's string catalog, as tools/l10n_shell_catalogs.py writes it from the language files with the fork's texts."""
+
+    def __init__(self, target):
+        self.target, self.path = target, f'frontend-ios/Sources/{target}/Resources/Localizable.xcstrings'
+
+    def apply(self, text):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import l10n_shell_catalogs as catalogs
+        languages = {f.stem: {k: v for k, v in fork_texts(f.stem, json.loads(f.read_text(encoding='utf-8'))).items() if k != '_language'}
+                     for f in sorted((ROOT / 'frontend/l10n').glob('*.json'))}
+        try:
+            return catalogs.render(catalogs.build(languages, catalogs.prefixes(self.target)))
+        except SystemExit as e:
+            raise Stale(f'{self.path}: {e}')
+
+
+# The keys the fork owns: in a language file they are the fork's lines only, so a line the fork drops goes away too.
+FORK_TEXTS = ('nextendo.', 'ios.ui.nextendo.')
+
+
+def fork_texts(code, texts):
+    ours = ROOT / f'fork/l10n/{code}.json'
+    if not ours.is_file():
+        return texts
+    kept = {k: v for k, v in texts.items() if not k.startswith(FORK_TEXTS)}
+    return {**kept, **json.loads(ours.read_text(encoding='utf-8'))}
+
+
+def dump_texts(texts):
+    return json.dumps(texts, indent=2, ensure_ascii=False, sort_keys=True) + '\n'
+
+
 class Intro:
     path = 'README.md'
     START, END = '<!-- nx2apple-online -->\n', '<!-- /nx2apple-online -->\n'
@@ -105,6 +161,7 @@ TESTS_NAMING_THE_REPOSITORY = [
     'tools/tests/test_release_manifest.py',
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
+SYNC_PUSH_SKIP = "    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'\n"
 AGENTS_FIRST = '\n\n- **Install the git hooks first.**'
 AGENTS_FORK = ('- **This repository is a fork.** It is {repo}, NX2Apple ({upstream}) with online play. Read [fork/README.md](fork/README.md) '
                'first. A change to a line of a file upstream owns is a rule in `fork/rewrite.py`, never a hand edit. The `Fork sync` workflow '
@@ -154,6 +211,65 @@ def rules(fork):
         r('.github/ISSUE_TEMPLATE/config.yml', f'url: {github}#readme', f'url: {ours}#readme'),
         *[r(path, github, ours, every=True) for path in TESTS_NAMING_THE_REPOSITORY],
         r('AGENTS.md', AGENTS_FIRST, '\n\n' + AGENTS_FORK.format(repo=repo, upstream=upstream) + AGENTS_FIRST.lstrip('\n')),
+        # online play: NextendoKit in both apps, the Mac launcher's card and Play, the iPhone shell's sections and launch
+        r('frontend/Package.swift', '    platforms: [.macOS(.v13)],\n', '    platforms: [.macOS(.v13)],\n    dependencies: [.package(path: "../nextendo")],\n'),
+        # the fork's views are the target NXOnline (frontend/Sources/NXOnline), between NXLauncher and NX2Apple
+        r('frontend/Package.swift', '        .executableTarget(name: "NX2Apple", dependencies: ["NXLauncher", "NXModel", "NXCore"],',
+          '        .target(name: "NXOnline", dependencies: ["NXLauncher", "NXModel", "NXCore", .product(name: "NextendoKit", package: "nextendo")], path: "Sources/NXOnline"),\n'
+          '        .executableTarget(name: "NX2Apple", dependencies: ["NXLauncher", "NXModel", "NXCore", "NXOnline"],'),
+        r('frontend/Package.swift', '        .testTarget(name: "NX2AppleTests", dependencies: ["NX2Apple", "NXLauncher", "NXModel", "NXCore"])',
+          '        .testTarget(name: "NX2AppleTests", dependencies: ["NX2Apple", "NXLauncher", "NXModel", "NXCore"]),\n'
+          '        .testTarget(name: "NXOnlineTests", dependencies: ["NXOnline", "NXLauncher", "NXModel", "NXCore"])'),
+        r('frontend/Sources/NX2Apple/SettingsPage.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
+        r('frontend/Sources/NX2Apple/SettingsPage.swift', '        if let players { PlayersCard(players: players) }\n',
+          '        if let players { PlayersCard(players: players) }\n'
+          '        NextendoCard(games: library.games.map { OnlineGame(titleID: $0.titleID, name: $0.displayName(loc.lang)) })\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
+        r('frontend/ARCHITECTURE.md', '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n',
+          '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n'
+          '| `NXOnline` | NX2Apple Online\'s views: online play and friends (fork/README.md) | `NXLauncher`, `NXModel`, `NXCore`, NextendoKit, SwiftUI, AppKit |\n'),
+        # the shell's log lists the game's environment: a token's value never goes there
+        r('frontend-ios/Shell/App/ShellMain.m', '        fprintf(stderr, "boot: %s=%s\\n", keys[i], values[i]);',
+          '        size_t key_len = strlen(keys[i]);   // NX2Apple Online: a token is a secret, the log says only that it is set\n'
+          '        int secret = key_len >= 6 && !strcmp(keys[i] + key_len - 6, "_TOKEN");\n'
+          '        fprintf(stderr, "boot: %s=%s\\n", keys[i], secret ? "(set)" : values[i]);'),
+        # the console mode's Play (a controller on the Mac) starts games the same way as the desktop's
+        r('frontend/Sources/NX2Apple/LiveConsoleDriver.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
+        r('frontend/Sources/NX2Apple/LiveConsoleDriver.swift',
+          '                        self.openGame(latest, environment: environment.merging(choice) { $1 }, gameID: gameID, generation: generation)\n',
+          '                        NextendoLaunch.start(latest.titleID) { [weak self] online in\n'
+          '                            guard let self, self.launchGeneration == generation, self.state.startingGameID == gameID else { return }\n'
+          '                            self.openGame(latest, environment: environment.merging(choice) { $1 }.merging(online) { $1 }, gameID: gameID, generation: generation)\n'
+          '                        }\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'proceed: { startMacGame(game, environment: environment, cloudChoice: $0) },',
+          'proceed: { choice in NextendoLaunch.start(game.titleID) { online in startMacGame(game, environment: environment.merging(online) { $1 }, cloudChoice: choice) } },'),
+        r('.github/workflows/build-mac-app.yml', '      # swift build -c release with the SDK on the link,',
+          '      - name: Nextendo client ID\n        env:\n          NEXTENDO_CLIENT_ID: ${{ vars.NEXTENDO_CLIENT_ID }}\n        run: python3 fork/client_id.py\n\n'
+          '      # swift build -c release with the SDK on the link,'),
+        r('.github/workflows/build-mac-app.yml', 'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"',
+          'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"'),
+        r('tools/try-local', 'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/"',
+          'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"'),
+        r('frontend-ios/Package.swift', '    ],\n    targets: [\n', '    ],\n    dependencies: [.package(path: "../nextendo")],\n    targets: [\n'),
+        r('frontend-ios/Package.swift', '.target(name: "ShellUI", resources:', '.target(name: "ShellUI", dependencies: [.product(name: "NextendoKit", package: "nextendo")], resources:'),
+        r('frontend-ios/Package.swift', '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers"],',
+          '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers", .product(name: "NextendoKit", package: "nextendo")],'),
+        r('frontend-ios/Sources/ShellUI/ShellSettingsView.swift', '                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }',
+          '                NextendoAccountSection()\n\n                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }'),
+        r('frontend-ios/Sources/ShellUI/GameDetailView.swift', '        if askHomeScreen != nil || actions.supportsHomeScreen {\n',
+          '        NextendoGameSection(titleID: detail.game.id, native: nativeSections)\n        if askHomeScreen != nil || actions.supportsHomeScreen {\n'),
+        r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', 'import Foundation\nimport Observation\n', 'import Foundation\nimport NextendoKit\nimport Observation\n'),
+        r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        var game = baseGame\n        // Remembered when Play is triggered',
+          '        var game = baseGame\n        game.environment.merge(await NextendoSession.shared.launchEnvironment(titleID: game.titleID)) { $1 }\n        // Remembered when Play is triggered'),
+        # the sync's own push to main was tested on its branch before it landed: no second round of macOS jobs (its tags still build)
+        r('.github/workflows/tests.yml', '    name: Stack (is this the tip?)\n', '    name: Stack (is this the tip?)\n' + SYNC_PUSH_SKIP),
+        r('.github/workflows/build-mac-app.yml', '    name: Stack (tip, packaging)\n', '    name: Stack (tip, packaging)\n' + SYNC_PUSH_SKIP),
+        # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
+        r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|\.github/workflows/tests"),
+        r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|"),
+        Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
+        *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
+        ShellCatalog('ShellUI'),
         SeriesTail(fork['patches']),
         Intro(),
     ]

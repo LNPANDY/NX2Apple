@@ -1,0 +1,668 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lumysia <40706446+Lumysia@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:39:05 -0500
+Subject: [PATCH] host/net: online play through Nextendo Network
+ (DM_NEXTENDO=1)
+
+Nextendo's parts on top of the DM_NETWORK=online transport, which
+DM_NEXTENDO=1 turns on: Nintendo's server names go to Nextendo's
+servers, Nextendo's certificate authority is trusted by the TLS backend
+and served as the built-in certificates, and the network service
+account, its id token with the nx2 game token in the nnex claim, the
+friend list's availability, nsd and the network clock are available.
+Everything else stays offline and unchanged when DM_NEXTENDO is unset.
+Based on MJC626/nxnative-nextendo-online (MIT).
+
+Upstream-Status: fork-only
+Reason: NX2Apple Online: Nextendo Network sign-in, routing, certificate authority and account for online play (seedds/nxnative#951 keeps Nextendo downstream)
+Issue: Lumysia/nx2apple-online#2
+
+---
+ dm/host/hle_account.c      |  19 ++--
+ dm/host/hle_friends.c      |   7 +-
+ dm/host/hle_misc.c         |   5 +-
+ dm/host/hle_net.c          |   5 +-
+ dm/host/hle_net_backend.c  |   4 +-
+ dm/host/hle_net_resolve.c  |   3 +
+ dm/host/hle_nextendo.c     | 213 +++++++++++++++++++++++++++++++++++++
+ dm/host/hle_offline.c      |   7 +-
+ dm/host/hle_sdk16.c        |   3 +-
+ dm/host/hle_ssl_apple.m    |   7 ++
+ dm/host/hle_time.c         |   3 +-
+ dm/host/nextendo.h         |  20 ++++
+ dm/host/tests/Makefile     |   8 ++
+ dm/host/tests/t_nextendo.c |  83 +++++++++++++++
+ 14 files changed, 367 insertions(+), 20 deletions(-)
+ create mode 100644 dm/host/hle_nextendo.c
+ create mode 100644 dm/host/nextendo.h
+ create mode 100644 dm/host/tests/t_nextendo.c
+
+diff --git a/dm/host/hle_account.c b/dm/host/hle_account.c
+index e62e384..7b2de2a 100644
+--- a/dm/host/hle_account.c
++++ b/dm/host/hle_account.c
+@@ -2,6 +2,7 @@
+ // Online accounts remain unavailable. DM_USER selects the preselected user (1..8, default 1);
+ // DM_NICK overrides user 1's nickname (otherwise stored nickname or Player / Player N).
+ #include "hle.h"
++#include "nextendo.h"
+ #include "front.h"
+ #include "account_users.h"
+ 
+@@ -163,16 +164,20 @@ HLE_FORCE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", "gets the Ui
+ }
+ HLE_FORCE("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "stored nickname or Player / Player N (DM_NICK overrides user 1)", Result, h_acc_GetNick, char *nick, const Uid *uid) {
+     int i = dm_account_user(uid); if (i < 0) return RES_FAIL;
+-    user_nickname(nick, i); return RES_OK;
++    user_nickname(nick, i);
++    const char *online = i == 0 ? dm_nextendo_nickname() : NULL;
++    if (online) { memset(nick, 0, 33); snprintf(nick, 33, "%s", online); }
++    return RES_OK;
+ }
+ 
+ // ---------- Online accounts: cut ----------
+ // The host has only local accounts. Return the result of cancelling the SDK account applet,
+ // ResultCancelledByUser (2124-0001). See "The network account check is cancelled offline" in docs/reference/services.md.
+-HLE_FORCE("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "offline network account check returns applet cancellation", Result, h_acc_EnsureNsa, const UserHandle *h) { (void)h; return RES_ACC_CANCELED; }
+-HLE_FORCE("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { (void)id; (void)h; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "offline network account check returns applet cancellation", Result, h_acc_EnsureNsa, const UserHandle *h) { (void)h; return dm_nextendo_enabled() ? RES_OK : RES_ACC_CANCELED; }
++HLE_FORCE("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { (void)h; if (dm_nextendo_enabled() && id) { uint64_t v = dm_nextendo_account_id(); memcpy(id, &v, sizeof v); return RES_OK; } return RES_FAIL; }
+ HLE_FORCE("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) {
+-    (void)buf; (void)sz; (void)h; if (n) *n = 0; return RES_FAIL;
++    (void)h; if (dm_nextendo_enabled()) return dm_nextendo_id_token(n, buf, sz) ? RES_FAIL : RES_OK;
++    if (n) *n = 0; return RES_FAIL;
+ }
+ HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
+ // The Nintendo Account's cached profile (birthday, country): no Nintendo Account is linked on the host, so loading fails and the game skips its getters (Big Brain Academy: Brain vs. Brain, main+0xab8bc)
+@@ -186,9 +191,9 @@ HLE_FORCE("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAc
+ // in main (main+0x5b64f0), which the D1Ev takeover below never sees. A host constructor that wrote no memory left the allocator's bytes in the vtable word,
+ // and that call jumped through them (docs/reference/services.md, "An account AsyncContext needs its SDK constructor").
+ // NintendoAccountAuthorizationRequestContext has no vtable: its constructor writes no memory, and its contents are read and written only by the interfaces below.
+-HLE_FORCE("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { (void)ctx; (void)h; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { (void)ctx; (void)h; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
+ HLE_FORCE("_ZN2nn7account12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "async completion event; fires immediately", Result, h_acc_AcGetEv, void *self, void *ev) { (void)self; hle_signal_system_event(ev); return RES_OK; }
+-HLE_FORCE("_ZN2nn7account12AsyncContext9GetResultEv", "async result; networking is cut, always fails", Result, h_acc_AcGetRes, void *self) { (void)self; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7account12AsyncContext9GetResultEv", "async result; networking is cut, always fails", Result, h_acc_AcGetRes, void *self) { (void)self; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextC1Ev", "Nintendo Account authorization, out of scope; the constructor writes no memory", void, h_acc_NaCtor, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextD1Ev", "Nintendo Account authorization, out of scope", void, h_acc_NaDtor, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7account41CreateNintendoAccountAuthorizationRequestEPNS0_42NintendoAccountAuthorizationRequestContextERKNS0_10UserHandleERKNS0_45NintendoAccountAuthorizationRequestParametersEPvm",
+@@ -244,7 +249,7 @@ HLE_FORCE("_ZN2nn7account27StoreSaveDataThumbnailImageERKNS0_3UidEPKvm", "save-d
+     (void)uid; (void)img; (void)n; return RES_OK;
+ }
+ HLE_FORCE("_ZN2nn7account28DeleteSaveDataThumbnailImageERKNS0_3UidE", "save-data thumbnail; the host keeps none", Result, h_acc_DeleteThumb, const Uid *uid) { (void)uid; return RES_OK; }
+-HLE_FORCE("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "network service account, out of scope; always unavailable", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) { (void)h; *out = 0; return RES_OK; }
++HLE_FORCE("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "network service account, out of scope; always unavailable", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) { (void)h; *out = (uint8_t)dm_nextendo_enabled(); return RES_OK; }
+ HLE_FORCE("_ZN2nn7account9CloseUserERKNS0_10UserHandleE", "close exactly this session; other opens remain live", void, h_acc_CloseUser, const UserHandle *h) {
+     if (!h) return;
+     int user = dm_uid_user(h);
+diff --git a/dm/host/hle_friends.c b/dm/host/hle_friends.c
+index 226bcea..46c2251 100644
+--- a/dm/host/hle_friends.c
++++ b/dm/host/hle_friends.c
+@@ -2,6 +2,7 @@
+ // Not cut: the getters of Friend / Profile / FriendPresence and the constructors of Friend / Profile / UserPresence (they only read and write the game's own objects and do not go through the service).
+ // Unless stated otherwise (presence and the notification queue are local and succeed), Result returns RES_FAIL; bool returns false; event pointers get a SystemEvent that is bound to a kernel event and never fires.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "net_socket.h"
+ #include <pthread.h>
+ #include <stdlib.h>
+@@ -15,14 +16,14 @@ HLE_FORCE("_ZN2nn7friends10InitializeEv", "connects to the friends service (cut)
+ HLE_FORCE("_ZN2nn7friends12AsyncContextC1Ev", "async context creates no session (cut)", void, h_fr_AcCtor, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7friends12AsyncContextD1Ev", "async context has no session to close (cut)", void, h_fr_AcDtor, void *self) { (void)self; }
+ HLE_FORCE("_ZN2nn7friends12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "completion event fires immediately (cut)", Result, h_fr_AcGetEv, void *self, void *ev) { (void)self; hle_signal_system_event(ev); return RES_OK; }
+-HLE_FORCE("_ZNK2nn7friends12AsyncContext9GetResultEv", "async result always fails (cut)", Result, h_fr_AcResult, const void *self) { (void)self; return RES_FAIL; }
++HLE_FORCE("_ZNK2nn7friends12AsyncContext9GetResultEv", "async result always fails (cut)", Result, h_fr_AcResult, const void *self) { (void)self; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
+ HLE_FORCE("_ZN2nn7friends12AsyncContext6CancelEv", "async context has nothing to cancel (cut)", Result, h_fr_AcCancel, void *self) { (void)self; return RES_OK; }
+ // Lists / profiles / play history
+ HLE_FORCE("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendEiiRKNS0_12FriendFilterE", "friend list is empty (cut)", Result, h_fr_GetFriendList, int *count, void *out, int off, int n, const void *filt) {
+     (void)out; (void)off; (void)n; (void)filt; if (count) *count = 0; return RES_FAIL;
+ }
+-HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsureNoUid, void *ctx) { (void)ctx; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends27CheckFriendListAvailabilityEPb", "friend list unavailable (cut)", Result, h_fr_ListAvailNoUid, uint8_t *out) { if (out) *out = 0; return RES_OK; }
++HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsureNoUid, void *ctx) { (void)ctx; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends27CheckFriendListAvailabilityEPb", "friend list unavailable (cut)", Result, h_fr_ListAvailNoUid, uint8_t *out) { if (out) *out = (uint8_t)dm_nextendo_enabled(); return RES_OK; }
+ // Blocked users, SDK 4's overload without a Uid: an empty list and success. Dark Souls Remastered asks after the opening movie and turns a failure into an error for the error applet
+ // (main+0x8ff9f0). The Uid overload below reports a failure, which DRAGON QUEST XI S takes as it is
+ HLE_FORCE("_ZN2nn7friends18GetBlockedUserListEPiPNS_7account23NetworkServiceAccountIdEii", "blocked user list is empty (cut)", Result, h_fr_GetBlocked4, int *count, void *out, int off, int n) {
+diff --git a/dm/host/hle_misc.c b/dm/host/hle_misc.c
+index 12578fd..b5beaeb 100644
+--- a/dm/host/hle_misc.c
++++ b/dm/host/hle_misc.c
+@@ -1,6 +1,7 @@
+ // Miscellaneous service layer: add-on content / shop / error applet / profanity filter / server name resolution / parental controls / software keyboard.
+ // On the real device each goes through IPC or a system applet; the host gives results as single-player offline. Pure-computation SDK parts (hash, util, software Opus) are not taken over, the original implementation is used directly.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "net_socket.h"
+ #include <dirent.h>
+ 
+@@ -170,8 +171,8 @@ HLE_FORCE("_ZN2nn3ngc15ProfanityFilter11SetMaskModeENS1_8MaskModeE", "profanity
+ HLE_FORCE("_ZN2nn3ngc15ProfanityFilter8FinalizeEv", "profanity filter shutdown; the host mounted no word list", void, h_ngc_Fini, void *self) { (void)self; }
+ 
+ // ---------- nsd server name resolution / pctl free communication: networking, out of scope ----------
+-HLE_FORCE("_ZN2nn3nsd7ResolveEPNS0_4FqdnERKS1_", "server name resolution, networking out of scope; cut", Result, h_nsd_Resolve, void *out, const void *in) { (void)out; (void)in; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", "server name resolution, networking out of scope; cut", Result, h_nsd_ResolveEx, void *out, const void *in) { (void)out; (void)in; return RES_FAIL; }
++HLE_FORCE("_ZN2nn3nsd7ResolveEPNS0_4FqdnERKS1_", "server name resolution, networking out of scope; cut", Result, h_nsd_Resolve, void *out, const void *in) { if (dm_nextendo_enabled() && out && in) { memmove(out, in, 0x100); return RES_OK; } return RES_FAIL; }
++HLE_FORCE("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", "server name resolution, networking out of scope; cut", Result, h_nsd_ResolveEx, void *out, const void *in) { if (dm_nextendo_enabled() && out && in) { memmove(out, in, 0x100); return RES_OK; } return RES_FAIL; }
+ // bool arguments only look at the low 8 bits; returns bool
+ // The permission query answers as TryBegin / IsFreeCommunicationAvailable do: offline they refuse so games stay on their single-player paths (DRAGON QUEST XI S, Fire Emblem Engage, PR #38);
+ // when the player enables network mode (DM_NETWORK=lan / online), free communication is permitted without a parental-controls restriction (issues #892, #3597)
+diff --git a/dm/host/hle_net.c b/dm/host/hle_net.c
+index 3e0cb89..078ebc1 100644
+--- a/dm/host/hle_net.c
++++ b/dm/host/hle_net.c
+@@ -1,6 +1,7 @@
+ // Network services stay offline by default. The BSD service additionally supplies process-local UDP and EventFd transports, which offline engines use for their own threads.
+ // DM_NETWORK=lan / online (net_socket.h) puts the game's sockets and event descriptors on the host instead (hle_net_backend.c), and nifm reports the interface.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "hle_net.h"
+ #include "net_socket.h"
+ #include <pthread.h>
+@@ -615,8 +616,8 @@ HLE_FORCE("_ZN2nn3ssl10InitializeEv", "ssl initialization reference", Result, h_
+ HLE_FORCE("_ZN2nn3ssl10InitializeEj", "ssl initialization reference", Result, h_ssl_InitLimitCpp, unsigned limit) { (void)limit; return ssl_init(); }
+ HLE_FORCE("_ZN2nn3ssl8FinalizeEv", "releases an ssl initialization reference", Result, h_ssl_FinCpp, void) { return ssl_finalize(); }
+ SSF("_ZN2nn3ssl7Context19RegisterInternalPkiEPmNS1_11InternalPkiE", h_ssl_CtxRegPki, void *self, uint64_t *id, int p) { (void)self; (void)id; (void)p; return RES_FAIL; }
+-SSF("_ZN2nn3ssl14BuiltInManager28GetBuiltInCertificateBufSizeEPjPNS0_15CaCertificateIdEj", h_ssl_BiBufSize, uint32_t *o, void *ids, unsigned n) { (void)ids; (void)n; if (o) *o = 0; return RES_FAIL; }
+-SSF("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS1_22BuiltInCertificateInfoEPhjPNS0_15CaCertificateIdEj", h_ssl_BiCerts, void **o, uint8_t *b, unsigned bs, void *ids, unsigned n) { (void)o; (void)b; (void)bs; (void)ids; (void)n; return RES_FAIL; }
++SSF("_ZN2nn3ssl14BuiltInManager28GetBuiltInCertificateBufSizeEPjPNS0_15CaCertificateIdEj", h_ssl_BiBufSize, uint32_t *o, void *ids, unsigned n) { (void)ids; (void)n; if (dm_nextendo_enabled()) return dm_nextendo_builtin_size(o) ? RES_FAIL : RES_OK; if (o) *o = 0; return RES_FAIL; }
++SSF("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS1_22BuiltInCertificateInfoEPhjPNS0_15CaCertificateIdEj", h_ssl_BiCerts, void **o, uint8_t *b, unsigned bs, void *ids, unsigned n) { if (dm_nextendo_enabled()) return dm_nextendo_builtin_certs(o, b, bs, ids, n) ? RES_FAIL : RES_OK; return RES_FAIL; }
+ 
+ __attribute__((weak)) void dm_ssl_apple_teardown(void) {}
+ void dm_net_teardown(void) {
+diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
+index ee1b516..d63d2fa 100644
+--- a/dm/host/hle_net_backend.c
++++ b/dm/host/hle_net_backend.c
+@@ -8,6 +8,7 @@
+ // numbers differently (SO_NOSIGPIPE is 0x800 on Horizon, 0x1022 here). Guest structures are always copied field by field, never cast to Darwin's.
+ // Name resolution (hle_net_resolve.c), TLS (hle_ssl_apple.m, via dm_net_dup_native and dm_net_close_generation), LDN (hle_ldn.c) and the online services live in their own files.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "hle_net.h"
+ #include "net_socket.h"
+ #include <arpa/inet.h>
+@@ -75,7 +76,8 @@ static const dm_lan_hooks_t *net_lan_hooks(void) {
+ }
+ static void net_read_mode(void) {
+     const char *s = getenv("DM_NETWORK");
+-    if (s && !strcmp(s, "lan")) g_net_mode = DM_NET_LAN;
++    if (dm_nextendo_enabled()) g_net_mode = DM_NET_ONLINE;
++    else if (s && !strcmp(s, "lan")) g_net_mode = DM_NET_LAN;
+     else if (s && !strcmp(s, "online")) g_net_mode = DM_NET_ONLINE;
+     else g_net_mode = DM_NET_OFF;
+     if (g_net_mode == DM_NET_LAN) {
+diff --git a/dm/host/hle_net_resolve.c b/dm/host/hle_net_resolve.c
+index 0b32f76..846ef3a 100644
+--- a/dm/host/hle_net_resolve.c
++++ b/dm/host/hle_net_resolve.c
+@@ -6,6 +6,7 @@
+ // (dm_thread_native_wait). Guest structures are copied field by field: Horizon's AddrInfo puts addr before canonname; SDK 4's plain addrinfo puts canonname first
+ // (Mario Kart 8 Deluxe 3.0.5's DNSSerializer at sdk+0xafa94); hostent is {name, aliases, s32 family, s32 length, addresses}.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "hle_net.h"
+ #include "net_socket.h"
+ #include <arpa/inet.h>
+@@ -111,6 +112,8 @@ static void res_cancel_job(void *context) {   // on the queue
+ 
+ // The IPv4 addresses (network order) of a host name. 0, a Linux errno number, or RES_NO_ADDRESS
+ static int res_lookup(const char *name, uint32_t id, uint32_t *addresses, size_t *count) {
++    char routed[NI_MAXHOST];
++    name = dm_nextendo_route(name, routed, sizeof routed);
+     struct in_addr literal;
+     if (inet_pton(AF_INET, name, &literal) == 1) { addresses[0] = literal.s_addr; *count = 1; return 0; }
+     if (!dm_net_online_enabled()) return NX_ENETDOWN;
+diff --git a/dm/host/hle_nextendo.c b/dm/host/hle_nextendo.c
+new file mode 100644
+index 0000000..cd56254
+--- /dev/null
++++ b/dm/host/hle_nextendo.c
+@@ -0,0 +1,213 @@
++// Online play through Nextendo Network (DM_NEXTENDO=1): what is specific to Nextendo on top of the DM_NETWORK=online transport, following
++// Nextendo's guide for Switch 2 emulators and recomps (wiki.nextendo.network/developers). The launcher signs the player in and passes the
++// game token and the network configuration (docs/env_switches.tsv, DM_NEXTENDO_*). Based on MJC626/nxnative-nextendo-online (MIT).
++#define DM_NEXTENDO_IMPL
++#include "nextendo.h"
++#include "hle.h"
++#include <ctype.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++
++static const char k_nextendo_ca[] =
++    "-----BEGIN CERTIFICATE-----\n"
++    "MIIDTTCCAjWgAwIBAgIUE3VUzsBqRzJr4mmR57zFDNFE8QkwDQYJKoZIhvcNAQEL\n"
++    "BQAwNjEhMB8GA1UEAwwYTmludGVuZG8gQ2xhc3MgMiBDQSAtIEczMREwDwYDVQQK\n"
++    "DAhOaW50ZW5kbzAeFw0yNjA2MjgxNDMyNTZaFw0zNjA2MjUxNDMyNTZaMDYxITAf\n"
++    "BgNVBAMMGE5pbnRlbmRvIENsYXNzIDIgQ0EgLSBHMzERMA8GA1UECgwITmludGVu\n"
++    "ZG8wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDX9qd+gMkWxSW6swys\n"
++    "IoKYpstpveisbdpRo/t8VMcC/Jp2kJtMo7kbYZkNxPQ6i8rnQe+vajWm9eXH7iac\n"
++    "YrRwwKkcxhlRUgHbIxhprOiBKORNv4BMvBPQP2kBeyMVbM4jq15Ym0IdJ/CzvqW2\n"
++    "n0Piievi+060MabftCHph5CRynmh/WUdRYG84z+fVTKqoQlUjbTZVLpWpSFPfQY7\n"
++    "31KEeIlPmm/RsFp8z52hxvmMqZ9PkH3ygc9GghsLFmVjfW041npchn08YvFz7Bcj\n"
++    "tcPLypnjal7q0DR6R0UZeN7A2/OvfhtJxbHC948cEnkzm7XQu0EUKCYuidlO37CU\n"
++    "9xZTAgMBAAGjUzBRMB0GA1UdDgQWBBSDzEjsXmuITcjV0HYchd3/9odp1TAfBgNV\n"
++    "HSMEGDAWgBSDzEjsXmuITcjV0HYchd3/9odp1TAPBgNVHRMBAf8EBTADAQH/MA0G\n"
++    "CSqGSIb3DQEBCwUAA4IBAQBFZeIZGGVae0Q7szj1wB1pgi8cevmMNRQPqt1hAu6W\n"
++    "6IpJobU5Hvt0o046J+3Mcw2ML5ZTbgy9ad0k0dOXmJoahQxQ5pcOzTYV1ljSRBPF\n"
++    "SVwm35fGNFnd3GMW3768VVzTO/VBSUyik2KSTveAfTJv/e6D6GM5Vm+1zbYqUJ08\n"
++    "hzH4wHw3ZWkNAAR5lfRjmQeouIyKzkOZxEvO/874QdSNRu9Hw4KM+5SCTWMo6SPo\n"
++    "sbr0bZDNwV3KaGV1ECxwz7yL5020yfGF0HUOr8PKwoqDSIzV/JOMHjh+bh5CxjlD\n"
++    "Brs/F2G+Pi5J7ye5ZSJ/r3dISgTau1Ig810gPki1OFIF\n"
++    "-----END CERTIFICATE-----\n";
++
++static const char *env_or(const char *name, const char *fallback) {
++    const char *v = getenv(name);
++    return v && *v ? v : fallback;
++}
++
++int dm_nextendo_enabled(void) {
++    static _Atomic int known = -1;
++    int v = atomic_load(&known);
++    if (v < 0) {
++        v = !strcmp(env_or("DM_NEXTENDO", "0"), "1");
++        if (v) LOG("[net] Nextendo Network: online play on (server %s)", env_or("DM_NEXTENDO_SERVER", "nex.nextendo.network"));
++        atomic_store(&known, v);
++    }
++    return v;
++}
++
++static int under(const char *s, size_t n, const char *domain) {
++    size_t k = strlen(domain);
++    return n >= k && !memcmp(s + n - k, domain, k) && (n == k || s[n - k - 1] == '.');
++}
++
++const char *dm_nextendo_route(const char *name, char *buf, size_t cap) {
++    if (!name || !buf || !cap || !dm_nextendo_enabled()) return name;
++    char low[256];
++    size_t n = 0;
++    for (const char *c = name; *c && n + 4 < sizeof low; c++) {
++        if (*c == '%') { memcpy(low + n, "lp1", 3); n += 3; }
++        else low[n++] = (char)tolower((unsigned char)*c);
++    }
++    while (n && low[n - 1] == '.') n--;
++    low[n] = 0;
++    if (!under(low, n, "nintendo.net") && !under(low, n, "nintendo.com") && !under(low, n, "nintendo.co.jp")) {
++        if (!strchr(name, '%')) return name;
++        snprintf(buf, cap, "%s", low);
++        return buf;
++    }
++    int nat = !strncmp(low, "nncs2-", 6) && under(low, n, "n.n.srv.nintendo.net");
++    snprintf(buf, cap, "%s", nat ? env_or("DM_NEXTENDO_NAT", "nat.nextendo.network") : env_or("DM_NEXTENDO_SERVER", "nex.nextendo.network"));
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static char seen[32][96];
++    static int nseen;
++    pthread_mutex_lock(&lock);
++    int fresh = 1;
++    for (int i = 0; i < nseen && fresh; i++) fresh = strncmp(seen[i], low, sizeof seen[i] - 1) != 0;
++    if (fresh && nseen < 32) snprintf(seen[nseen++], sizeof seen[0], "%s", low);
++    pthread_mutex_unlock(&lock);
++    if (fresh) LOG("[net] Nextendo Network: %s goes to %s", low, buf);
++    return buf;
++}
++
++static uint8_t g_ca[4096];
++static size_t g_ca_len;
++static pthread_once_t g_ca_once = PTHREAD_ONCE_INIT;
++
++static size_t pem_to_der(const char *pem, uint8_t *out, size_t cap) {
++    const char *p = strstr(pem, "-----BEGIN CERTIFICATE-----"), *q = p ? strstr(p, "-----END CERTIFICATE-----") : NULL;
++    if (!p || !q) return 0;
++    size_t len = 0;
++    unsigned acc = 0;
++    int bits = 0;
++    for (p += 27; p < q && len < cap; p++) {
++        int v = *p >= 'A' && *p <= 'Z' ? *p - 'A' : *p >= 'a' && *p <= 'z' ? *p - 'a' + 26 : *p >= '0' && *p <= '9' ? *p - '0' + 52 : *p == '+' ? 62 : *p == '/' ? 63 : -1;
++        if (v < 0) continue;
++        acc = (acc << 6 | (unsigned)v) & 0xffffff;
++        bits += 6;
++        if (bits >= 8) { bits -= 8; out[len++] = (uint8_t)(acc >> bits); }
++    }
++    return len;
++}
++
++static void load_ca(void) {
++    const char *pem = getenv("DM_NEXTENDO_CA");
++    if (pem && *pem) g_ca_len = pem_to_der(pem, g_ca, sizeof g_ca);
++    if (!g_ca_len) g_ca_len = pem_to_der(k_nextendo_ca, g_ca, sizeof g_ca);
++    LOG("[net] Nextendo Network: certificate authority %s, %zu bytes", pem && *pem ? "from the launcher" : "bundled", g_ca_len);
++}
++
++size_t dm_nextendo_ca_der(const uint8_t **der) {
++    if (der) *der = NULL;
++    if (!dm_nextendo_enabled()) return 0;
++    pthread_once(&g_ca_once, load_ca);
++    if (der) *der = g_ca;
++    return g_ca_len;
++}
++
++typedef struct { uint32_t id, status, size, pad; const uint8_t *data; } nextendo_cert_info;
++
++uint32_t dm_nextendo_builtin_size(uint32_t *out) {
++    const uint8_t *der;
++    size_t n = dm_nextendo_ca_der(&der);
++    if (out) *out = n ? (uint32_t)(sizeof(nextendo_cert_info) + n) : 0;
++    return n ? 0 : 1;
++}
++
++uint32_t dm_nextendo_builtin_certs(void **out, uint8_t *buf, unsigned cap, const void *ids, unsigned count) {
++    const uint8_t *der;
++    size_t n = dm_nextendo_ca_der(&der);
++    if (!n || !out || !buf || cap < sizeof(nextendo_cert_info) + n) return 1;
++    nextendo_cert_info *info = (nextendo_cert_info *)buf;
++    memset(info, 0, sizeof *info);
++    info->id = ids && count ? *(const uint32_t *)ids : 0;
++    info->size = (uint32_t)n;
++    info->data = buf + sizeof *info;
++    memcpy(buf + sizeof *info, der, n);
++    *out = info;
++    return 0;
++}
++
++uint64_t dm_nextendo_account_id(void) {
++    uint64_t pid = strtoull(env_or("DM_NEXTENDO_PID", "1"), NULL, 10);
++    return 0x4e58ull << 48 | (pid & 0xffffffffffffull);
++}
++
++static size_t b64url(const uint8_t *in, size_t n, char *out) {
++    static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++    size_t o = 0;
++    for (size_t i = 0; i < n; i += 3) {
++        uint32_t v = (uint32_t)in[i] << 16 | (i + 1 < n ? (uint32_t)in[i + 1] << 8 : 0) | (i + 2 < n ? in[i + 2] : 0);
++        out[o++] = k[v >> 18];
++        out[o++] = k[v >> 12 & 63];
++        if (i + 1 < n) out[o++] = k[v >> 6 & 63];
++        if (i + 2 < n) out[o++] = k[v & 63];
++    }
++    out[o] = 0;
++    return o;
++}
++
++static int json_safe(const char *s) {
++    for (; *s; s++) if (*s == '"' || *s == '\\' || (unsigned char)*s < 0x20) return 0;
++    return 1;
++}
++
++static void display_version(char out[17]) {
++    memset(out, 0, 17);
++    const char *e = getenv("DM_NEXTENDO_VERSION");
++    if (e && *e) { snprintf(out, 17, "%s", e); return; }
++    char nacp[16];
++    if (!dm_control_read(0x3060, nacp, sizeof nacp, NULL, 0) && nacp[0]) memcpy(out, nacp, strnlen(nacp, 16));
++    else snprintf(out, 17, "1.0.0");
++}
++
++uint32_t dm_nextendo_id_token(uint64_t *n, char *buf, uint64_t cap) {
++    const char *token = env_or("DM_NEXTENDO_TOKEN", "nx2.none"), *aud = env_or("DM_NEXTENDO_AUD", "0000000000000000");
++    char version[17];
++    display_version(version);
++    if (!json_safe(token)) token = "nx2.none";
++    if (!json_safe(aud)) aud = "0000000000000000";
++    if (!json_safe(version)) snprintf(version, sizeof version, "1.0.0");
++    char claims[3072];
++    uint64_t now = (uint64_t)time(NULL), id = dm_nextendo_account_id();
++    int cn = snprintf(claims, sizeof claims,
++                      "{\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"aud\":\"%s\",\"typ\":\"id_token\",\"sub\":\"%016llx\","
++                      "\"di\":\"%016llx\",\"sn\":\"XAW10000000000\",\"hm\":true,\"tv\":\"%s\",\"iat\":%llu,\"exp\":%llu,\"nnex\":\"%s\"}",
++                      aud, (unsigned long long)id, (unsigned long long)id, version, (unsigned long long)now, (unsigned long long)now + 3600, token);
++    if (cn <= 0 || cn >= (int)sizeof claims) return 1;
++    static const char header[] = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
++    uint8_t sig[64];
++    arc4random_buf(sig, sizeof sig);
++    char jwt[4600];
++    size_t o = b64url((const uint8_t *)header, sizeof header - 1, jwt);
++    jwt[o++] = '.';
++    o += b64url((const uint8_t *)claims, (size_t)cn, jwt + o);
++    jwt[o++] = '.';
++    o += b64url(sig, sizeof sig, jwt + o);
++    if (!buf || cap <= o) return 1;
++    memcpy(buf, jwt, o + 1);
++    if (n) *n = o;
++    static _Atomic int said;
++    if (!atomic_exchange(&said, 1))
++        LOG("[net] Nextendo Network: id token for %s, version %s%s", aud, version, strcmp(token, "nx2.none") ? "" : ", without a game token (the server refuses the sign-in)");
++    return 0;
++}
++
++const char *dm_nextendo_nickname(void) {
++    const char *name = getenv("DM_NEXTENDO_NAME");
++    return dm_nextendo_enabled() && name && *name ? name : NULL;
++}
+diff --git a/dm/host/hle_offline.c b/dm/host/hle_offline.c
+index 9c82720..8a8e3d1 100644
+--- a/dm/host/hle_offline.c
++++ b/dm/host/hle_offline.c
+@@ -2,6 +2,7 @@
+ // Only entry points that go to a service are hooked; library functions that only read and write the game's own buffers (prepo Add / Array / Struct, err ErrorResultVariant, friends getters, socket byte-order conversion) keep running in the SDK.
+ // Return convention as in hle_friends.c: Result returns RES_FAIL ("saved / submitted" kinds return RES_OK so the game does not retry); bool returns false; events get a bound SystemEvent that never fires.
+ #include "hle.h"
++#include "nextendo.h"
+ #include "hle_net.h"
+ #include "net_socket.h"
+ 
+@@ -104,7 +105,7 @@ HLE_FORCE("_ZN2nn8irsensor30GetImageTransferProcessorStateEPNS0_27ImageTransferP
+ HLE_FORCE("_ZN2nn3ssl7Context15ImportClientPkiEPmPKcS4_jj", "SSL (cut)", Result, h_ssl_ImpCli, void *self, uint64_t *id, const char *a, const char *b, unsigned x, unsigned y) { (void)self; (void)a; (void)b; (void)x; (void)y; if (id) *id = 0; return RES_FAIL; }
+ HLE_FORCE("_ZN2nn3ssl7Context9ImportCrlEPmPKcj", "SSL (cut)", Result, h_ssl_ImpCrl, void *self, uint64_t *id, const char *a, unsigned n) { (void)self; (void)a; (void)n; if (id) *id = 0; return RES_FAIL; }
+ HLE_FORCE("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS0_26BuiltInCertificateInfoBaseEPhjPNS0_15CaCertificateIdEj", "SSL (cut)", Result, h_ssl_Certs,
+-          void **out, uint8_t *buf, unsigned bn, void *ids, unsigned n) { (void)buf; (void)bn; (void)ids; (void)n; if (out) *out = NULL; return RES_FAIL; }
++          void **out, uint8_t *buf, unsigned bn, void *ids, unsigned n) { if (dm_nextendo_enabled()) return dm_nextendo_builtin_certs(out, buf, bn, ids, n) ? RES_FAIL : RES_OK; if (out) *out = NULL; return RES_FAIL; }
+ 
+ // ---------- nifm / nsd: offline unless DM_NETWORK=lan, which reports the host interface and opens nothing offline ----------
+ HLE_FORCE("_ZN2nn4nifm19SetLocalNetworkModeEb", "offline: ignored; network mode: marks local network mode active", void, h_nifm_LocalMode, unsigned on) { dm_nifm_set_local_mode((on & 0xff) != 0); }
+@@ -137,8 +138,8 @@ HLE_FORCE("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountId
+           int *count, void *out, int off, int n, const void *filt) { (void)out; (void)off; (void)n; (void)filt; if (count) *count = 0; return RES_FAIL; }
+ HLE_FORCE("_ZN2nn7friends13GetFriendListEPiPNS_7account23NetworkServiceAccountIdERKNS2_3UidEiiRKNS0_12FriendFilterE", "friend ID list is empty (cut)", Result, h_fr_IdList2,
+           int *count, void *out, const void *uid, int off, int n, const void *filt) { (void)out; (void)uid; (void)off; (void)n; (void)filt; if (count) *count = 0; return RES_FAIL; }
+-HLE_FORCE("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "friend list unavailable (cut)", Result, h_fr_ListAvail, uint8_t *out, const void *uid) { (void)uid; *out = 0; return RES_OK; }
+-HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextERKNS_7account3UidE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsure, void *ctx, const void *uid) { (void)ctx; (void)uid; return RES_FAIL; }
++HLE_FORCE("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "friend list unavailable (cut)", Result, h_fr_ListAvail, uint8_t *out, const void *uid) { (void)uid; *out = (uint8_t)dm_nextendo_enabled(); return RES_OK; }
++HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextERKNS_7account3UidE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsure, void *ctx, const void *uid) { (void)ctx; (void)uid; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
+ HLE_FORCE("_ZN2nn7friends12AsyncContext7HasDoneEPb", "async context: always done", Result, h_fr_AcHasDone, void *self, uint8_t *done) { (void)self; *done = 1; return RES_OK; }
+ HLE_FORCE("_ZN2nn7friends14AddPlayHistoryERKNS_7account3UidERKNS0_26PlayHistoryRegistrationKeyERKNS0_15InAppScreenNameESA_", "play history is not kept; accepted in network mode, else not registered (cut)",
+           Result, h_fr_PlayHist2, const void *uid, const void *key, const void *a, const void *b) { (void)uid; (void)key; (void)a; (void)b; return dm_net_enabled() ? RES_OK : RES_FAIL; }
+diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
+index f2fb352..4569599 100644
+--- a/dm/host/hle_sdk16.c
++++ b/dm/host/hle_sdk16.c
+@@ -1,6 +1,7 @@
+ // System service interfaces used by games on newer SDKs (16.x): oe / time / pl (shared font) / vi vsync / diag.
+ // On the real device all of these go through Horizon system services (IPC); the host gives values directly or makes them "unavailable".
+ #include "hle.h"
++#include "nextendo.h"
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <pthread.h>
+@@ -50,7 +51,7 @@ HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTaskD1Ev", "network c
+ HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask10InitializeENS_2os14EventClearModeE", "network clock task init (offline)", Result, h_time_NcInit, void *self, int mode) { (void)self; (void)mode; return RES_OK; }
+ HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask9StartTaskEv", "network clock task start: finishes at once with failure", Result, h_time_NcStart, void *self) { (void)self; hle_signal_system_event(g_ev_netclock); return RES_OK; }
+ HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask14GetFinishEventEv", "network clock task finish event: already signalled", void *, h_time_NcEvent, void *self) { (void)self; hle_signal_system_event(g_ev_netclock); return g_ev_netclock; }
+-HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask9GetResultEv", "network clock task result: offline, failure", Result, h_time_NcResult, void *self) { (void)self; return RES_FAIL; }
++HLE_FORCE("_ZN2nn4time39AsyncEnsureNetworkClockAvailabilityTask9GetResultEv", "network clock task result: offline, failure", Result, h_time_NcResult, void *self) { (void)self; return dm_nextendo_enabled() ? RES_OK : RES_FAIL; }
+ 
+ // The host has none of the original system shared fonts (0 standard / 1 Simplified Chinese / 2 Simplified Chinese extension / 3 Traditional Chinese / 4 Korean / 5 Nintendo extension) and uses stand-ins,
+ //   one file per type in $DM_FONT_DIR (font_file), all made by dm/tools/make_shared_fonts.py: types 0-4 are unhinted cuts of one source font (macOS's Arial Unicode), each with its type's characters,
+diff --git a/dm/host/hle_ssl_apple.m b/dm/host/hle_ssl_apple.m
+index 6563a4e..f671912 100644
+--- a/dm/host/hle_ssl_apple.m
++++ b/dm/host/hle_ssl_apple.m
+@@ -9,6 +9,7 @@
+ #import <Security/SecureTransport.h>
+ #include "ssl_backend.h"
+ #include "hle.h"
++#include "nextendo.h"
+ #include "net_socket.h"
+ #include <arpa/inet.h>
+ #include <errno.h>
+@@ -525,6 +526,12 @@ static BOOL verify_peer(DmTlsConnection *c) {
+     dm_host_mutex_lock(&c.context->lock);
+     for (NSArray *list in c.context.anchors.allValues) [anchors addObjectsFromArray:list];
+     pthread_mutex_unlock(&c.context->lock);
++    const uint8_t *nextendo_der;
++    size_t nextendo_len = dm_nextendo_ca_der(&nextendo_der);
++    if (nextendo_len) {
++        SecCertificateRef nextendo_ca = SecCertificateCreateWithData(NULL, (__bridge CFDataRef)[NSData dataWithBytes:nextendo_der length:nextendo_len]);
++        if (nextendo_ca) [anchors addObject:(__bridge_transfer id)nextendo_ca];
++    }
+     if (!status && anchors.count) {
+         status = SecTrustSetAnchorCertificates(trust, (__bridge CFArrayRef)anchors);
+         if (!status) status = SecTrustSetAnchorCertificatesOnly(trust, false);
+diff --git a/dm/host/hle_time.c b/dm/host/hle_time.c
+index 225e2cd..ed1e57f 100644
+--- a/dm/host/hle_time.c
++++ b/dm/host/hle_time.c
+@@ -2,6 +2,7 @@
+ // Layout follows the public Horizon ABI: PosixTime = int64 seconds; CalendarTime = {s16 year, s8 month/day/hour/minute/second};
+ // CalendarAdditionalInfo = {u32 day of week, u32 day of year, char time zone name[8], u32 DST, s32 UTC offset in seconds}.
+ #include "hle.h"
++#include "nextendo.h"
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <stdatomic.h>
+ #include <time.h>
+@@ -193,7 +194,7 @@ HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditi
+           Result, h_time_ToCalendarTimeRule, CalendarTime *ct, CalendarAdditionalInfo *ai, const int64_t *pt, const void *rule) { (void)rule; return h_time_ToCalendarTime(ct, ai, pt); }
+ // Whether the network clock's last sync is recent enough (the service compares the steady time point of its context with now). The host does not know when its clock last synced,
+ // so it never claims it: the answer a Switch gives when its last sync is old
+-HLE_FORCE("_ZN2nn4time26StandardNetworkSystemClock20IsAccuracySufficientEv", "network clock accuracy (time service): the host does not know its last sync, never sufficient", unsigned, h_time_NetAccurate, void) { return 0; }
++HLE_FORCE("_ZN2nn4time26StandardNetworkSystemClock20IsAccuracySufficientEv", "network clock accuracy (time service): the host does not know its last sync, never sufficient", unsigned, h_time_NetAccurate, void) { return (unsigned)dm_nextendo_enabled(); }
+ // Clock snapshot (Tears of the Kingdom: CreateWithStandardSystemClock asks the time service, which the host never opens → abort in sm::Initialize). 0xD0 bytes, laid out
+ // as Ryujinx lays out the service's ClockSnapshot and as this SDK's constructor clears it (its last store is the byte at +0xcd): +0x00 user clock context {offset,
+ // steady time point}, +0x20 network clock context, +0x40 user time, +0x48 network time, +0x50 / +0x58 user / network calendar, +0x60 / +0x78 their additional info,
+diff --git a/dm/host/nextendo.h b/dm/host/nextendo.h
+new file mode 100644
+index 0000000..c569d63
+--- /dev/null
++++ b/dm/host/nextendo.h
+@@ -0,0 +1,20 @@
++// Online play through Nextendo Network (DM_NEXTENDO=1, set per game by the NX2Apple Online launcher), on top of the DM_NETWORK=online transport.
++// hle_nextendo.c has the implementation. The weak definitions below keep every build and test that does not link it offline and unchanged.
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef DM_NEXTENDO_IMPL
++#define DM_NEXTENDO_FN(ret, name, args, body) ret name args;
++#else
++#define DM_NEXTENDO_FN(ret, name, args, body) __attribute__((weak)) ret name args body
++#endif
++
++DM_NEXTENDO_FN(int, dm_nextendo_enabled, (void), { return 0; })
++DM_NEXTENDO_FN(const char *, dm_nextendo_route, (const char *name, char *buf, size_t cap), { (void)buf; (void)cap; return name; })
++DM_NEXTENDO_FN(size_t, dm_nextendo_ca_der, (const uint8_t **der), { if (der) *der = NULL; return 0; })
++DM_NEXTENDO_FN(uint32_t, dm_nextendo_builtin_size, (uint32_t *out), { if (out) *out = 0; return 1; })
++DM_NEXTENDO_FN(uint32_t, dm_nextendo_builtin_certs, (void **out, uint8_t *buf, unsigned cap, const void *ids, unsigned count), { (void)out; (void)buf; (void)cap; (void)ids; (void)count; return 1; })
++DM_NEXTENDO_FN(uint64_t, dm_nextendo_account_id, (void), { return 0; })
++DM_NEXTENDO_FN(uint32_t, dm_nextendo_id_token, (uint64_t *n, char *buf, uint64_t cap), { (void)buf; (void)cap; if (n) *n = 0; return 1; })
++DM_NEXTENDO_FN(const char *, dm_nextendo_nickname, (void), { return NULL; })
+diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
+index 934d40d..38c4a23 100644
+--- a/dm/host/tests/Makefile
++++ b/dm/host/tests/Makefile
+@@ -714,3 +714,11 @@ $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
+ 	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
+ $(B)/t_controllers_mac: t_controllers_mac.m ../home_quit.h ../mac_menu_l10n.h ../pad_hid.h ../pad_hid_mac.h ../pad_gip.h ../pad_gip_mac.h ../pad_pro.h ../pad_apple.h ../input_map.h ../input_preferences_mac.h ../controllers_mac.m ../controllers_mac.h ../pad_jc1.h ../pad_jc1_mac.h ../pad_map.h ../pad_motion.h ../steam_input.h ../pad_slots.h ../front.h ../dm_input.h ../haptics_apple.h ../hle_haptics.h ../dm.h ../motion_apple.h ../motion_pro_mac.h ../motion_pro.h $(GAME_H) | $(B)
+ 	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
++
++# NX2Apple Online: Nextendo Network's part of online play (hle_nextendo.c), run with the others by `run`
++run: run-nextendo
++.PHONY: run-nextendo
++run-nextendo: $(B)/t_nextendo
++	$(B)/t_nextendo
++$(B)/t_nextendo: t_nextendo.c ../hle_nextendo.c ../nextendo.h ../hle.h ../dm.h $(GAME_H) | $(B)
++	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_nextendo.c
+diff --git a/dm/host/tests/t_nextendo.c b/dm/host/tests/t_nextendo.c
+new file mode 100644
+index 0000000..71fdf0d
+--- /dev/null
++++ b/dm/host/tests/t_nextendo.c
+@@ -0,0 +1,83 @@
++// Nextendo Network's part of online play (hle_nextendo.c) with DM_NEXTENDO=1: which server names go to Nextendo, the certificate authority,
++// the account id and the claims of the id token. Expected values are hand-written from Nextendo's documentation, not taken from the
++// implementation.
++#include "../hle_nextendo.c"
++
++static int checks, fails;
++#define CHECK(c, s) do { checks++; int ok = !!(c); fails += !ok; printf("%s %s\n", ok ? "✓" : "✗", s); } while (0)
++
++static const char *route(const char *name) {
++    static char buf[256];
++    return dm_nextendo_route(name, buf, sizeof buf);
++}
++
++static size_t unb64url(const char *in, size_t n, char *out) {
++    size_t len = 0;
++    unsigned acc = 0;
++    int bits = 0;
++    for (size_t i = 0; i < n; i++) {
++        const char *k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", *at = strchr(k, in[i]);
++        if (!at || !in[i]) return 0;
++        acc = acc << 6 | (unsigned)(at - k);
++        bits += 6;
++        if (bits >= 8) { bits -= 8; out[len++] = (char)(acc >> bits & 0xff); }
++    }
++    out[len] = 0;
++    return len;
++}
++
++static int claims_have(const char *jwt, const char *want) {
++    const char *a = strchr(jwt, '.'), *b = a ? strchr(a + 1, '.') : NULL;
++    char claims[4096];
++    return a && b && (size_t)(b - a - 1) < sizeof claims * 3 / 4 && unb64url(a + 1, (size_t)(b - a - 1), claims) && strstr(claims, want);
++}
++
++int main(void) {
++    setenv("DM_NEXTENDO", "1", 1);
++    setenv("DM_NEXTENDO_SERVER", "nex.example", 1);
++    setenv("DM_NEXTENDO_NAT", "nat.example", 1);
++    CHECK(dm_nextendo_enabled(), "DM_NEXTENDO=1 turns it on");
++    CHECK(!strcmp(route("api.lp1.npln.srv.nintendo.net"), "nex.example"), "a game server goes to Nextendo's server");
++    CHECK(!strcmp(route("e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com"), "nex.example"), "the account server goes to Nextendo's server");
++    CHECK(!strcmp(route("Accounts.Nintendo.co.jp."), "nex.example"), "case and a trailing dot do not matter");
++    CHECK(!strcmp(route("nncs2-lp1.n.n.srv.nintendo.net"), "nat.example"), "the NAT check goes to Nextendo's NAT server");
++    CHECK(!strcmp(route("g%.npln.srv.nintendo.net"), "nex.example"), "a name with the environment placeholder is Nintendo's too");
++    CHECK(!strcmp(route("cdn.%.example.org"), "cdn.lp1.example.org"), "another name gets the placeholder filled and keeps its host");
++    CHECK(!strcmp(route("example.com"), "example.com"), "any other name is left alone");
++    CHECK(!strcmp(route("notnintendo.net"), "notnintendo.net"), "a name that only ends like Nintendo's is left alone");
++
++    const uint8_t *der = NULL;
++    size_t n = dm_nextendo_ca_der(&der);
++    CHECK(n > 800 && der && der[0] == 0x30 && der[1] == 0x82, "the bundled certificate authority is a DER certificate");
++    uint32_t size = 0;
++    CHECK(dm_nextendo_builtin_size(&size) == 0 && size == sizeof(nextendo_cert_info) + n, "the built-in certificates hold the authority");
++    uint8_t buf[4096];
++    void *info = NULL;
++    uint32_t id = 7;
++    CHECK(dm_nextendo_builtin_certs(&info, buf, sizeof buf, &id, 1) == 0 && ((nextendo_cert_info *)info)->id == 7
++          && ((nextendo_cert_info *)info)->size == n && !memcmp(((nextendo_cert_info *)info)->data, der, n), "the certificate asked for is the authority");
++    CHECK(dm_nextendo_builtin_certs(&info, buf, 16, &id, 1) == 1, "a buffer too small is refused");
++
++    setenv("DM_NEXTENDO_PID", "1234", 1);
++    CHECK(dm_nextendo_account_id() == 0x4e580000000004d2ull, "the account id is NX and the Nextendo pid");
++
++    setenv("DM_NEXTENDO_TOKEN", "nx2.abc", 1);
++    setenv("DM_NEXTENDO_AUD", "ed9e2f05d286f7b8", 1);
++    setenv("DM_NEXTENDO_VERSION", "1.8.0", 1);
++    char jwt[5000];
++    uint64_t len = 0;
++    CHECK(dm_nextendo_id_token(&len, jwt, sizeof jwt) == 0 && len == strlen(jwt), "an id token is made");
++    CHECK(claims_have(jwt, "\"nnex\":\"nx2.abc\""), "it carries the game token in nnex");
++    CHECK(claims_have(jwt, "\"aud\":\"ed9e2f05d286f7b8\""), "it names the game's audience");
++    CHECK(claims_have(jwt, "\"tv\":\"1.8.0\""), "it names the game's version");
++    CHECK(claims_have(jwt, "\"sub\":\"4e580000000004d2\""), "its subject is the account id");
++    setenv("DM_NEXTENDO_TOKEN", "nx2.\"}", 1);
++    CHECK(dm_nextendo_id_token(&len, jwt, sizeof jwt) == 0 && claims_have(jwt, "\"nnex\":\"nx2.none\""), "a token that would break the JSON is not used");
++    CHECK(dm_nextendo_id_token(&len, jwt, 10) == 1, "a buffer too small for the token is refused");
++
++    setenv("DM_NEXTENDO_NAME", "lia", 1);
++    CHECK(dm_nextendo_nickname() && !strcmp(dm_nextendo_nickname(), "lia"), "the nickname is the Nextendo name");
++
++    printf("%d checks, %d failed\n", checks, fails);
++    return fails != 0;
++}
+-- 
+2.43.0
+

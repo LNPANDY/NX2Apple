@@ -1,14 +1,43 @@
-# The fork's own checks on every pull request: the rules in fork/rewrite.py are applied and the fork's tools pass their tests.
+# The fork's own checks on every pull request and on the daily sync's merge: the rules in fork/rewrite.py are applied, the fork's tools
+# and NextendoKit pass their tests, and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
+# the shell package on the Mac only).
 name: Fork checks
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # The macOS jobs run on the tip of a stack only, as tests.yml's (CONTRIBUTING.md, "CI on stacks"). A skipped job counts as passed.
+  stack:
+    name: Stack (is this the tip?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      is_tip: ${{ steps.tip.outputs.is_tip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+        run: python3 .github/scripts/stack_tip.py
+
   fork:
     name: Fork rules and tools
     runs-on: ubuntu-latest
@@ -20,3 +49,51 @@ jobs:
           persist-credentials: false
       - run: python3 fork/rewrite.py check
       - run: python3 -m unittest discover -s fork/tests
+
+  nextendo:
+    name: NextendoKit (swift test)
+    needs: stack
+    if: needs.stack.outputs.is_tip == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test --package-path nextendo
+
+  ios-simulator:
+    name: iOS shell on a Simulator
+    needs: stack
+    if: needs.stack.outputs.is_tip == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Engine (the shell's contract tests read it)
+        run: python3 tools/engine.py sync
+      - name: A Simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: ShellUI on the Simulator
+        working-directory: frontend-ios
+        run: xcodebuild test -scheme ShellUI-Package -destination "id=${{ steps.sim.outputs.id }}" -derivedDataPath "$RUNNER_TEMP/dd-package" -quiet
+      - name: ShellDemo and its UI tests on the Simulator
+        run: |
+          xcodebuild test -project frontend-ios/Demo/ShellDemo.xcodeproj -scheme ShellDemo -destination "id=${{ steps.sim.outputs.id }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-demo" -resultBundlePath "$RUNNER_TEMP/ShellDemo.xcresult" -quiet
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shell-demo-xcresult
+          path: ${{ runner.temp }}/ShellDemo.xcresult
+          if-no-files-found: ignore

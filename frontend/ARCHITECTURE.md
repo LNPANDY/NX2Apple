@@ -7,6 +7,7 @@ The launcher is one SwiftPM package with four targets. The compiler keeps the la
 | `NXCore` | pure logic and services | Foundation |
 | `NXModel` | stores | `NXCore`, Foundation, Combine |
 | `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |
+| `NXOnline` | NX2Apple Online's views: online play and friends (fork/README.md) | `NXLauncher`, `NXModel`, `NXCore`, NextendoKit, SwiftUI, AppKit |
 | `NX2Apple` (app) | entry point, wiring | all |
 
 The plan and the steps are in [LNPANDY/NX2Apple#387](https://github.com/LNPANDY/NX2Apple/issues/387). `Package.swift` is the source of truth for what a target depends on.

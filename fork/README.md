@@ -1,6 +1,6 @@
 # How this fork works
 
-NX2Apple Online is NX2Apple with a different name and update source, so it installs next to NX2Apple, and the automation that keeps it in step with NX2Apple. Everything that is only the fork's lives in new files where it can. The few lines it has to change in NX2Apple's own files are written as rules.
+NX2Apple Online is NX2Apple with online play through Nextendo Network, a different name and update source, so it installs next to NX2Apple, and the automation that keeps it in step with NX2Apple. Everything that is only the fork's lives in new files where it can. The few lines it has to change in NX2Apple's own files are written as rules.
 
 ## The rules
 
@@ -19,9 +19,9 @@ A change to one of these values is a change to `fork/fork.json` or to a rule, fo
 `.github/workflows/fork-sync.yml` runs every day after NX2Apple's nightly engine sync, and by hand from the Actions tab.
 
 1. It merges NX2Apple's `main` (`fork/sync.py merge`). A conflict in a file the rules cover is settled by taking NX2Apple's side and applying the rules again. A conflict anywhere else, a ruled file NX2Apple deleted, or a rule that no longer matches stops the run.
-3. It checks the rules and the patch queue (`tools/engine.py check`, which applies NX2Apple's patches and this fork's on top of the pinned nxnative commit), then runs NX2Apple's `tests.yml` on the merge and puts the merge on `main` when it is green. It then disables every workflow that `fork/fork.json` does not list. NX2Apple's own project automation (issue triage, labels for its board, the stack reruns, its nightly bump of the nxnative pin, its Pages site, the Windows build) needs its secrets or belongs to NX2Apple, so it does not run here. A workflow NX2Apple adds later is off until it is added to the list.
+3. It checks the rules and the patch queue (`tools/engine.py check`, which applies NX2Apple's patches and this fork's on top of the pinned nxnative commit), then runs NX2Apple's `tests.yml` and the fork's `fork-checks.yml` on the merge and puts the merge on `main` when it is green. It then disables every workflow that `fork/fork.json` does not list. NX2Apple's own project automation (issue triage, labels for its board, the stack reruns, its nightly bump of the nxnative pin, its Pages site, the Windows build) needs its secrets or belongs to NX2Apple, so it does not run here. A workflow NX2Apple adds later is off until it is added to the list.
 3. It publishes `main`'s engine to the `engine-experimental` pre-release, signed with this fork's key.
-4. When NX2Apple has published a final release that this fork has not followed yet and `main` is at its version, it tags a release candidate on `main`, which `build-mac-app.yml` builds, then tags the final release on the same commit, which ships the candidate's files. When `main` has already moved past that version (NX2Apple bumped it the day it released), the run stops and says so: release the fork's build of it from a branch at NX2Apple's tag merged with the fork, by hand.
+4. When NX2Apple has published a final release that this fork has not followed yet and `main` is at its version, it tags a release candidate on `main`, which `build-mac-app.yml` builds, then tags the final release on the same commit, which ships the candidate's files. When `main` has already moved past that version (NX2Apple bumped it the day it released), the run stops and says so. Either release the fork's build of it by hand (a branch at NX2Apple's tag with the fork's commits on it, tagged `v<version>.1-rc1`, then `v<version>.1` on the same commit), or add NX2Apple's tag to `skipped_releases` in `fork/fork.json` to let it go. The next green run closes the issue.
 
 The pushes (the merge, the tags) use a token of the GitHub App `nx2apple-online-sync`, from the variable `NX2A_SYNC_APP_ID` and the secret `NX2A_SYNC_APP_KEY`. The workflow's own token may not push a commit that changes a workflow, and NX2Apple's merges often do, and its pushes start no workflow. The App's token needs Contents and Workflows (read and write) on this repository and nothing else.
 
@@ -36,6 +36,26 @@ The fork's version is NX2Apple's `appVersion` plus a fourth number, the `revisio
 Releases are built and signed the way NX2Apple builds them (RELEASING.md): the app is signed ad hoc in CI, an IPA is signed on the player's Mac, and `latest.json` is signed with the Ed25519 key in the secret `ENGINE_SIGNING_KEY`. Its public half is `frontend/engine-signing.pub` and the key in `EngineManifest.swift`. No Apple certificate is involved.
 
 The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip holds `NX2Apple Online.app`, so it installs beside NX2Apple and keeps its own settings. Both apps share the game library, the saves and the engine store under Application Support, which keeps engines apart by their `engine_id`.
+
+## Online play
+
+The online part is one patch in the engine queue, `patches/9000-nextendo-online.patch`, and the sign-in in the launcher and the iPhone shell. The client ID of the fork's Nextendo application comes from the repository variable `NEXTENDO_CLIENT_ID` when CI builds the app.
+
+nxnative itself keeps Nextendo out of its main branch (seedds/nxnative#951, #2589, #3257) but carries the generic parts every online game needs: real sockets, name resolution and TLS behind `DM_NETWORK=online`, the game's own errno, both `addrinfo` layouts, six cores on Switch 2 and the address of the default route. The patch adds only what is specific to Nextendo. It starts from [MJC626/nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) (MIT), the smallest of the three published integrations and the one tested on an iPad with Mario Kart World 1.8.0, whose own plan was to move onto `DM_NETWORK=online` and keep only these parts. The closed seedds/nxnative#3257 by @cyril94440 (Super Mario Party Jamboree on a Mac) and NX Port Studio by @RobiiAragon (Splatoon 3, with signed game adapters) were read for what each game needed. They are larger because they also carry the socket layer that nxnative has since taken in.
+
+### Another server
+
+Nextendo Network is the default server, not the only one. A server that speaks Nextendo's API (the OAuth sign-in, `nex-token`, `developers/network-config`, `online-status`) takes its place with one file, `online-server.json`, in `~/Library/Application Support/io.github.lumysia.nx2apple-online/` on the Mac or in the app's folder in the Files app on iPhone and iPad:
+
+```json
+{"name": "My server", "api": "https://online.example/api", "client_id": "the app's client ID on that server"}
+```
+
+The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
+
+## Upstream's code
+
+The fork changes NX2Apple's and nxnative's code only for its own features. A small problem upstream is left for upstream to fix, unless upstream clearly will not, so the fork's rules stay few and seldom collide with upstream's work. A fix that would clearly pay off for the fork is offered upstream as a pull request instead of being carried here.
 
 ## Windows
 

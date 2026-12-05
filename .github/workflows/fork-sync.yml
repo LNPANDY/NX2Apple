@@ -71,7 +71,7 @@ jobs:
           python3 -m unittest discover -s fork/tests
           python3 tools/engine.py check
 
-      - name: tests.yml on the merge
+      - name: tests.yml and fork-checks.yml on the merge
         id: tests
         if: steps.merge.outputs.changed == 'yes'
         env:
@@ -81,16 +81,20 @@ jobs:
           sha=$(git rev-parse HEAD)
           git push -f origin "HEAD:refs/heads/$branch"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          gh workflow run tests.yml --ref "$branch"
-          id=""
-          for _ in $(seq 30); do
-            sleep 10
-            id=$(gh run list --workflow tests.yml --branch "$branch" --commit "$sha" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
-            [ -n "$id" ] && break
+          for workflow in tests.yml fork-checks.yml; do
+            gh workflow run "$workflow" --ref "$branch"
           done
-          [ -n "$id" ] || { echo "::error::tests.yml did not start on $branch"; exit 1; }
-          echo "tests.yml: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
-          gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::tests.yml failed on the merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
+          for workflow in tests.yml fork-checks.yml; do
+            id=""
+            for _ in $(seq 30); do
+              sleep 10
+              id=$(gh run list --workflow "$workflow" --branch "$branch" --commit "$sha" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
+              [ -n "$id" ] && break
+            done
+            [ -n "$id" ] || { echo "::error::$workflow did not start on $branch"; exit 1; }
+            echo "$workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+            gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::$workflow failed on the merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
+          done
 
       - name: Land on main
         id: land

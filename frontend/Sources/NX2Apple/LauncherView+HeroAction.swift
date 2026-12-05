@@ -3,6 +3,7 @@ import SwiftUI
 import NXCore
 import NXModel
 import NXLauncher
+import NXOnline
 
 private struct HeroGlassButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -259,7 +260,7 @@ extension LauncherView {
                     cloudGate.begin(
                         game,
                         environment: environment,
-                        proceed: { startMacGame(game, environment: environment, cloudChoice: $0) },
+                        proceed: { choice in NextendoLaunch.start(game.titleID) { online in startMacGame(game, environment: environment.merging(online) { $1 }, cloudChoice: choice) } },
                         ended: { endGameLaunch() }
                     )
                 },

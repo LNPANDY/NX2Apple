@@ -231,6 +231,8 @@ struct ShellSettingsView: View {
                     sideloadCertificateSection
                 }
 
+                NextendoAccountSection()
+
                 Section {
                     Toggle(isOn: Binding(get: { store.audioMix }, set: { on in
                         store.storeAudioMix(on)

@@ -296,6 +296,7 @@ public struct GameDetailView: View {
                 if let summary = detail.playSummary, !summary.isEmpty { playHistoryRow(summary) }
             }
         }
+        NextendoGameSection(titleID: detail.game.id, native: nativeSections)
         if askHomeScreen != nil || actions.supportsHomeScreen {
             if nativeSections {
                 Section { homeScreenButton.id("set.homeScreen") }

@@ -548,7 +548,9 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     fprintf(stderr, "shell: starting %s (%s)\n", argv[1], executable);
     for (int i = 0; i < n; i++) {
         setenv(keys[i], values[i], 1);
-        fprintf(stderr, "boot: %s=%s\n", keys[i], values[i]);   // every one: a report then shows which of the game's settings reached the engine
+        size_t key_len = strlen(keys[i]);   // NX2Apple Online: a token is a secret, the log says only that it is set
+        int secret = key_len >= 6 && !strcmp(keys[i] + key_len - 6, "_TOKEN");
+        fprintf(stderr, "boot: %s=%s\n", keys[i], secret ? "(set)" : values[i]);   // every one: a report then shows which of the game's settings reached the engine
     }
     if (cwd && *cwd) chdir(cwd);
 #if TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR

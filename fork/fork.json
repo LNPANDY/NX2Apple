@@ -12,7 +12,9 @@
     "name": "Lumysia",
     "email": "40706446+Lumysia@users.noreply.github.com"
   },
-  "patches": [],
+  "patches": [
+    "9000-nextendo-online.patch"
+  ],
   "workflows": [
     "fork-sync.yml",
     "fork-checks.yml",

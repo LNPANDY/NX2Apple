@@ -6,6 +6,7 @@ import CoreHaptics
 import os
 import NXCore
 import NXLauncher
+import NXOnline
 import NXModel
 
 /// The console mode over the launcher's real data. It reuses what the desktop launcher uses and keeps no second copy of anything:
@@ -315,7 +316,10 @@ import NXModel
                         guard self.launchGeneration == generation, self.state.startingGameID == gameID else { return }
                         if let error { self.clearLaunchOverrideAndFail(error.localizedDescription); return }
                         self.pendingLaunchUpstreamOverride = nil
-                        self.openGame(latest, environment: environment.merging(choice) { $1 }, gameID: gameID, generation: generation)
+                        NextendoLaunch.start(latest.titleID) { [weak self] online in
+                            guard let self, self.launchGeneration == generation, self.state.startingGameID == gameID else { return }
+                            self.openGame(latest, environment: environment.merging(choice) { $1 }.merging(online) { $1 }, gameID: gameID, generation: generation)
+                        }
                     }
                 }
             }
