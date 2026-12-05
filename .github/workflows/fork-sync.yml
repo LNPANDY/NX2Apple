@@ -43,13 +43,13 @@ jobs:
         id: app
         # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
         # often do), and it starts the workflows a push starts, as a person's push would.
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.NX2A_SYNC_APP_ID }}
           private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
           permission-contents: write
           permission-workflows: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
@@ -58,6 +58,9 @@ jobs:
         run: |
           git config user.name "$(jq -r .commit_identity.name fork/fork.json)"
           git config user.email "$(jq -r .commit_identity.email fork/fork.json)"
+          # The git hooks are for people's clones: this job's checks are tests.yml and fork-checks.yml on the merge, and the
+          # pre-push hook would run them again here without their toolchains (tools/engine.py installs it when unset).
+          git config core.hooksPath /dev/null
           git remote add upstream "https://github.com/$(jq -r .upstream fork/fork.json).git"
           git fetch --no-tags upstream main
 
@@ -122,11 +125,11 @@ jobs:
     env:
       ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.sync.outputs.head }}
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - run: python -m pip install -r tools/requirements-release.txt
@@ -170,13 +173,13 @@ jobs:
         id: app
         # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
         # often do), and it starts the workflows a push starts, as a person's push would.
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.NX2A_SYNC_APP_ID }}
           private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
           permission-contents: write
           permission-workflows: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.sync.outputs.head }}
           fetch-depth: 0
@@ -237,7 +240,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: fork
@@ -247,6 +250,7 @@ jobs:
           REPORTS: ${{ needs.sync.outputs.report }}${{ needs.release.outputs.report }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REF: ${{ github.ref_name }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
         run: |
           failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "failure") | .key' | paste -sd, -)
           if [ -z "$failed" ]; then
@@ -262,4 +266,7 @@ jobs:
             echo
             echo "main is unchanged by the failed part. A conflict in a file no rule covers, or a rule that no longer matches, is settled in a pull request (fork/README.md)."
           } > "$RUNNER_TEMP/issue.md"
-          python3 fork/sync.py issue "$RUNNER_TEMP/issue.md"
+          link=$(python3 fork/sync.py issue "$RUNNER_TEMP/issue.md")
+          echo "$link"
+          [ -z "$NTFY_URL" ] || curl -fsS -o /dev/null -H "Title: Fork sync stopped on $REF" -H "Click: ${link:-$RUN}" \
+            -d "$(echo "$steps" | head -1 | sed 's/^- //')" "$NTFY_URL"

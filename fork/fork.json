@@ -5,9 +5,6 @@
   "bundle_id": "io.github.lumysia.nx2apple-online",
   "revision": 1,
   "public_key": "5ks1gm7uuvuz1OkoFSGCsSjGCbgFlYfe6ljVcsCJLus=",
-  "maintainers": [
-    "soffits"
-  ],
   "commit_identity": {
     "name": "Lumysia",
     "email": "40706446+Lumysia@users.noreply.github.com"

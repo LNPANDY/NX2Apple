@@ -4,7 +4,7 @@
   python3 fork/sync.py merge [--upstream-ref REF]   merge REF (default upstream/main) into HEAD; prints changed=yes|no|conflict|stale
   python3 fork/sync.py release-plan                 what the scheduled run should release (prints key=value lines)
   python3 fork/sync.py next-rc VERSION              the next free vVERSION-rcN tag
-  python3 fork/sync.py issue BODY_FILE              open or update the one fork-sync issue
+  python3 fork/sync.py issue BODY_FILE              open or update the one fork-sync issue, print its link
   python3 fork/sync.py close-issue URL              close the fork-sync issue after a green run
   python3 fork/sync.py workflows                    disable every workflow fork.json does not list
 """
@@ -166,11 +166,6 @@ def cmd_next_rc(args):
     return 0
 
 
-def issue_body(text):
-    mention = ' '.join('@' + m for m in fork()['maintainers'])
-    return f'{text.rstrip()}\n\n{mention}\n'
-
-
 def find_issue(repo):
     r = gh('issue', 'list', '-R', repo, '--state', 'open', '--search', f'"{ISSUE_TITLE}" in:title', '--json', 'number,title', check=False)
     for i in json.loads(r.stdout or '[]'):
@@ -181,14 +176,13 @@ def find_issue(repo):
 
 def cmd_issue(args):
     repo = fork()['repository']
-    body = issue_body(Path(args[0]).read_text(encoding='utf-8'))
+    body = Path(args[0]).read_text(encoding='utf-8')
     n = find_issue(repo)
     if n:
-        gh('issue', 'comment', n, '-R', repo, '--body', body)
-        print(f'commented on #{n}')
+        r = gh('issue', 'comment', n, '-R', repo, '--body', body)
     else:
         r = gh('issue', 'create', '-R', repo, '--title', ISSUE_TITLE, '--body', body)
-        print(r.stdout.strip())
+    print(r.stdout.strip())
     return 0
 
 

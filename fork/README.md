@@ -25,7 +25,7 @@ A change to one of these values is a change to `fork/fork.json` or to a rule, fo
 
 The pushes (the merge, the tags) use a token of the GitHub App `nx2apple-online-sync`, from the variable `NX2A_SYNC_APP_ID` and the secret `NX2A_SYNC_APP_KEY`. The workflow's own token may not push a commit that changes a workflow, and NX2Apple's merges often do, and its pushes start no workflow. The App's token needs Contents and Workflows (read and write) on this repository and nothing else.
 
-When a step fails it opens one issue titled "Fork sync needs a look" (or comments on the open one) with the run link, the failed steps and the files or rules that stopped the merge, and the next green run closes it. Fix it in a pull request: resolve the conflict by merging NX2Apple's `main` into a branch, or update the rule that no longer matches, or refresh the fork's patch (below).
+When a step fails it opens one issue titled "Fork sync needs a look" (or comments on the open one) with the run link, the failed steps and the files or rules that stopped the merge, and the next green run closes it. It also posts a one-line notice to the ntfy topic in the repository secret `NTFY_URL`, linking the issue. Fix it in a pull request: resolve the conflict by merging NX2Apple's `main` into a branch, or update the rule that no longer matches, or refresh the fork's patch (below).
 
 The fork follows NX2Apple's nxnative pin and does not move it on its own, so the engine is always NX2Apple's engine plus this fork's patch.
 

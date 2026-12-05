@@ -23,7 +23,7 @@ jobs:
     outputs:
       is_tip: ${{ steps.tip.outputs.is_tip }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -59,7 +59,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: swift test --package-path nextendo
@@ -67,7 +67,7 @@ jobs:
         env:
           NX_ONLINE_CAPTURE_DIR: ${{ runner.temp }}/captures
         run: swift test --package-path frontend --filter NXOnlineTests
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: online-captures-mac
@@ -83,7 +83,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Engine (the shell's contract tests read it)
@@ -131,13 +131,13 @@ jobs:
               for child in node.get("children", []): walk(child, path + [name] if node.get("nodeType") in ("Test Suite", "Unit test bundle", "UI test bundle") else path)
           for root in json.load(sys.stdin).get("testNodes", []): walk(root, [])'
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: online-captures-ios
           path: ${{ runner.temp }}/captures
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-test-results
