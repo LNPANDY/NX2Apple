@@ -39,6 +39,8 @@ The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip h
 
 ## Online play
 
+The fork's own layer, internet play and friends with no account or server of ours, is planned in [p2p.md](p2p.md). Nextendo Network stays for the games that need an official-style game server.
+
 The online part is one patch in the engine queue, `patches/9000-nextendo-online.patch`, and the sign-in in the launcher and the iPhone shell. The client ID of the fork's Nextendo application comes from the repository variable `NEXTENDO_CLIENT_ID` when CI builds the app.
 
 nxnative itself keeps Nextendo out of its main branch (seedds/nxnative#951, #2589, #3257) but carries the generic parts every online game needs: real sockets, name resolution and TLS behind `DM_NETWORK=online`, the game's own errno, both `addrinfo` layouts, six cores on Switch 2 and the address of the default route. The patch adds only what is specific to Nextendo. It starts from [MJC626/nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) (MIT), the smallest of the three published integrations and the one tested on an iPad with Mario Kart World 1.8.0, whose own plan was to move onto `DM_NETWORK=online` and keep only these parts. The closed seedds/nxnative#3257 by @cyril94440 (Super Mario Party Jamboree on a Mac) and NX Port Studio by @RobiiAragon (Splatoon 3, with signed game adapters) were read for what each game needed. They are larger because they also carry the socket layer that nxnative has since taken in.
@@ -51,7 +53,7 @@ Nextendo Network is the default server, not the only one. A server that speaks N
 {"name": "My server", "api": "https://online.example/api", "client_id": "the app's client ID on that server"}
 ```
 
-The same file with Nextendo Network's address (`https://nextendo.network/api`) and a `client_id` signs in through a Nextendo application of your own instead of the fork's; the launcher has no field for it. The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
+The same file with Nextendo Network's address (`https://nextendo.network/api`) and a `client_id` signs in through a Nextendo application of your own instead of the fork's. The launcher has no field for it. The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
 
 ## Upstream's code
 

@@ -1,0 +1,20 @@
+[package]
+name = "nxp2p"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Play and friends without an account: identity, connections and records on the Mainline DHT"
+publish = false
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+blake3 = "1"
+iroh = "1.6"
+iroh-mainline-address-lookup = "0.6"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

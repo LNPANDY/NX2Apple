@@ -1,5 +1,5 @@
-# The fork's own checks on every pull request and on the daily sync's merge: the rules in fork/rewrite.py are applied, the fork's tools
-# and NextendoKit pass their tests, and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
+# The fork's own checks on every pull request and on the daily sync's merge: the rules in fork/rewrite.py are applied, the fork's tools,
+# NextendoKit and the p2p library pass their tests, and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
 # the shell package on the Mac only).
 name: Fork checks
 
@@ -49,6 +49,25 @@ jobs:
           persist-credentials: false
       - run: python3 fork/rewrite.py check
       - run: python3 -m unittest discover -s fork/tests
+
+  p2p:
+    name: Play without an account (p2p, cargo test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: p2p
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            p2p/target
+          key: p2p-${{ hashFiles('p2p/Cargo.lock') }}
+      - run: cargo test --locked
 
   nextendo:
     name: NextendoKit and the online views (swift test)
