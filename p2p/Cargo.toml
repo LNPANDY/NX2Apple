@@ -7,7 +7,7 @@ description = "Play and friends without an account: identity, connections and re
 publish = false
 
 [lib]
-crate-type = ["lib", "staticlib"]
+crate-type = ["lib", "cdylib"]
 
 [[bin]]
 name = "uniffi-bindgen"
@@ -37,3 +37,9 @@ uniffi = { version = "0.33", features = ["tokio"] }
 [dev-dependencies]
 n0-mainline = "0.7"
 tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"

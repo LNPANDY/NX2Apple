@@ -1,0 +1,4 @@
+[bindings.swift]
+ffi_module_name = "NXP2PFFI"
+ffi_module_filename = "NXP2PFFI"
+module_name = "P2PKit"

@@ -7,8 +7,7 @@ let package = Package(
     products: [.library(name: "P2PKit", targets: ["P2PKit"])],
     targets: [
         .binaryTarget(name: "NXP2PFFI", path: "NXP2PFFI.xcframework"),
-        .target(name: "P2PKit", dependencies: ["NXP2PFFI"],
-                linkerSettings: [.linkedFramework("Network"), .linkedFramework("SystemConfiguration")]),
+        .target(name: "P2PKit", dependencies: ["NXP2PFFI"]),
         .testTarget(name: "P2PKitTests", dependencies: ["P2PKit"])
     ]
 )
