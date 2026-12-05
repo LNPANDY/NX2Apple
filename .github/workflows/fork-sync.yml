@@ -106,7 +106,11 @@ jobs:
           BRANCH: ${{ steps.tests.outputs.branch }}
         run: |
           if [ "${{ steps.merge.outputs.changed }}" = yes ]; then
-            git push origin HEAD:main
+            # main may have taken pull requests while the merge was tested: they are checked on their own, so they join it
+            until git push origin HEAD:main; do
+              git fetch --no-tags origin main
+              git merge --no-edit origin/main
+            done
             git push origin --delete "$BRANCH" || true
           fi
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
