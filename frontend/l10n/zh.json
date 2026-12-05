@@ -2722,7 +2722,6 @@
   "nxkit.available": "%@ 可用",
   "nxkit.badSignature": "nxkit %@ 的签名不匹配，不会安装",
   "nxkit.betaNote": "此版本新增。目前测试过的游戏还不多，你的反馈很有帮助。",
-  "nxkit.builtWith": "使用 nxkit (Beta) 构建",
   "nxkit.checkForUpdates": "检查更新",
   "nxkit.checking": "正在检查更新",
   "nxkit.checksumFailed": "nxkit %@ 与其校验和不符，不会安装",
