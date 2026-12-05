@@ -24,7 +24,7 @@
 # A build from before the engine store (v0.7.5 and older) gets -repoPath <DIR>/engine instead of the engine arguments: a copy
 # of its bundled tree, which it builds from instead of your checkout.
 #
-# The test app has the bundle id of the installed app (org.nxnative.NSPortBuilder). It shares its settings, and
+# The test app has the bundle id of the installed app (io.github.lumysia.nx2apple-online). It shares its settings, and
 # ~/Library/Application Support/NS Port Builder (Python environment, game library), .../NX2Apple (engine store) and .../nxnative
 # (saves). The app has no switch to keep these apart. A setting you change in the test app stays changed for the installed app.
 # The test app also saves its engine choice (stable, its engine) and its engine folder as the repository path. The installed
@@ -32,7 +32,7 @@
 # Settings. A launcher built from a checkout may need its checkout picked again.
 set -euo pipefail
 
-REPO=${NX2APPLE_REPO:-LNPANDY/NX2Apple}
+REPO=${NX2APPLE_REPO:-Lumysia/nx2apple-online}
 WORKFLOW=build-mac-app.yml
 ARTIFACT=NX2Apple-macOS-arm64
 
@@ -155,8 +155,8 @@ if [ -n "$manifest" ]; then
     [ -z "$want" ] || [ "$want" = "$got" ] || die "$ARTIFACT.zip has SHA-256 $got, latest.json names $want"
 fi
 ditto -x -k "$zip" "$dir"
-app="$dir/NX2Apple.app"
-[ -d "$app" ] || die "the zip has no NX2Apple.app"
+app="$dir/NX2Apple Online.app"
+[ -d "$app" ] || die "the zip has no NX2Apple Online.app"
 xattr -dr com.apple.quarantine "$app" 2> /dev/null || true
 
 version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist" 2> /dev/null || echo "?")
@@ -175,9 +175,9 @@ if [ "$own_repo" = 0 ]; then
     [ -d "$bundled" ] || die "this build has no Contents/Resources/engine. Use --own-repo to let the app choose its engine"
     if grep -qa engineChannel "$app/Contents/MacOS/NSPortBuilder"; then
         args+=(-engineChannel stable -engineID "$engine_id" -autoUpdateRepo '<false/>')
-        mine=$(defaults read org.nxnative.NSPortBuilder engineID 2> /dev/null || true)
+        mine=$(defaults read io.github.lumysia.nx2apple-online engineID 2> /dev/null || true)
         if [ -n "$mine" ] && [ "$mine" != "$engine_id" ]; then args+=(-enginePreviousID "$mine"); fi
-        if [ "$(defaults read org.nxnative.NSPortBuilder engineChannel 2> /dev/null || true)" = experimental ]; then
+        if [ "$(defaults read io.github.lumysia.nx2apple-online engineChannel 2> /dev/null || true)" = experimental ]; then
             note "your installed app follows the experimental channel. The test app saves stable: pick experimental again in Settings afterwards"
         fi
     else

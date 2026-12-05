@@ -34,7 +34,7 @@ final class UninstallTests: XCTestCase {
     private func originFixture(checkout: URL) throws {
         let git = "/usr/bin/git"
         _ = SystemProcessRunner().runQuiet([git, "-C", checkout.path, "init", "-b", "main"], env: SystemGitCheckout.environment())
-        _ = SystemProcessRunner().runQuiet([git, "-C", checkout.path, "remote", "add", "origin", "https://github.com/LNPANDY/NX2Apple.git"], env: SystemGitCheckout.environment())
+        _ = SystemProcessRunner().runQuiet([git, "-C", checkout.path, "remote", "add", "origin", "https://github.com/Lumysia/nx2apple-online.git"], env: SystemGitCheckout.environment())
     }
 
     func testThePlanTakesStateAndItsOwnCheckoutAndLeavesGamesAndKeys() throws {

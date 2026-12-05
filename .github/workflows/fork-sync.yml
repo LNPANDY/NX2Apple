@@ -1,0 +1,261 @@
+# Daily: follow LNPANDY/NX2Apple. Merges its main (fork/sync.py, the rules in fork/rewrite.py settle conflicts in the files the fork
+# rewrites), checks the patch queue with the fork's patches, runs tests.yml on the merge and lands it on main. It then publishes main's
+# engine to engine-experimental and, when NX2Apple has published a final release this fork has not followed yet, releases the fork's
+# build of it (a release candidate, then the final release on the same commit). Anything that stops it opens or updates one issue.
+# Runs on other branches merge and check without landing anything (the way to try a change to this workflow). Pushes use the sync
+# App's token (fork/README.md), everything else the workflow's own.
+name: Fork sync
+
+on:
+  schedule:
+    - cron: '40 23 * * *'   # after NX2Apple's own nightly engine sync at 21:30 UTC
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'auto follows NX2Apple releases, rc cuts a release candidate of main, final releases main (a candidate first when it has none)'
+        type: choice
+        options: [auto, none, rc, final]
+        default: auto
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+      head: ${{ steps.land.outputs.head }}
+      report: ${{ steps.merge.outputs.report }}
+    steps:
+      - name: Sync token
+        id: app
+        # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
+        # often do), and it starts the workflows a push starts, as a person's push would.
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.NX2A_SYNC_APP_ID }}
+          private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Identity and upstream
+        run: |
+          git config user.name "$(jq -r .commit_identity.name fork/fork.json)"
+          git config user.email "$(jq -r .commit_identity.email fork/fork.json)"
+          git remote add upstream "https://github.com/$(jq -r .upstream fork/fork.json).git"
+          git fetch --no-tags upstream main
+
+      - name: Merge NX2Apple
+        id: merge
+        run: python3 fork/sync.py merge
+
+      - name: Fork checks
+        run: |
+          python3 fork/rewrite.py check
+          python3 -m unittest discover -s fork/tests
+          python3 tools/engine.py check
+
+      - name: tests.yml on the merge
+        id: tests
+        if: steps.merge.outputs.changed == 'yes'
+        env:
+          UPSTREAM: ${{ steps.merge.outputs.upstream }}
+        run: |
+          branch="fork-sync/${UPSTREAM:0:12}"
+          sha=$(git rev-parse HEAD)
+          git push -f origin "HEAD:refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          gh workflow run tests.yml --ref "$branch"
+          id=""
+          for _ in $(seq 30); do
+            sleep 10
+            id=$(gh run list --workflow tests.yml --branch "$branch" --commit "$sha" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::tests.yml did not start on $branch"; exit 1; }
+          echo "tests.yml: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::tests.yml failed on the merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
+
+      - name: Land on main
+        id: land
+        if: github.ref == 'refs/heads/main'
+        env:
+          BRANCH: ${{ steps.tests.outputs.branch }}
+        run: |
+          if [ "${{ steps.merge.outputs.changed }}" = yes ]; then
+            git push origin HEAD:main
+            git push origin --delete "$BRANCH" || true
+          fi
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Workflows this fork runs
+        # after the merge too: a workflow upstream adds is on as soon as it lands
+        if: github.ref == 'refs/heads/main' && !cancelled()
+        run: python3 fork/sync.py workflows
+
+  experimental:
+    needs: sync
+    if: github.ref == 'refs/heads/main' && needs.sync.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: engine-experimental
+    env:
+      ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sync.outputs.head }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r tools/requirements-release.txt
+      - name: Signing key
+        run: python tools/release_manifest.py check-key --pub frontend/engine-signing.pub
+      - name: tests.yml is green on this commit
+        env:
+          SHA: ${{ needs.sync.outputs.head }}
+        run: |
+          ok=$(gh run list --workflow tests.yml --commit "$SHA" --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
+          [ "${ok:-0}" -gt 0 ] || { echo "::error::no green tests.yml run on $SHA: not publishing"; exit 1; }
+      - name: Engine tree
+        run: |
+          python tools/engine.py sync
+          python tools/engine.py tree --out "$RUNNER_TEMP/engine-tree" --zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip"
+      - name: Publish when it is new
+        run: |
+          new=$(cat "$RUNNER_TEMP/engine-tree/.engine-id")
+          gh release download engine-experimental -p latest.json -O "$RUNNER_TEMP/published.json" 2> /dev/null || rm -f "$RUNNER_TEMP/published.json"
+          old=$(jq -r '.engine_id // empty' "$RUNNER_TEMP/published.json" 2> /dev/null || true)
+          echo "published: ${old:-none}, main: $new"
+          [ "$new" != "$old" ] || exit 0
+          rc=0
+          python tools/release_manifest.py guard --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" --published-manifest "$RUNNER_TEMP/published.json" || rc=$?
+          [ "$rc" -eq 1 ] && { echo "the published engine is on a newer upstream pin"; exit 0; }
+          [ "$rc" -eq 0 ] || exit "$rc"
+          APPV=$(python3 fork/rewrite.py version)
+          python tools/release_manifest.py publish --engine-zip "$RUNNER_TEMP/engine-out/NX2Apple-engine.zip" \
+            --version "$APPV-experimental" --channel experimental --tag engine-experimental --upstream-date auto \
+            --out "$RUNNER_TEMP/publish" --upload
+
+  release:
+    needs: sync
+    if: github.ref == 'refs/heads/main' && needs.sync.result == 'success' && (github.event_name == 'schedule' || inputs.release != 'none')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      report: ${{ steps.plan.outputs.report }}
+    steps:
+      - name: Sync token
+        id: app
+        # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
+        # often do), and it starts the workflows a push starts, as a person's push would.
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.NX2A_SYNC_APP_ID }}
+          private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sync.outputs.head }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - name: What to release
+        id: plan
+        env:
+          ASKED: ${{ inputs.release || 'auto' }}
+        run: |
+          version=$(python3 fork/rewrite.py version)
+          if [ "$ASKED" = auto ]; then
+            plan=$(python3 fork/sync.py release-plan)
+            echo "$plan"
+            kind=$(sed -n 's/^release=//p' <<< "$plan")
+            if [ "$kind" = missed ]; then
+              reason=$(sed -n 's/^reason=//p' <<< "$plan")
+              echo "report=- $reason: release the fork's build of it by hand (fork/README.md)" >> "$GITHUB_OUTPUT"
+              echo "::error::$reason"
+              exit 1
+            fi
+          else
+            kind="$ASKED"
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$kind release of $version"
+      - name: Build a tag
+        if: steps.plan.outputs.kind == 'rc' || steps.plan.outputs.kind == 'final'
+        env:
+          KIND: ${{ steps.plan.outputs.kind }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          build() {   # the tag's push starts build-mac-app.yml
+            git tag "$1" "$sha"
+            git push origin "refs/tags/$1"
+            id=""
+            for _ in $(seq 30); do
+              sleep 10
+              id=$(gh run list --workflow build-mac-app.yml --branch "$1" --event push --json databaseId --jq '.[0].databaseId // empty')
+              [ -n "$id" ] && break
+            done
+            [ -n "$id" ] || { echo "::error::build-mac-app.yml did not start on $1"; exit 1; }
+            echo "$1: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+            gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::the build of $1 failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
+          }
+          rc_here=$(git tag --points-at "$sha" | grep -E "^v${VERSION//./\\.}-rc[1-9][0-9]*$" | head -1 || true)
+          if [ "$KIND" = rc ] || [ -z "$rc_here" ]; then
+            build "$(python3 fork/sync.py next-rc "$VERSION")"
+          fi
+          if [ "$KIND" = final ]; then
+            build "v$VERSION"
+          fi
+
+  report:
+    needs: [sync, experimental, release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: fork
+      - name: Open or close the issue
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          REPORTS: ${{ needs.sync.outputs.report }}${{ needs.release.outputs.report }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+        run: |
+          failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "failure") | .key' | paste -sd, -)
+          if [ -z "$failed" ]; then
+            [ "$REF" = main ] && python3 fork/sync.py close-issue "$RUN"
+            exit 0
+          fi
+          steps=$(gh api "repos/$GH_REPO/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name): " + ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))')
+          {
+            echo "The fork sync on \`$REF\` stopped: $RUN"
+            echo
+            echo "$steps"
+            [ -z "$REPORTS" ] || printf '\n%s\n' "$REPORTS"
+            echo
+            echo "main is unchanged by the failed part. A conflict in a file no rule covers, or a rule that no longer matches, is settled in a pull request (fork/README.md)."
+          } > "$RUNNER_TEMP/issue.md"
+          python3 fork/sync.py issue "$RUNNER_TEMP/issue.md"

@@ -31,8 +31,8 @@ import XCTest
         }
     }
 
-    private let stableBase = "https://github.com/LNPANDY/NX2Apple/releases/download/v"
-    private let experimentalBase = "https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/"
+    private let stableBase = "https://github.com/Lumysia/nx2apple-online/releases/download/v"
+    private let experimentalBase = "https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/"
 
     private var temporary: URL!
     private var defaults: UserDefaults!

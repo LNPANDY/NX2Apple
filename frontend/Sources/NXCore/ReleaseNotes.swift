@@ -23,7 +23,7 @@ package enum ReleaseNotes {
     }
 
     /// The repository bare `#123` references point into.
-    package static let repository = "LNPANDY/NX2Apple"
+    package static let repository = "Lumysia/nx2apple-online"
 
     // ---- Language split ----
 

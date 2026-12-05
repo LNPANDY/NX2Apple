@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""The fork's edits to files NX2Apple owns, kept as rules instead of as hand edits.
+
+Every rule names a file, the text upstream has and the text this fork wants. `apply` turns upstream's text into ours and is
+a no-op on a file that already has ours, so it can run after every merge. `check` fails when a file still has upstream's
+text or when a rule matches neither text (upstream rewrote the line: the rule needs a look). The daily sync resolves a
+merge conflict in a file these rules cover by taking upstream's side and applying the rules again (fork/sync.py).
+
+  python3 fork/rewrite.py apply [PATH...]
+  python3 fork/rewrite.py check
+  python3 fork/rewrite.py files
+  python3 fork/rewrite.py version            the fork's version, upstream's appVersion plus the revision in fork.json
+  python3 fork/rewrite.py upstream-version   upstream's appVersion as the tree has it
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM_BUNDLE = 'org.nxnative.NSPortBuilder'
+UPSTREAM_KEY = 'PVCqIahW5HtyZPq76zTSFBa+lK2bB2dKWScyb/4R3tY='
+APP_VERSION_FILE = 'frontend/Sources/NXModel/AppUpdateStore.swift'
+APP_VERSION = re.compile(r'(static let appVersion = ")(\d+\.\d+\.\d+)(?:\.\d+)?(")')
+
+
+class Stale(Exception):
+    pass
+
+
+class Replace:
+    def __init__(self, path, old, new, every=False):
+        self.path, self.old, self.new, self.every = path, old, new, every
+
+    def apply(self, text):
+        if self.old in self.new and self.new in text:
+            return text
+        n = text.count(self.old)
+        if n == 0:
+            if self.new in text:
+                return text
+            raise Stale(f'{self.path}: neither the upstream text nor ours is there: {self.old!r}')
+        if n > 1 and not self.every:
+            raise Stale(f'{self.path}: the upstream text is there {n} times, the rule expects one: {self.old!r}')
+        return text.replace(self.old, self.new)
+
+
+class Version:
+    path = APP_VERSION_FILE
+
+    def __init__(self, revision):
+        self.revision = revision
+
+    def apply(self, text):
+        if not APP_VERSION.search(text):
+            raise Stale(f'{self.path}: no appVersion line')
+        return APP_VERSION.sub(lambda m: f'{m.group(1)}{m.group(2)}.{self.revision}{m.group(3)}', text, count=1)
+
+
+class QtVersion:
+    """The Qt front end's version, which its tests keep equal to the Mac launcher's."""
+    path = 'frontend-qt/nspb_qt/app_update.py'
+    LINE = re.compile(r"^(APP_VERSION = ')(\d+\.\d+\.\d+)(?:\.\d+)?(')", re.M)
+
+    def __init__(self, revision):
+        self.revision = revision
+
+    def apply(self, text):
+        if not self.LINE.search(text):
+            raise Stale(f'{self.path}: no APP_VERSION line')
+        return self.LINE.sub(lambda m: f'{m.group(1)}{m.group(2)}.{self.revision}{m.group(3)}', text, count=1)
+
+
+class SeriesTail:
+    path = 'patches/series'
+
+    def __init__(self, patches):
+        self.patches = patches
+
+    def apply(self, text):
+        lines = [l for l in text.splitlines() if l.strip() not in self.patches]
+        return '\n'.join(lines + self.patches) + '\n'
+
+
+class Intro:
+    path = 'README.md'
+    START, END = '<!-- nx2apple-online -->\n', '<!-- /nx2apple-online -->\n'
+
+    def apply(self, text):
+        block = self.START + (ROOT / 'fork/readme-intro.md').read_text(encoding='utf-8') + self.END + '\n'
+        if text.startswith(self.START) and self.END in text:
+            text = text.split(self.END, 1)[1].lstrip('\n')
+        return block + text
+
+
+def r(path, old, new, every=False):
+    return Replace(path, old, new, every)
+
+
+TESTS_NAMING_THE_REPOSITORY = [
+    'frontend/Tests/NX2AppleTests/EngineUpdaterTests.swift',
+    'frontend/Tests/NX2AppleTests/ReleaseNotesTests.swift',
+    'frontend/Tests/NXCoreTests/UninstallTests.swift',
+    'frontend/Tests/NXModelTests/EngineSyncStoreTests.swift',
+    'tools/tests/test_release_manifest.py',
+]
+ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
+AGENTS_FIRST = '\n\n- **Install the git hooks first.**'
+AGENTS_FORK = ('- **This repository is a fork.** It is {repo}, NX2Apple ({upstream}) with online play. Read [fork/README.md](fork/README.md) '
+               'first. A change to a line of a file upstream owns is a rule in `fork/rewrite.py`, never a hand edit. The `Fork sync` workflow '
+               'merges upstream every day and pushes `main` itself: "never push main" below is for people and agents, not for it.\n')
+
+
+def load(root=ROOT):
+    """fork/fork.json as the tree has it now."""
+    return json.loads((root / 'fork/fork.json').read_text(encoding='utf-8'))
+
+
+def rules(fork):
+    """Every rule, for the fork described by `fork` (load())."""
+    upstream, repo, app, bundle, key = fork['upstream'], fork['repository'], fork['app_name'], fork['bundle_id'], fork['public_key']
+    github, ours = f'https://github.com/{upstream}', f'https://github.com/{repo}'
+    return [
+        Version(fork['revision']),
+        QtVersion(fork['revision']),
+        r('frontend/Sources/NXCore/ReleaseSource.swift', f'init(repository: String = "{upstream}")', f'init(repository: String = "{repo}")'),
+        r('frontend/Sources/NXCore/ReleaseNotes.swift', f'static let repository = "{upstream}"', f'static let repository = "{repo}"'),
+        r('frontend/Sources/NXCore/EngineUpdater.swift', f'"{github}/releases/download/"', f'"{ours}/releases/download/"'),
+        r('frontend/Sources/NXCore/EngineManifest.swift', f'static let publicKey = "{UPSTREAM_KEY}"', f'static let publicKey = "{key}"'),
+        r('frontend/engine-signing.pub', f'\n{UPSTREAM_KEY}\n', f'\n{key}\n'),
+        r('frontend/Sources/NXModel/RepoStore.swift', f'"{github}.git"', f'"{ours}.git"'),
+        r('frontend/Sources/NXLauncher/ToolsCard.swift', f'Link("github.com/{upstream}"', f'Link("github.com/{repo}"'),
+        r('frontend/Sources/NXLauncher/UpdateSheet.swift', f'"{github}/releases/tag/', f'"{ours}/releases/tag/', every=True),
+        r('frontend/Sources/NXCore/Uninstall.swift', f'origin.contains("{upstream}")', f'origin.contains("{repo}")'),
+        r('frontend-ios/Shell/App/ShellApp.swift', f'"{github}/releases"', f'"{ours}/releases"'),
+        r('.github/workflows/build-mac-app.yml', f"static let publicKey = \"{UPSTREAM_KEY[:23]}'", f"static let publicKey = \"{key[:23]}'"),
+        r('.github/workflows/build-mac-app.yml', f'<key>CFBundleIdentifier</key><string>{UPSTREAM_BUNDLE}</string>',
+          f'<key>CFBundleIdentifier</key><string>{bundle}</string>'),
+        r('.github/workflows/build-mac-app.yml', '<key>CFBundleName</key><string>NX2Apple</string>', f'<key>CFBundleName</key><string>{app}</string>'),
+        r('.github/workflows/build-mac-app.yml', '<key>CFBundleDisplayName</key><string>NX2Apple</string>', f'<key>CFBundleDisplayName</key><string>{app}</string>'),
+        r('.github/workflows/build-mac-app.yml', ZIP_STEP,
+          f'rm -rf fork-zip && mkdir fork-zip && ditto "$APP" "fork-zip/{app}.app" && (cd fork-zip && ditto -c -k --keepParent "{app}.app" ../NX2Apple-macOS-arm64.zip)'),
+        r('.github/workflows/build-mac-app.yml', '--title "NX2Apple $VERSION release candidate $RC"', f'--title "{app} $VERSION release candidate $RC"', every=True),
+        r('.github/workflows/build-mac-app.yml', '"Release candidate $RC of NX2Apple $VERSION.', f'"Release candidate $RC of {app} $VERSION.'),
+        r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),
+        r('tools/try-pr', 'app="$dir/NX2Apple.app"', f'app="$dir/{app}.app"'),
+        r('tools/try-pr', 'die "the zip has no NX2Apple.app"', f'die "the zip has no {app}.app"'),
+        r('tools/try-pr', UPSTREAM_BUNDLE, bundle, every=True),
+        r('tools/try-local', UPSTREAM_BUNDLE, bundle, every=True),
+        r('tools/try-local', '<key>CFBundleName</key><string>NX2Apple</string>', f'<key>CFBundleName</key><string>{app}</string>'),
+        r('tools/try-local', '<key>CFBundleDisplayName</key><string>NX2Apple</string>', f'<key>CFBundleDisplayName</key><string>{app}</string>'),
+        r('tools/release_manifest.py', f"GITHUB_REPO = '{upstream}'", f"GITHUB_REPO = '{repo}'"),
+        r('tools/release_notes.py', f"DEFAULT_REPO = '{upstream}'", f"DEFAULT_REPO = '{repo}'"),
+        r('.github/ISSUE_TEMPLATE/config.yml', f'url: {github}#readme', f'url: {ours}#readme'),
+        *[r(path, github, ours, every=True) for path in TESTS_NAMING_THE_REPOSITORY],
+        r('AGENTS.md', AGENTS_FIRST, '\n\n' + AGENTS_FORK.format(repo=repo, upstream=upstream) + AGENTS_FIRST.lstrip('\n')),
+        SeriesTail(fork['patches']),
+        Intro(),
+    ]
+
+
+def paths(rules):
+    return sorted({rule.path for rule in rules})
+
+
+def run(rules, only=None, write=True):
+    """Apply the rules (to `only`'s files when given). Returns (changed paths, stale messages)."""
+    changed, stale = [], []
+    for path in paths(rules):
+        if only is not None and path not in only:
+            continue
+        f = ROOT / path
+        if not f.is_file():
+            stale.append(f'{path}: the file is gone')
+            continue
+        before = f.read_text(encoding='utf-8')
+        text = before
+        for rule in rules:
+            if rule.path != path:
+                continue
+            try:
+                text = rule.apply(text)
+            except Stale as e:
+                stale.append(str(e))
+        if text != before:
+            changed.append(path)
+            if write:
+                f.write_text(text, encoding='utf-8')
+    return changed, stale
+
+
+def upstream_version(text=None):
+    text = text if text is not None else (ROOT / APP_VERSION_FILE).read_text(encoding='utf-8')
+    m = APP_VERSION.search(text)
+    return m.group(2) if m else None
+
+
+def main(argv):
+    cmd = argv[0] if argv else ''
+    fork = load()
+    RULES = rules(fork)
+    if cmd == 'apply':
+        changed, stale = run(RULES, only=set(argv[1:]) or None)
+        for p in changed:
+            print(f'rewrote {p}')
+        for s in stale:
+            print(f'stale rule: {s}', file=sys.stderr)
+        return 1 if stale else 0
+    if cmd == 'check':
+        changed, stale = run(RULES, write=False)
+        for p in changed:
+            print(f'{p} still has upstream text: run python3 fork/rewrite.py apply', file=sys.stderr)
+        for s in stale:
+            print(f'stale rule: {s}', file=sys.stderr)
+        return 1 if changed or stale else 0
+    if cmd == 'files':
+        print('\n'.join(paths(RULES)))
+        return 0
+    if cmd == 'version':
+        print(f'{upstream_version()}.{fork["revision"]}')
+        return 0
+    if cmd == 'upstream-version':
+        print(upstream_version())
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

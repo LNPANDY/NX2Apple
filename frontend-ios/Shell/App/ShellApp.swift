@@ -132,7 +132,7 @@ private func withCStrings<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeP
             appDataRoot: ShellHostConfig.defaultAppDataRoot(),
             hotFrameworksRoot: ShellHostConfig.defaultHotFrameworksRoot(),
             environment: HostEnvironment(chain: chain),
-            updateURL: URL(string: "https://github.com/LNPANDY/NX2Apple/releases"),
+            updateURL: URL(string: "https://github.com/Lumysia/nx2apple-online/releases"),
             activeRunningGameID: {
                 dm_shell_active_game_id().map { String(cString: $0) }
             },

@@ -23,7 +23,7 @@ import NXCore
 /// - The git work blocks, so it runs off the main actor. The method that starts it sets `busy` first and returns the `Task`.
 /// - The engine sync that follows a clone, a pull and an adoption is not here: it is `didMove`, and the engine has its own store.
 @MainActor package final class RepoStore: ObservableObject, RepoLocation {
-    nonisolated package static let url = "https://github.com/LNPANDY/NX2Apple.git"
+    nonisolated package static let url = "https://github.com/Lumysia/nx2apple-online.git"
     nonisolated package static let pathKey = "repoPath"
     nonisolated package static let autoUpdateKey = "autoUpdateRepo"
 

@@ -20,9 +20,9 @@ final class EngineUpdaterTests: IsolatedDefaultsTestCase {
 
     func testEachChannelHasItsManifestURL() {
         XCTAssertEqual(EngineChannel.stable.manifestURL(version: "0.7.2")?.absoluteString,
-                       "https://github.com/LNPANDY/NX2Apple/releases/download/v0.7.2/latest.json")
+                       "https://github.com/Lumysia/nx2apple-online/releases/download/v0.7.2/latest.json")
         XCTAssertEqual(EngineChannel.experimental.manifestURL(version: "0.7.2")?.absoluteString,
-                       "https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/latest.json",
+                       "https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/latest.json",
                        "the experimental tag is fixed: the nightly job replaces the assets inside it")
     }
 
@@ -35,23 +35,23 @@ final class EngineUpdaterTests: IsolatedDefaultsTestCase {
 
     func testAnAssetFallsBackToTheChannelTag() {
         XCTAssertEqual(EngineChannel.stable.assetURL("engine.zip", version: "0.7.2", sources: [])?.absoluteString,
-                       "https://github.com/LNPANDY/NX2Apple/releases/download/v0.7.2/engine.zip")
+                       "https://github.com/Lumysia/nx2apple-online/releases/download/v0.7.2/engine.zip")
         XCTAssertEqual(EngineChannel.experimental.assetURL("engine.zip", version: "0.7.2", sources: [])?.absoluteString,
-                       "https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/engine.zip")
+                       "https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/engine.zip")
     }
 
     func testAnAssetIsTriedAtEverySourceAndThenOnGitHub() {
         let urls = EngineChannel.stable.assetURLs("engine.zip", version: "0.7.2",
                                                  sources: ["https://mirror.invalid/v0.7.2", EngineChannel.releaseBase + "v0.7.2/"])
         XCTAssertEqual(urls.map(\.absoluteString), ["https://mirror.invalid/v0.7.2/engine.zip",
-                                                    "https://github.com/LNPANDY/NX2Apple/releases/download/v0.7.2/engine.zip"],
+                                                    "https://github.com/Lumysia/nx2apple-online/releases/download/v0.7.2/engine.zip"],
                        "GitHub once, in the place the manifest put it")
         XCTAssertEqual(EngineChannel.experimental.assetURLs("e.zip", version: "0.7.2", sources: ["https://mirror.invalid/x/"]).count, 2)
     }
 
     func testTheSignatureSitsNextToTheManifest() {
         XCTAssertEqual(EngineChannel.experimental.signatureURL(version: "0.7.2")?.absoluteString,
-                       "https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/latest.json.sig")
+                       "https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/latest.json.sig")
     }
 
     func testEverySwitchOfChannelIsWarnedAbout() {
@@ -219,8 +219,8 @@ final class EngineUpdaterTests: IsolatedDefaultsTestCase {
         }
     }
 
-    private let stableBase = "https://github.com/LNPANDY/NX2Apple/releases/download/v0.7.3/"
-    private let experimentalBase = "https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/"
+    private let stableBase = "https://github.com/Lumysia/nx2apple-online/releases/download/v0.7.3/"
+    private let experimentalBase = "https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/"
 
     private func manifest(id: String, channel: String = "stable", version: String = "0.7.3", digest: String,
                           size: Int? = nil, sources: [String] = [], upstreamDate: String? = nil) -> Data {

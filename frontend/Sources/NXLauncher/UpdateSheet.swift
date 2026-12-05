@@ -66,10 +66,10 @@ package struct UpdateSheet: View {
             }
             HStack(spacing: DS.Space.s) {
                 if let u = update {
-                    Link(loc.t("update.openPage"), destination: URL(string: "https://github.com/LNPANDY/NX2Apple/releases/tag/\(u.tag)")!)
+                    Link(loc.t("update.openPage"), destination: URL(string: "https://github.com/Lumysia/nx2apple-online/releases/tag/\(u.tag)")!)
                         .font(DS.Font.callout)
                         .padTarget("update.page", scope: "update", radius: 0) {
-                            if let url = URL(string: "https://github.com/LNPANDY/NX2Apple/releases/tag/\(u.tag)") { NSWorkspace.shared.open(url) }
+                            if let url = URL(string: "https://github.com/Lumysia/nx2apple-online/releases/tag/\(u.tag)") { NSWorkspace.shared.open(url) }
                         }
                 }
                 Spacer(minLength: DS.Space.xs)

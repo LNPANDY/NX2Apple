@@ -55,7 +55,7 @@ package enum Uninstall {
             // The launcher's own clone sits at ~/NX2Apple and is a git checkout with origin = this repo.
             // A folder the player picked from anywhere else stays: we cannot know what else lives there.
             guard checkout == own, !holdsPlayerFiles(checkout) else { continue }
-            if let origin = gitOrigin(checkout), origin.contains("LNPANDY/NX2Apple") { p.checkouts.append(checkout) }
+            if let origin = gitOrigin(checkout), origin.contains("Lumysia/nx2apple-online") { p.checkouts.append(checkout) }
         }
         return p
     }

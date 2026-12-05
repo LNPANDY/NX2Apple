@@ -222,7 +222,7 @@ jobs:
           # frontend/engine-signing.pub: a manifest signed with any other key would be rejected by every installed app.
           # With no secret yet the engine is published unsigned; signing becomes mandatory before any download source
           # other than GitHub is added (LNPANDY/NX2Apple#268, Cloudflare R2).
-          grep -q 'static let publicKey = "PVCqIahW5HtyZPq76zTSFBa' frontend/Sources/NXCore/EngineManifest.swift || {
+          grep -q 'static let publicKey = "5ks1gm7uuvuz1OkoFSGCsSj' frontend/Sources/NXCore/EngineManifest.swift || {
             echo '::error title=Signing key::EngineManifest.publicKey is empty — generate a pair (python3 tools/release_manifest.py keygen), commit the public half and put the private half in the ENGINE_SIGNING_KEY secret'
             exit 1
           }
@@ -395,9 +395,9 @@ jobs:
             <key>CFBundleExecutable</key><string>NSPortBuilder</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundleIconName</key><string>AppIcon</string>
-            <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder</string>
-            <key>CFBundleName</key><string>NX2Apple</string>
-            <key>CFBundleDisplayName</key><string>NX2Apple</string>
+            <key>CFBundleIdentifier</key><string>io.github.lumysia.nx2apple-online</string>
+            <key>CFBundleName</key><string>NX2Apple Online</string>
+            <key>CFBundleDisplayName</key><string>NX2Apple Online</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>$V</string>
             <key>CFBundleVersion</key><string>$V</string>
@@ -446,7 +446,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="NX2Apple.app"
-          ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip
+          rm -rf fork-zip && mkdir fork-zip && ditto "$APP" "fork-zip/NX2Apple Online.app" && (cd fork-zip && ditto -c -k --keepParent "NX2Apple Online.app" ../NX2Apple-macOS-arm64.zip)
           # The same build under the two older names, for copies from before each rename: an old
           # app's updater looks for its own asset name and, inside it, its own bundle name, then
           # swaps the new app in at its own path. The bundle keeps working under any name (the
@@ -502,10 +502,10 @@ jobs:
                 echo "::error::$GITHUB_REF_NAME already has its build. Cut the next release candidate instead of building this one again."
                 exit 1
               fi
-              gh release edit "$GITHUB_REF_NAME" --prerelease --latest=false --title "NX2Apple $VERSION release candidate $RC"
+              gh release edit "$GITHUB_REF_NAME" --prerelease --latest=false --title "NX2Apple Online $VERSION release candidate $RC"
             else
-              gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple $VERSION release candidate $RC" \
-                --notes "Release candidate $RC of NX2Apple $VERSION. The engine is published next, then these notes name it."
+              gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC" \
+                --notes "Release candidate $RC of NX2Apple Online $VERSION. The engine is published next, then these notes name it."
             fi
           else
             notes="NX2Apple $GITHUB_REF_NAME"

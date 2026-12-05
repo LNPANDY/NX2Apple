@@ -80,7 +80,7 @@ package struct ToolsCard<Diagnostics: View, ShellCache: View, Builder: View, Ups
                 // Choose repository) needs no git at all, and the note says which folder to pick.
                 HStack(spacing: 4) {
                     Text(loc.t("repo.manualHint")).foregroundStyle(LauncherPalette.secondaryText)
-                    Link("github.com/LNPANDY/NX2Apple", destination: URL(string: RepoStore.url.replacingOccurrences(of: ".git", with: ""))!)
+                    Link("github.com/Lumysia/nx2apple-online", destination: URL(string: RepoStore.url.replacingOccurrences(of: ".git", with: ""))!)
                     Text(loc.t("repo.manualHint2")).foregroundStyle(LauncherPalette.secondaryText)
                 }
                 .font(DS.Font.callout).frame(maxWidth: .infinity, alignment: .leading)

@@ -30,7 +30,7 @@ import NXModel
 
     func testBareIssueNumberLinksToTheIssue() {
         XCTAssertEqual(links(ReleaseNotes.inline("see #155 now")).map { [$0.0, $0.1] },
-                       [["#155", "https://github.com/LNPANDY/NX2Apple/issues/155"]])
+                       [["#155", "https://github.com/Lumysia/nx2apple-online/issues/155"]])
     }
 
     func testRepositoryQualifiedReference() {
@@ -40,8 +40,8 @@ import NXModel
 
     func testASlashPairIsTwoLinks() {
         XCTAssertEqual(links(ReleaseNotes.inline("(#166/#205)")).map { [$0.0, $0.1] },
-                       [["#166", "https://github.com/LNPANDY/NX2Apple/issues/166"],
-                        ["#205", "https://github.com/LNPANDY/NX2Apple/issues/205"]])
+                       [["#166", "https://github.com/Lumysia/nx2apple-online/issues/166"],
+                        ["#205", "https://github.com/Lumysia/nx2apple-online/issues/205"]])
     }
 
     func testMentionLinksToTheProfile() {
@@ -105,7 +105,7 @@ import NXModel
         XCTAssertFalse(b.contains { String(text($0).characters).contains("`") || String(text($0).characters).contains("**") })
         XCTAssertFalse(b.contains { String(text($0).characters).hasPrefix("- ") })
         let all = b.map(text).flatMap(links)
-        XCTAssertTrue(all.contains { $0.0 == "#155" && $0.1 == "https://github.com/LNPANDY/NX2Apple/issues/155" })
+        XCTAssertTrue(all.contains { $0.0 == "#155" && $0.1 == "https://github.com/Lumysia/nx2apple-online/issues/155" })
         XCTAssertTrue(all.contains { $0.0 == "#166" } && all.contains { $0.0 == "#205" })
         XCTAssertTrue(all.contains { $0.0 == "#192" } && all.contains { $0.0 == "#196" })
         // Code spans carry the code intent: `devicectl`.

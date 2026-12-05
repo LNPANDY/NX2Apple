@@ -23,7 +23,7 @@
 # The elapsed time of each step and the total are printed.
 #
 # Needs an Apple silicon Mac with Xcode (swift, actool), cmake and python3. The test app has the bundle id of the installed app
-# (org.nxnative.NSPortBuilder): it shares its settings and ~/Library/Application Support/NS Port Builder, .../NX2Apple and .../nxnative
+# (io.github.lumysia.nx2apple-online): it shares its settings and ~/Library/Application Support/NS Port Builder, .../NX2Apple and .../nxnative
 # with an installed NX2Apple, as with tools/try-pr (see its header). A setting you change in the test app stays changed.
 set -euo pipefail
 
@@ -149,9 +149,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>NSPortBuilder</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
-  <key>CFBundleIdentifier</key><string>org.nxnative.NSPortBuilder</string>
-  <key>CFBundleName</key><string>NX2Apple</string>
-  <key>CFBundleDisplayName</key><string>NX2Apple</string>
+  <key>CFBundleIdentifier</key><string>io.github.lumysia.nx2apple-online</string>
+  <key>CFBundleName</key><string>NX2Apple Online</string>
+  <key>CFBundleDisplayName</key><string>NX2Apple Online</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$V</string>
   <key>CFBundleVersion</key><string>$V</string>
@@ -190,9 +190,9 @@ note "total $((SECONDS - total_start)) s"
 args=(-autoUpdateApp '<false/>')
 if [ "$own_repo" = 0 ]; then
     args+=(-engineChannel stable -engineID "$engine_id" -autoUpdateRepo '<false/>')
-    mine=$(defaults read org.nxnative.NSPortBuilder engineID 2> /dev/null || true)
+    mine=$(defaults read io.github.lumysia.nx2apple-online engineID 2> /dev/null || true)
     if [ -n "$mine" ] && [ "$mine" != "$engine_id" ]; then args+=(-enginePreviousID "$mine"); fi
-    if [ "$(defaults read org.nxnative.NSPortBuilder engineChannel 2> /dev/null || true)" = experimental ]; then
+    if [ "$(defaults read io.github.lumysia.nx2apple-online engineChannel 2> /dev/null || true)" = experimental ]; then
         note "your installed app follows the experimental channel. The test app saves stable: pick experimental again in Settings afterwards"
     fi
 fi

@@ -26,7 +26,7 @@ import subprocess
 import sys
 import unicodedata
 
-DEFAULT_REPO = 'LNPANDY/NX2Apple'
+DEFAULT_REPO = 'Lumysia/nx2apple-online'
 FINAL_TAG = re.compile(r'^v(\d+)\.(\d+)\.(\d+)$')
 
 HEADING_ZH = '## 中文'

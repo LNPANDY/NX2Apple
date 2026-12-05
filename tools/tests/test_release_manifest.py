@@ -71,7 +71,7 @@ class Manifest(unittest.TestCase):
         m = json.loads((out / 'latest.json').read_text())
         self.assertEqual(m['version'], '0.8.0'); self.assertEqual(m['pin'], PIN); self.assertEqual(m['engine_id'], EID)
         self.assertEqual(m['channel'], 'stable'); self.assertEqual(m['built'], '2026-10-31T02:00:00Z')
-        self.assertEqual(m['sources'], ['https://github.com/LNPANDY/NX2Apple/releases/download/v0.8.0/'])
+        self.assertEqual(m['sources'], ['https://github.com/Lumysia/nx2apple-online/releases/download/v0.8.0/'])
         self.assertEqual(set(m['engine']), {'asset', 'sha256', 'size'})
         self.assertEqual(m['engine']['asset'], 'NX2Apple-engine.zip')
         self.assertEqual(m['engine']['sha256'], hashlib.sha256(self.engine.read_bytes()).hexdigest())
@@ -84,7 +84,7 @@ class Manifest(unittest.TestCase):
         out = self.publish(channel='experimental', tag='engine-experimental')
         m = json.loads((out / 'latest.json').read_text())
         self.assertEqual(m['channel'], 'experimental'); self.assertNotIn('app', m)
-        self.assertEqual(m['sources'], ['https://github.com/LNPANDY/NX2Apple/releases/download/engine-experimental/'])
+        self.assertEqual(m['sources'], ['https://github.com/Lumysia/nx2apple-online/releases/download/engine-experimental/'])
 
     def test_the_manifest_bytes_are_the_same_for_the_same_input(self):
         a = (self.publish(out='a') / 'latest.json').read_bytes(); b = (self.publish(out='b') / 'latest.json').read_bytes()
@@ -426,7 +426,7 @@ class ReleaseCandidate(unittest.TestCase):
     def test_the_candidate_manifest_is_the_stable_manifest_of_the_release_under_its_own_tag(self):
         m = json.loads(self.publish_rc().read_text())
         self.assertEqual((m['version'], m['channel'], m['pin'], m['engine_id']), ('0.8.0', 'stable', PIN, EID))
-        self.assertEqual(m['sources'], ['https://github.com/LNPANDY/NX2Apple/releases/download/v0.8.0-rc1/'])
+        self.assertEqual(m['sources'], ['https://github.com/Lumysia/nx2apple-online/releases/download/v0.8.0-rc1/'])
         final = self.tmp / 'final'
         self.run_main(['publish', '--engine-zip', str(self.engine), '--app-zip', str(self.app), '--version', '0.8.0', '--channel', 'stable',
                        '--tag', 'v0.8.0', '--out', str(final), '--pub', str(self.pubfile), '--built', '2026-10-31T02:00:00Z'])

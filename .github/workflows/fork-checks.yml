@@ -1,0 +1,22 @@
+# The fork's own checks on every pull request: the rules in fork/rewrite.py are applied and the fork's tools pass their tests.
+name: Fork checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  fork:
+    name: Fork rules and tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 fork/rewrite.py check
+      - run: python3 -m unittest discover -s fork/tests

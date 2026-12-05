@@ -129,7 +129,7 @@ package enum EngineManifest {
     /// `frontend/engine-signing.pub` (the private half is the repository secret ENGINE_SIGNING_KEY). Once it is set,
     /// only a manifest with a valid signature installs; the release workflow fails a tag build whose constant is empty
     /// (the launcher would otherwise accept every manifest unsigned, silently).
-    package static let publicKey = "PVCqIahW5HtyZPq76zTSFBa+lK2bB2dKWScyb/4R3tY="
+    package static let publicKey = "5ks1gm7uuvuz1OkoFSGCsSjGCbgFlYfe6ljVcsCJLus="
 
     /// What we can say about a manifest's signature. Integrity (a SHA-256 that matches) only proves the
     /// download is what the manifest lists — it says nothing when whoever served the manifest also served
