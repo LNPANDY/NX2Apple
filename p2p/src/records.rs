@@ -23,7 +23,7 @@ pub struct RecordKey {
 }
 
 impl RecordKey {
-    fn derive(context: &str, material: &[u8]) -> Self {
+    pub(crate) fn derive(context: &str, material: &[u8]) -> Self {
         let seed = blake3::derive_key(&format!("nx2a-online {context} signer"), material);
         let seal = blake3::derive_key(&format!("nx2a-online {context} seal"), material);
         Self { signer: SigningKey::from_bytes(&seed), seal }

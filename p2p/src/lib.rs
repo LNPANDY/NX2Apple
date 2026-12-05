@@ -2,10 +2,12 @@
 //! Mainline DHT. The plan is in fork/p2p.md.
 
 mod identity;
+mod mailbox;
 mod node;
 mod records;
 
 pub use identity::{Identity, friend_code, invite, read_invite};
+pub use mailbox::{Letter, SLOTS};
 pub use node::{ALPN, Node, Relays, Settings};
 pub use records::{RecordKey, Records};
 
