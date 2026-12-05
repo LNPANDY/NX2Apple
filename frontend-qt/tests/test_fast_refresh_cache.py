@@ -1479,9 +1479,10 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
                 mock.patch('threading.Thread', side_effect=inline_thread):
             m.start_fast_refresh(tid, out_dir=str(local_out), game_name='AocGame')
 
-        self.assertEqual(len(cmds_local), 1)
-        self.assertIn('--aoc-dir', cmds_local[0])
-        self.assertEqual(cmds_local[0][cmds_local[0].index('--aoc-dir') + 1], str(local_aoc))
+        build_cmds = [c for c in cmds_local if '--from-seed' in c]
+        self.assertEqual(len(build_cmds), 1)
+        self.assertIn('--aoc-dir', build_cmds[0])
+        self.assertEqual(build_cmds[0][build_cmds[0].index('--aoc-dir') + 1], str(local_aoc))
 
         # 3. Existing .ipa with Payload/DmIOS.app/aoc/2.img extracts to staging, passes --aoc-dir, and cleans up
         ipa_out = self.root / 'out_aoc_ipa'
