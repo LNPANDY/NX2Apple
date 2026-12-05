@@ -259,8 +259,8 @@ enum Letter: Codable {
 extension P2PFriends {
     private func receive(_ letter: Letter, from id: String) {
         switch letter {
-        case .request(let name): receive(.request(name: name), from: id)
-        case .accept(let name): receive(.accept(name: name), from: id)
+        case .request(let name): receive(Message.request(name: name), from: id)
+        case .accept(let name): receive(Message.accept(name: name), from: id)
         }
     }
 }
