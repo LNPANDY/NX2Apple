@@ -738,6 +738,8 @@ class GameRefreshAssessment:
     missing_original_package: bool
     has_usable_seed: bool = False
     expected_romfs_identity: str | None = None
+    needs_shader_rebuild_mac: bool = False
+    needs_shader_rebuild_ios: bool = False
 
     @property
     def hero_state(self) -> str:
@@ -1115,6 +1117,11 @@ def assess_game_refresh(
                 chain_match = adopt_chain_match
 
     seed_usable = supports_seed and (seed_valid or can_adopt)
+    seed_data = seed_status.get('seed_data') or {}
+    seed_dir_for_checks = Path(seed_status['seed_dir']) if seed_valid else None
+    tables_dir = (seed_dir_for_checks / 'shader' / 'tables') if seed_dir_for_checks else (Path(eff_work_dir, 'shader', 'tables') if eff_work_dir else Path(''))
+    pkg_dir = (seed_dir_for_checks / 'shader' / 'pkg') if seed_dir_for_checks else (Path(eff_work_dir, 'shader', 'pkg') if eff_work_dir else Path(''))
+    ios_shader_dir = (seed_dir_for_checks / 'shader' / 'ios') if seed_dir_for_checks else (Path(eff_work_dir, 'shader', 'ios') if eff_work_dir else Path(''))
 
     prefill_cands: list[Path] = []
     if out_dir or eff_work_dir:
@@ -1144,26 +1151,135 @@ def assess_game_refresh(
     has_mac_romfs = bool(romfs_cands) or (
         bool(mac_app_path) and os.path.isfile(os.path.join(mac_app_path, 'Contents', 'Resources', 'romfs.img'))
     )
-
-    is_path_a = (gfx_api in ('vulkan', 'gl')) or (chain_match is True)
-    has_local_ios_img = any(
-        str(p).lower().endswith('.img') and '.app' not in str(p).lower()
-        for p in prefill_cands
+    has_mac_romfs_img = (
+        any(p.suffix.lower() == '.img' and p.is_file() for p in romfs_cands)
+        or any(p.suffix.lower() == '.app' and (p / 'Contents' / 'Resources' / 'romfs.img').is_file() for p in romfs_cands)
+        or (bool(mac_app_path) and os.path.isfile(os.path.join(mac_app_path, 'Contents', 'Resources', 'romfs.img')))
     )
-    if not has_local_ios_img and eff_work_dir:
+    has_extracted_romfs = False
+    if eff_work_dir:
         ext_dir = Path(eff_work_dir, 'extract')
         if ext_dir.is_dir():
             try:
-                has_local_ios_img = any(
+                has_extracted_romfs = any(
                     d.is_dir() and d.name.startswith('v') and ((d / 'RomFS').is_dir() or (d / 'RomFS.img').is_file())
                     for d in ext_dir.iterdir()
                 )
             except OSError:
                 pass
+    has_mac_romfs_img = has_mac_romfs_img or has_extracted_romfs
 
-    can_fast_mac = bool(has_mac_build and seed_usable and has_mac_romfs)
-    can_fast_ios = bool(has_ios_build and seed_usable and (is_path_a or has_local_ios_img))
-    needs_img_guide_ios = bool(has_ios_build and seed_usable and not is_path_a and not has_local_ios_img)
+    repo_chain = build_seed_cache.normalize_chain(seed_status.get('engine_chain')) or build_seed_cache.current_engine_chain(engine_path)
+    seed_chain = build_seed_cache.normalize_chain(seed_status.get('chain'))
+    is_multi_program = bool(seed_data.get('is_multi_program'))
+    profile_dir = build_seed_cache.resolve_profile_dir(
+        tid,
+        base_title_id=str(seed_data.get('base_title_id') or ''),
+        profile_id=str(seed_data.get('profile_id') or ''),
+        profile_kind=str(seed_data.get('profile_kind') or 'registered'),
+        pkg_ver=str(seed_data.get('pkg_ver') or ''),
+        seed_dir=seed_dir_for_checks,
+        engine_path=engine_path or None,
+    )
+    current_inputs_digest = (
+        build_seed_cache.compute_profile_inputs_digest(profile_dir, fallback_tables_dir=tables_dir)
+        if profile_dir is not None
+        else None
+    )
+    expected_profile_id = profile_dir.name if profile_dir is not None else None
+    split_status = (
+        build_seed_cache.inspect_nvn_split_tables_and_pkg(pkg_dir, [tables_dir], profile_dir)
+        if gfx_api == 'nvn'
+        else 'ok'
+    )
+
+    has_local_ios_img = any(
+        str(p).lower().endswith('.img') and '.app' not in str(p).lower()
+        for p in prefill_cands
+    ) or has_extracted_romfs
+
+    # Evaluate iOS shader reuse vs rebuild
+    needs_rebuild_ios = False
+    if has_ios_build and seed_usable:
+        if gfx_api in ('vulkan', 'gl'):
+            api_tag = 'vk' if gfx_api == 'vulkan' else gfx_api
+            needs_rebuild_ios = not (ios_shader_dir / api_tag / f'{api_tag}_shaders.metallib').is_file()
+        else:
+            if not repo_chain or (seed_valid and seed_chain != repo_chain):
+                needs_rebuild_ios = True
+            else:
+                ios_stamp = build_seed_cache.read_shader_library_stamp(
+                    ios_shader_dir, repo_chain, is_multi_program=is_multi_program
+                )
+                if not (ios_stamp['exists'] and ios_stamp['has_library']):
+                    needs_rebuild_ios = True
+                elif split_status != 'ok':
+                    needs_rebuild_ios = True
+                elif not ios_stamp.get('inputs_digest'):
+                    needs_rebuild_ios = True
+                elif (
+                    expected_profile_id
+                    and ios_stamp.get('game_id')
+                    and expected_profile_id.lower() != str(ios_stamp['game_id']).lower()
+                ):
+                    needs_rebuild_ios = True
+                elif current_inputs_digest and ios_stamp['inputs_digest'] != current_inputs_digest:
+                    needs_rebuild_ios = True
+                elif ios_stamp.get('has_left_out_pulling'):
+                    needs_rebuild_ios = True
+                elif not build_seed_cache.chain_tables_match_stamp(
+                    repo_chain, str(ios_stamp['inputs_digest']), tables_dir, profile_dir
+                ):
+                    needs_rebuild_ios = True
+
+    # Evaluate Mac shader reuse vs rebuild
+    needs_rebuild_mac = False
+    can_fast_mac = False
+    if has_mac_build and seed_usable:
+        has_mac_prefill = has_mac_romfs or bool(seed_status.get('has_metal_sources'))
+        if gfx_api in ('vulkan', 'gl'):
+            api_tag = 'vk' if gfx_api == 'vulkan' else gfx_api
+            mac_layer_lib = (
+                bool(eff_work_dir)
+                and (Path(eff_work_dir) / 'shader' / api_tag / f'{api_tag}_shaders.metallib').is_file()
+            )
+            needs_rebuild_mac = not mac_layer_lib
+            can_fast_mac = bool(has_mac_prefill or (mac_layer_lib and (not mac_app_path or os.path.exists(mac_app_path))))
+        else:
+            if split_status != 'ok':
+                needs_rebuild_mac = True
+                can_fast_mac = bool(has_mac_romfs_img)
+            elif repo_chain and eff_work_dir:
+                mac_cache = Path(eff_work_dir) / 'shader' / 'cache'
+                mac_stamp = build_seed_cache.read_shader_library_stamp(
+                    mac_cache, repo_chain, is_multi_program=is_multi_program
+                )
+                mac_stamp_ok = (
+                    mac_stamp['exists']
+                    and mac_stamp['has_library']
+                    and bool(mac_stamp.get('inputs_digest'))
+                    and (
+                        not expected_profile_id
+                        or not mac_stamp.get('game_id')
+                        or expected_profile_id.lower() == str(mac_stamp['game_id']).lower()
+                    )
+                    and (not current_inputs_digest or mac_stamp['inputs_digest'] == current_inputs_digest)
+                    and build_seed_cache.chain_tables_match_stamp(
+                        repo_chain, str(mac_stamp['inputs_digest']), tables_dir, profile_dir
+                    )
+                )
+                if mac_stamp_ok:
+                    needs_rebuild_mac = False
+                    can_fast_mac = True
+                else:
+                    needs_rebuild_mac = True
+                    can_fast_mac = bool(has_mac_prefill)
+            else:
+                needs_rebuild_mac = True
+                can_fast_mac = bool(has_mac_prefill)
+
+    can_fast_ios = bool(has_ios_build and seed_usable and (not needs_rebuild_ios or has_local_ios_img))
+    needs_img_guide_ios = bool(has_ios_build and seed_usable and needs_rebuild_ios and not has_local_ios_img)
 
     exp_identity = _find_expected_romfs_identity(
         eff_seed_root,
@@ -1189,6 +1305,8 @@ def assess_game_refresh(
         missing_original_package=missing_pkg,
         has_usable_seed=bool(seed_usable),
         expected_romfs_identity=exp_identity,
+        needs_shader_rebuild_mac=needs_rebuild_mac,
+        needs_shader_rebuild_ios=needs_rebuild_ios,
     )
 
 

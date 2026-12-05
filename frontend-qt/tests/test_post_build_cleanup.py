@@ -231,6 +231,25 @@ class PostBuildCleanupTests(unittest.TestCase):
             self.assertEqual((dst_aoc / '0.img').read_bytes(), b'dlc_one')
             self.assertFalse((dst_aoc / 'half.tmp').exists())
 
+            # Missing or empty source aoc must NEVER delete existing games/<Game>/aoc (#1818)
+            missing_src = work / 'aoc_missing'
+            self.assertEqual(pbc.place_aoc(missing_src, dst_aoc), 0)
+            self.assertEqual((dst_aoc / '0.img').read_bytes(), b'dlc_one')
+            empty_src = work / 'aoc_empty'
+            empty_src.mkdir(parents=True)
+            self.assertEqual(pbc.place_aoc(empty_src, dst_aoc), 0)
+            self.assertEqual((dst_aoc / '0.img').read_bytes(), b'dlc_one')
+
+            # copy_aoc_if_absent does not overwrite existing dst_aoc, and copies when dst is absent
+            ext_aoc = work / 'external-dlc' / 'aoc'
+            ext_aoc.mkdir(parents=True)
+            (ext_aoc / '2.img').write_bytes(b'dlc_ext')
+            self.assertEqual(pbc.copy_aoc_if_absent(ext_aoc, dst_aoc), 0)
+            self.assertEqual((dst_aoc / '0.img').read_bytes(), b'dlc_one')
+            fresh_dst = root / 'out' / 'games' / 'fresh' / 'aoc'
+            self.assertEqual(pbc.copy_aoc_if_absent(ext_aoc, fresh_dst), 1)
+            self.assertEqual((fresh_dst / '2.img').read_bytes(), b'dlc_ext')
+
     def test_reusable_romfs_images_discovers_games_and_renamed_apps_ignoring_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

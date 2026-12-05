@@ -860,4 +860,121 @@ import XCTest
         let romfsIdx = try XCTUnwrap(launch.arguments.firstIndex(of: "--romfs-from"))
         XCTAssertEqual(launch.arguments[romfsIdx + 1], extractImg)
     }
+
+    func testFastRefreshPassesLocalAocDirExtractsFromIpaAndBlocksWhenHasAocMissing() throws {
+        let tid = "0100181800001818"
+        let runner = StartRecordingRunner()
+        let store = makeStore(runner: runner)
+        let repoDir = temporary.appendingPathComponent("repo-aoc").path
+        try setupMockRepo(in: repoDir)
+        let buildScript = repoDir + "/scripts/build_ipa_from_nsp.py"
+        let origScript = try String(contentsOfFile: buildScript, encoding: .utf8)
+        try (origScript + "\nap.add_argument('--aoc-dir')\n").write(toFile: buildScript, atomically: true, encoding: .utf8)
+        self.repo.path = repoDir
+
+        let seedDir = BuildSeedCache.seedDirectory(for: tid, seedRoot: store.seedCacheRoot)
+        try fm.createDirectory(atPath: seedDir + "/ExeFS", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: seedDir + "/shader/pkg", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: seedDir + "/shader/ios", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: seedDir + "/shader/tables", withIntermediateDirectories: true)
+        try Data("main".utf8).write(to: URL(fileURLWithPath: seedDir + "/ExeFS/main"))
+        let record = BuildSeedRecord(titleID: tid, baseTitleID: tid, appName: "DLC Game", gfxAPI: "nvn", hasAOC: true)
+        try JSONEncoder().encode(record).write(to: URL(fileURLWithPath: seedDir + "/seed.json"))
+
+        // 1. When seed.hasAOC == true and no local aoc or IPA exists -> blocked cleanly without launching python
+        let emptyOutDir = temporary.appendingPathComponent("out-aoc-missing").path
+        try fm.createDirectory(atPath: emptyOutDir, withIntermediateDirectories: true)
+        store.startFastRefresh(titleID: tid, targetName: BuildTarget.mac, outDir: emptyOutDir, gameName: "DLC Game")
+        XCTAssertTrue(runner.launches.isEmpty)
+        XCTAssertEqual(store.doneNote, localizer.t("msg.fastRefreshMissingAoc"))
+        XCTAssertFalse(store.running)
+
+        // 2. When <outDir>/games/<Game>/aoc/1.img exists -> --aoc-dir is passed
+        let aocOutDir = temporary.appendingPathComponent("out-aoc-local").path
+        let localAocDir = aocOutDir + "/games/DLC Game/aoc"
+        try fm.createDirectory(atPath: localAocDir, withIntermediateDirectories: true)
+        try Data("DMROMFS1-dlc-1".utf8).write(to: URL(fileURLWithPath: localAocDir + "/1.img"))
+        store.startFastRefresh(titleID: tid, targetName: BuildTarget.mac, outDir: aocOutDir, gameName: "DLC Game")
+        let localLaunch = try XCTUnwrap(runner.launches.last { $0.arguments.contains("--from-seed") })
+        let aocFlagIdx = try XCTUnwrap(localLaunch.arguments.firstIndex(of: "--aoc-dir"))
+        XCTAssertEqual(localLaunch.arguments[aocFlagIdx + 1], localAocDir)
+
+        // 3. When only old .ipa contains Payload/DmIOS.app/aoc/2.img -> extracts to temp staging and passes --aoc-dir
+        store.running = false
+        let ipaOutDir = temporary.appendingPathComponent("out-aoc-ipa").path
+        try fm.createDirectory(atPath: ipaOutDir, withIntermediateDirectories: true)
+        let ipaPath = OneGameIPA.path(folder: ipaOutDir, titleID: tid, upstream: .nxnative)
+        try ZipCodec.writeZip(
+            items: [
+                ZipCodec.WriteItem(archivePath: "Payload/DmIOS.app/aoc/2.img", data: Data("DMROMFS1-dlc-2".utf8)),
+                ZipCodec.WriteItem(archivePath: "Payload/DmIOS.app/Info.plist", data: Data("plist".utf8)),
+            ],
+            to: URL(fileURLWithPath: ipaPath),
+            fileManager: fm
+        )
+        final class ExtractCapture: @unchecked Sendable {
+            var launchedArgs: [String] = []
+            var stagedExistsAtLaunch = false
+        }
+        let capture = ExtractCapture()
+        let gate = expectation(description: "ipa aoc extract launch")
+        runner.onStart = { launch, onExit in
+            capture.launchedArgs = launch.arguments
+            if let idx = launch.arguments.firstIndex(of: "--aoc-dir"), idx + 1 < launch.arguments.count {
+                capture.stagedExistsAtLaunch = FileManager.default.fileExists(atPath: launch.arguments[idx + 1] + "/2.img")
+            }
+            DispatchQueue.global().async { onExit(1) }
+            gate.fulfill()
+        }
+        self.devices.exportIPA = true
+        self.devices.exportOneGame = true
+        store.startFastRefresh(titleID: tid, targetName: BuildTarget.ios, outDir: ipaOutDir, gameName: "DLC Game")
+        wait(for: [gate], timeout: 5.0)
+        let ipaAocIdx = try XCTUnwrap(capture.launchedArgs.firstIndex(of: "--aoc-dir"))
+        XCTAssertTrue(capture.launchedArgs[ipaAocIdx + 1].contains("ipa-aoc-"))
+        XCTAssertTrue(capture.stagedExistsAtLaunch)
+    }
+
+    func testFastRefreshOneGameSeparateRomfsAndBundleArgumentsAndEnv() throws {
+        let tid = "0100181900001819"
+        let runner = StartRecordingRunner()
+        let store = makeStore(runner: runner)
+        let repoDir = temporary.appendingPathComponent("repo-separate").path
+        try setupMockRepo(in: repoDir)
+        let buildScript = repoDir + "/scripts/build_ipa_from_nsp.py"
+        let origScript = try String(contentsOfFile: buildScript, encoding: .utf8)
+        try (origScript + "\nap.add_argument('--romfs')\nap.add_argument('--romfs-from', action='append')\n").write(
+            toFile: buildScript, atomically: true, encoding: .utf8
+        )
+        self.repo.path = repoDir
+
+        self.devices.exportIPA = true
+        self.devices.exportOneGame = true
+
+        let outDir = temporary.appendingPathComponent("out-separate").path
+        let gameDir = outDir + "/games/SepGame"
+        try fm.createDirectory(atPath: gameDir, withIntermediateDirectories: true)
+        let existingImg = gameDir + "/SepGame.img"
+        try Data("DMROMFS1-sep".utf8).write(to: URL(fileURLWithPath: existingImg))
+        try "{\"title\": \"\(tid)\"}\n".write(toFile: existingImg + ".id", atomically: true, encoding: .utf8)
+        try "\(tid)\n".write(toFile: gameDir + "/.titleid", atomically: true, encoding: .utf8)
+
+        store.startFastRefresh(titleID: tid, targetName: BuildTarget.ios, outDir: outDir, gameName: "SepGame", separateRomfs: true)
+        let sepLaunch = try XCTUnwrap(runner.launches.last { $0.arguments.contains("--from-seed") })
+        let sepIdx = try XCTUnwrap(sepLaunch.arguments.firstIndex(of: "--romfs"))
+        XCTAssertEqual(sepLaunch.arguments[sepIdx + 1], "separate")
+        XCTAssertEqual(sepLaunch.environment?["DM_COPY_ROMFS"], "NO")
+        XCTAssertNil(sepLaunch.environment?["DM_FULL_ROMFS"])
+        XCTAssertTrue(store.activeSeparateRomfsBuild)
+
+        store.running = false
+        store.startFastRefresh(titleID: tid, targetName: BuildTarget.ios, outDir: outDir, gameName: "SepGame", separateRomfs: false)
+        let bundleLaunch = try XCTUnwrap(runner.launches.last { $0.arguments.contains("--from-seed") })
+        let bunIdx = try XCTUnwrap(bundleLaunch.arguments.firstIndex(of: "--romfs"))
+        XCTAssertEqual(bundleLaunch.arguments[bunIdx + 1], "bundle")
+        XCTAssertEqual(bundleLaunch.environment?["DM_FULL_ROMFS"], "1")
+        XCTAssertTrue(bundleLaunch.arguments.contains("--romfs-from"))
+        XCTAssertTrue(bundleLaunch.arguments.contains(existingImg))
+        XCTAssertFalse(store.activeSeparateRomfsBuild)
+    }
 }

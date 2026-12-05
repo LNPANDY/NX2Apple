@@ -304,7 +304,8 @@ extension BuildStore {
                 externalImgPath: entry.externalImgPath,
                 autoFetchCheats: entry.autoFetchCheats,
                 knownArchivePath: entry.archivePath,
-                forceShaderRebuildTrailer: entry.rebuildsShaders
+                forceShaderRebuildTrailer: entry.rebuildsShaders,
+                separateRomfs: entry.separateRomfs
             )
             if running { return nil }
             activeQueueEntryUpstream = nil

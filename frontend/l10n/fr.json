@@ -2673,6 +2673,7 @@
   "msg.devicePullFallbackMSL": "Impossible de récupérer .img depuis %@ (%@), repli vers le dossier de shaders msl/",
   "msg.done": "Terminé",
   "msg.exitCode": "code de sortie %d",
+  "msg.fastRefreshMissingAoc": "Actualisation rapide bloquée : ce jeu attend des DLC (aoc/*.img), mais aucune image DLC valide n’a été trouvée en local. Recompilez depuis les paquets du jeu pour inclure les DLC.",
   "msg.fetchCheatsOn": "La récupération automatique des codes est activée pour cette compilation.",
   "msg.installingNsz": "Le dump sélectionné est en NSZ / XCZ. Installation de nsz dans le Python de compilation…",
   "msg.iosSeenShadersOn": "Compilation rapide des shaders iOS : uniquement les shaders testés (--seen-shaders)",

@@ -15,6 +15,7 @@ struct FastRefreshRequest {
     var autoFetchCheats: Bool?
     var knownArchivePath: String?
     var forceShaderRebuildTrailer: Bool
+    var separateRomfs: Bool?
 }
 
 enum InstallRecovery {
@@ -151,7 +152,8 @@ extension BuildStore {
                 cheatsDir: fastRefresh.cheatsDir,
                 autoFetchCheats: fastRefresh.autoFetchCheats,
                 knownArchivePath: fastRefresh.knownArchivePath,
-                forceShaderRebuildTrailer: fastRefresh.forceShaderRebuildTrailer
+                forceShaderRebuildTrailer: fastRefresh.forceShaderRebuildTrailer,
+                separateRomfs: fastRefresh.separateRomfs
             )
         } else {
             runBuild()

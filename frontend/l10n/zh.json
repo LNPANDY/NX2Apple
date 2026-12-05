@@ -2673,6 +2673,7 @@
   "msg.devicePullFallbackMSL": "未能从 %@ 读取 .img（%@），已降级使用 msl/ 着色器目录",
   "msg.done": "完成",
   "msg.exitCode": "退出码 %d",
+  "msg.fastRefreshMissingAoc": "快刷已拦截：该游戏原本包含 DLC（aoc/*.img），但本地未找到有效的 DLC 镜像文件。请使用原游戏包重新完整构建以保留 DLC。",
   "msg.fetchCheatsOn": "本次构建已开启自动获取金手指。",
   "msg.installingNsz": "选中的是 NSZ / XCZ 压缩格式，正在给构建用的 Python 安装 nsz…",
   "msg.iosSeenShadersOn": "iOS 精简着色器编译：仅编译已实测的着色器（--seen-shaders）",

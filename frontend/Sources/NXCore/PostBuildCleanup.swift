@@ -91,9 +91,17 @@ package enum PostBuildCleanup {
     }
 
     /// Moves `<work>/aoc` into `<dest>/aoc` atomically, falling back to a staged copy across volumes and removing `<work>/aoc` afterwards.
+    /// When `source` is missing or has no visible entries, leaves `destination` untouched and returns `0`.
     package nonisolated static func placeAddOnContent(from source: String, to destination: String) -> Int {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: source) else { return 0 }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: source, isDirectory: &isDir), isDir.boolValue else { return 0 }
+        let visible = ((try? fm.contentsOfDirectory(atPath: source)) ?? []).filter { !$0.hasPrefix(".") }
+        guard !visible.isEmpty else {
+            try? fm.removeItem(atPath: source)
+            try? fm.removeItem(atPath: source + ".key")
+            return 0
+        }
         let parent = (destination as NSString).deletingLastPathComponent
         let partial = parent + "/.aoc.partial-" + UUID().uuidString
         defer { try? fm.removeItem(atPath: partial) }
@@ -113,9 +121,35 @@ package enum PostBuildCleanup {
             try? fm.removeItem(atPath: source)
             try? fm.removeItem(atPath: source + ".key")
         } catch {
-            return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).count
+            return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).filter { !$0.hasPrefix(".") }.count
         }
-        return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).count
+        return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).filter { !$0.hasPrefix(".") }.count
+    }
+
+    /// Copies `<work>/external-dlc/aoc` to `<dest>/aoc` only when `<dest>/aoc` does not already contain files,
+    /// leaving existing archive DLC intact.
+    package nonisolated static func copyAddOnContentIfAbsent(from source: String, to destination: String) -> Int {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: source) else { return 0 }
+        let existing = ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).filter { !$0.hasPrefix(".") }
+        guard existing.isEmpty else { return 0 }
+        let entries = ((try? fm.contentsOfDirectory(atPath: source)) ?? []).filter { !$0.hasPrefix(".") }
+        guard !entries.isEmpty else { return 0 }
+        let parent = (destination as NSString).deletingLastPathComponent
+        let partial = parent + "/.aoc.copy-" + UUID().uuidString
+        defer { try? fm.removeItem(atPath: partial) }
+        do {
+            try fm.createDirectory(atPath: parent, withIntermediateDirectories: true)
+            try fm.copyItem(atPath: source, toPath: partial)
+            if fm.fileExists(atPath: destination) {
+                _ = try fm.replaceItemAt(URL(fileURLWithPath: destination), withItemAt: URL(fileURLWithPath: partial))
+            } else {
+                try fm.moveItem(atPath: partial, toPath: destination)
+            }
+        } catch {
+            return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).filter { !$0.hasPrefix(".") }.count
+        }
+        return ((try? fm.contentsOfDirectory(atPath: destination)) ?? []).filter { !$0.hasPrefix(".") }.count
     }
 
     /// Removes temporary build products in `workDir` while keeping incremental caches (`ExeFS`, `patched_*`, `shader`, PSO `.mtl4a` + `key.*`,
