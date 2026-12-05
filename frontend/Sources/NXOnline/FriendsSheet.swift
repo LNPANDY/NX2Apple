@@ -18,6 +18,7 @@ package struct FriendsSheet: View {
     @State private var renaming = false
     @State private var open: PlayerKey?
     @State private var asking: Question?
+    @State private var forgetting = false
     private let close: () -> Void
 
     /// A removal or a block waits for a yes under the friend's row.
@@ -41,6 +42,7 @@ package struct FriendsSheet: View {
             friendList
             if !friends.played.isEmpty { recentlyPlayed }
             if !friends.blocked.isEmpty { blocked }
+            identity
         } leading: {
             if friends.loading { ProgressView().controlSize(.small) }
         } buttons: {
@@ -288,6 +290,30 @@ package struct FriendsSheet: View {
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
+    }
+
+    // MARK: This device's identity, out of the way at the bottom
+
+    private var identity: some View {
+        CardGroup(loc.t("nextendo.friends.identity")) {
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Text(loc.t("nextendo.friends.relayNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if forgetting {
+                    DSRowMessageView(.warning(loc.t("nextendo.friends.forgetAsk")))
+                    DSSheetConfirmButtons(cancelTitle: loc.t("nextendo.friends.cancel"), confirmTitle: loc.t("nextendo.friends.forget"),
+                                          role: .destructive, scope: "friends.forget", cancel: { forgetting = false },
+                                          confirm: { forgetting = false; Task { await friends.p2p.forget(); await friends.reload() } })
+                } else {
+                    HStack {
+                        Spacer(minLength: DS.Space.s)
+                        Button(loc.t("nextendo.friends.forget")) { forgetting = true }
+                            .buttonStyle(LauncherSecondaryButtonStyle())
+                    }
+                }
+            }
+            .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
+        }
     }
 
     // MARK: Rows

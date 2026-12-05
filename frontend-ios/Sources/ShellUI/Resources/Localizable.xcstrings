@@ -10113,6 +10113,70 @@
         }
       }
     },
+    "Connections that cannot go direct use n0's free public relay. Another one can be set in online-server.json.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen, die nicht direkt zustande kommen, laufen über das kostenlose öffentliche Relay von n0. In online-server.json lässt sich ein anderes einstellen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connections that cannot go direct use n0's free public relay. Another one can be set in online-server.json."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las conexiones que no pueden ir directas usan el relé público gratuito de n0. Puedes poner otro en online-server.json."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les connexions qui ne passent pas en direct utilisent le relais public gratuit de n0. Un autre peut être indiqué dans online-server.json."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le connessioni che non riescono a essere dirette passano dal relay pubblico gratuito di n0. Se ne può indicare un altro in online-server.json."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接つながれない接続は、n0 の無料公開リレーを経由します。online-server.json で別のリレーに変えられます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 연결되지 않으면 n0의 무료 공개 릴레이를 거칩니다. online-server.json에서 다른 릴레이로 바꿀 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexões que não conseguem ser diretas usam o relay público gratuito da n0. Dá para definir outro no online-server.json."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anslutningar som inte kan gå direkt använder n0:s kostnadsfria publika relä. Ett annat kan anges i online-server.json."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法直连时，连接会经过 n0 免费的公共中继。可以在 online-server.json 里换成别的。"
+          }
+        }
+      }
+    },
     "Console mode": {
       "localizations": {
         "de": {
@@ -16125,6 +16189,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅对本游戏生效。未修改的按键沿用全局设置。当方向键保留在十字键时，Shift 加方向键控制右摇杆。"
+          }
+        }
+      }
+    },
+    "Forget this identity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Identität vergessen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget this identity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olvidar esta identidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oublier cette identité"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimentica questa identità"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この ID を消去"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 신원 지우기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquecer esta identidade"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glöm den här identiteten"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记这个身份"
+          }
+        }
+      }
+    },
+    "Forget this identity? Your key, your friends and your name are deleted from this device, and you start again as someone new.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Identität vergessen? Dein Schlüssel, deine Freunde und dein Name werden von diesem Gerät gelöscht, und du fängst als jemand Neues an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget this identity? Your key, your friends and your name are deleted from this device, and you start again as someone new."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Olvidar esta identidad? Tu clave, tus amigos y tu nombre se borran de este dispositivo, y empiezas de nuevo como alguien nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oublier cette identité ? Votre clé, vos amis et votre nom sont supprimés de cet appareil, et vous repartez sous une nouvelle identité."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimenticare questa identità? La tua chiave, i tuoi amici e il tuo nome vengono cancellati da questo dispositivo, e ricominci con una nuova identità."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この ID を消去しますか？鍵・フレンド・名前がこのデバイスから削除され、新しい ID でやり直しになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 신원을 지울까요? 키와 친구, 이름이 이 기기에서 삭제되고 새로운 신원으로 다시 시작합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquecer esta identidade? Sua chave, seus amigos e seu nome são apagados deste aparelho, e você recomeça como outra pessoa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glömma den här identiteten? Din nyckel, dina vänner och ditt namn raderas från enheten, och du börjar om som någon ny."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要忘记这个身份吗？你的密钥、好友和名字都会从这台设备上删除，之后你会以一个新身份重新开始。"
           }
         }
       }
@@ -43965,6 +44157,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "该金手指未通过静态安全体检，已禁止强行打开。"
+          }
+        }
+      }
+    },
+    "This device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aparelho"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här enheten"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台设备"
           }
         }
       }

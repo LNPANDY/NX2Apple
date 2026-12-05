@@ -242,6 +242,32 @@ public final class P2PFriends: ObservableObject {
         save()
     }
 
+    /// Deletes this device's key, the friend list and the chosen name. The next use of the online features makes a new identity.
+    /// What was published on the DHT expires by itself within hours, as nothing republishes it.
+    public func forget() async {
+        leaveRoom()
+        await starting?.value
+        inbox?.cancel()
+        inbox = nil
+        await node?.close()
+        node = nil
+        records = nil
+        player = nil
+        starting = nil
+        secrets.save(nil)
+        try? FileManager.default.removeItem(at: file)
+        defaults.removeObject(forKey: "p2p.name")
+        defaults.removeObject(forKey: "p2p.suggestion")
+        stored = Stored()
+        presences = [:]
+        lastShared = nil
+        me = nil
+        invite = ""
+        list = FriendList()
+        blocked = []
+        notice = nil
+    }
+
     // MARK: Lists
 
     private func save() {

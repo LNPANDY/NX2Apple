@@ -10,6 +10,7 @@ struct OnlineFriendsView: View {
     @State private var code = ""
     @State private var nameDraft = ""
     @State private var renaming = false
+    @State private var forgetting = false
 
     init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared) {
         self.friends = friends
@@ -34,6 +35,21 @@ struct OnlineFriendsView: View {
                     }
                 }
                 if !friends.blocked.isEmpty { blocked }
+                Section {
+                    Button(ShellStrings.text("Forget this identity"), role: .destructive) { forgetting = true }
+                        .accessibilityIdentifier("friends.forget")
+                } header: {
+                    Text(ShellStrings.text("This device"))
+                } footer: {
+                    Text(ShellStrings.text("Connections that cannot go direct use n0's free public relay. Another one can be set in online-server.json."))
+                }
+            }
+            .confirmationDialog(ShellStrings.text("Forget this identity? Your key, your friends and your name are deleted from this device, and you start again as someone new."),
+                                isPresented: $forgetting, titleVisibility: .visible) {
+                Button(ShellStrings.text("Forget this identity"), role: .destructive) {
+                    Task { await friends.p2p.forget(); await friends.reload() }
+                }
+                Button(ShellStrings.text("Cancel"), role: .cancel) {}
             }
             .navigationTitle(ShellStrings.text("Friends"))
             #if os(iOS)

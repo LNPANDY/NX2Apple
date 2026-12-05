@@ -23,4 +23,25 @@ final class OnlineRoomTests: XCTestCase {
     func testNoRoomGivesTheGameNothingExtra() {
         XCTAssertNil(P2PFriends(folder: FileManager.default.temporaryDirectory).roomEnvironment(titleID: "0100A3D008C5C000"))
     }
+
+    @MainActor
+    func testForgettingDeletesTheKeyTheFriendsAndTheName() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "forget-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let secrets = MemoryStore("a key")
+        let friends = P2PFriends(folder: folder, secrets: secrets, defaults: defaults)
+        friends.name = "Mio"
+        let list = folder.appendingPathComponent("p2p-friends.json")
+        try Data("{}".utf8).write(to: list)
+        await friends.forget()
+        XCTAssertNil(secrets.token)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: list.path))
+        XCTAssertTrue(friends.needsName)
+        XCTAssertNil(friends.me)
+        XCTAssertEqual(friends.invite, "")
+    }
 }
