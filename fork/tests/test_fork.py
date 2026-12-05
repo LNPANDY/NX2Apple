@@ -89,6 +89,14 @@ class Secrets(unittest.TestCase):
         self.assertNotIn('fprintf(stderr, "boot: %s=%s\\n", keys[i], values[i]);', main)
         self.assertIn('secret ? "(set)" : values[i]', main)
         self.assertIn('"_TOKEN"', main)
+class Icon(unittest.TestCase):
+    def test_the_icon_has_every_asset_it_names(self):
+        icon = json.loads((ROOT / 'fork/icon/AppIcon.icon/icon.json').read_text(encoding='utf-8'))
+        names = set(re.findall(r'"image-name"\s*:\s*"([^"]+)"', json.dumps(icon, indent=1)))
+        self.assertTrue(names, 'icon.json names its layers')
+        for app in ('frontend', 'frontend-ios'):
+            for name in names:
+                self.assertTrue((ROOT / app / 'AppIcon.icon/Assets' / name).is_file(), f'{app}: {name}')
 
 
 class Releases(unittest.TestCase):

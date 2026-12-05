@@ -4,7 +4,7 @@ NX2Apple Online is NX2Apple with online play through Nextendo Network, a differe
 
 ## The rules
 
-`fork/rewrite.py` lists every change this fork makes to a file NX2Apple owns: the update repository, the engine download address, the public key that checks the engine manifest, the bundle identifier and name, the version, the patch series, the top of the README and of AGENTS.md. Each rule says what upstream has and what the fork wants.
+`fork/rewrite.py` lists every change this fork makes to a file NX2Apple owns: the update repository, the engine download address, the public key that checks the engine manifest, the bundle identifier and name, the version, the patch series, the top of the README and of AGENTS.md. Whole files the fork owns instead of upstream's (the night app icon in `fork/icon/`) are copied over upstream's: a change NX2Apple makes to its icon does not reach the fork's. Each rule says what upstream has and what the fork wants.
 
 ```sh
 python3 fork/rewrite.py apply    # turn upstream's text into the fork's (a no-op when it is already there)

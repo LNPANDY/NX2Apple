@@ -95,6 +95,16 @@ class Rows:
         return '\n'.join(kept + ours) + '\n'
 
 
+class Copy:
+    """A fork-owned file stands in for an upstream one, byte for byte."""
+
+    def __init__(self, path, source):
+        self.path, self.source = path, source
+
+    def apply_bytes(self, data):
+        return (ROOT / self.source).read_bytes()
+
+
 class Texts:
     """The fork's launcher texts, `fork/l10n/<code>.json`, are lines of upstream's language file of the same code."""
 
@@ -270,6 +280,10 @@ def rules(fork):
         Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
         *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
         ShellCatalog('ShellUI'),
+        # the night icon: the Icon Composer file and the PNGs made from it, whole files of the fork's (fork/icon)
+        *[Copy(f'{app}/{part}', f'fork/icon/{part}') for app in ('frontend', 'frontend-ios')
+          for part in ('AppIcon.icon/icon.json', 'AppIcon.icon/Assets/glow-soft.svg')],
+        Copy('frontend-ios/AppIcon.png', 'fork/icon/AppIcon.png'),
         SeriesTail(fork['patches']),
         Intro(),
     ]
@@ -288,6 +302,14 @@ def run(rules, only=None, write=True):
         f = ROOT / path
         if not f.is_file():
             stale.append(f'{path}: the file is gone')
+            continue
+        copies = [rule for rule in rules if rule.path == path and isinstance(rule, Copy)]
+        if copies:
+            data = copies[-1].apply_bytes(f.read_bytes())
+            if data != f.read_bytes():
+                changed.append(path)
+                if write:
+                    f.write_bytes(data)
             continue
         before = f.read_text(encoding='utf-8')
         text = before
