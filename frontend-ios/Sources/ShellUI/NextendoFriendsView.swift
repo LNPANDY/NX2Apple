@@ -65,7 +65,7 @@ struct OnlineFriendsView: View {
                     }
                 }
                 Spacer()
-                Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy")) {
+                Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy invite link")) {
                     #if os(iOS)
                     UIPasteboard.general.string = friends.invite
                     #endif
@@ -179,7 +179,7 @@ struct OnlineFriendsView: View {
         } header: {
             Text(ShellStrings.text("Friends"))
         } footer: {
-            if friends.list.friends.isEmpty { Text(ShellStrings.text("No friends yet. Share your friend code, or add a friend's.")) }
+            if friends.list.friends.isEmpty { Text(ShellStrings.text("No friends yet. Send your invite link to a friend, or paste theirs above.")) }
         }
     }
 

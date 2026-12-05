@@ -10561,70 +10561,6 @@
         }
       }
     },
-    "Copy": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopieren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copier"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copia"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コピー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "복사"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiar"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopiera"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制"
-          }
-        }
-      }
-    },
     "Copy Launch URL": {
       "localizations": {
         "de": {
@@ -10685,6 +10621,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝启动链接"
+          }
+        }
+      }
+    },
+    "Copy invite link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladungslink kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy invite link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar enlace de invitación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le lien d'invitation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia link di invito"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "招待リンクをコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초대 링크 복사"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar link de convite"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiera inbjudningslänk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制邀请链接"
           }
         }
       }
@@ -27521,66 +27521,66 @@
         }
       }
     },
-    "No friends yet. Share your friend code, or add a friend's.": {
+    "No friends yet. Send your invite link to a friend, or paste theirs above.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Freunde. Teile deinen Freundescode oder füge den eines Freundes hinzu."
+            "value": "Noch keine Freunde. Schick einem Freund deinen Einladungslink oder füge seinen oben ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No friends yet. Share your friend code, or add a friend's."
+            "value": "No friends yet. Send your invite link to a friend, or paste theirs above."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no tienes amigos. Comparte tu código de amigo o añade el de alguien."
+            "value": "Aún no tienes amigos. Envía tu enlace de invitación a un amigo o pega el suyo arriba."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas encore d’amis. Partage ton code ami ou ajoute celui d’un ami."
+            "value": "Pas encore d'amis. Envoie ton lien d'invitation à un ami, ou colle le sien ci-dessus."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ancora nessun amico. Condividi il tuo codice amico o aggiungi quello di un amico."
+            "value": "Ancora nessun amico. Manda il tuo link di invito a un amico, o incolla il suo qui sopra."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "まだフレンドがいません。フレンドコードを教えるか、相手のコードを入力しましょう。"
+            "value": "まだフレンドがいません。招待リンクをフレンドに送るか、相手のリンクを上に貼り付けてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 친구가 없습니다. 친구 코드를 공유하거나 친구의 코드를 추가하세요."
+            "value": "아직 친구가 없어요. 내 초대 링크를 친구에게 보내거나 위에 친구의 링크를 붙여 넣으세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhum amigo ainda. Compartilhe seu código de amigo ou adicione o de alguém."
+            "value": "Ainda sem amigos. Mande seu link de convite para um amigo ou cole o dele acima."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inga vänner än. Dela din vänkod eller lägg till någons."
+            "value": "Inga vänner än. Skicka din inbjudningslänk till en vän, eller klistra in hens länk ovan."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有好友。把你的好友码分享出去，或者输入朋友的好友码。"
+            "value": "还没有好友。把你的邀请链接发给好友，或者在上面粘贴对方的链接。"
           }
         }
       }
