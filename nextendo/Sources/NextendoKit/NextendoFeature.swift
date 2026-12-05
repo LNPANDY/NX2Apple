@@ -2,10 +2,19 @@
 /// the scopes of the implemented features only, so a feature added here brings its scope with it.
 public enum NextendoFeature: String, CaseIterable, Sendable {
     case onlinePlay
+    /// The player's profile and friend list: requests, blocks and what friends are playing (NextendoFriends).
+    case friends
+    /// The player's own play history beside their profile.
+    case playHistory
+    /// Friends see the game the player is playing (NextendoPresenceFeed).
+    case presence
 
     public var scopes: [String] {
         switch self {
         case .onlinePlay: return ["game.matchmaking"]
+        case .friends: return ["identity", "friends"]
+        case .playHistory: return ["history"]
+        case .presence: return ["presence"]
         }
     }
 

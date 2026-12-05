@@ -264,13 +264,17 @@ def rules(fork):
         r('frontend-ios/Package.swift', '.target(name: "ShellUI", resources:', '.target(name: "ShellUI", dependencies: [.product(name: "NextendoKit", package: "nextendo")], resources:'),
         r('frontend-ios/Package.swift', '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers"],',
           '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers", .product(name: "NextendoKit", package: "nextendo")],'),
+        r('frontend-ios/Package.swift', '.testTarget(name: "ShellUITests", dependencies: ["ShellUI"]),',
+          '.testTarget(name: "ShellUITests", dependencies: ["ShellUI", .product(name: "NextendoKit", package: "nextendo")]),'),
         r('frontend-ios/Sources/ShellUI/ShellSettingsView.swift', '                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }',
           '                NextendoAccountSection()\n\n                Section {\n                    Toggle(isOn: Binding(get: { store.audioMix }'),
         r('frontend-ios/Sources/ShellUI/GameDetailView.swift', '        if askHomeScreen != nil || actions.supportsHomeScreen {\n',
           '        NextendoGameSection(titleID: detail.game.id, native: nativeSections)\n        if askHomeScreen != nil || actions.supportsHomeScreen {\n'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', 'import Foundation\nimport Observation\n', 'import Foundation\nimport NextendoKit\nimport Observation\n'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        var game = baseGame\n        // Remembered when Play is triggered',
-          '        var game = baseGame\n        game.environment.merge(await NextendoSession.shared.launchEnvironment(titleID: game.titleID)) { $1 }\n        // Remembered when Play is triggered'),
+          '        var game = baseGame\n        game.environment.merge(await NextendoSession.shared.launchEnvironment(titleID: game.titleID)) { $1 }\n'
+          '        NextendoPresenceFeed.shared.playing(game.titleID) { [config, titleID = game.titleID] in config.activeRunningGameID() == titleID }\n'
+          '        // Remembered when Play is triggered'),
         # the sync's own push to main was tested on its branch before it landed: no second round of macOS jobs (its tags still build)
         r('.github/workflows/tests.yml', '    name: Stack (is this the tip?)\n', '    name: Stack (is this the tip?)\n' + SYNC_PUSH_SKIP),
         r('.github/workflows/build-mac-app.yml', '    name: Stack (tip, packaging)\n', '    name: Stack (tip, packaging)\n' + SYNC_PUSH_SKIP),

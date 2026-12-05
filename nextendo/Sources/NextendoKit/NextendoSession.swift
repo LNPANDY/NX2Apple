@@ -16,6 +16,10 @@ public enum NextendoNotice: Equatable, Sendable {
     case notAllowed(NextendoRefusal)
     /// online-server.json does not read: the app uses Nextendo Network.
     case serverFile
+    /// A friend request: no player has the code, it is the player's own, or a friend list is full.
+    case unknownFriendCode, ownFriendCode, friendListFull
+    /// The session was signed in before the friends features and has not their scopes: sign in again.
+    case friendsScope
 
     init(_ error: Error) {
         switch error as? NextendoError {
@@ -95,6 +99,12 @@ public final class NextendoSession: ObservableObject {
     public var server: NextendoServer { api.config.server }
 
     public var signedIn: Bool { account != nil }
+
+    /// A session signed in as `account` that keeps nothing and never asks Nextendo, for the design gallery and the captures.
+    public convenience init(showing account: NextendoAccount) {
+        self.init(store: NextendoStores.none, defaults: UserDefaults(suiteName: "nextendo.preview") ?? .standard)
+        self.account = account
+    }
 
     public func signIn(doneTitle: String) async {
         guard !busy else { return }
@@ -183,10 +193,12 @@ public final class NextendoSession: ObservableObject {
 
     /// Runs an account route with a website access token, once more with a new one when Nextendo no longer takes it.
     public func authorized<T>(_ route: (String) async throws -> T) async throws -> T {
+        let token = try await accessToken()
         do {
-            return try await route(try await accessToken())
+            return try await route(token)
         } catch NextendoError.http(401, _) {
-            access = nil
+            // a request that failed with a token another one has already replaced takes the new one
+            if access?.value == token { access = nil }
             return try await route(try await accessToken())
         }
     }

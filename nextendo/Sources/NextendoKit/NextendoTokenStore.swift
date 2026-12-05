@@ -62,6 +62,14 @@ public struct NextendoKeychainTokenStore: NextendoTokenStore {
 }
 
 public enum NextendoStores {
+    /// Keeps nothing.
+    public static let none: NextendoTokenStore = NothingStore()
+
+    private struct NothingStore: NextendoTokenStore {
+        func load() -> String? { nil }
+        func save(_ token: String?) {}
+    }
+
     /// The app's own for `server`: a file in its folder on the Mac, a keychain item on iPhone and iPad, named by the bundle identifier
     /// and the server, so a server never sees another one's token.
     public static func platformDefault(for server: NextendoServer, bundle: Bundle = .main) -> NextendoTokenStore {

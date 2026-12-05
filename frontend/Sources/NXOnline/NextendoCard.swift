@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import NXCore
 import NXLauncher
 import NXModel
@@ -17,13 +18,18 @@ package struct OnlineGame: Equatable {
 
 /// Settings > Library > Online play: the Nextendo account, the games that play online, and the client ID for a player's own application.
 package struct NextendoCard: View {
-    @ObservedObject private var session = NextendoSession.shared
+    @ObservedObject private var session: NextendoSession
+    @ObservedObject private var friends: NextendoFriends
     @EnvironmentObject private var loc: Localizer
-    @State private var enabled = NextendoSession.shared.games.enabled
+    @State private var enabled: Set<String>
+    @State private var showsFriends = false
     private let games: [OnlineGame]
 
     /// `games`: the library's, one row per title ID, by name.
-    package init(games: [OnlineGame]) {
+    package init(games: [OnlineGame], session: NextendoSession = .shared, friends: NextendoFriends = .shared) {
+        self.session = session
+        self.friends = friends
+        _enabled = State(initialValue: session.games.enabled)
         var seen = Set<String>()
         self.games = games.filter { seen.insert(NextendoGames.key($0.titleID)).inserted }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -40,6 +46,13 @@ package struct NextendoCard: View {
                 } else {
                     Button(loc.t("nextendo.signIn")) { signIn() }
                         .padTarget("nextendo.signIn", scope: "main") { signIn() }
+                }
+            }
+            if session.signedIn {
+                CardDivider()
+                CardRow(loc.t("nextendo.friends.title"), detail: friendsDetail) {
+                    Button(loc.t("nextendo.friends.open")) { showsFriends = true }
+                        .padTarget("nextendo.friends", scope: "main") { showsFriends = true }
                 }
             }
             CardDivider()
@@ -61,6 +74,12 @@ package struct NextendoCard: View {
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
+        .sheet(isPresented: $showsFriends) { FriendsSheet(friends: friends) { showsFriends = false } }
+    }
+
+    private var friendsDetail: String {
+        let online = friends.list.friends.filter { $0.presence.status != .offline }.count
+        return friends.list.friends.isEmpty ? "" : String(format: loc.t("nextendo.friends.summary"), String(online))
     }
 
     private var accountDetail: String {
@@ -81,12 +100,33 @@ package struct NextendoCard: View {
     }
 }
 
-/// Play: a game with online play on starts once its Nextendo session is ready (NextendoSession.launchEnvironment).
+/// Play: a game with online play on starts once its Nextendo session is ready (NextendoSession.launchEnvironment). Once the game
+/// runs, the player's friends may see it (NextendoPresenceFeed).
 @MainActor
 package enum NextendoLaunch {
     package static func start(_ titleID: String, _ go: @escaping ([String: String]) -> Void) {
-        guard NextendoSession.shared.games.isEnabled(titleID) else { go([:]); return }
-        Task { @MainActor in go(await NextendoSession.shared.launchEnvironment(titleID: titleID)) }
+        let session = NextendoSession.shared
+        guard session.games.isEnabled(titleID) else {
+            go([:])
+            share(titleID)
+            return
+        }
+        Task { @MainActor in
+            go(await session.launchEnvironment(titleID: titleID))
+            share(titleID)
+        }
+    }
+
+    private static func share(_ titleID: String) {
+        NextendoPresenceFeed.shared.playing(titleID) { running(titleID) }
+    }
+
+    /// A build of the game runs on this Mac: one of the running apps has it as DMTitleID in its Info.plist.
+    static func running(_ titleID: String) -> Bool {
+        NSWorkspace.shared.runningApplications.contains { app in
+            guard let info = app.bundleURL.flatMap({ NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist")) }) else { return false }
+            return (info["DMTitleID"] as? String)?.uppercased() == titleID.uppercased()
+        }
     }
 }
 
@@ -110,6 +150,10 @@ extension Localizer {
         case .notAllowed(.disabled): return String(format: t("nextendo.reason.disabled"), server)
         case .notAllowed(.elsewhere): return String(format: t("nextendo.reason.elsewhere"), server)
         case .notAllowed(.unknown): return String(format: t("nextendo.reason.unknown"), server)
+        case .unknownFriendCode: return t("nextendo.friends.error.unknownCode")
+        case .ownFriendCode: return t("nextendo.friends.error.ownCode")
+        case .friendListFull: return t("nextendo.friends.error.full")
+        case .friendsScope: return t("nextendo.friends.error.scope")
         }
     }
 }

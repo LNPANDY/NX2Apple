@@ -1,0 +1,310 @@
+import NextendoKit
+import SwiftUI
+
+/// Settings > Friends: the player's profile and friend code, adding a friend, the requests, the friends with what they play, the
+/// player's own recent games and the blocked players. Every change goes to Nextendo, then the lists are read again (NextendoFriends).
+struct NextendoFriendsView: View {
+    @ObservedObject var friends: NextendoFriends
+    @ObservedObject var presence: NextendoPresenceFeed
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var copied = false
+
+    init(friends: NextendoFriends = .shared, presence: NextendoPresenceFeed = .shared) {
+        self.friends = friends
+        self.presence = presence
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                profile
+                addFriend
+                if !friends.list.requests.isEmpty { requests }
+                if !friends.list.sent.isEmpty {
+                    Section(ShellStrings.text("Sent requests")) {
+                        ForEach(friends.list.sent) { FriendLine(player: $0, detail: ShellStrings.text("Waiting for an answer"), friends: friends) }
+                    }
+                }
+                friendList
+                if !friends.played.isEmpty {
+                    Section(ShellStrings.text("Recently played")) {
+                        ForEach(friends.played.prefix(5)) { PlayedLine(game: $0) }
+                    }
+                }
+                if !friends.blocked.isEmpty { blocked }
+            }
+            .navigationTitle(ShellStrings.text("Friends"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ShellStrings.text("Done")) { dismiss() }.accessibilityIdentifier("friends.done")
+                }
+            }
+            .refreshable { await friends.reload() }
+            .task { await friends.reload() }
+        }
+        .tint(ShellPalette.cream)
+        .preferredColorScheme(.dark)
+    }
+
+    private var profile: some View {
+        Section {
+            HStack(spacing: 12) {
+                FriendPicture(player: friends.me, friends: friends, size: 52, status: presence.visibility.status)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(friends.me?.displayName ?? "").font(.headline)
+                    if let code = friends.me?.friendCode {
+                        Text(verbatim: "\(ShellStrings.text("Friend code")) \(code)").font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+                Spacer()
+                Button(copied ? ShellStrings.text("Copied") : ShellStrings.text("Copy")) {
+                    #if os(iOS)
+                    UIPasteboard.general.string = friends.me?.friendCode
+                    #endif
+                    copied = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(friends.me == nil)
+                .accessibilityIdentifier("friends.copy")
+            }
+            Picker(ShellStrings.text("What friends see"), selection: $presence.visibility) {
+                Text(ShellStrings.text("My game")).tag(NextendoPresenceFeed.Visibility.playing)
+                Text(ShellStrings.text("Online only")).tag(NextendoPresenceFeed.Visibility.online)
+                Text(ShellStrings.text("Appear offline")).tag(NextendoPresenceFeed.Visibility.offline)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("friends.status")
+        } header: {
+            Text(ShellStrings.text("What friends see"))
+        } footer: {
+            Text(visibilityNote)
+        }
+    }
+
+    private var visibilityNote: String {
+        switch presence.visibility {
+        case .playing: return ShellStrings.text("While you play, friends see the game, with the app's name.")
+        case .online: return ShellStrings.text("While you play, friends see you online but not the game.")
+        case .offline: return ShellStrings.text("Friends see you offline.")
+        }
+    }
+
+    private var addFriend: some View {
+        Section {
+            HStack {
+                TextField("0000-0000-0000", text: $code)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .keyboardType(.numbersAndPunctuation)
+                    #endif
+                    .onSubmit(send)
+                    .accessibilityIdentifier("friends.code")
+                Button(ShellStrings.text("Send request"), action: send)
+                    .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("friends.send")
+            }
+        } header: {
+            Text(ShellStrings.text("Add a friend"))
+        } footer: {
+            Text(friends.notice.map { $0.text(server: friends.session.server.name) } ?? ShellStrings.text("Enter the friend code of the player you want to add."))
+        }
+    }
+
+    private func send() {
+        Task { if await friends.sendRequest(friendCode: code) { code = "" } }
+    }
+
+    private var requests: some View {
+        Section(ShellStrings.text("Friend requests")) {
+            ForEach(friends.list.requests) { player in
+                FriendLine(player: player, detail: player.friendCode, friends: friends) {
+                    Button(ShellStrings.text("Decline")) { Task { await friends.perform(.decline, on: player) } }.buttonStyle(.bordered)
+                    Button(ShellStrings.text("Accept")) { Task { await friends.perform(.accept, on: player) } }.buttonStyle(.borderedProminent)
+                }
+            }
+        }
+    }
+
+    private var friendList: some View {
+        Section {
+            ForEach(friends.list.sortedFriends) { friend in
+                NavigationLink {
+                    NextendoFriendDetail(friend: friend, friends: friends)
+                } label: {
+                    FriendLine(player: friend, detail: friend.presence.text, friends: friends) {
+                        if friend.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
+                    }
+                }
+                .accessibilityIdentifier("friends.friend.\(friend.pid)")
+            }
+        } header: {
+            Text(ShellStrings.text("Friends"))
+        } footer: {
+            if friends.list.friends.isEmpty { Text(ShellStrings.text("No friends yet. Share your friend code, or add a friend's.")) }
+        }
+    }
+
+    private var blocked: some View {
+        Section(ShellStrings.text("Blocked players")) {
+            ForEach(friends.blocked) { player in
+                FriendLine(player: player, detail: player.friendCode, friends: friends) {
+                    Button(ShellStrings.text("Unblock")) { Task { await friends.perform(.unblock, on: player) } }.buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+}
+
+/// A friend's page: what they play, their play history and what can be done with them.
+struct NextendoFriendDetail: View {
+    let friend: NextendoPlayer
+    @ObservedObject var friends: NextendoFriends
+    @Environment(\.dismiss) private var dismiss
+    @State private var asking: NextendoFriendAction?
+
+    var body: some View {
+        Form {
+            Section {
+                FriendLine(player: friend, detail: friend.presence.text, friends: friends)
+            }
+            Section(ShellStrings.text("Play history")) {
+                let history = friends.histories[friend.pid] ?? []
+                if history.isEmpty { Text(ShellStrings.text("No games played yet")).foregroundStyle(.secondary) }
+                ForEach(history) { PlayedLine(game: $0) }
+            }
+            Section {
+                Button(friend.favorite ? ShellStrings.text("Remove from favourites") : ShellStrings.text("Add to favourites")) {
+                    Task { await friends.setFavorite(!friend.favorite, for: friend) }
+                }
+                Button(ShellStrings.text("Remove friend"), role: .destructive) { asking = .remove }
+                Button(ShellStrings.text("Block"), role: .destructive) { asking = .block }
+            }
+        }
+        .navigationTitle(friend.displayName)
+        .task { await friends.loadHistory(of: friend) }
+        .confirmationDialog(question, isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+            if let action = asking {
+                Button(action == .block ? ShellStrings.text("Block") : ShellStrings.text("Remove friend"), role: .destructive) {
+                    Task {
+                        await friends.perform(action, on: friend)
+                        dismiss()
+                    }
+                }
+            }
+            Button(ShellStrings.text("Cancel"), role: .cancel) {}
+        }
+    }
+
+    private var question: String {
+        let name = friend.displayName
+        return asking == .block ? ShellStrings.text("Block \(name)? They leave your friends and cannot send you requests.")
+                                : ShellStrings.text("Remove \(name) from your friends?")
+    }
+}
+
+/// One player in a list: picture with presence, name and a line under it, and the row's buttons.
+struct FriendLine<Trailing: View>: View {
+    let player: NextendoPlayer
+    let detail: String
+    let friends: NextendoFriends
+    let trailing: Trailing
+
+    init(player: NextendoPlayer, detail: String, friends: NextendoFriends, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+        self.player = player
+        self.detail = detail
+        self.friends = friends
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            FriendPicture(player: player, friends: friends, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.displayName)
+                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+    }
+}
+
+/// A player's picture from Nextendo on their profile colour, with their initial until it loads and a dot when they are online.
+struct FriendPicture: View {
+    let player: NextendoPlayer?
+    let friends: NextendoFriends
+    let size: CGFloat
+    /// The dot, the player's presence unless given.
+    var status: NextendoPresence.Status?
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(profileHex: player?.color) ?? ShellPalette.surface)
+            Text((player?.displayName ?? "").prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold))
+            if let player {
+                AsyncImage(url: friends.avatarURL(player)) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if let status = status ?? player?.presence.status, status != .offline {
+                Circle().fill(status == .playing ? ShellPalette.ready : ShellPalette.cream)
+                    .frame(width: size * 0.3, height: size * 0.3)
+                    .overlay(Circle().stroke(ShellPalette.background, lineWidth: 2))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A game of a play history: its name, how long it was played and when last.
+struct PlayedLine: View {
+    let game: NextendoPlayed
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(game.name)
+            Text(summary).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var summary: String {
+        let units: Set<Duration.UnitsFormatStyle.Unit> = game.seconds >= 3600 ? [.hours] : [.minutes]
+        let duration = Duration.seconds(max(game.seconds, 60)).formatted(.units(allowed: units, width: .abbreviated))
+        let total = ShellStrings.text("\(duration) in all")
+        guard let last = game.lastPlayed else { return total }
+        return "\(total) · \(last.formatted(date: .abbreviated, time: .omitted))"
+    }
+}
+
+extension NextendoPresence {
+    /// What the player is doing, in a row's line.
+    var text: String {
+        switch status {
+        case .offline: return ShellStrings.text("Offline")
+        case .online: return ShellStrings.text("Online")
+        case .playing:
+            let name = game.isEmpty ? titleID : game
+            let line = name.isEmpty ? ShellStrings.text("Playing a game") : ShellStrings.text("Playing \(name)")
+            return detail.isEmpty ? line : "\(line) · \(detail)"
+        }
+    }
+}
+
+extension Color {
+    /// A profile colour as Nextendo gives it, #RRGGBB.
+    init?(profileHex hex: String?) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(red: Double(value >> 16 & 0xff) / 255, green: Double(value >> 8 & 0xff) / 255, blue: Double(value & 0xff) / 255)
+    }
+}
+
+extension NextendoPresenceFeed.Visibility {
+    /// The dot the player's own picture shows for the choice: none when they appear offline.
+    var status: NextendoPresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
+}

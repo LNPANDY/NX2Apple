@@ -4,6 +4,7 @@ import SwiftUI
 /// Settings: the Nextendo account and the client ID for a player's own application.
 struct NextendoAccountSection: View {
     @ObservedObject private var session = NextendoSession.shared
+    @State private var showsFriends = false
 
     var body: some View {
         Section {
@@ -29,6 +30,14 @@ struct NextendoAccountSection: View {
                     Image(systemName: "globe")
                 }
                 .labelStyle(SettingsRowLabelStyle())
+            }
+            if session.signedIn {
+                Button { showsFriends = true } label: {
+                    Label(ShellStrings.text("Friends"), systemImage: "person.2").labelStyle(SettingsRowLabelStyle())
+                }
+                .accessibilityIdentifier("shellSettings.nextendo.friends")
+                .shellTarget("shs.nextendo.friends") { showsFriends = true }
+                .sheet(isPresented: $showsFriends) { NextendoFriendsView() }
             }
             LabeledContent(ShellStrings.text("Client ID")) {
                 TextField(session.hasBakedClientID ? "" : "nxc_…", text: $session.clientIDOverride)
@@ -106,6 +115,10 @@ extension NextendoNotice {
         case .notAllowed(.disabled): return ShellStrings.text("Online play is turned off for this \(server) account.")
         case .notAllowed(.elsewhere): return ShellStrings.text("This \(server) account is playing online somewhere else.")
         case .notAllowed(.unknown): return ShellStrings.text("\(server) does not allow online play for this account right now.")
+        case .unknownFriendCode: return ShellStrings.text("No player has this friend code.")
+        case .ownFriendCode: return ShellStrings.text("This is your own friend code.")
+        case .friendListFull: return ShellStrings.text("A friend list is full: 300 friends at most.")
+        case .friendsScope: return ShellStrings.text("Sign out and sign in again to let the app see your friends.")
         }
     }
 }
