@@ -31,29 +31,51 @@ public final class P2PFriends: ObservableObject {
         self.defaults = defaults
     }
 
-    /// The player's name as friends see it.
+    /// The player's name as friends see it: the one they chose, else a friendly one made up for them, never the device's account name.
     public var name: String {
-        get { defaults.string(forKey: "p2p.name") ?? Self.defaultName }
+        get { defaults.string(forKey: "p2p.name") ?? suggestedName }
         set {
-            defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "p2p.name")
+            let name = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return }
+            defaults.set(String(name.prefix(32)), forKey: "p2p.name")
+            objectWillChange.send()
             refresh()
         }
     }
+
+    /// True until the player keeps or changes the suggested name: the friends screen asks first.
+    public var needsName: Bool { defaults.string(forKey: "p2p.name") == nil }
+
+    /// A made-up name to start with, the same until the player chooses.
+    public var suggestedName: String {
+        if let kept = defaults.string(forKey: "p2p.suggestion") { return kept }
+        let made = "\(Self.adjectives.randomElement()!) \(Self.animals.randomElement()!)"
+        defaults.set(made, forKey: "p2p.suggestion")
+        return made
+    }
+
+    private static let adjectives = ["Sunny", "Lucky", "Brave", "Cosy", "Swift", "Merry", "Clever", "Gentle", "Bouncy", "Sleepy", "Jolly", "Mighty"]
+    private static let animals = ["Otter", "Panda", "Fox", "Koala", "Penguin", "Owl", "Rabbit", "Turtle", "Squid", "Hedgehog", "Dolphin", "Lynx"]
 
     /// Makes or reads the player's key, starts the node, reads the mailbox and listens to friends. Again only after a failure.
     public func reload() async {
         if starting == nil { starting = Task { await start() } }
         await starting?.value
         guard let records, let player else { return }
-        for letter in await records.collect(me: player) {
+        var read = false
+        for letter in await records.collect(me: player) where letter.sent > stored.letters[letter.from, default: 0] {
+            stored.letters[letter.from] = letter.sent
+            read = true
             if let message = Letter(letter.body) { receive(message, from: letter.from) }
         }
+        if read { save() }
     }
 
     /// Sends a friend request to the player an invite link names. True when it went out or waits in their mailbox.
     public func sendRequest(invite link: String) async -> Bool {
         guard let id = invitePlayer(link: link) else { notice = .notAnInvite; return false }
         guard id != player?.id() else { notice = .ownFriendCode; return false }
+        if needsName { name = suggestedName }
         await reload()
         stored.sent[id] = Stored.Friend(name: "", since: Date())
         save()
@@ -154,14 +176,6 @@ public final class P2PFriends: ObservableObject {
         NextendoFileTokenStore(url: NextendoStores.appFolder().appendingPathComponent("p2p.key"))
         #else
         NextendoKeychainTokenStore(service: "\(Bundle.main.bundleIdentifier ?? "NextendoKit").p2p")
-        #endif
-    }
-
-    private static var defaultName: String {
-        #if os(macOS)
-        NSFullUserName().split(separator: " ").first.map(String.init) ?? NSUserName()
-        #else
-        "Player"
         #endif
     }
 
@@ -277,6 +291,19 @@ struct Stored: Codable {
     var requests: [String: Friend] = [:]
     var sent: [String: Friend] = [:]
     var blocked: [String: Friend] = [:]
+    /// The newest letter read from each player, so a saved copy published again is not read twice.
+    var letters: [String: UInt64] = [:]
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        friends = try c.decodeIfPresent([String: Friend].self, forKey: .friends) ?? [:]
+        requests = try c.decodeIfPresent([String: Friend].self, forKey: .requests) ?? [:]
+        sent = try c.decodeIfPresent([String: Friend].self, forKey: .sent) ?? [:]
+        blocked = try c.decodeIfPresent([String: Friend].self, forKey: .blocked) ?? [:]
+        letters = try c.decodeIfPresent([String: UInt64].self, forKey: .letters) ?? [:]
+    }
 
     static func read(from url: URL) -> Stored {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) } ?? Stored()

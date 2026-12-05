@@ -14,6 +14,7 @@ package struct FriendsSheet: View {
     @EnvironmentObject private var loc: Localizer
     @State private var code = ""
     @State private var copied = false
+    @State private var nameDraft = ""
     @State private var open: PlayerKey?
     @State private var asking: Question?
     private let close: () -> Void
@@ -69,6 +70,8 @@ package struct FriendsSheet: View {
                 }
             }
             CardDivider()
+            nameRow
+            CardDivider()
             CardRow(loc.t("nextendo.friends.status"), detail: visibilityNote) {
                 LauncherSegmented(options: [(NextendoPresenceFeed.Visibility.playing.rawValue, loc.t("nextendo.friends.status.playing")),
                                             (NextendoPresenceFeed.Visibility.online.rawValue, loc.t("nextendo.friends.status.online")),
@@ -81,6 +84,31 @@ package struct FriendsSheet: View {
             }
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
+    }
+
+    /// The name friends on the fork's network see. The first time it is a made-up one, kept with one click.
+    private var nameRow: some View {
+        let p2p = friends.p2p
+        let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changed = !draft.isEmpty && draft != p2p.name
+        return CardRow(loc.t("nextendo.friends.name"), detail: p2p.needsName ? loc.t("nextendo.friends.nameNote") : "") {
+            HStack(spacing: DS.Space.s) {
+                TextField(p2p.suggestedName, text: $nameDraft).textFieldStyle(.roundedBorder).frame(width: 200).onSubmit(saveName)
+                    .accessibilityLabel(loc.t("nextendo.friends.name"))
+                if p2p.needsName || changed {
+                    Button(changed ? loc.t("nextendo.friends.nameSave") : loc.t("nextendo.friends.nameKeep"), action: saveName)
+                        .padTarget("friends.name", scope: "main", activate: saveName)
+                        .launcherRowControls()
+                }
+            }
+        }
+        .onAppear { if nameDraft.isEmpty { nameDraft = p2p.name } }
+    }
+
+    private func saveName() {
+        let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        friends.p2p.name = draft.isEmpty ? friends.p2p.suggestedName : draft
+        nameDraft = friends.p2p.name
     }
 
     private var visibilityNote: String {

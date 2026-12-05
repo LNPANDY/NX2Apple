@@ -31,10 +31,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self {
-            relays: Relays::Public,
-            dht: true,
-        }
+        Self { relays: Relays::Public, dht: true }
     }
 }
 
@@ -64,12 +61,7 @@ impl Node {
         let (sender, messages) = mpsc::channel(64);
         let rooms = Arc::new(std::sync::Mutex::new(None));
         tokio::spawn(accept(endpoint.clone(), sender, rooms.clone()));
-        Ok(Arc::new(Self {
-            endpoint,
-            links: Mutex::default(),
-            messages: Mutex::new(messages),
-            rooms,
-        }))
+        Ok(Arc::new(Self { endpoint, links: Mutex::default(), messages: Mutex::new(messages), rooms }))
     }
 
     pub fn id(&self) -> EndpointId {
@@ -102,10 +94,7 @@ impl Node {
         *self.rooms.lock().expect("rooms") = rooms;
     }
 
-    pub(crate) async fn connect_room(
-        &self,
-        to: impl Into<EndpointAddr>,
-    ) -> Result<Connection, Error> {
+    pub(crate) async fn connect_room(&self, to: impl Into<EndpointAddr>) -> Result<Connection, Error> {
         Ok(self.endpoint.connect(to, ROOM_ALPN).await?)
     }
 
@@ -126,10 +115,7 @@ impl Node {
 
 async fn write(connection: &Connection, message: &Message) -> Result<(), Error> {
     let mut stream = connection.open_uni().await?;
-    stream
-        .write_all(&message.encode())
-        .await
-        .map_err(|e| Error::Stream(e.to_string()))?;
+    stream.write_all(&message.encode()).await.map_err(|e| Error::Stream(e.to_string()))?;
     stream.finish().map_err(|e| Error::Stream(e.to_string()))?;
     Ok(())
 }
@@ -176,12 +162,7 @@ fn relay_mode(relays: &Relays) -> Result<RelayMode, Error> {
         Relays::Public => RelayMode::Default,
         Relays::None => RelayMode::Disabled,
         Relays::Own(urls) => RelayMode::Custom(
-            urls.iter()
-                .map(|url| {
-                    url.parse::<RelayUrl>()
-                        .map_err(|_| Error::Relay(url.clone()))
-                })
-                .collect::<Result<RelayMap, _>>()?,
+            urls.iter().map(|url| url.parse::<RelayUrl>().map_err(|_| Error::Relay(url.clone()))).collect::<Result<RelayMap, _>>()?,
         ),
     })
 }

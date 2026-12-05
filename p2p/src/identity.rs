@@ -8,15 +8,11 @@ pub struct Identity {
 
 impl Identity {
     pub fn generate() -> Self {
-        Self {
-            secret: SecretKey::generate(),
-        }
+        Self { secret: SecretKey::generate() }
     }
 
     pub fn from_bytes(bytes: &[u8; 32]) -> Self {
-        Self {
-            secret: SecretKey::from_bytes(bytes),
-        }
+        Self { secret: SecretKey::from_bytes(bytes) }
     }
 
     pub fn to_bytes(&self) -> [u8; 32] {

@@ -1,4 +1,4 @@
-//! A room: the virtual LAN that local wireless plays on over the internet (fork/p2p.md, "The virtual LAN").
+//! A room: the virtual LAN that local wireless plays on over the internet (fork/p2p.md, "Internet play for local-wireless games").
 //!
 //! The engine runs with DM_NETWORK=vlan and sends everything for the LAN to a port on 127.0.0.1 (net_vlan.h in patch 9001).
 //! This side of that port carries it to the other players in the room over iroh. The host is the middle of the room: guests
@@ -8,15 +8,18 @@
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU16, Ordering},
+    },
     time::Duration,
 };
 
 use bytes::Bytes;
 use iroh::{EndpointAddr, endpoint::Connection};
 use tokio::{
-    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
-    net::{TcpListener, TcpStream, UdpSocket},
+    io::{AsyncRead, AsyncWrite},
+    net::{TcpListener, TcpSocket, UdpSocket},
     sync::{Notify, mpsc},
     task::JoinSet,
 };
@@ -27,6 +30,7 @@ use crate::{Error, Node};
 const HEADER: usize = 12;
 const DATA: u8 = 0;
 const CONNECT: u8 = 1;
+const HELLO: u8 = 2;
 /// Between players: from, to, from port, to port, then the datagram or the connection's bytes.
 const FRAME: usize = 12;
 const MAX_DATAGRAM: usize = 65535;
@@ -93,12 +97,7 @@ fn read_header(bytes: &[u8]) -> Option<(u8, Ipv4Addr, u16, u16)> {
         return None;
     }
     let address = Ipv4Addr::new(head[4], head[5], head[6], head[7]);
-    Some((
-        head[2],
-        address,
-        u16::from_be_bytes([head[8], head[9]]),
-        u16::from_be_bytes([head[10], head[11]]),
-    ))
+    Some((head[2], address, u16::from_be_bytes([head[8], head[9]]), u16::from_be_bytes([head[10], head[11]])))
 }
 
 trait Pipe: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -113,6 +112,8 @@ struct Shared {
     /// Connections the engine announced, by the port they come from.
     announced: Mutex<HashMap<u16, (Ipv4Addr, u16)>>,
     announcements: Notify,
+    /// The engine's inbox, where a connection is named before it is made. 0 until the engine says hello.
+    inbox: AtomicU16,
 }
 
 /// A room this player hosts or joined. The engine plays in it with `engine_env`.
@@ -136,9 +137,7 @@ impl Room {
                 let address = lan_address(&connection.remote_id());
                 {
                     let mut guests = shared.links.lock().expect("links");
-                    let taken = guests.get(&address).is_some_and(|c| {
-                        c.close_reason().is_none() && c.remote_id() != connection.remote_id()
-                    });
+                    let taken = guests.get(&address).is_some_and(|c| c.close_reason().is_none() && c.remote_id() != connection.remote_id());
                     if address == shared.me || taken {
                         connection.close(1u32.into(), b"address taken");
                         continue;
@@ -156,15 +155,8 @@ impl Room {
         let connection = node.connect_room(host).await?;
         let room = Self::start(node, false).await?;
         let address = lan_address(&connection.remote_id());
-        room.shared
-            .links
-            .lock()
-            .expect("links")
-            .insert(address, connection.clone());
-        room.tasks
-            .lock()
-            .expect("tasks")
-            .spawn(link(room.shared.clone(), address, connection));
+        room.shared.links.lock().expect("links").insert(address, connection.clone());
+        room.tasks.lock().expect("tasks").spawn(link(room.shared.clone(), address, connection));
         Ok(room)
     }
 
@@ -180,16 +172,12 @@ impl Room {
             links: Mutex::default(),
             announced: Mutex::default(),
             announcements: Notify::new(),
+            inbox: AtomicU16::new(0),
         });
         let mut tasks = JoinSet::new();
         tasks.spawn(engine_datagrams(shared.clone()));
         tasks.spawn(engine_connections(shared.clone(), tcp));
-        Ok(Arc::new(Self {
-            shared,
-            port,
-            node,
-            tasks: Mutex::new(tasks),
-        }))
+        Ok(Arc::new(Self { shared, port, node, tasks: Mutex::new(tasks) }))
     }
 
     /// This player's address on the virtual LAN.
@@ -214,11 +202,7 @@ impl Room {
     /// The other players this side of the room talks to: guests at the host, the host at a guest.
     pub fn players(&self) -> Vec<iroh::EndpointId> {
         let links = self.shared.links.lock().expect("links");
-        links
-            .values()
-            .filter(|c| c.close_reason().is_none())
-            .map(|c| c.remote_id())
-            .collect()
+        links.values().filter(|c| c.close_reason().is_none()).map(|c| c.remote_id()).collect()
     }
 
     pub fn close(&self) {
@@ -243,25 +227,12 @@ impl Shared {
     fn next(&self, to: Ipv4Addr, came_from: Option<Ipv4Addr>) -> Vec<Connection> {
         let links = self.links.lock().expect("links");
         if !self.hosting {
-            return if came_from.is_none() {
-                links.values().cloned().collect()
-            } else {
-                Vec::new()
-            };
+            return if came_from.is_none() { links.values().cloned().collect() } else { Vec::new() };
         }
         if broadcast(to) {
-            return links
-                .iter()
-                .filter(|(a, _)| Some(**a) != came_from)
-                .map(|(_, c)| c.clone())
-                .collect();
+            return links.iter().filter(|(a, _)| Some(**a) != came_from).map(|(_, c)| c.clone()).collect();
         }
-        links
-            .get(&to)
-            .filter(|_| Some(to) != came_from)
-            .cloned()
-            .into_iter()
-            .collect()
+        links.get(&to).filter(|_| Some(to) != came_from).cloned().into_iter().collect()
     }
 
     /// A datagram on the LAN, from the engine here (came_from None) or from another player.
@@ -269,20 +240,14 @@ impl Shared {
         if came_from.is_some() && (frame.to == self.me || broadcast(frame.to)) {
             let mut out = header(DATA, frame.from, frame.from_port, 0).to_vec();
             out.extend_from_slice(payload);
-            let _ = self
-                .udp
-                .send_to(&out, (Ipv4Addr::LOCALHOST, frame.to_port))
-                .await;
+            let _ = self.udp.send_to(&out, (Ipv4Addr::LOCALHOST, frame.to_port)).await;
         }
         if frame.to == self.me {
             return;
         }
         let bytes = Bytes::from(frame.bytes(payload));
         for connection in self.next(frame.to, came_from) {
-            if connection
-                .max_datagram_size()
-                .is_some_and(|max| bytes.len() <= max)
-            {
+            if connection.max_datagram_size().is_some_and(|max| bytes.len() <= max) {
                 let _ = connection.send_datagram(bytes.clone());
             } else {
                 let bytes = bytes.clone();
@@ -301,13 +266,17 @@ impl Shared {
     /// A connection on the LAN: to the engine here, or on to the player it is for.
     async fn open(&self, frame: Frame, came_from: Option<Ipv4Addr>) -> Option<Box<dyn Pipe>> {
         if frame.to == self.me {
-            let mut tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, frame.to_port))
-                .await
-                .ok()?;
+            let inbox = self.inbox.load(Ordering::Relaxed);
+            if inbox == 0 {
+                return None;
+            }
+            let socket = TcpSocket::new_v4().ok()?;
+            socket.bind((Ipv4Addr::LOCALHOST, 0).into()).ok()?;
+            let port = socket.local_addr().ok()?.port();
+            let notice = header(CONNECT, frame.from, frame.from_port, port);
+            self.udp.send_to(&notice, (Ipv4Addr::LOCALHOST, inbox)).await.ok()?;
+            let tcp = socket.connect((Ipv4Addr::LOCALHOST, frame.to_port).into()).await.ok()?;
             tcp.set_nodelay(true).ok()?;
-            tcp.write_all(&header(CONNECT, frame.from, frame.from_port, 0))
-                .await
-                .ok()?;
             return Some(Box::new(tcp));
         }
         if broadcast(frame.to) {
@@ -348,22 +317,14 @@ async fn engine_datagrams(shared: Arc<Shared>) {
         };
         match kind {
             DATA => {
-                let frame = Frame {
-                    from: shared.me,
-                    to,
-                    from_port: from.port(),
-                    to_port,
-                };
+                let frame = Frame { from: shared.me, to, from_port: from.port(), to_port };
                 shared.datagram(frame, &buffer[HEADER..size], None).await;
             }
             CONNECT => {
-                shared
-                    .announced
-                    .lock()
-                    .expect("announced")
-                    .insert(local_port, (to, to_port));
+                shared.announced.lock().expect("announced").insert(local_port, (to, to_port));
                 shared.announcements.notify_waiters();
             }
+            HELLO => shared.inbox.store(from.port(), Ordering::Relaxed),
             _ => {}
         }
     }
@@ -380,12 +341,7 @@ async fn engine_connections(shared: Arc<Shared>, listener: TcpListener) {
                 return;
             };
             let _ = tcp.set_nodelay(true);
-            let frame = Frame {
-                from: shared.me,
-                to,
-                from_port: from.port(),
-                to_port,
-            };
+            let frame = Frame { from: shared.me, to, from_port: from.port(), to_port };
             let Some(mut other) = shared.open(frame, None).await else {
                 return;
             };
@@ -398,14 +354,7 @@ async fn engine_connections(shared: Arc<Shared>, listener: TcpListener) {
 /// Everything another player sends: datagrams, datagrams too big for one, and connections.
 async fn link(shared: Arc<Shared>, address: Ipv4Addr, connection: Connection) {
     let sender = |frame: Frame| {
-        if shared.hosting {
-            Frame {
-                from: address,
-                ..frame
-            }
-        } else {
-            frame
-        }
+        if shared.hosting { Frame { from: address, ..frame } } else { frame }
     };
     let datagrams = async {
         while let Ok(bytes) = connection.read_datagram().await {
@@ -424,14 +373,7 @@ async fn link(shared: Arc<Shared>, address: Ipv4Addr, connection: Connection) {
                 let Some((frame, payload)) = Frame::read(&bytes) else {
                     return;
                 };
-                let frame = if shared.hosting {
-                    Frame {
-                        from: address,
-                        ..frame
-                    }
-                } else {
-                    frame
-                };
+                let frame = if shared.hosting { Frame { from: address, ..frame } } else { frame };
                 shared.datagram(frame, payload, Some(address)).await;
             });
         }
@@ -447,14 +389,7 @@ async fn link(shared: Arc<Shared>, address: Ipv4Addr, connection: Connection) {
                 let Some((frame, _)) = Frame::read(&head) else {
                     return;
                 };
-                let frame = if shared.hosting {
-                    Frame {
-                        from: address,
-                        ..frame
-                    }
-                } else {
-                    frame
-                };
+                let frame = if shared.hosting { Frame { from: address, ..frame } } else { frame };
                 let Some(mut other) = shared.open(frame, Some(address)).await else {
                     return;
                 };
@@ -465,10 +400,7 @@ async fn link(shared: Arc<Shared>, address: Ipv4Addr, connection: Connection) {
     };
     tokio::join!(datagrams, streams, connections);
     let mut links = shared.links.lock().expect("links");
-    if links
-        .get(&address)
-        .is_some_and(|c| c.stable_id() == connection.stable_id())
-    {
+    if links.get(&address).is_some_and(|c| c.stable_id() == connection.stable_id()) {
         links.remove(&address);
     }
 }
@@ -479,12 +411,7 @@ mod tests {
 
     #[test]
     fn frames_read_back() {
-        let frame = Frame {
-            from: Ipv4Addr::new(10, 13, 1, 2),
-            to: BROADCAST,
-            from_port: 11452,
-            to_port: 11452,
-        };
+        let frame = Frame { from: Ipv4Addr::new(10, 13, 1, 2), to: BROADCAST, from_port: 11452, to_port: 11452 };
         let bytes = frame.bytes(b"scan");
         assert_eq!(Frame::read(&bytes), Some((frame, &b"scan"[..])));
         assert_eq!(Frame::read(&bytes[..11]), None);
@@ -493,13 +420,7 @@ mod tests {
     #[test]
     fn headers_match_the_engine() {
         let bytes = header(CONNECT, Ipv4Addr::new(10, 13, 0, 2), 0x2cbc, 0x1234);
-        assert_eq!(
-            bytes,
-            [b'N', b'V', 1, 0, 10, 13, 0, 2, 0x2c, 0xbc, 0x12, 0x34]
-        );
-        assert_eq!(
-            read_header(&bytes),
-            Some((CONNECT, Ipv4Addr::new(10, 13, 0, 2), 0x2cbc, 0x1234))
-        );
+        assert_eq!(bytes, [b'N', b'V', 1, 0, 10, 13, 0, 2, 0x2c, 0xbc, 0x12, 0x34]);
+        assert_eq!(read_header(&bytes), Some((CONNECT, Ipv4Addr::new(10, 13, 0, 2), 0x2cbc, 0x1234)));
     }
 }
