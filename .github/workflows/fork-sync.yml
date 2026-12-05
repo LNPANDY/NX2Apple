@@ -37,6 +37,7 @@ jobs:
     outputs:
       changed: ${{ steps.merge.outputs.changed }}
       head: ${{ steps.land.outputs.head }}
+      tested: ${{ steps.tests.outputs.sha }}
       report: ${{ steps.merge.outputs.report }}
     steps:
       - name: Sync token
@@ -83,7 +84,7 @@ jobs:
           branch="fork-sync/${UPSTREAM:0:12}"
           sha=$(git rev-parse HEAD)
           git push -f origin "HEAD:refs/heads/$branch"
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          { echo "branch=$branch"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
           for workflow in tests.yml fork-checks.yml; do
             gh workflow run "$workflow" --ref "$branch"
           done
@@ -134,6 +135,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.sync.outputs.head }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -141,10 +143,15 @@ jobs:
       - run: python -m pip install -r tools/requirements-release.txt
       - name: Signing key
         run: python tools/release_manifest.py check-key --pub frontend/engine-signing.pub
+      # The merge tested on the sync branch counts for what landed when main only brought pull requests that leave the engine's
+      # inputs alone: they were tested on their own, and the engine is the pin and the patches.
       - name: tests.yml is green on this commit
         env:
-          SHA: ${{ needs.sync.outputs.head }}
+          HEAD_SHA: ${{ needs.sync.outputs.head }}
+          TESTED: ${{ needs.sync.outputs.tested }}
         run: |
+          SHA=$HEAD_SHA
+          if [ -n "$TESTED" ] && git diff --quiet "$TESTED" "$HEAD_SHA" -- .upstream-ref patches; then SHA=$TESTED; fi
           ok=$(gh run list --workflow tests.yml --commit "$SHA" --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
           [ "${ok:-0}" -gt 0 ] || { echo "::error::no green tests.yml run on $SHA: not publishing"; exit 1; }
       - name: Engine tree
@@ -190,6 +197,9 @@ jobs:
           ref: ${{ needs.sync.outputs.head }}
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
+      - name: Workflows this fork runs
+        # again right before tagging: a tag push starts every active workflow (build-qt.yml attached a Windows zip to rc1)
+        run: python3 fork/sync.py workflows
       - name: What to release
         id: plan
         env:
@@ -259,8 +269,10 @@ jobs:
           NTFY_URL: ${{ secrets.NTFY_URL }}
         run: |
           failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "failure") | .key' | paste -sd, -)
+          cancelled=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "cancelled") | .key' | paste -sd, -)
           if [ -z "$failed" ]; then
-            [ "$REF" = main ] && python3 fork/sync.py close-issue "$RUN"
+            # a cancelled run says nothing about the sync: it neither closes the issue nor opens one
+            [ "$REF" = main ] && [ -z "$cancelled" ] && python3 fork/sync.py close-issue "$RUN"
             exit 0
           fi
           steps=$(gh api "repos/$GH_REPO/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[] | select(.conclusion == "failure") | "- \(.name): " + ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))')
