@@ -48,6 +48,8 @@ struct NextendoFriendsView: View {
         }
         .tint(ShellPalette.cream)
         .preferredColorScheme(.dark)
+        .presentationSizing(.form)
+        .presentationDragIndicator(.visible)
     }
 
     private var profile: some View {
@@ -57,7 +59,8 @@ struct NextendoFriendsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(friends.me?.displayName ?? "").font(.headline)
                     if let code = friends.me?.friendCode {
-                        Text(verbatim: "\(ShellStrings.text("Friend code")) \(code)").font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(verbatim: "\(ShellStrings.text("Friend code")) \(code)").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false).textSelection(.enabled)
                     }
                 }
                 Spacer()
@@ -121,9 +124,10 @@ struct NextendoFriendsView: View {
     private var requests: some View {
         Section(ShellStrings.text("Friend requests")) {
             ForEach(friends.list.requests) { player in
-                FriendLine(player: player, detail: player.friendCode, friends: friends) {
+                FriendLine(player: player, detail: player.friendCode, code: true, friends: friends) {
                     Button(ShellStrings.text("Decline")) { Task { await friends.perform(.decline, on: player) } }.buttonStyle(.bordered)
-                    Button(ShellStrings.text("Accept")) { Task { await friends.perform(.accept, on: player) } }.buttonStyle(.borderedProminent)
+                    Button(ShellStrings.text("Accept")) { Task { await friends.perform(.accept, on: player) } }
+                        .buttonStyle(.borderedProminent).tint(ShellPalette.cream).foregroundStyle(.black)
                 }
             }
         }
@@ -151,7 +155,7 @@ struct NextendoFriendsView: View {
     private var blocked: some View {
         Section(ShellStrings.text("Blocked players")) {
             ForEach(friends.blocked) { player in
-                FriendLine(player: player, detail: player.friendCode, friends: friends) {
+                FriendLine(player: player, detail: player.friendCode, code: true, friends: friends) {
                     Button(ShellStrings.text("Unblock")) { Task { await friends.perform(.unblock, on: player) } }.buttonStyle(.bordered)
                 }
             }
@@ -210,12 +214,16 @@ struct NextendoFriendDetail: View {
 struct FriendLine<Trailing: View>: View {
     let player: NextendoPlayer
     let detail: String
+    /// The detail is a friend code: it stays whole, and the name gives way.
+    let code: Bool
     let friends: NextendoFriends
     let trailing: Trailing
 
-    init(player: NextendoPlayer, detail: String, friends: NextendoFriends, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+    init(player: NextendoPlayer, detail: String, code: Bool = false, friends: NextendoFriends,
+         @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.player = player
         self.detail = detail
+        self.code = code
         self.friends = friends
         self.trailing = trailing()
     }
@@ -224,8 +232,11 @@ struct FriendLine<Trailing: View>: View {
         HStack(spacing: 12) {
             FriendPicture(player: player, friends: friends, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(player.displayName)
-                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                Text(player.displayName).lineLimit(1)
+                if !detail.isEmpty {
+                    Text(detail).font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        .fixedSize(horizontal: code, vertical: false)
+                }
             }
             Spacer(minLength: 8)
             trailing
@@ -243,7 +254,7 @@ struct FriendPicture: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color(profileHex: player?.color) ?? ShellPalette.surface)
+            Circle().fill(Color(profileHex: player?.color) ?? ShellPalette.muted.opacity(0.35))
             Text((player?.displayName ?? "").prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold))
             if let player {
                 AsyncImage(url: friends.avatarURL(player)) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }

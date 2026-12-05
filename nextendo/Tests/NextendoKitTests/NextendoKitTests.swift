@@ -31,6 +31,15 @@ final class MemoryStore: NextendoTokenStore, @unchecked Sendable {
     func save(_ token: String?) { self.token = token }
 }
 
+extension NextendoConfig {
+    /// Nextendo Network with a client ID, as online-server.json would name one: tests do not depend on the built-in one.
+    static var testing: NextendoConfig {
+        var config = standard
+        config.server.clientID = "nxc_test"
+        return config
+    }
+}
+
 final class NextendoKitTests: XCTestCase {
     func testTheScopeIsTheImplementedFeatures() {
         XCTAssertEqual(NextendoFeature.scope(), NextendoFeature.implemented.flatMap(\.scopes).joined(separator: " "))
@@ -98,8 +107,7 @@ final class NextendoKitTests: XCTestCase {
         ]
         let defaults = UserDefaults(suiteName: "nextendo.tests.\(UUID().uuidString)")!
         let store = MemoryStore("r1")
-        let session = NextendoSession(api: NextendoAPI(session: URLSession(configuration: config)), store: store, defaults: defaults)
-        session.clientIDOverride = "nxc_test"
+        let session = NextendoSession(api: NextendoAPI(config: .testing, session: URLSession(configuration: config)), store: store, defaults: defaults)
         let off = await session.launchEnvironment(titleID: "0400C3F00006E000")
         XCTAssertEqual(off, [:])
         session.games.set("0400C3F00006E000", true)
@@ -126,8 +134,7 @@ final class NextendoKitTests: XCTestCase {
         StubProtocol.routes = ["POST /api/oauth/token": (400, #"{"error":"invalid_grant"}"#)]
         let defaults = UserDefaults(suiteName: "nextendo.tests.\(UUID().uuidString)")!
         let store = MemoryStore("r1")
-        let session = NextendoSession(api: NextendoAPI(session: URLSession(configuration: config)), store: store, defaults: defaults)
-        session.clientIDOverride = "nxc_test"
+        let session = NextendoSession(api: NextendoAPI(config: .testing, session: URLSession(configuration: config)), store: store, defaults: defaults)
         session.games.set("0100000000010000", true)
         let env = await session.launchEnvironment(titleID: "0100000000010000")
         XCTAssertEqual(env, [:], "the game starts offline")
@@ -147,8 +154,7 @@ final class NextendoKitTests: XCTestCase {
             "GET /api/online-status": (200, #"{"allow":false,"reason":"discord_unlinked"}"#)
         ]
         let defaults = UserDefaults(suiteName: "nextendo.tests.\(UUID().uuidString)")!
-        let session = NextendoSession(api: NextendoAPI(session: URLSession(configuration: config)), store: MemoryStore("r1"), defaults: defaults)
-        session.clientIDOverride = "nxc_test"
+        let session = NextendoSession(api: NextendoAPI(config: .testing, session: URLSession(configuration: config)), store: MemoryStore("r1"), defaults: defaults)
         session.games.set("0100000000010000", true)
         _ = await session.launchEnvironment(titleID: "0100000000010000")
         XCTAssertEqual(session.notice, .notAllowed(.discordUnlinked))
@@ -161,11 +167,10 @@ final class NextendoKitTests: XCTestCase {
         StubProtocol.seen = []
         StubProtocol.delay = 0
         StubProtocol.routes = routes
-        var nextendo = NextendoConfig.standard
+        var nextendo = NextendoConfig.testing
         nextendo.launchDeadline = deadline
         let defaults = UserDefaults(suiteName: "nextendo.tests.\(UUID().uuidString)")!
         let session = NextendoSession(api: NextendoAPI(config: nextendo, session: URLSession(configuration: config)), store: MemoryStore("r1"), defaults: defaults)
-        session.clientIDOverride = "nxc_test"
         session.games.set("0100000000010000", true)
         return session
     }

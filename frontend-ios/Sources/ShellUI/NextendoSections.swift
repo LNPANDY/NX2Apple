@@ -1,7 +1,7 @@
 import NextendoKit
 import SwiftUI
 
-/// Settings: the Nextendo account and the client ID for a player's own application.
+/// Settings: the Nextendo account and the friends. Another server, or a client ID of a player's own, is online-server.json's.
 struct NextendoAccountSection: View {
     @ObservedObject private var session = NextendoSession.shared
     @State private var showsFriends = false
@@ -38,14 +38,6 @@ struct NextendoAccountSection: View {
                 .accessibilityIdentifier("shellSettings.nextendo.friends")
                 .shellTarget("shs.nextendo.friends") { showsFriends = true }
                 .sheet(isPresented: $showsFriends) { NextendoFriendsView() }
-            }
-            LabeledContent(ShellStrings.text("Client ID")) {
-                TextField(session.hasBakedClientID ? "" : "nxc_…", text: $session.clientIDOverride)
-                    .multilineTextAlignment(.trailing)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
             }
         } header: {
             Text(ShellStrings.text("Online play"))
@@ -99,7 +91,7 @@ extension NextendoNotice {
     /// What a notice of `server`'s session says, in the shell's language.
     func text(server: String) -> String {
         switch self {
-        case .noClientID: return ShellStrings.text("This build has no \(server) client ID. Enter one under Client ID.")
+        case .noClientID: return ShellStrings.text("This build has no \(server) client ID. Name one as client_id in online-server.json.")
         case .signedOut: return ShellStrings.text("Sign in to \(server) to play online.")
         case .cancelled: return ShellStrings.text("Sign-in cancelled.")
         case .listener: return ShellStrings.text("The app could not receive the sign-in on this Mac or device. Try again.")

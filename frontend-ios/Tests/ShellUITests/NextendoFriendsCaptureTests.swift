@@ -5,13 +5,13 @@ import UIKit
 import XCTest
 @testable import ShellUI
 
-/// The friends screen on fixture players at an iPhone's and an iPad's size, drawn on the Simulator in its language.
+/// The friends screen on fixture players at an iPhone's size and at a form sheet's on an iPad, drawn on the Simulator in its language.
 /// `TEST_RUNNER_NX_ONLINE_CAPTURE_DIR=<dir> xcodebuild test -scheme ShellUI-Package …` writes the PNGs (fork-checks.yml does).
 @MainActor final class NextendoFriendsCaptureTests: XCTestCase {
     func testTheFriendsScreenDrawsOnAPhoneAndATablet() throws {
         let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
         let language = Locale.current.language.languageCode?.identifier ?? "en"
-        for (device, size) in [("iphone", CGSize(width: 402, height: 874)), ("ipad", CGSize(width: 1032, height: 1376))] {
+        for (device, size) in [("iphone", CGSize(width: 402, height: 874)), ("ipad-sheet", CGSize(width: 704, height: 1000))] {
             let friends = NextendoFriends.sample()
             let host = UIHostingController(rootView: NextendoFriendsView(friends: friends, presence: NextendoPresenceFeed(session: friends.session)))
             let window = UIWindow(frame: CGRect(origin: .zero, size: size))

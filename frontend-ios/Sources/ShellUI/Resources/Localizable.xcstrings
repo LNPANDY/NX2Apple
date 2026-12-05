@@ -9409,70 +9409,6 @@
         }
       }
     },
-    "Client ID": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Client-ID"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Client ID"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ID de cliente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ID client"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ID client"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クライアント ID"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "클라이언트 ID"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ID do cliente"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klient-ID"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "客户端 ID"
-          }
-        }
-      }
-    },
     "Close": {
       "localizations": {
         "de": {
@@ -42689,66 +42625,66 @@
         }
       }
     },
-    "This build has no %@ client ID. Enter one under Client ID.": {
+    "This build has no %@ client ID. Name one as client_id in online-server.json.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Build hat keine %@-Client-ID. Trag eine unter Client-ID ein."
+            "value": "Dieser Build hat keine %@-Client-ID. Trag eine als client_id in online-server.json ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This build has no %@ client ID. Enter one under Client ID."
+            "value": "This build has no %@ client ID. Name one as client_id in online-server.json."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta versión no tiene ID de cliente de %@. Escribe uno en ID de cliente."
+            "value": "Esta versión no tiene ID de cliente de %@. Escribe uno como client_id en online-server.json."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette version n'a pas d'ID client %@. Saisis-en un dans ID client."
+            "value": "Cette version n'a pas d'ID client %@. Indiques-en un comme client_id dans online-server.json."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa versione non ha un ID client %@. Inseriscine uno in ID client."
+            "value": "Questa versione non ha un ID client %@. Indicane uno come client_id in online-server.json."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このビルドには %@ のクライアント ID がありません。クライアント ID に入力してください。"
+            "value": "このビルドには %@ のクライアント ID がありません。online-server.json の client_id に指定してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 빌드에는 %@ 클라이언트 ID가 없습니다. 클라이언트 ID에 입력하세요."
+            "value": "이 빌드에는 %@ 클라이언트 ID가 없습니다. online-server.json의 client_id에 지정하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta versão não tem ID de cliente %@. Informe um em ID do cliente."
+            "value": "Esta versão não tem ID de cliente %@. Informe um como client_id em online-server.json."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den här versionen har inget %@-klient-ID. Ange ett under Klient-ID."
+            "value": "Den här versionen har inget %@-klient-ID. Ange ett som client_id i online-server.json."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此版本没有 %@ 客户端 ID，请在“客户端 ID”中填写。"
+            "value": "此版本没有 %@ 客户端 ID，请在 online-server.json 的 client_id 中填写。"
           }
         }
       }

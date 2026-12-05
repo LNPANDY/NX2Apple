@@ -51,7 +51,7 @@ Nextendo Network is the default server, not the only one. A server that speaks N
 {"name": "My server", "api": "https://online.example/api", "client_id": "the app's client ID on that server"}
 ```
 
-The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
+The same file with Nextendo Network's address (`https://nextendo.network/api`) and a `client_id` signs in through a Nextendo application of your own instead of the fork's; the launcher has no field for it. The game servers, the NAT server and the certificate authority come from that server's `network-config`, so nothing else changes. Only name a server you trust: the games trust the certificate authority it hands out, and the address must be https (http only to this Mac or device). Without the file the app uses Nextendo Network. With one that does not read it uses Nextendo Network too and says so. Each server has its own sign-in: a server never sees another one's tokens. The launcher's Client ID field still wins over the file's.
 
 ## Upstream's code
 

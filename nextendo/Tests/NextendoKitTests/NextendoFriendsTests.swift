@@ -12,10 +12,9 @@ final class NextendoFriendsTests: XCTestCase {
         StubProtocol.routes = routes.merging(["POST /api/oauth/token": (200, #"{"access_token":"a1","refresh_token":"r2"}"#)]) { own, _ in own }
         let defaults = UserDefaults(suiteName: "nextendo.tests.\(UUID().uuidString)")!
         defaults.set(["name": "lia", "pid": "7"], forKey: "online.nextendo.network.account")
-        var nextendo = NextendoConfig.standard
+        var nextendo = NextendoConfig.testing
         nextendo.presenceStartWait = startWait
         let session = NextendoSession(api: NextendoAPI(config: nextendo, session: URLSession(configuration: config)), store: MemoryStore("r1"), defaults: defaults)
-        session.clientIDOverride = "nxc_test"
         return session
     }
 

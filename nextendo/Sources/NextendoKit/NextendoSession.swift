@@ -56,9 +56,6 @@ public final class NextendoSession: ObservableObject {
     @Published public private(set) var account: NextendoAccount?
     @Published public private(set) var busy = false
     @Published public var notice: NextendoNotice?
-    @Published public var clientIDOverride: String {
-        didSet { defaults.set(clientIDOverride.trimmingCharacters(in: .whitespacesAndNewlines), forKey: overrideKey) }
-    }
 
     public let games: NextendoGames
     let api: NextendoAPI
@@ -77,24 +74,17 @@ public final class NextendoSession: ObservableObject {
         self.store = store ?? NextendoStores.platformDefault(for: api.config.server)
         self.defaults = defaults
         games = NextendoGames(defaults: defaults)
-        clientIDOverride = defaults.string(forKey: "online.\(api.config.server.key).clientID") ?? ""
         if self.store.load() != nil, let saved = defaults.dictionary(forKey: accountKey) as? [String: String] {
             account = NextendoAccount(name: saved["name"] ?? "", pid: saved["pid"] ?? "")
         }
         if api.config.serverFileUnreadable { notice = .serverFile }
     }
 
-    /// The settings of the session are the server's: another server has its own account and client ID.
-    private var overrideKey: String { "online.\(server.key).clientID" }
+    /// The settings of the session are the server's: another server has its own account.
     var accountKey: String { "online.\(server.key).account" }
 
-    /// The client ID typed in the launcher, else the configured server's, else the one built in for Nextendo Network.
-    public var clientID: String {
-        let own = clientIDOverride.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !own.isEmpty ? own : server.clientID ?? (server.isNextendo ? BakedClientID.value : "")
-    }
-
-    public var hasBakedClientID: Bool { server.clientID != nil || (server.isNextendo && !BakedClientID.value.isEmpty) }
+    /// The client ID online-server.json names, else the one built in for Nextendo Network.
+    public var clientID: String { server.clientID ?? (server.isNextendo ? BakedClientID.value : "") }
 
     public var server: NextendoServer { api.config.server }
 

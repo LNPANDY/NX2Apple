@@ -14,7 +14,7 @@ struct FriendAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color(profileHex: color) ?? DS.Color.surfaceRaised)
+            Circle().fill(Color(profileHex: color) ?? DS.Color.textTertiary.opacity(0.35))
             Text(name.prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(DS.Color.textPrimary)
             if let url {
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
@@ -76,5 +76,37 @@ extension Localizer {
         var parts = [String(format: t("nextendo.friends.played"), duration.string(from: TimeInterval(max(game.seconds, 60))) ?? "")]
         if let last = game.lastPlayed { parts.append(last.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale))) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A player's row in the friends sheet, laid out as a card row: the name and caption on one line each, cut when the row is
+/// short of room, and a friend code (`code`) always whole, as a code read off in two parts is no code.
+struct PlayerRow<Trailing: View>: View {
+    let name: String
+    let detail: String
+    var code = false
+    var open: Bool?
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                HStack(spacing: DS.Space.xs) {
+                    Text(name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
+                    if let open {
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(DS.Color.textSecondary)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                    }
+                }
+                if !detail.isEmpty {
+                    Text(detail).font(DS.Font.callout).monospacedDigit().foregroundStyle(DS.Color.textSecondary).lineLimit(1)
+                        .fixedSize(horizontal: code, vertical: false).help(detail)
+                }
+            }
+            Spacer(minLength: DS.Space.s)
+            HStack(spacing: DS.Space.xs) { trailing() }.launcherRowControls()
+        }
+        .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
+        .frame(minHeight: 52)
     }
 }

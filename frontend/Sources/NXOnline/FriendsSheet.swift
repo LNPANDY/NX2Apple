@@ -61,7 +61,8 @@ package struct FriendsSheet: View {
                 FriendAvatar(url: friends.me.map(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
                              status: presence.visibility.status, size: 48)
                     .padding(.leading, DS.Space.m)
-                CardRow(friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "") {
+                PlayerRow(name: friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "",
+                          code: true) {
                     Button(copied ? loc.t("nextendo.friends.copied") : loc.t("nextendo.friends.copy"), action: copyCode)
                         .disabled(friends.me == nil)
                         .padTarget("friends.copy", scope: "main", activate: copyCode)
@@ -105,13 +106,22 @@ package struct FriendsSheet: View {
 
     private var addFriend: some View {
         CardGroup(loc.t("nextendo.friends.add")) {
-            CardRow(loc.t("nextendo.friends.code"), detail: loc.t("nextendo.friends.addNote"),
-                    message: friends.notice.map { .warning(loc.nextendo($0, server: friends.session.server.name)) }) {
-                TextField("0000-0000-0000", text: $code).textFieldStyle(.roundedBorder).frame(width: 150).onSubmit(send)
-                Button(loc.t("nextendo.friends.send"), action: send)
-                    .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .padTarget("friends.send", scope: "main", activate: send)
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                Text(loc.t("nextendo.friends.addNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Space.s) {
+                    TextField("0000-0000-0000", text: $code).textFieldStyle(.roundedBorder).monospacedDigit().onSubmit(send)
+                        .accessibilityLabel(loc.t("nextendo.friends.code"))
+                    Button(loc.t("nextendo.friends.send"), action: send)
+                        .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .padTarget("friends.send", scope: "main", activate: send)
+                        .launcherRowControls()
+                }
+                if let notice = friends.notice {
+                    DSRowMessageView(.warning(loc.nextendo(notice, server: friends.session.server.name)))
+                }
             }
+            .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
@@ -226,20 +236,21 @@ package struct FriendsSheet: View {
 
     // MARK: Rows
 
-    private func rows<Trailing: View>(_ players: [NextendoPlayer], detail: @escaping (NextendoPlayer) -> String = { $0.friendCode },
+    /// Rows with each player's friend code, or with `detail` instead.
+    private func rows<Trailing: View>(_ players: [NextendoPlayer], detail: ((NextendoPlayer) -> String)? = nil,
                                       @ViewBuilder trailing: @escaping (NextendoPlayer) -> Trailing) -> some View {
         ForEach(Array(players.enumerated()), id: \.element.pid) { index, player in
             if index > 0 { CardDivider() }
-            row(player, detail: detail(player)) { trailing(player) }
+            row(player, detail: detail?(player) ?? player.friendCode, code: detail == nil) { trailing(player) }
         }
     }
 
-    private func row<Trailing: View>(_ player: NextendoPlayer, detail: String, open: Bool? = nil,
-                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+    private func row<Trailing: View>(_ player: NextendoPlayer, detail: String, code: Bool = false, open: Bool? = nil,
+                                     @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
         HStack(spacing: 0) {
             FriendAvatar(url: friends.avatarURL(player), name: player.displayName, color: player.color, status: player.presence.status)
                 .padding(.leading, DS.Space.m)
-            CardRow(player.displayName, detail: detail, open: open, trailing: trailing)
+            PlayerRow(name: player.displayName, detail: detail, code: code, open: open, trailing: trailing)
         }
     }
 
