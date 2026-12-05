@@ -105,6 +105,13 @@ class Copy:
         return (ROOT / self.source).read_bytes()
 
 
+class Gone:
+    """An upstream file the fork does not ship: upstream's text under the fork's name would only go stale."""
+
+    def __init__(self, path):
+        self.path = path
+
+
 class Texts:
     """The fork's launcher texts, `fork/l10n/<code>.json`, are lines of upstream's language file of the same code."""
 
@@ -384,6 +391,9 @@ def rules(fork):
         SeriesTail(fork['patches']),
         # the READMEs are the fork's own, one per language the app speaks (fork/readme): upstream's edits to its own do not reach them
         *[Copy(f.name, f'fork/readme/{f.name}') for f in sorted((ROOT / 'fork/readme').glob('README*.md'))],
+        # one short CONTRIBUTING.md of the fork's, in English, instead of upstream's process and its translations
+        Copy('CONTRIBUTING.md', 'fork/CONTRIBUTING.md'),
+        Gone('CONTRIBUTING.it.md'), Gone('CONTRIBUTING.zh-CN.md'),
     ]
 
 
@@ -398,6 +408,12 @@ def run(rules, only=None, write=True):
         if only is not None and path not in only:
             continue
         f = ROOT / path
+        if any(isinstance(rule, Gone) for rule in rules if rule.path == path):
+            if f.is_file():
+                changed.append(path)
+                if write:
+                    f.unlink()
+            continue
         copies = [rule for rule in rules if rule.path == path and isinstance(rule, Copy)]
         if not f.is_file() and not copies:
             stale.append(f'{path}: the file is gone')

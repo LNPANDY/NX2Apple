@@ -18,7 +18,7 @@ Es [NX2Apple](https://github.com/LNPANDY/NX2Apple) con juego en línea. Se insta
 
 ## Descarga
 
-Descarga la app de la [última versión](https://github.com/Lumysia/nx2apple-online/releases/latest) y descomprímela. La primera vez, ábrela con clic derecho y luego Abrir. La configuración te guía en lo demás, y la app se mantiene actualizada sola.
+Descarga la app de las [versiones publicadas](https://github.com/Lumysia/nx2apple-online/releases) y descomprímela. La app no está notarizada, así que la primera vez macOS la bloquea: abre Ajustes del Sistema > Privacidad y seguridad y pulsa Abrir igualmente (en macOS más antiguos, clic derecho en la app y Abrir). La configuración te guía en lo demás, y la app se mantiene actualizada sola.
 
 Necesitas un Mac con chip de Apple y tus propios volcados de juegos y claves. La app crea por ti la versión para iPhone y iPad.
 

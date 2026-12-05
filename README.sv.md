@@ -18,7 +18,7 @@ Det är [NX2Apple](https://github.com/LNPANDY/NX2Apple) med onlinespel. Den inst
 
 ## Ladda ner
 
-Hämta appen från [senaste versionen](https://github.com/Lumysia/nx2apple-online/releases/latest) och packa upp den. Första gången öppnar du den med högerklick och sedan Öppna. Konfigurationen guidar dig genom resten, och appen håller sig själv uppdaterad.
+Hämta appen från [versionerna](https://github.com/Lumysia/nx2apple-online/releases) och packa upp den. Appen är inte notariserad, så första gången blockerar macOS den: öppna Systeminställningar > Integritet och säkerhet och klicka på Öppna ändå (på äldre macOS högerklickar du på appen och väljer Öppna). Konfigurationen guidar dig genom resten, och appen håller sig själv uppdaterad.
 
 Du behöver en Mac med Apple-chip och dina egna speldumpar och nycklar. Versionen för iPhone och iPad bygger appen åt dig.
 

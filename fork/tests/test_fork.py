@@ -234,6 +234,15 @@ class Merge(unittest.TestCase):
             self.assertEqual((self.repo / name).read_bytes(), (ROOT / 'fork/readme' / name).read_bytes(), name)
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
 
+    def test_a_file_the_fork_drops_stays_gone_when_upstream_edits_it(self):
+        self.upstream_commit('CONTRIBUTING.zh-CN.md', lambda t: t + 'upstream news\n')
+        self.upstream_commit('CONTRIBUTING.md', lambda t: t + 'upstream news\n')
+        r, kv = self.merge()
+        self.assertEqual(kv.get('changed'), 'yes', r.stderr)
+        self.assertFalse((self.repo / 'CONTRIBUTING.zh-CN.md').exists())
+        self.assertEqual((self.repo / 'CONTRIBUTING.md').read_bytes(), (ROOT / 'fork/CONTRIBUTING.md').read_bytes())
+        self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
+
     def test_upstream_deleting_a_ruled_file_stops_as_a_stale_rule(self):
         path = 'frontend/Sources/NXCore/Uninstall.swift'
         git(self.repo, 'checkout', '-q', 'ours')

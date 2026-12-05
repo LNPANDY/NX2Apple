@@ -60,10 +60,14 @@ def resolve_conflicts(rules):
     (taken, left, gone): the files taken, the conflicts no rule covers, and the covered files upstream deleted."""
     covered = set(rewrite.paths(rules))
     owned = {rule.path for rule in rules if isinstance(rule, rewrite.Copy)}
+    dropped = {rule.path for rule in rules if isinstance(rule, rewrite.Gone)}
     taken, left, gone = [], [], []
     for path, stages in sorted(unmerged().items()):
         if path not in covered:
             left.append(path)
+        elif path in dropped:
+            git('rm', '-q', '--force', '--', path)
+            taken.append(path)
         elif path in owned:
             # a whole file of the fork's: whatever upstream did to its own, the rule writes the fork's again
             (ROOT / path).write_bytes(next(r for r in rules if r.path == path and isinstance(r, rewrite.Copy)).apply_bytes(None))
