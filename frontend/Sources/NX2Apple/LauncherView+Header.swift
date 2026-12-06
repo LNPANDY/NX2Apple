@@ -2,21 +2,26 @@ import SwiftUI
 import NXCore
 import NXModel
 import NXLauncher
+import NXOnline
 
 extension LauncherView {
     @ViewBuilder private func navLabel(_ destination: LauncherPage, compact: Bool) -> some View {
-        if compact { Image(systemName: destination.symbol).accessibilityLabel(loc.t("nav." + destination.rawValue)) }
+        if compact {
+            Image(systemName: destination.symbol).accessibilityLabel(loc.t("nav." + destination.rawValue))
+                .overlay(alignment: .topTrailing) { if destination == .friends { FriendsTabBadge().offset(x: 9, y: -7) } }
+        }
         else {
             HStack(spacing: 6) {
                 if destination != .settings { Image(systemName: destination.symbol).accessibilityHidden(true) }
                 Text(loc.t("nav." + destination.rawValue))
+                if destination == .friends { FriendsTabBadge() }
             }
         }
     }
 
     private func navigationTabs(compact: Bool = false, tabInset: CGFloat) -> some View {
         HStack(spacing: 2) {
-            ForEach([LauncherPage.library, .builds], id: \.self) { destination in
+            ForEach([LauncherPage.library, .builds, .friends], id: \.self) { destination in
                 Button { page = destination } label: {
                     // The selected tab is bold. The bold text also sizes the (hidden) slot, so a tab never changes width as the selection moves.
                     ZStack {
@@ -80,6 +85,7 @@ extension LauncherView {
         }
         .frame(height: 64)
         .background(TitlebarDoubleClick())   // an empty part of the bar acts as the title bar does
+        .onReceive(NotificationCenter.default.publisher(for: .openFriendsTab)) { _ in page = .friends }
         .launcherGlassLayer()   // the top bar floats above the content: its controls are glass (#1458)
     }
 

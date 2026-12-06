@@ -32,7 +32,7 @@ Tout le monde doit avoir le même jeu, dans la même version. Le salon montre qu
 
 ## Amis
 
-Ajoutez un ami avec le lien d’invitation qu’il vous envoie. Vous voyez quand vos amis jouent et pouvez rejoindre leur salon directement depuis la liste. Votre identité est une clé créée sur votre appareil : rien à quoi s’inscrire.
+Les amis ont leur propre onglet. Créez-y votre joueur en un clic, avec un nom inventé et un animal que vous pouvez remplacer par une photo, puis ajoutez un ami avec le lien d’invitation qu’il vous envoie. Vous voyez quand vos amis jouent et pouvez rejoindre leur salon directement depuis la liste. Votre joueur est une clé créée sur votre appareil, donc il n’y a rien à quoi s’inscrire. Associez vos autres appareils avec un code court, et gardez la clé de récupération qui ne s’affiche qu’une fois, au cas où vous perdriez tous vos appareils.
 
 ## Jeux avec serveurs en ligne
 

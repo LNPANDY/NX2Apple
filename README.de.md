@@ -32,7 +32,7 @@ Alle brauchen dasselbe Spiel in derselben Version. Der Raum zeigt, wer dabei ist
 
 ## Freunde
 
-Füge Freunde über den Einladungslink hinzu, den sie dir schicken. Du siehst, wann Freunde spielen, und kannst ihrem Raum direkt aus der Liste beitreten. Deine Identität ist ein Schlüssel, der auf deinem Gerät erzeugt wird. Du musst dich also nirgends registrieren.
+Freunde haben einen eigenen Tab. Lege dort mit einem Klick deinen Spieler an, mit einem ausgedachten Namen und einem Tier, das du gegen ein Foto tauschen kannst. Füge dann Freunde über den Einladungslink hinzu, den sie dir schicken. Du siehst, wann Freunde spielen, und kannst ihrem Raum direkt aus der Liste beitreten. Dein Spieler ist ein Schlüssel, der auf deinem Gerät erzeugt wird. Du musst dich also nirgends registrieren. Verknüpfe deine anderen Geräte mit einem kurzen Code und bewahre den Wiederherstellungsschlüssel auf, den du nur einmal siehst, falls alle Geräte verloren gehen.
 
 ## Spiele mit Onlineservern
 

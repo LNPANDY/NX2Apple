@@ -4,6 +4,7 @@ import SwiftUI
 struct NextendoAccountSection: View {
     @ObservedObject private var session = NextendoSession.shared
     @State private var showsFriends = false
+    var friendsRow = true
 
     var body: some View {
         Section {
@@ -30,12 +31,14 @@ struct NextendoAccountSection: View {
                 }
                 .labelStyle(SettingsRowLabelStyle())
             }
-            Button { showsFriends = true } label: {
-                Label(ShellStrings.text("Friends"), systemImage: "person.2").labelStyle(SettingsRowLabelStyle())
+            if friendsRow {
+                Button { showsFriends = true } label: {
+                    Label(ShellStrings.text("Friends"), systemImage: "person.2").labelStyle(SettingsRowLabelStyle())
+                }
+                .accessibilityIdentifier("shellSettings.nextendo.friends")
+                .shellTarget("shs.nextendo.friends") { showsFriends = true }
+                .sheet(isPresented: $showsFriends) { OnlineFriendsView() }
             }
-            .accessibilityIdentifier("shellSettings.nextendo.friends")
-            .shellTarget("shs.nextendo.friends") { showsFriends = true }
-            .sheet(isPresented: $showsFriends) { OnlineFriendsView() }
         } header: {
             Text(ShellStrings.text("Online play"))
         } footer: {
@@ -52,6 +55,34 @@ struct NextendoAccountSection: View {
     private func signIn() { Task { await session.signIn(doneTitle: ShellStrings.text("Signed in to \(server). You can go back to the app.")) } }
 
     private var server: String { session.server.name }
+}
+
+struct FriendsToolbarLabel: View {
+    @ObservedObject private var friends = OnlineFriends.shared
+
+    var body: some View {
+        let count = friends.list.requests.count
+        Label(ShellStrings.text("Friends"), systemImage: "person.2")
+            .overlay(alignment: .topTrailing) {
+                if count > 0 {
+                    Text(count > 9 ? "9+" : String(count))
+                        .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                        .background(Color.red, in: Capsule())
+                        .offset(x: 8, y: -6)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityValue(count > 0 ? String(count) : "")
+            .task {
+                guard NSClassFromString("XCTestCase") == nil else { return }
+                await friends.p2p.open()
+                while !Task.isCancelled {
+                    if friends.nextendo.session.signedIn { await friends.nextendo.reload() }
+                    try? await Task.sleep(nanoseconds: 180_000_000_000)
+                }
+            }
+    }
 }
 
 struct NextendoGameSection: View {
@@ -117,7 +148,7 @@ struct RoomControls: View {
                 }
                 ForEach(room.members) { member in
                     HStack(spacing: 10) {
-                        FriendPicture(player: member.player, friends: .shared, size: 28)
+                        FriendPicture(player: p2p.player(for: member), friends: .shared, size: 28)
                         Text(member.name.isEmpty ? "…" : member.name).lineLimit(1)
                         if member.host {
                             Text(ShellStrings.text("Host")).font(.caption).foregroundStyle(.secondary)
@@ -150,8 +181,11 @@ struct RoomControls: View {
                         .buttonStyle(.bordered).accessibilityIdentifier("room.leave")
                 }
             }
+        } else if p2p.phase == .needsSetup {
+            Text(ShellStrings.text("Create your player in Friends first, then open a room here.")).font(.footnote).foregroundStyle(.secondary)
         } else {
             Button(ShellStrings.text("Open a room"), action: open).disabled(busy).accessibilityIdentifier("room.open")
+                .task { await p2p.open() }
             HStack {
                 TextField(ShellStrings.text("Paste a room link or code"), text: $link).onSubmit(join).accessibilityIdentifier("room.link")
                 Button(ShellStrings.text("Join and play"), action: join).disabled(busy || link.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -217,6 +251,7 @@ extension NextendoNotice {
         case .unreachable: return ShellStrings.text("Other players cannot be reached right now. Check the connection.")
         case .noRoom: return ShellStrings.text("No room with this link is open right now. Ask the host for a new one.")
         case .roomClosed: return ShellStrings.text("The host closed the room.")
+        case .friends(let reason): return reason
         }
     }
 }

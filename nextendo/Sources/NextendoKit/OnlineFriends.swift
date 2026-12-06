@@ -33,7 +33,7 @@ public final class OnlineFriends: ObservableObject {
 
     public init(showing me: OnlinePlayer, invite: String, list: FriendList, blocked: [OnlinePlayer] = [],
                 played: [PlayedGame] = [], histories: [PlayerKey: [PlayedGame]] = [:]) {
-        p2p = P2PFriends(secrets: NextendoStores.none, defaults: UserDefaults(suiteName: "nextendo.preview") ?? .standard)
+        p2p = P2PFriends(showing: me, list: list)
         nextendo = NextendoFriends.sample()
         live = false
         self.me = me
@@ -47,7 +47,7 @@ public final class OnlineFriends: ObservableObject {
     public var serverName: String { nextendo.session.server.name }
 
     public func avatarURL(_ player: OnlinePlayer) -> URL? {
-        player.key.nextendo == nil ? nil : nextendo.avatarURL(player)
+        player.key.nextendo == nil ? p2p.picture(of: player.avatar) : nextendo.avatarURL(player)
     }
 
     public func reload() async {

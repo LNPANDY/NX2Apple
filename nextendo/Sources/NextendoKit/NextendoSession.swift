@@ -17,6 +17,7 @@ public enum NextendoNotice: Equatable, Sendable {
     case unreachable
     case noRoom
     case roomClosed
+    case friends(String)
 
     init(_ error: Error) {
         switch error as? NextendoError {

@@ -8,13 +8,31 @@ struct FriendAvatar: View {
     let url: URL?
     let name: String
     let color: String?
+    var emoji: String?
     var status: OnlinePresence.Status?
     var size: CGFloat = 32
+
+    init(_ player: OnlinePlayer, friends: OnlineFriends, status: OnlinePresence.Status? = nil, size: CGFloat = 32) {
+        self.init(url: friends.avatarURL(player), name: player.displayName, color: player.color, emoji: player.avatarEmoji, status: status, size: size)
+    }
+
+    init(url: URL?, name: String, color: String?, emoji: String? = nil, status: OnlinePresence.Status? = nil, size: CGFloat = 32) {
+        self.url = url
+        self.name = name
+        self.color = color
+        self.emoji = emoji
+        self.status = status
+        self.size = size
+    }
 
     var body: some View {
         ZStack {
             Circle().fill(Color(profileHex: color) ?? DS.Color.textTertiary.opacity(0.35))
-            Text(name.prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(DS.Color.textPrimary)
+            if let emoji {
+                Text(emoji).font(.system(size: size * 0.6)).accessibilityHidden(true)
+            } else {
+                Text(name.prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(DS.Color.textPrimary)
+            }
             if let url {
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
             }

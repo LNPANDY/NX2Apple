@@ -32,7 +32,7 @@ Everyone needs the same game, at the same version. The room shows who is in it, 
 
 ## Friends
 
-Add a friend with the invite link they send you. You see when friends are playing, and you can join their room straight from the list. Your identity is a key made on your device, so there is nothing to sign up for.
+Friends have their own tab. Create your player there in one click, with a made-up name and an animal you can change for a photo, then add a friend with the invite link they send you. You see when friends are playing, and you can join their room straight from the list. Your player is a key made on your device, so there is nothing to sign up for. Link your other devices with a short code, and keep the recovery key you are shown once in case every device is lost.
 
 ## Games with online servers
 

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import NXCore
 import NXModel
 import NXLauncher
+import NXOnline
 
 struct LauncherView: View {
     let stores: LauncherStores   // the wiring: the stores below are its, the views take what they show
@@ -267,6 +268,9 @@ struct LauncherView: View {
                     libraryPage.transaction { if reduceMotion { $0.animation = nil } }
                     if !m.running && !completedActivityVisible { activityBar }
                 }
+            } else if page == .friends {
+                FriendsPage(games: library.games.map { OnlineGame(titleID: $0.titleID, name: $0.displayName(loc.lang)) })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let allowsArtworkFetch = performStartupChecks || artworkStore !== ArtworkStore.shared
                 VStack(spacing: 0) {

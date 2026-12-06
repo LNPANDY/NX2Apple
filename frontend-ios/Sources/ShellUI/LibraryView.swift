@@ -66,6 +66,7 @@ public struct LibraryView: View {
     @State var settingsArrived: Bool
     /// Counts the opening and closing of the settings pane, so a wait for one opening does not act on a later one.
     @State var settingsOpenings = 0
+    @State var friendsOpen = false
     @State var shellSettingsOpen: Bool
     @State var activityLogOpen: Bool
     @State var controllersOpen: Bool
@@ -198,6 +199,7 @@ public struct LibraryView: View {
                 #endif
             }
             .toolbar { libraryToolbarItems }
+            .sheet(isPresented: $friendsOpen) { OnlineFriendsView() }
         }
         .environment(\.shellNativeBars, true)
         .environment(\.shellFocus, focus)
@@ -606,6 +608,14 @@ public struct LibraryView: View {
             .sharedBackgroundVisibility(.hidden)
         }
 
+        ToolbarItem(placement: .primaryAction) {
+            Button { if !fromSystemEcho { friendsOpen = true } } label: { FriendsToolbarLabel() }
+                .accessibilityIdentifier("friends.open")
+                .shellTarget("lib.friends", radius: 22) { friendsOpen = true }
+                .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.friends", action: { friendsOpen = true }))
+                .disabled(menuPresented).accessibilityHidden(menuPresented)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
         if !games.isEmpty || players.count > 1 {
             ToolbarItem(placement: .primaryAction) {
                 Menu {

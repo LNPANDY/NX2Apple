@@ -89,7 +89,7 @@ struct SettingsPage: View {
         LibraryFoldersCard(library: library, onAddFolder: onChooseLibraryFolder)
         if let saveSettings { GlobalSavesCard(settings: saveSettings) }
         if let players { PlayersCard(players: players) }
-        NextendoCard(games: library.games.map { OnlineGame(titleID: $0.titleID, name: $0.displayName(loc.lang)) })
+        OnlineSettingsPointer()
     }
 
     @ViewBuilder private var controls: some View {

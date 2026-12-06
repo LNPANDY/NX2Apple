@@ -15,12 +15,17 @@ public enum OnlineLinks {
         switch url.host?.lowercased() {
         case "room":
             Task { await join(url.absoluteString, friends: friends) }
-            return true
         case "friend":
             Task { await friends.sendRequest(invite: url.absoluteString) }
-            return true
+        case "link":
+            Task {
+                await friends.open()
+                guard friends.ready, friends.keeper else { return }
+                await friends.addDevice(code: url.absoluteString)
+            }
         default:
             return false
         }
+        return true
     }
 }

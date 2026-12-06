@@ -32,7 +32,7 @@ Alla behöver samma spel i samma version. Rummet visar vilka som är med, och en
 
 ## Vänner
 
-Lägg till en vän med inbjudningslänken som hen skickar dig. Du ser när vänner spelar och kan gå med i deras rum direkt från listan. Din identitet är en nyckel som skapas på din enhet, så det finns inget att registrera sig för.
+Vänner har en egen flik. Skapa din spelare där med ett klick, med ett påhittat namn och ett djur som du kan byta mot ett foto, och lägg sedan till en vän med inbjudningslänken som hen skickar dig. Du ser när vänner spelar och kan gå med i deras rum direkt från listan. Din spelare är en nyckel som skapas på din enhet, så det finns inget att registrera sig för. Koppla ihop dina andra enheter med en kort kod och spara återställningsnyckeln som visas en enda gång, ifall alla enheter försvinner.
 
 ## Spel med onlineservrar
 

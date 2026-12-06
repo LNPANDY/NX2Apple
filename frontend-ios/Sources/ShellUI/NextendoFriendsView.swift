@@ -4,48 +4,52 @@ import SwiftUI
 struct OnlineFriendsView: View {
     @ObservedObject var friends: OnlineFriends
     @ObservedObject var presence: NextendoPresenceFeed
+    @ObservedObject private var p2p: P2PFriends
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var nameDraft = ""
     @State private var renaming = false
     @State private var forgetting = false
+    @State private var choosingAvatar = false
 
     init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared) {
         self.friends = friends
         self.presence = presence
+        p2p = friends.p2p
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                profile
-                addFriend
-                if !friends.list.requests.isEmpty { requests }
-                if !friends.list.sent.isEmpty {
-                    Section(ShellStrings.text("Sent requests")) {
-                        ForEach(friends.list.sent) { FriendLine(player: $0, detail: ShellStrings.text("Waiting for an answer"), friends: friends) }
+                if p2p.ready {
+                    if let phrase = p2p.recoveryPhrase { RecoveryPhraseSection(p2p: p2p, phrase: phrase) }
+                    profile
+                    addFriend
+                    if !friends.list.requests.isEmpty { requests }
+                    if !friends.list.sent.isEmpty {
+                        Section(ShellStrings.text("Sent requests")) {
+                            ForEach(friends.list.sent) { FriendLine(player: $0, detail: ShellStrings.text("Waiting for an answer"), friends: friends) }
+                        }
                     }
-                }
-                friendList
-                if !friends.played.isEmpty {
-                    Section(ShellStrings.text("Recently played")) {
-                        ForEach(friends.played.prefix(5)) { PlayedLine(game: $0) }
+                    friendList
+                    if !friends.played.isEmpty {
+                        Section(ShellStrings.text("Recently played")) {
+                            ForEach(friends.played.prefix(5)) { PlayedLine(game: $0) }
+                        }
                     }
+                    if !friends.blocked.isEmpty { blocked }
+                    NextendoAccountSection(friendsRow: false)
+                    DevicesSection(p2p: p2p)
+                } else {
+                    PlayerSetupSection(p2p: p2p)
+                    NextendoAccountSection(friendsRow: false)
                 }
-                if !friends.blocked.isEmpty { blocked }
-                Section {
-                    Button(ShellStrings.text("Forget this identity"), role: .destructive) { forgetting = true }
-                        .accessibilityIdentifier("friends.forget")
-                } header: {
-                    Text(ShellStrings.text("This device"))
-                } footer: {
-                    Text(ShellStrings.text("Connections that cannot go direct use n0's free public relay. Another one can be set in online-server.json."))
-                }
+                if canForget { forgetSection }
             }
             .confirmationDialog(ShellStrings.text("Forget this identity? Your key, your friends and your name are deleted from this device, and you start again as someone new."),
                                 isPresented: $forgetting, titleVisibility: .visible) {
                 Button(ShellStrings.text("Forget this identity"), role: .destructive) {
-                    Task { await friends.p2p.forget(); await friends.reload() }
+                    Task { await p2p.forget(); await friends.reload() }
                 }
                 Button(ShellStrings.text("Cancel"), role: .cancel) {}
             }
@@ -67,22 +71,44 @@ struct OnlineFriendsView: View {
         .presentationDragIndicator(.visible)
     }
 
+    private var canForget: Bool {
+        switch p2p.phase {
+        case .ready, .removed, .failed: true
+        case .closed, .opening, .needsSetup: false
+        }
+    }
+
+    private var forgetSection: some View {
+        Section {
+            Button(ShellStrings.text("Forget this identity"), role: .destructive) { forgetting = true }
+                .accessibilityIdentifier("friends.forget")
+        } footer: {
+            Text(ShellStrings.text("Connections that cannot go direct use n0's free public relay. Another one can be set in online-server.json."))
+        }
+    }
+
     private var profile: some View {
         Section {
             HStack(spacing: 12) {
-                FriendPicture(player: friends.me, friends: friends, size: 52, status: presence.visibility.status)
-                VStack(alignment: .leading, spacing: 2) {
-                    if friends.p2p.needsName {
-                        Text(friends.me?.displayName ?? "").font(.headline)
-                    } else {
-                        Button { nameDraft = friends.p2p.name; renaming = true } label: {
-                            HStack(spacing: 4) {
-                                Text(friends.me?.displayName ?? "").font(.headline).foregroundStyle(.primary)
-                                Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary)
-                            }
+                Button { choosingAvatar = true } label: {
+                    FriendPicture(player: friends.me, friends: friends, size: 52, status: presence.visibility.status)
+                        .overlay(alignment: .bottomLeading) {
+                            Image(systemName: "pencil.circle.fill").font(.system(size: 17)).symbolRenderingMode(.palette)
+                                .foregroundStyle(.primary, ShellPalette.background)
                         }
-                        .buttonStyle(.borderless).accessibilityIdentifier("friends.rename")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(ShellStrings.text("Change avatar"))
+                .accessibilityIdentifier("friends.avatar")
+                .sheet(isPresented: $choosingAvatar) { AvatarChooserView(p2p: p2p) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Button { nameDraft = p2p.name; renaming = true } label: {
+                        HStack(spacing: 4) {
+                            Text(friends.me?.displayName ?? "").font(.headline).foregroundStyle(.primary)
+                            Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
+                    .buttonStyle(.borderless).accessibilityIdentifier("friends.rename")
                     if let code = friends.me?.friendCode {
                         Text(verbatim: "\(ShellStrings.text("Friend code")) \(code)").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                             .lineLimit(1).fixedSize(horizontal: true, vertical: false).textSelection(.enabled)
@@ -95,7 +121,7 @@ struct OnlineFriendsView: View {
                         .accessibilityIdentifier("friends.share")
                 }
             }
-            if friends.p2p.needsName || renaming { nameRow }
+            if renaming { nameRow }
             Picker(ShellStrings.text("What friends see"), selection: $presence.visibility) {
                 Text(ShellStrings.text("My game")).tag(NextendoPresenceFeed.Visibility.playing)
                 Text(ShellStrings.text("Online only")).tag(NextendoPresenceFeed.Visibility.online)
@@ -111,31 +137,24 @@ struct OnlineFriendsView: View {
     }
 
     private var nameRow: some View {
-        let p2p = friends.p2p
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let changed = !draft.isEmpty && draft != p2p.name
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                TextField(ShellStrings.text("Your name"), text: $nameDraft).submitLabel(.done).onSubmit(saveName)
-                    .accessibilityIdentifier("friends.name")
-                if p2p.needsName || changed {
-                    Button(changed ? ShellStrings.text("Save") : ShellStrings.text("Use this name"), action: saveName)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("friends.name.keep")
-                }
-            }
-            if p2p.needsName {
-                Text(ShellStrings.text("Friends see this name. Keep it or type your own.")).font(.footnote).foregroundStyle(.secondary)
+        return HStack {
+            TextField(ShellStrings.text("Your name"), text: $nameDraft).submitLabel(.done).onSubmit(saveName)
+                .accessibilityIdentifier("friends.name")
+            if changed {
+                Button(ShellStrings.text("Save"), action: saveName)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("friends.name.keep")
             }
         }
-        .onAppear { if nameDraft.isEmpty { nameDraft = p2p.name } }
     }
 
     private func saveName() {
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        friends.p2p.name = draft.isEmpty ? friends.p2p.suggestedName : draft
-        nameDraft = friends.p2p.name
         renaming = false
+        guard !draft.isEmpty, draft != p2p.name else { return }
+        Task { await p2p.setName(draft) }
     }
 
     private var visibilityNote: String {
@@ -191,8 +210,8 @@ struct OnlineFriendsView: View {
                     NextendoFriendDetail(friend: friend, friends: friends)
                 } label: {
                     FriendLine(player: friend, detail: friend.presence.text, friends: friends) {
-                        if let room = friend.presence.room, friends.p2p.room?.link != room {
-                            Button(ShellStrings.text("Join")) { Task { await OnlineLinks.join(room, friends: friends.p2p) } }
+                        if let room = friend.presence.room, p2p.room?.link != room {
+                            Button(ShellStrings.text("Join")) { Task { await OnlineLinks.join(room, friends: p2p) } }
                                 .buttonStyle(.borderless).accessibilityIdentifier("friends.join.\(friend.key.tag)")
                         }
                         if friend.favorite { Image(systemName: "star.fill").foregroundStyle(.secondary) }
@@ -235,8 +254,14 @@ struct NextendoFriendDetail: View {
                 ForEach(history) { PlayedLine(game: $0) }
             }
             Section {
-                Button(friend.favorite ? ShellStrings.text("Remove from favourites") : ShellStrings.text("Add to favourites")) {
-                    Task { await friends.setFavorite(!friend.favorite, for: friend) }
+                Button(current.favorite ? ShellStrings.text("Remove from favourites") : ShellStrings.text("Add to favourites")) {
+                    Task { await friends.setFavorite(!current.favorite, for: friend) }
+                }
+                if friend.key.p2p != nil {
+                    Button(current.muted ? ShellStrings.text("Unmute") : ShellStrings.text("Mute")) {
+                        Task { await friends.p2p.setMuted(!current.muted, for: friend) }
+                    }
+                    .accessibilityIdentifier("friends.mute")
                 }
                 Button(ShellStrings.text("Remove friend"), role: .destructive) { asking = .remove }
                 Button(ShellStrings.text("Block"), role: .destructive) { asking = .block }
@@ -256,6 +281,8 @@ struct NextendoFriendDetail: View {
             Button(ShellStrings.text("Cancel"), role: .cancel) {}
         }
     }
+
+    private var current: OnlinePlayer { friends.list.friends.first { $0.key == friend.key } ?? friend }
 
     private var question: String {
         let name = friend.displayName
@@ -305,7 +332,11 @@ struct FriendPicture: View {
     var body: some View {
         ZStack {
             Circle().fill(Color(profileHex: player?.color) ?? ShellPalette.muted.opacity(0.35))
-            Text((player?.displayName ?? "").prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold))
+            if let emoji = player?.avatarEmoji {
+                Text(emoji).font(.system(size: size * 0.6))
+            } else {
+                Text((player?.displayName ?? "").prefix(1).uppercased()).font(.system(size: size * 0.42, weight: .semibold))
+            }
             if let player {
                 AsyncImage(url: friends.avatarURL(player)) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
             }

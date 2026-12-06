@@ -32,7 +32,7 @@ Todos precisam do mesmo jogo, na mesma versão. A sala mostra quem está nela, e
 
 ## Amigos
 
-Adicione um amigo com o link de convite que ele mandar. Você vê quando seus amigos estão jogando e pode entrar na sala deles direto da lista. Sua identidade é uma chave criada no seu aparelho, então não há cadastro nenhum.
+Os amigos têm uma aba própria. Crie seu jogador ali com um clique, com um nome inventado e um animal que você pode trocar por uma foto, e depois adicione um amigo com o link de convite que ele mandar. Você vê quando seus amigos estão jogando e pode entrar na sala deles direto da lista. Seu jogador é uma chave criada no seu aparelho, então não há cadastro nenhum. Vincule seus outros aparelhos com um código curto e guarde a chave de recuperação que aparece só uma vez, para o caso de perder todos os aparelhos.
 
 ## Jogos com servidores online
 

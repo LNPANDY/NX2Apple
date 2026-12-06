@@ -32,7 +32,7 @@ Todos necesitan el mismo juego en la misma versión. La sala muestra quién est�
 
 ## Amigos
 
-Añade a un amigo con el enlace de invitación que te mande. Ves cuándo están jugando tus amigos y puedes unirte a su sala directamente desde la lista. Tu identidad es una clave creada en tu dispositivo, así que no hay nada en lo que registrarse.
+Los amigos tienen su propia pestaña. Crea ahí tu jugador con un clic, con un nombre inventado y un animal que puedes cambiar por una foto, y luego añade a un amigo con el enlace de invitación que te mande. Ves cuándo están jugando tus amigos y puedes unirte a su sala directamente desde la lista. Tu jugador es una clave creada en tu dispositivo, así que no hay nada en lo que registrarse. Vincula tus otros dispositivos con un código corto y guarda la clave de recuperación que se te muestra una sola vez, por si pierdes todos los dispositivos.
 
 ## Juegos con servidores en línea
 

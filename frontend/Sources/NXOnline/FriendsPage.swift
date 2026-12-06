@@ -5,9 +5,10 @@ import NXLauncher
 import NXModel
 import NextendoKit
 
-package struct FriendsSheet: View {
+package struct FriendsPage: View {
     @ObservedObject private var friends: OnlineFriends
     @ObservedObject private var presence: NextendoPresenceFeed
+    @ObservedObject private var p2p: P2PFriends
     @EnvironmentObject private var loc: Localizer
     @State private var code = ""
     @State private var copied = false
@@ -15,34 +16,45 @@ package struct FriendsSheet: View {
     @State private var renaming = false
     @State private var open: PlayerKey?
     @State private var asking: Question?
-    @State private var forgetting = false
-    private let close: () -> Void
+    @State private var choosingAvatar = false
+    private let games: [OnlineGame]
+    private let session: NextendoSession
 
     struct Question: Equatable {
         var action: NextendoFriendAction
         var key: PlayerKey
     }
 
-    package init(friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared, close: @escaping () -> Void) {
+    package init(games: [OnlineGame], friends: OnlineFriends = .shared, presence: NextendoPresenceFeed = .shared, session: NextendoSession = .shared) {
         self.friends = friends
         self.presence = presence
-        self.close = close
+        p2p = friends.p2p
+        self.games = games
+        self.session = session
     }
 
     package var body: some View {
-        DSScrollingSheet(width: 640, height: 720, title: loc.t("nextendo.friends.title")) {
-            profile
-            addFriend
-            if !friends.list.requests.isEmpty { requests }
-            if !friends.list.sent.isEmpty { sent }
-            friendList
-            if !friends.played.isEmpty { recentlyPlayed }
-            if !friends.blocked.isEmpty { blocked }
-            identity
-        } leading: {
-            if friends.loading { ProgressView().controlSize(.small) }
-        } buttons: {
-            DSSheetPrimaryButton(loc.t("nextendo.friends.done"), action: close)
+        LauncherPageScroll(memoryKey: "friends", header: { EmptyView() }) {
+            HStack(alignment: .firstTextBaseline) {
+                CardPageHeading(loc.t("nextendo.friends.title"), note: loc.t("friends.note"))
+                Spacer(minLength: DS.Space.s)
+                if friends.loading { ProgressView().controlSize(.small) }
+            }
+            if p2p.ready {
+                if let phrase = p2p.recoveryPhrase { RecoveryPhraseCard(p2p: p2p, phrase: phrase) }
+                profile
+                addFriend
+                if !friends.list.requests.isEmpty { requests }
+                if !friends.list.sent.isEmpty { sent }
+                friendList
+                if !friends.played.isEmpty { recentlyPlayed }
+                if !friends.blocked.isEmpty { blocked }
+                NextendoCard(games: games, session: session, friends: friends)
+                ThisDeviceCard(p2p: p2p)
+            } else {
+                PlayerSetupCard(p2p: p2p)
+                NextendoCard(games: games, session: session, friends: friends)
+            }
         }
         .task {
             while !Task.isCancelled {
@@ -55,12 +67,24 @@ package struct FriendsSheet: View {
     private var profile: some View {
         CardGroup("") {
             HStack(spacing: DS.Space.s) {
-                FriendAvatar(url: friends.me.flatMap(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
-                             status: presence.visibility.status, size: 48)
-                    .padding(.leading, DS.Space.m)
+                Button { choosingAvatar.toggle() } label: {
+                    FriendAvatar(url: friends.me.flatMap(friends.avatarURL), name: friends.me?.displayName ?? "", color: friends.me?.color,
+                                 emoji: friends.me?.avatarEmoji, status: presence.visibility.status, size: 48)
+                        .overlay(alignment: .bottomLeading) {
+                            Image(systemName: "pencil.circle.fill").font(.system(size: 15)).symbolRenderingMode(.palette)
+                                .foregroundStyle(DS.Color.textPrimary, DS.Color.surface)
+                        }
+                }
+                .buttonStyle(.plain).launcherHover()
+                .help(loc.t("friends.avatar.change")).accessibilityLabel(loc.t("friends.avatar.change"))
+                .padTarget("friends.avatar", scope: "main") { choosingAvatar.toggle() }
+                .popover(isPresented: $choosingAvatar, arrowEdge: .bottom) {
+                    AvatarChooser(p2p: friends.p2p) { choosingAvatar = false }.environmentObject(loc)
+                }
+                .padding(.leading, DS.Space.m)
                 if renaming {
                     HStack(spacing: DS.Space.s) {
-                        TextField(friends.p2p.suggestedName, text: $nameDraft).textFieldStyle(.roundedBorder).onSubmit(saveName)
+                        TextField(p2p.name, text: $nameDraft).textFieldStyle(.roundedBorder).onSubmit(saveName)
                             .onExitCommand { renaming = false }
                             .accessibilityLabel(loc.t("nextendo.friends.name"))
                         Button(loc.t("nextendo.friends.nameSave"), action: saveName)
@@ -70,16 +94,12 @@ package struct FriendsSheet: View {
                     .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
                 } else {
                     PlayerRow(name: friends.me?.displayName ?? "", detail: friends.me.map { "\(loc.t("nextendo.friends.code")) \($0.friendCode)" } ?? "",
-                              code: true, rename: friends.p2p.needsName ? nil : { nameDraft = friends.p2p.name; renaming = true }) {
+                              code: true, rename: { nameDraft = p2p.name; renaming = true }) {
                         Button(copied ? loc.t("nextendo.friends.copied") : loc.t("nextendo.friends.copy"), action: copyCode)
                             .disabled(friends.me == nil)
                             .padTarget("friends.copy", scope: "main", activate: copyCode)
                     }
                 }
-            }
-            if friends.p2p.needsName {
-                CardDivider()
-                nameRow
             }
             CardDivider()
             CardRow(loc.t("nextendo.friends.status"), detail: visibilityNote) {
@@ -96,29 +116,11 @@ package struct FriendsSheet: View {
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
 
-    private var nameRow: some View {
-        let p2p = friends.p2p
-        let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let changed = !draft.isEmpty && draft != p2p.name
-        return CardRow(loc.t("nextendo.friends.name"), detail: p2p.needsName ? loc.t("nextendo.friends.nameNote") : "") {
-            HStack(spacing: DS.Space.s) {
-                TextField(p2p.suggestedName, text: $nameDraft).textFieldStyle(.roundedBorder).frame(width: 200).onSubmit(saveName)
-                    .accessibilityLabel(loc.t("nextendo.friends.name"))
-                if p2p.needsName || changed {
-                    Button(changed ? loc.t("nextendo.friends.nameSave") : loc.t("nextendo.friends.nameKeep"), action: saveName)
-                        .padTarget("friends.name", scope: "main", activate: saveName)
-                        .launcherRowControls()
-                }
-            }
-        }
-        .onAppear { if nameDraft.isEmpty { nameDraft = p2p.name } }
-    }
-
     private func saveName() {
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        friends.p2p.name = draft.isEmpty ? friends.p2p.suggestedName : draft
-        nameDraft = friends.p2p.name
         renaming = false
+        guard !draft.isEmpty, draft != p2p.name else { return }
+        Task { await p2p.setName(draft) }
     }
 
     private var visibilityNote: String {
@@ -210,7 +212,6 @@ package struct FriendsSheet: View {
     private func join(_ room: String) {
         Task {
             await OnlineLinks.join(room, friends: friends.p2p)
-            if friends.p2p.room != nil { close() }
         }
     }
 
@@ -248,6 +249,11 @@ package struct FriendsSheet: View {
                         Button(friend.favorite ? loc.t("nextendo.friends.unfavorite") : loc.t("nextendo.friends.favorite")) {
                             Task { await friends.setFavorite(!friend.favorite, for: friend) }
                         }
+                        if friend.key.p2p != nil {
+                            Button(friend.muted ? loc.t("friends.unmute") : loc.t("friends.mute")) {
+                                Task { await p2p.setMuted(!friend.muted, for: friend) }
+                            }
+                        }
                         Spacer(minLength: DS.Space.s)
                         Button(loc.t("nextendo.friends.remove")) { asking = Question(action: .remove, key: friend.key) }
                         Button(loc.t("nextendo.friends.block")) { asking = Question(action: .block, key: friend.key) }
@@ -277,28 +283,6 @@ package struct FriendsSheet: View {
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
 
-    private var identity: some View {
-        CardGroup(loc.t("nextendo.friends.identity")) {
-            VStack(alignment: .leading, spacing: DS.Space.s) {
-                Text(loc.t("nextendo.friends.relayNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if forgetting {
-                    DSRowMessageView(.warning(loc.t("nextendo.friends.forgetAsk")))
-                    DSSheetConfirmButtons(cancelTitle: loc.t("nextendo.friends.cancel"), confirmTitle: loc.t("nextendo.friends.forget"),
-                                          role: .destructive, scope: "friends.forget", cancel: { forgetting = false },
-                                          confirm: { forgetting = false; Task { await friends.p2p.forget(); await friends.reload() } })
-                } else {
-                    HStack {
-                        Spacer(minLength: DS.Space.s)
-                        Button(loc.t("nextendo.friends.forget")) { forgetting = true }
-                            .buttonStyle(LauncherSecondaryButtonStyle())
-                    }
-                }
-            }
-            .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s)
-        }
-    }
-
     private func rows<Trailing: View>(_ players: [OnlinePlayer], detail: ((OnlinePlayer) -> String)? = nil,
                                       @ViewBuilder trailing: @escaping (OnlinePlayer) -> Trailing) -> some View {
         ForEach(Array(players.enumerated()), id: \.element.key) { index, player in
@@ -310,7 +294,7 @@ package struct FriendsSheet: View {
     private func row<Trailing: View>(_ player: OnlinePlayer, detail: String, code: Bool = false, open: Bool? = nil,
                                      @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
         HStack(spacing: 0) {
-            FriendAvatar(url: friends.avatarURL(player), name: player.displayName, color: player.color, status: player.presence.status)
+            FriendAvatar(player, friends: friends, status: player.presence.status)
                 .padding(.leading, DS.Space.m)
             PlayerRow(name: player.displayName, detail: detail, code: code, open: open, trailing: trailing)
         }

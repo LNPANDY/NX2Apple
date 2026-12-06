@@ -52,6 +52,11 @@ package struct PlayTogetherPanel: View {
             Text(loc.t("nextendo.rooms.title")).font(DS.Font.headline)
             if let room = p2p.room, room.titleID == titleID.uppercased() {
                 current(room)
+            } else if p2p.phase == .needsSetup {
+                Text(loc.t("rooms.needsPlayer")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(loc.t("friends.openTab")) { NotificationCenter.default.post(name: .openFriendsTab, object: nil) }
+                    .padTarget("rooms.friends", scope: "main") { NotificationCenter.default.post(name: .openFriendsTab, object: nil) }
             } else {
                 start
             }
@@ -61,6 +66,7 @@ package struct PlayTogetherPanel: View {
         }
         .padding(DS.Space.l)
         .frame(width: 360)
+        .task { await p2p.open() }
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
 
@@ -116,7 +122,10 @@ package struct PlayTogetherPanel: View {
             }
             ForEach(room.members) { member in
                 HStack(spacing: DS.Space.s) {
-                    FriendAvatar(url: nil, name: member.name, color: nil, status: member.connected ? .online : .offline, size: 28)
+                    let known = p2p.list.friends.first { $0.key.p2p == member.id } ?? (p2p.me?.key.p2p == member.id ? p2p.me : nil)
+                    FriendAvatar(url: p2p.picture(of: known?.avatar), name: member.name, color: AvatarAnimals.color(forKey: member.id),
+                                 emoji: known?.avatarEmoji ?? AvatarAnimals.emoji(AvatarAnimals.animal(forKey: member.id)),
+                                 status: member.connected ? .online : .offline, size: 28)
                     Text(member.name.isEmpty ? "…" : member.name).font(DS.Font.body).foregroundStyle(DS.Color.textPrimary).lineLimit(1)
                     if member.host {
                         Text(loc.t("nextendo.rooms.hostBadge")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)

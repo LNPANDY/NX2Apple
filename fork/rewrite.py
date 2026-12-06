@@ -393,7 +393,55 @@ def rules(fork):
         r('frontend/Sources/NX2Apple/SettingsPage.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
         r('frontend/Sources/NX2Apple/SettingsPage.swift', '        if let players { PlayersCard(players: players) }\n',
           '        if let players { PlayersCard(players: players) }\n'
-          '        NextendoCard(games: library.games.map { OnlineGame(titleID: $0.titleID, name: $0.displayName(loc.lang)) })\n'),
+          '        OnlineSettingsPointer()\n'),
+        # the Friends tab: Library | Builds | Friends in the top bar, the pending requests as a badge (NXOnline/FriendsPage.swift)
+        r('frontend/Sources/NX2Apple/LauncherPage.swift', '    case library, builds, settings\n', '    case library, builds, friends, settings\n'),
+        r('frontend/Sources/NX2Apple/LauncherPage.swift', '        case .builds: return "shippingbox"\n',
+          '        case .builds: return "shippingbox"\n        case .friends: return "person.2"\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift',
+          '        if compact { Image(systemName: destination.symbol).accessibilityLabel(loc.t("nav." + destination.rawValue)) }\n',
+          '        if compact {\n'
+          '            Image(systemName: destination.symbol).accessibilityLabel(loc.t("nav." + destination.rawValue))\n'
+          '                .overlay(alignment: .topTrailing) { if destination == .friends { FriendsTabBadge().offset(x: 9, y: -7) } }\n'
+          '        }\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '                Text(loc.t("nav." + destination.rawValue))\n            }\n',
+          '                Text(loc.t("nav." + destination.rawValue))\n'
+          '                if destination == .friends { FriendsTabBadge() }\n            }\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '            ForEach([LauncherPage.library, .builds], id: \\.self) { destination in\n',
+          '            ForEach([LauncherPage.library, .builds, .friends], id: \\.self) { destination in\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '        .background(TitlebarDoubleClick())   // an empty part of the bar acts as the title bar does\n',
+          '        .background(TitlebarDoubleClick())   // an empty part of the bar acts as the title bar does\n'
+          '        .onReceive(NotificationCenter.default.publisher(for: .openFriendsTab)) { _ in page = .friends }\n'),
+        r('frontend/Sources/NX2Apple/LauncherView.swift', 'import NXLauncher\n\nstruct LauncherView: View {', 'import NXLauncher\nimport NXOnline\n\nstruct LauncherView: View {'),
+        r('frontend/Sources/NX2Apple/LauncherView.swift',
+          '                    if !m.running && !completedActivityVisible { activityBar }\n                }\n            } else {\n',
+          '                    if !m.running && !completedActivityVisible { activityBar }\n                }\n'
+          '            } else if page == .friends {\n'
+          '                FriendsPage(games: library.games.map { OnlineGame(titleID: $0.titleID, name: $0.displayName(loc.lang)) })\n'
+          '                    .frame(maxWidth: .infinity, maxHeight: .infinity)\n'
+          '            } else {\n'),
+        # the iPhone shell: Friends beside Players in the library's top bar, a sheet as Settings' Players and Controllers are
+        r('frontend-ios/Sources/ShellUI/LibraryView.swift', '    @State var settingsOpenings = 0\n',
+          '    @State var settingsOpenings = 0\n    @State var friendsOpen = false\n'),
+        r('frontend-ios/Sources/ShellUI/LibraryView.swift', '            .toolbar { libraryToolbarItems }\n',
+          '            .toolbar { libraryToolbarItems }\n            .sheet(isPresented: $friendsOpen) { OnlineFriendsView() }\n'),
+        r('frontend-ios/Sources/ShellUI/LibraryView.swift',
+          '        if !games.isEmpty || players.count > 1 {\n            ToolbarItem(placement: .primaryAction) {\n                Menu {\n',
+          '        ToolbarItem(placement: .primaryAction) {\n'
+          '            Button { if !fromSystemEcho { friendsOpen = true } } label: { FriendsToolbarLabel() }\n'
+          '                .accessibilityIdentifier("friends.open")\n'
+          '                .shellTarget("lib.friends", radius: 22) { friendsOpen = true }\n'
+          '                .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.friends", action: { friendsOpen = true }))\n'
+          '                .disabled(menuPresented).accessibilityHidden(menuPresented)\n'
+          '        }\n'
+          '        ToolbarSpacer(.fixed, placement: .primaryAction)\n'
+          '        if !games.isEmpty || players.count > 1 {\n            ToolbarItem(placement: .primaryAction) {\n                Menu {\n'),
+        r('frontend/Tests/NX2AppleTests/LibraryRefreshTests.swift', '        for id in ["tab.library", "tab.builds", "top.rescan", "top.update", "top.settings"] {\n',
+          '        for id in ["tab.library", "tab.builds", "tab.friends", "top.rescan", "top.update", "top.settings"] {\n'),
+        r('frontend/Tests/NX2AppleTests/LibraryRefreshTests.swift', '        pad.show(default: "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.rescan")\n',
+          '        pad.show(default: "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "tab.friends")\n'
+          '        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.rescan")\n'),
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
         r('frontend/ARCHITECTURE.md', '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n',
           '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n'

@@ -32,7 +32,7 @@ Serve a tutti lo stesso gioco, nella stessa versione. La stanza mostra chi c’�
 
 ## Amici
 
-Aggiungi un amico con il link d’invito che ti manda. Vedi quando i tuoi amici giocano e puoi entrare nella loro stanza direttamente dall’elenco. La tua identità è una chiave creata sul tuo dispositivo, quindi non c’è niente a cui iscriversi.
+Gli amici hanno una scheda tutta loro. Crea lì il tuo giocatore con un clic, con un nome inventato e un animale che puoi cambiare con una foto, poi aggiungi un amico con il link d’invito che ti manda. Vedi quando i tuoi amici giocano e puoi entrare nella loro stanza direttamente dall’elenco. Il tuo giocatore è una chiave creata sul tuo dispositivo, quindi non c’è niente a cui iscriversi. Collega gli altri tuoi dispositivi con un codice breve e conserva la chiave di recupero che ti viene mostrata una sola volta, nel caso perdessi tutti i dispositivi.
 
 ## Giochi con server online
 

@@ -58,9 +58,11 @@ public struct OnlinePlayer: Identifiable, Equatable, Sendable {
     public var presence: OnlinePresence
     public var favorite: Bool
     public var since: Date?
+    public var avatar: OnlineAvatar?
+    public var muted = false
 
     public init(key: PlayerKey, username: String, name: String = "", friendCode: String = "", color: String? = nil,
-                presence: OnlinePresence = .offline, favorite: Bool = false, since: Date? = nil) {
+                presence: OnlinePresence = .offline, favorite: Bool = false, since: Date? = nil, avatar: OnlineAvatar? = nil) {
         self.key = key
         self.username = username
         self.name = name
@@ -69,6 +71,7 @@ public struct OnlinePlayer: Identifiable, Equatable, Sendable {
         self.presence = presence
         self.favorite = favorite
         self.since = since
+        self.avatar = avatar
     }
 
     public var id: PlayerKey { key }
