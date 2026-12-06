@@ -63,4 +63,50 @@ final class PersonalDefaultsApplyTests: IsolatedDefaultsTestCase {
         fresh = try JSONDecoder().decode(LibraryGame.self, from: data)
         XCTAssertFalse(fresh.defaultsApplied)
     }
+
+    func testPersonalLanguageAppliesToNxkitLanguageRow() {
+        let nxkitLang = LaunchSetting(
+            env: "NXKIT_LANGUAGE", kind: "choice", label: "Game language", note: "", def: "", section: "Game",
+            options: [["", "Same as the Mac"], ["en-US", "English (US)"], ["zh-Hans", "简体中文"], ["de", "Deutsch"]],
+            min: nil, max: nil, step: nil, on: nil, off: nil
+        )
+        let store = SavedChoices(domain: bundleID)
+        XCTAssertEqual(store.applyPersonal(PersonalDefaults(values: ["DM_LANG": "zh-Hans"]), to: [nxkitLang]), ["NXKIT_LANGUAGE"])
+        XCTAssertEqual(store.raw("NXKIT_LANGUAGE") as? String, "zh-Hans")
+        // Explicit choice is never overwritten
+        XCTAssertEqual(store.applyPersonal(PersonalDefaults(values: ["DM_LANG": "de"]), to: [nxkitLang]), [])
+        XCTAssertEqual(store.raw("NXKIT_LANGUAGE") as? String, "zh-Hans")
+    }
+
+    func testPersonalLanguageWritesAppleLanguagesForMacNativeGamesWithoutOverwriting() throws {
+        let app = temporary.appendingPathComponent("Odyssey [MacNativeGames].app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let info: [String: Any] = [
+            "CFBundleIdentifier": bundleID,
+            "DMUpstream": EngineUpstreamKind.macNativeGames.rawValue
+        ]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: app.appendingPathComponent("Contents/Info.plist"))
+
+        let library = GameLibrary(file: temporary.appendingPathComponent("library-mng.json"))
+        let missingApp = temporary.appendingPathComponent("Missing [MacNativeGames].app").path
+        library.games = [
+            LibraryGame(titleID: "0100000000010000", name: "Super Mario Odyssey", appPath: app.path),
+            LibraryGame(titleID: "0100000000010001", name: "Unbuilt MNG", appPath: missingApp)
+        ]
+
+        func perAppLanguages() -> [String]? {
+            CFPreferencesCopyValue("AppleLanguages" as CFString, bundleID as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
+        }
+        library.applyPersonalDefaults(PersonalDefaults(values: ["DM_LANG": "zh-Hans"]))
+        XCTAssertTrue(library.games[0].defaultsApplied)
+        XCTAssertFalse(library.games[1].defaultsApplied, "unbuilt MacNativeGames path waits until the bundle exists")
+        XCTAssertEqual(perAppLanguages(), ["zh-Hans"])
+        XCTAssertEqual(CFPreferencesCopyAppValue("AppleLanguages" as CFString, bundleID as CFString) as? [String], ["zh-Hans"])
+
+        // Existing AppleLanguages is never overwritten on a second pass
+        let store = SavedChoices(domain: bundleID)
+        XCTAssertFalse(store.applyPersonalAppleLanguage(PersonalDefaults(values: ["DM_LANG": "ja"])))
+        XCTAssertEqual(perAppLanguages(), ["zh-Hans"])
+    }
 }
