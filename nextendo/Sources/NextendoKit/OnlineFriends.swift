@@ -61,7 +61,7 @@ public final class OnlineFriends: ObservableObject {
 
     public func sendRequest(_ address: String) async -> Bool {
         guard live else { return false }
-        if invitePlayer(link: address) != nil || !nextendo.session.signedIn {
+        if readInvite(link: address) != nil || !nextendo.session.signedIn {
             return await p2p.sendRequest(invite: address)
         }
         return await nextendo.sendRequest(friendCode: address)
