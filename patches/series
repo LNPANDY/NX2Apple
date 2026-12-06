@@ -45,3 +45,5 @@
 0087-ios-localize-in-game-screenshot-toast-messages-v.patch
 0088-build-seed-preserve-dlc-aoc-and-harden-shader-ma.patch
 0089-host-ssl-allow-7-bit-api-version-tag-in-sslversi.patch
+0090-host-audio-re-signal-audioout-release-event-whil.patch
+0091-host-uemalloc-keep-a-dedicated-delayed-free-ring.patch
