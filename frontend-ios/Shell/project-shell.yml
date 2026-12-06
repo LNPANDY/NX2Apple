@@ -95,7 +95,7 @@ targets:
       ENABLE_BITCODE: NO
       STRIP_BITCODE_FROM_COPIED_FILES: NO   # the embed phase would run bitcode_strip on every Mach-O file in a framework, the pipeline archive's GPU binaries (pso/*.mtl4a) too, and fail
       GCC_C_LANGUAGE_STANDARD: gnu11
-      OTHER_CFLAGS: $(inherited) -mcpu=apple-a18   # the host assembly's LSE atomics, as in project.yml
+      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1   # the oldest chip the shell runs on (an M1 iPad): it has the LSE atomics the host assembly uses, which the default baseline does not accept. Not newer: dav1d turns on every feature the target promises, and the A18 target (its I8MM) stopped an M1 iPad with SIGILL in the AV1 decoder
       LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks
       CLANG_ENABLE_OBJC_ARC: YES
       CLANG_ENABLE_MODULES: YES
