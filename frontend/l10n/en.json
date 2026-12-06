@@ -1566,6 +1566,7 @@
   "ios.host.valueFromSettings": "%@ (from Settings)",
   "ios.host.wrongValueAt": "%@ has a wrong or missing value at \"%@\".",
   "ios.setting.DM_FRAMEGEN.note": "Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.",
+  "ios.setting.DM_KBD_PLAYER.note": "Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).",
   "ios.setting.DM_PSO_MTL4.note": "Keeps a pipeline archive; uses more memory.",
   "ios.setting.DM_VIEWPORT_X.note": "Negative moves left; positive moves right.",
   "ios.setting.DM_VIEWPORT_Y.note": "Negative moves up; positive moves down.",

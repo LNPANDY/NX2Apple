@@ -1567,6 +1567,7 @@
   "ios.host.valueFromSettings": "%@ (från Inställningar)",
   "ios.host.wrongValueAt": "%@ har ett felaktigt eller saknat värde vid ”%@”.",
   "ios.setting.DM_FRAMEGEN.note": "Visar 60 bildrutor per sekund medan spelet ritar 30 genom att skapa en bildruta mellan varje par. Mindre belastning och värme än riktiga 60 fps, med mer inmatningsfördröjning, och snabba rörelser kan suddas ut.",
+  "ios.setting.DM_KBD_PLAYER.note": "Delat: Alla tangentbord och den första handkontrollen spelar som en spelare. Separat: Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Per tangentbord: Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller. Per tangentbord kräver Inmatningsövervakning i macOS (tillämpas när appen startas om och använder Separat tills behörighet ges).",
   "ios.setting.DM_PSO_MTL4.note": "Behåller ett pipelinearkiv och använder mer minne.",
   "ios.setting.DM_VIEWPORT_X.note": "Negativa värden flyttar åt vänster, positiva åt höger.",
   "ios.setting.DM_VIEWPORT_Y.note": "Negativa värden flyttar uppåt, positiva nedåt.",

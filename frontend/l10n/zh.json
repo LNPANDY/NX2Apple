@@ -1567,6 +1567,7 @@
   "ios.host.valueFromSettings": "%@（来自设置）",
   "ios.host.wrongValueAt": "%@ 的 \"%@\" 值错误或缺失。",
   "ios.setting.DM_FRAMEGEN.note": "在游戏以 30 帧绘制时通过在每两帧之间合成一帧来输出每秒 60 帧。比原生 60 帧更省负载和发热，输入延迟高于原生 60 帧，快速运动时可能出现拖影。",
+  "ios.setting.DM_KBD_PLAYER.note": "合用：所有键盘和第一只手柄共用一个席位。独立：所有键盘共占一个独立席位，按下映射按键时加入。多键盘：每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。多键盘需要 macOS「输入监控」权限（授权后重启游戏生效，生效前按「独立」运行）。",
   "ios.setting.DM_PSO_MTL4.note": "保留管线存档，占用更多内存。",
   "ios.setting.DM_VIEWPORT_X.note": "负值向左移动，正值向右移动。",
   "ios.setting.DM_VIEWPORT_Y.note": "负值向上移动，正值向下移动。",

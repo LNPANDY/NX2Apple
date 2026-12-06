@@ -16,7 +16,7 @@ Issue: LNPANDY/NX2Apple#861
  3 files changed, 16 insertions(+), 5 deletions(-)
 
 diff --git a/dm/gfx/tests/test_dmsh_pairs.py b/dm/gfx/tests/test_dmsh_pairs.py
-index 0e6d15c1..223626c9 100644
+index 0e6d15c1..55d6be87 100644
 --- a/dm/gfx/tests/test_dmsh_pairs.py
 +++ b/dm/gfx/tests/test_dmsh_pairs.py
 @@ -15,14 +15,16 @@ import unittest
@@ -33,7 +33,7 @@ index 0e6d15c1..223626c9 100644
  def builder():
      # Use production functions without the CLI's translator/profile initialization.
 -    names = {'load_pairs', 'partner_inputs', 'vs_pad', 'shader_key', 'pair_keyed'}
-+    names = {'load_pairs', 'partner_inputs', 'vs_pad', 'shader_key', 'pair_keyed', 'output', 'label_dir'}
++    names = {'load_pairs', 'partner_inputs', 'vs_pad', 'shader_key', 'pair_keyed', 'output', 'label_dir', 'stage_dir'}
      tree = ast.parse((TOOLS / 'dmsh_build.py').read_text())
      import dmsh_entry
      ns = dict(collections=collections, os=os, re=re, sys=sys, hashlib=hashlib, vs_depth=dmsh_entry.vs_depth)
@@ -46,7 +46,7 @@ index 0e6d15c1..223626c9 100644
 +        self.addCleanup(self.store.close)
          self.ns.update(out=str(self.root), PAIRS=self.ns['load_pairs'](self.g, self.package),
 -                       output=lambda target, name: (self.root / name).read_bytes() if (self.root / name).is_file() else None)
-+                       STORE=self.store, STAGE='stage/test', want=set())
++                       STORE=self.store, STAGE='stage/test', STAGE_DIR={}, want=set())
          for key, loc in [('f0', 0), ('f1', 1), ('f6', 6)]:
              src = pixel(loc)
              if not loc: src = src.replace('    float4 missing [[user(locn0)]];\n', '').replace('in.v0 + in.missing', 'in.v0')

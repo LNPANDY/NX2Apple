@@ -19,7 +19,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4311 +++++++++++++++++
- dm/tools/build_seed_hooks.py                  | 1145 +++++
+ dm/tools/build_seed_hooks.py                  | 1149 +++++
  dm/tools/romfs.py                             |   45 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
@@ -31,8 +31,8 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_build_seed_zstd.py        | 1155 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
- scripts/build_ipa_from_nsp.py                 |  189 +-
- 16 files changed, 9646 insertions(+), 76 deletions(-)
+ scripts/build_ipa_from_nsp.py                 |  191 +-
+ 16 files changed, 9651 insertions(+), 77 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
@@ -4486,10 +4486,10 @@ index 00000000..68e9a477
 +    sys.exit(main())
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
 new file mode 100644
-index 00000000..78c06cfa
+index 00000000..cfcb8c83
 --- /dev/null
 +++ b/dm/tools/build_seed_hooks.py
-@@ -0,0 +1,1145 @@
+@@ -0,0 +1,1149 @@
 +"""Decoupled --from-seed helpers and build pipeline hooks for scripts/build_ipa_from_nsp.py.
 +
 +All references to symbols on build_ipa_from_nsp go through late-bound `_nsp.<attr>`
@@ -5316,10 +5316,12 @@ index 00000000..78c06cfa
 +            check_seen(g, mac)
 +        elif not g.table('shader_seen.tsv').is_file():
 +            raise _nsp.BuildError(f'--seen-shaders: game profile {g.id} has no list of the shaders its playtests used ({g.table("shader_seen.tsv")}): build the whole map, without this option')
-+    out_ipa = Path(os.path.expanduser(args.out or _nsp.OUT_IPA)).resolve() if (args.out or _nsp.OUT_IPA) else work.parent / g.get('ipa')
-+    if shadowed and not (args.out or _nsp.OUT_IPA):
++    out_file, out_dir = _nsp.out_target(args)
++    out_home = out_dir or work.parent
++    out_ipa = out_file or out_home / g.get('ipa')
++    if shadowed and not out_file:
 +        out_ipa = out_ipa.with_name(out_ipa.stem + '-provisional.ipa')
-+    if mac_pack and (args.out or _nsp.OUT_IPA) and out_ipa.suffix != '.app':
++    if mac_pack and out_file and out_ipa.suffix != '.app':
 +        raise _nsp.BuildError(f'the Mac app (-o / OUT_IPA) must end in .app: {out_ipa}')
 +    project = work / 'xcode/DmIOS.xcodeproj'
 +    workspace = Path(os.path.expanduser(args.xcode_workspace or _nsp.XCODE_WORKSPACE)).resolve() if (args.xcode_workspace or _nsp.XCODE_WORKSPACE) else nsp_dir.parent / 'NxNative.xcworkspace'
@@ -5336,8 +5338,8 @@ index 00000000..78c06cfa
 +    heapck = False
 +    _nsp.PROG.plan(3 - (mac and not mac_pack))
 +    app_name = args.app_name or _nsp.APP_NAME or nacp.name(base / 'control.nacp') or seed_meta.get('app_name') or g.get('name') or f'{app:016X}'
-+    if mac_pack and not (args.out or _nsp.OUT_IPA):
-+        out_ipa = work.parent / f'{_nsp.mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
++    if mac_pack and not out_file:
++        out_ipa = out_home / f'{_nsp.mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
 +    in_sub_prog = getattr(args, 'in_programs', None) is not None
 +    rejected_romfs = False
 +    existing_work_rom = game / 'RomFS.img'
@@ -5481,7 +5483,7 @@ index 00000000..78c06cfa
 +        'user_icon': user_icon, 'spare_icon': spare_icon, 'gamemod': gamemod, 'lang_in': lang_in,
 +        'want_lang': want_lang, 'env': env, 'py': py, 'app': app, 'fam': {}, 'g': g, 'reg': reg,
 +        'provisional': provisional, 'shadowed': shadowed, 'derived': derived, 'pkg_ver': pkg_ver,
-+        'versions': versions, 'work': work, 'out_ipa': out_ipa, 'project': project, 'workspace': workspace,
++        'versions': versions, 'work': work, 'out_ipa': out_ipa, 'out_file': out_file, 'out_home': out_home, 'project': project, 'workspace': workspace,
 +        'saved_signing': saved_signing, 'xlate': xlate, 'logs': logs, 'picks': picks, 'nup_label': '',
 +        'ex': ex, 'heapck': heapck, 'nx': None, 'dirs': dirs, 'sv': sv, 'game': game, 'src': src, 'gfx': gfx,
 +        'play': play, 'use_nvn_runtime': use_nvn_runtime, 'runtime_python': runtime_python, 'glslc': glslc,
@@ -5504,6 +5506,8 @@ index 00000000..78c06cfa
 +
 +_PIPELINE_OPTIONAL = {
 +    'xcode_projects': None,
++    'out_file': None,
++    'out_home': None,
 +    'seed_dir': None,
 +    'seed_meta': None,
 +    'seed_romfs_id': None,
@@ -9823,7 +9827,7 @@ index 6a5ad9af..d39edade 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 9bc2c76b..e0f32109 100755
+index 9bc2c76b..b6f15023 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -58,6 +58,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10129,14 +10133,14 @@ index 9bc2c76b..e0f32109 100755
 +    gamemod, lang_in, want_lang, env, py, app, fam, g, reg, provisional, shadowed, derived, pkg_ver, versions,
 +    work, out_ipa, project, workspace, saved_signing, xlate, logs, picks, nup_label, ex, heapck, nx, dirs, sv,
 +    game, src, gfx, play, use_nvn_runtime, runtime_python, glslc, vkcap, glcap, nvn_gl, uedec, aoc, dlc_roms,
-+    base, app_name, xcode_projects=None, seed_dir=None, seed_meta=(), seed_romfs_id=None, resplit_unkeyed_seed_pkg=False,
++    base, app_name, xcode_projects=None, out_file=None, out_home=None, seed_dir=None, seed_meta=(), seed_romfs_id=None, resplit_unkeyed_seed_pkg=False,
 +):
 +    gpu_opt = (args.gpu or PSO_GPUS).strip()
 +    default_gpu_opt = (getattr(args, 'default_gpu', None) or PSO_DEFAULT_GPU).strip()
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
-@@ -4965,8 +5019,10 @@ def _main(args, cleanup):
+@@ -4965,11 +5019,13 @@ def _main(args, cleanup):
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
      # the app version is the packed version's display version (app_display_version): never the base game's when an update is packed (#953)
@@ -10147,7 +10151,11 @@ index 9bc2c76b..e0f32109 100755
 +        app_version = app_display_version(g, game, base, False) or seed_meta.get('app_version') or nacp.bundle_version(g.builds().get(pkg_ver, {}).get('display', '')) or ''
      else:
          app_version = app_version_of(game, None if nup else base, g, pkg_ver, nup_label, nup_base=fam['base'] if nup else None)
-     if mac_pack and not out_file: out_ipa = out_home / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
+-    if mac_pack and not out_file: out_ipa = out_home / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
++    if mac_pack and not out_file: out_ipa = (out_home or work.parent) / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
+     kept = False
+     if mac_pack and getattr(args, 'in_programs', None) is None and not user_icon and not spare_icon and not any((d / 'icon.jpg').exists() for d in (game, base)) and out_ipa and Path(out_ipa).is_dir():
+         spare_icon = kept_icon(Path(out_ipa), work)
 @@ -4980,24 +5036,27 @@ def _main(args, cleanup):
          say_game(app, app_name, app_version or '1.0', bundle_id, None if prepare_xcode else out_ipa, icon, work if work_dir(args) is None else None)
      # the game language: Horizon gives the game one of the languages its control data lists (the packed version's, which an update may extend), so the one packed must be among them

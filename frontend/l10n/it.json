@@ -1567,6 +1567,7 @@
   "ios.host.valueFromSettings": "%@ (dalle Impostazioni)",
   "ios.host.wrongValueAt": "%@ ha un valore errato o mancante in “%@”.",
   "ios.setting.DM_FRAMEGEN.note": "Mostra 60 fotogrammi al secondo mentre il gioco ne disegna 30 sintetizzando un fotogramma intermedio tra ogni coppia. Meno carico e calore rispetto ai 60 fps reali, ma maggiore ritardo di input, e i movimenti rapidi possono lasciare scie.",
+  "ios.setting.DM_KBD_PLAYER.note": "Condivisa: Tutte le tastiere e il primo controller giocano come un solo giocatore. Separata: Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Per tastiera: Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller. Per tastiera richiede Monitoraggio input di macOS (applicato dopo il riavvio dell'app e usa Separata finché non viene concesso).",
   "ios.setting.DM_PSO_MTL4.note": "Conserva un archivio delle pipeline e usa più memoria.",
   "ios.setting.DM_VIEWPORT_X.note": "I valori negativi spostano a sinistra, i positivi a destra.",
   "ios.setting.DM_VIEWPORT_Y.note": "I valori negativi spostano in alto, i positivi in basso.",

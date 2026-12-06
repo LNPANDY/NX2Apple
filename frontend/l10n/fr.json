@@ -1567,6 +1567,7 @@
   "ios.host.valueFromSettings": "%@ (depuis les Réglages)",
   "ios.host.wrongValueAt": "%@ a une valeur erronée ou manquante à « %@ ».",
   "ios.setting.DM_FRAMEGEN.note": "Affiche 60 images par seconde pendant que le jeu en dessine 30 en synthétisant une image entre chaque paire. Moins de charge et de chaleur que du vrai 60 ips, mais plus de latence d'entrée, et les mouvements rapides peuvent baver.",
+  "ios.setting.DM_KBD_PLAYER.note": "Partagé : Tous les claviers et la première manette jouent comme un seul joueur. Séparé : Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Par clavier : Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes. Par clavier nécessite Surveillance de l'entrée sous macOS (appliqué au prochain lancement, le mode Séparé est utilisé jusque-là).",
   "ios.setting.DM_PSO_MTL4.note": "Conserve une archive de pipelines et utilise plus de mémoire.",
   "ios.setting.DM_VIEWPORT_X.note": "Les valeurs négatives déplacent vers la gauche, les positives vers la droite.",
   "ios.setting.DM_VIEWPORT_Y.note": "Les valeurs négatives déplacent vers le haut, les positives vers le bas.",

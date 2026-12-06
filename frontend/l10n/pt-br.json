@@ -1567,6 +1567,7 @@
   "ios.host.valueFromSettings": "%@ (dos Ajustes)",
   "ios.host.wrongValueAt": "%@ tem um valor errado ou ausente em “%@”.",
   "ios.setting.DM_FRAMEGEN.note": "Exibe 60 quadros por segundo enquanto o jogo desenha 30 sintetizando um quadro entre cada dois. Menos carga e aquecimento que 60 fps reais, com mais atraso de entrada, e movimentos rápidos podem borrar.",
+  "ios.setting.DM_KBD_PLAYER.note": "Compartilhado: Todos os teclados e o primeiro controle jogam como um só jogador. Separado: Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Por teclado: Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles. Por teclado requer Monitoramento de Entrada do macOS (aplicado após reiniciar o app e usa Separado até ser concedido).",
   "ios.setting.DM_PSO_MTL4.note": "Mantém um arquivo de pipelines. Usa mais memória.",
   "ios.setting.DM_VIEWPORT_X.note": "Valores negativos movem para a esquerda, positivos para a direita.",
   "ios.setting.DM_VIEWPORT_Y.note": "Valores negativos movem para cima, positivos para baixo.",

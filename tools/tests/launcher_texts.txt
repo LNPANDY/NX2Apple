@@ -73,6 +73,7 @@ Inward
 Italian
 Japanese
 Keeps a pipeline archive; uses more memory.
+Keyboard mode
 Korean
 LAN play
 Landscape
@@ -97,6 +98,8 @@ Negative moves up; positive moves down.
 No limit
 Off
 Original
+Pause when the game window loses focus
+Per keyboard
 Performance
 Performance HUD
 Picture shape
@@ -118,7 +121,10 @@ Rumble cutoff
 Rumble strength
 Russian
 Saves memory on devices without hardware BC textures, with slightly less precise HDR textures.
+Separate
 Shader prefetch
+Shared
+Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).
 Sharper ground and walls seen at an angle. 16x costs little on a Mac.
 Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.
 Simplified Chinese
@@ -130,6 +136,7 @@ Smooth
 Spanish
 Standard
 Startup shader limit
+Suspends the game, graphics, and audio until its window is active again.
 Switch 2 controllers
 TV resolution
 Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
