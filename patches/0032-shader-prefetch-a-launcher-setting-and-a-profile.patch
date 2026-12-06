@@ -54,8 +54,7 @@ Issue: LNPANDY/NX2Apple#665
  dm/ios/Sources/player_env.h              |  3 ++-
  dm/tools/docs_patches.py                 |  2 ++
  dm/tools/tests/test_launcher_settings.py | 10 +++++++++-
- docs/settings.md                         | 10 +++++++++-
- 9 files changed, 34 insertions(+), 3 deletions(-)
+ 8 files changed, 25 insertions(+), 2 deletions(-)
 
 diff --git a/dm/games/01005CA01580E000/game.tsv b/dm/games/01005CA01580E000/game.tsv
 index c8c221bc..40a50270 100644
@@ -186,31 +185,3 @@ index 762cb8ad..ff225b92 100644
      def test_hold_frames_takes_on_and_off(self):   # the host reads DM_FPS_HOLD as on / off (hle_nvn.c), not 1 / 0
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
-diff --git a/docs/settings.md b/docs/settings.md
-index 73e64bff..5f4a82a3 100644
---- a/docs/settings.md
-+++ b/docs/settings.md
-@@ -5,7 +5,7 @@ The screen before the game starts shows the settings the game supports. A settin
- - [Tested defaults](#tested-defaults)
- - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
- - [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
--- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
-+- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
- - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode), [Pause when the game window loses focus](#pause-when-the-game-window-loses-focus)
- - [In-game menu](#in-game-menu)
- - [TV](#tv)
-@@ -262,6 +262,14 @@ The app turns the game's graphics commands into Metal commands on a thread of it
- 
- - **When to change it:** leave it on unless a game misbehaves with it; turning it off is a diagnostic step.
- 
-+### Shader prefetch
-+
-+When the game makes a program, the app loads its shader libraries in the background instead of waiting for the first draw that needs them, so a new scene's first frames do not stall while each library is opened (in Donkey Kong Bananza a level's first frames loaded three to seven libraries on the submitting thread, 20-90 ms each with the drive idle). It is on by default.
-+
-+- **Cost:** every library of the program is opened whether a draw uses it or not. A game whose shader tree is very large fills the phone's limit on open mappings this way, and iOS ends the app after a few minutes (Persona 5 Royal: 24,826 pipelines, about ten minutes, the crash report says `vnode-limit`).
-+- **When to change it:** off for a game that iOS ends after a few minutes of play. Each library is then loaded at its first draw, which costs a short stall there instead.
-+- **Tests:** off, Persona 5 Royal held 30 fps for 34 minutes on an iPhone 17 Pro (61,200 frames, no crash, 1,773 MiB), against 5 minutes 33 seconds with it on.
-+
- ### Hold frames when late
- 
- For games whose frame rate the app controls ([Frame rate](#frame-rate)). With 60 fps chosen, each frame is meant to stay on screen for one refresh. When a frame comes late, the app can either slow the game down to 30 fps for a while, or keep 60 and show late frames as they come.

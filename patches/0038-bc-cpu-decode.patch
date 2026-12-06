@@ -31,8 +31,7 @@ Issue: none
  dm/tools/docs_patches.py                 |    2 +
  dm/tools/tests/test_launcher_settings.py |    8 +
  docs/reference/rendering.md              |    9 +
- docs/settings.md                         |    9 +-
- 22 files changed, 2280 insertions(+), 55 deletions(-)
+ 21 files changed, 2272 insertions(+), 54 deletions(-)
  create mode 100644 dm/gfx/tests/t_bc_cpu.m
  create mode 100644 dm/gfx/tex/nvn_bcdec.c
  create mode 100644 dm/gfx/tex/nvn_bcdec.h
@@ -2720,30 +2719,3 @@ index 09518479..5d93f7d2 100644
 +- **Checked:** `make -C dm/gfx/tests GAME=010015100B514000 check_t_bc_cpu` forces the decoded path on a Mac GPU through the production implementation. It checks pooled uploads and reuploads, partial blocks, three mip levels, two array layers, both direct-upload settings, all sixteen BC format views, attachments and clears. Before the fix the upload and sampled-view cases abort under Metal validation. Historical iPhone 13 Pro Max / A15 evidence on iOS 27.0.1 shows Wonder 1.0.0 character selection before and after the equivalent fix. The current engine revision has not been installed on that phone.
 +- **Limits:** this does not implement raw compressed-block views, GPU BC block encoding, or decoded-to-compressed readback. It keeps the existing compatibility opt-in and does not change the supported-device check.
 +- **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md).
-diff --git a/docs/settings.md b/docs/settings.md
-index f0a18d8c..fce4c75c 100644
---- a/docs/settings.md
-+++ b/docs/settings.md
-@@ -5,7 +5,7 @@ The screen before the game starts shows the settings the game supports. A settin
- - [Tested defaults](#tested-defaults)
- - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
- - [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
--- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
-+- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Downsample HDR textures](#downsample-hdr-textures), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
- - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode), [Pause when the game window loses focus](#pause-when-the-game-window-loses-focus)
- - [In-game menu](#in-game-menu)
- - [TV](#tv)
-@@ -270,6 +270,13 @@ When the game makes a program, the app loads its shader libraries in the backgro
- - **When to change it:** off for a game that iOS ends after a few minutes of play. Each library is then loaded at its first draw, which costs a short stall there instead.
- - **Tests:** off, Persona 5 Royal held 30 fps for 34 minutes on an iPhone 17 Pro (61,200 frames, no crash, 1,773 MiB), against 5 minutes 33 seconds with it on.
- 
-+### Downsample HDR textures
-+
-+On an iPhone or iPad whose GPU does not read block-compressed (BC) textures itself (before the A17 Pro and the M1), a game whose profile decodes BC textures on the CPU (`tex_bc_cpu`) expands each BC6H HDR texture into 16-bit floats, 8 bytes a pixel. A scene with many of them can pass the memory the system allows and end the app. This setting decodes them into the shared-exponent format RGB9E5 instead, 4 bytes a pixel, half the memory. It is off by default and the row is only shown for such games on such devices.
-+
-+- **Cost:** negative values (signed BC6H) become 0 and each colour keeps 9 bits of mantissa, so HDR gradients can show slight banding.
-+- **When to change it:** turn it on only for a game that the system ends for lack of memory in scenes with many HDR textures.
-+
- ### Hold frames when late
- 
- For games whose frame rate the app controls ([Frame rate](#frame-rate)). With 60 fps chosen, each frame is meant to stay on screen for one refresh. When a frame comes late, the app can either slow the game down to 30 fps for a while, or keep 60 and show late frames as they come.

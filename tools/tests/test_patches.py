@@ -192,6 +192,41 @@ class EnvSwitchesMerge(unittest.TestCase):
         ])
 
 
+class SettingsDocMerge(unittest.TestCase):
+    def test_generated_includes_settings_doc(self):
+        self.assertIn('docs/settings.md', {o for o, _ in P.GENERATED})
+
+    def test_merge_appends_fork_settings_idempotently(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='test-settings-merge-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        root = self.tmp / 'repo'
+        eng = self.tmp / 'engine'
+        (root / 'patches').mkdir(parents=True)
+        (eng / 'docs').mkdir(parents=True)
+        (eng / 'docs/settings.md').write_text('# Settings\n\nUpstream body.\n', encoding='utf-8')
+        (root / 'patches/fork_settings.md').write_text('## NX2Apple Fork Settings\n\n### Shader prefetch\n\nDetails.\n', encoding='utf-8')
+
+        P.merge_settings_doc(root, eng)
+        first = (eng / 'docs/settings.md').read_text(encoding='utf-8')
+        self.assertIn('Upstream body.', first)
+        self.assertIn('## NX2Apple Fork Settings', first)
+        self.assertIn('### Shader prefetch', first)
+        self.assertEqual(first.count(P.FORK_SETTINGS_BEGIN), 1)
+        self.assertEqual(first.count(P.FORK_SETTINGS_END), 1)
+
+        P.merge_settings_doc(root, eng)
+        second = (eng / 'docs/settings.md').read_text(encoding='utf-8')
+        self.assertEqual(first, second)
+
+        (root / 'patches/fork_settings.md').write_text('## NX2Apple Fork Settings\n\n### Mix with other audio\n\nUpdated.\n', encoding='utf-8')
+        P.merge_settings_doc(root, eng)
+        third = (eng / 'docs/settings.md').read_text(encoding='utf-8')
+        self.assertNotIn('### Shader prefetch', third)
+        self.assertIn('### Mix with other audio', third)
+        self.assertEqual(third.count(P.FORK_SETTINGS_BEGIN), 1)
+        self.assertEqual(third.count(P.FORK_SETTINGS_END), 1)
+
+
 class HostTestRules(unittest.TestCase):
     def test_sdk16_tests_keep_runtime_profile_linkage_after_refresh(self):
         r = subprocess.run(
