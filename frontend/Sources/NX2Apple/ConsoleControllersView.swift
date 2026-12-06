@@ -53,6 +53,7 @@ import NXLauncher
     func setMenuSwapAB(_ on: Bool) { base.setMenuSwapAB(on) }
     func finishMapping(save: Bool) { base.finishMapping(save: save) }
     func setPadMerge(_ enabled: Bool) { base.setPadMerge(enabled) }
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode) { base.setKeyboardPlayerMode(mode) }
     func dismissToast() { base.dismissToast() }
     func back() { base.back() }
     func exitToDesktop() { base.exitToDesktop() }
@@ -342,6 +343,28 @@ struct ConsoleToastView: View {
                     Toggle(t("console.mergeAll"), isOn: Binding(get: { state.padMerge }, set: { _ in driver.setPadMerge(!state.padMerge) }))
                         .labelsHidden().toggleStyle(LauncherSwitchStyle())
                         .padTarget("console.controller.merge", scope: scope, activate: { driver.setPadMerge(!state.padMerge) })
+                }
+                DSRowDivider()
+                DSRow(t("controls.kbdMode"),
+                      detail: state.padMerge ? t("controls.kbdMode.mergeOverride") : t(state.keyboardPlayerMode.noteKey)) {
+                    LauncherSegmented(
+                        options: KeyboardPlayerMode.allCases.map { ($0.rawValue, t($0.labelKey)) },
+                        selection: state.keyboardPlayerMode.rawValue
+                    ) { raw in
+                        driver.setKeyboardPlayerMode(KeyboardPlayerMode.from(stored: raw))
+                    }
+                    .compactFrame(minWidth: DS.Control.columnWidth)
+                    .disabled(state.padMerge)
+                    .accessibilityLabel(t("controls.kbdMode"))
+                    .padTarget("console.controller.kbdMode", scope: scope, enabled: !state.padMerge, activate: {
+                        let all = KeyboardPlayerMode.allCases
+                        let at = all.firstIndex(of: state.keyboardPlayerMode) ?? 0
+                        driver.setKeyboardPlayerMode(all[(at + 1) % all.count])
+                    }, adjust: { by in
+                        let all = KeyboardPlayerMode.allCases
+                        let at = all.firstIndex(of: state.keyboardPlayerMode) ?? 0
+                        driver.setKeyboardPlayerMode(all[(at + by + all.count) % all.count])
+                    })
                 }
             }
         } leading: {

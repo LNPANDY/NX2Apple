@@ -141,11 +141,11 @@ for your own games.
 **On the Mac**, a finished game appears in the library with its key art. **Play** starts it.
 **Launch options** (per game, kept across rebuilds) set the frame rate, console mode (docked or
 handheld), render scale and upscaling, game language, controls and more. What each does is in
-[docs/settings.md](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/settings.md). A controller drives the launcher as well as the games.
+[docs/settings.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/settings.md). A controller drives the launcher as well as the games.
 
 **On the iPhone**, the app shows the same settings before the game starts, tap **Play**. Touch
 controls come in a 2D and a 3D layout (tap the button at the top centre), and a connected controller
-(Xbox, PlayStation, Switch Pro, MFi) replaces them. [docs/playing.md](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/playing.md) covers touch,
+(Xbox, PlayStation, Switch Pro, MFi) replaces them. [docs/playing.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/playing.md) covers touch,
 rumble and motion. Short stutters the first time a scene appears are normal: the app compiles
 graphics for it once and remembers them. The game's data (`romfs.img`) can live on an external drive
 that the Files app picks.
@@ -215,7 +215,7 @@ Weave has been verified at 60 fps on iPhone. [GAMES.md](GAMES.md#switch-2-games)
 ## Limitations
 
 - **Only the games with a profile.** A title outside the list needs bring-up work of its own. The
-  place to start is [docs/agents](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/agents/README.md), upstream's guide for another Switch title.
+  place to start is [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md), upstream's guide for another Switch title.
 - **Big games on an iPhone hit a memory limit.** Without the Increased Memory Limit entitlement iOS
   gives the app about 3.4 GB, which is not enough for Tears of the Kingdom. The app requests it, and
   AltStore Classic 2.2+, Impactor and Xcode with a Personal Team keep it. SideStore with a free Apple
@@ -239,7 +239,7 @@ Weave has been verified at 60 fps on iPhone. [GAMES.md](GAMES.md#switch-2-games)
   [patches/README.md](patches/README.md) explains it, and `python3 tools/engine.py status` lists what
   is carried. A daily job moves the pin and opens a pull request, or an issue naming the patch that no
   longer fits. The links to the engine's documents in this README point at nxnative at the pinned commit.
-- **Another Switch game:** [docs/agents](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/agents/README.md) (extraction, binary survey, bring-up).
+- **Another Switch game:** [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md) (extraction, binary survey, bring-up).
 - **Release history:** [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
@@ -271,7 +271,7 @@ All of the engine work is other people's. This repository adds the launcher and 
 - **yuzu**, **deko3d**, **libvpx**, **stb_vorbis**, **libdeflate** — see upstream's acknowledgement
   list for what each contributes.
 
-`dm/third_party` ships other projects with their licenses ([list](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/third_party/README.md)).
+`dm/third_party` ships other projects with their licenses ([list](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/third_party/README.md)).
 
 ## Legal
 

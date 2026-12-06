@@ -19,7 +19,7 @@ Issue: none
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 1b9ed02..af38d1d 100644
+index 1b9ed02d..af38d1d0 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -54,6 +54,25 @@ void dm_menu_scan_reset(void);
@@ -49,7 +49,7 @@ index 1b9ed02..af38d1d 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 6261fff..10274c8 100644
+index 6261fff8..10274c83 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -98,7 +98,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
@@ -290,7 +290,7 @@ index 6261fff..10274c8 100644
      let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
      let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index ae2ae82..64738a7 100644
+index ae2ae829..64738a78 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -12,6 +12,7 @@
@@ -893,7 +893,7 @@ index ae2ae82..64738a7 100644
 +    else dispatch_async(dispatch_get_main_queue(), cleanup);
  }
 diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
-index fe871b4..2f1e5f0 100644
+index fe871b4a..2f1e5f0e 100644
 --- a/dm/ios/framework/ShellGlue.m
 +++ b/dm/ios/framework/ShellGlue.m
 @@ -27,6 +27,10 @@
@@ -908,7 +908,7 @@ index fe871b4..2f1e5f0 100644
      dm_set_game_image_header(game_image);
      for (int i = 0; i < g_argc; i++) free(g_argv[i]);
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index d50cd72..5156d8f 100644
+index d50cd72e..5156d8f5 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -1,8 +1,11 @@
@@ -933,7 +933,7 @@ index d50cd72..5156d8f 100644
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m b/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 new file mode 100644
-index 0000000..e4db6fd
+index 00000000..e4db6fd1
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 @@ -0,0 +1,77 @@
@@ -1015,7 +1015,7 @@ index 0000000..e4db6fd
 +    duo_harness_register_clear_hook(duo_harness_amiibo_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index e548f0b..d7fdfda 100644
+index e548f0b5..d7fdfda3 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 @@ -1,7 +1,22 @@

@@ -9,14 +9,13 @@ Add a dedicated per-thread TINY_FREED_RING (512 slots for blocks <= 64 bytes, at
 Upstream-Status: forwarded seedds/nxnative#3761
 Reason: Keep a dedicated per-thread delayed-free ring for tiny allocations <= 64 B so larger small-block frees do not evict them prematurely
 Issue: https://github.com/seedds/nxnative/pull/3761
-
 ---
  dm/host/hle_uemalloc.c         | 30 +++++++++++++++++++++++-------
  dm/host/tests/t_ue_heap_span.c | 16 ++++++++++++++--
  2 files changed, 37 insertions(+), 9 deletions(-)
 
 diff --git a/dm/host/hle_uemalloc.c b/dm/host/hle_uemalloc.c
-index 89301ca..59eecbd 100644
+index 89301ca7..59eecbd1 100644
 --- a/dm/host/hle_uemalloc.c
 +++ b/dm/host/hle_uemalloc.c
 @@ -70,12 +70,19 @@ static void *alloc(size_t n, uint32_t a) {
@@ -71,7 +70,7 @@ index 89301ca..59eecbd 100644
          if (r) {
              uint32_t i = r->next++ & (FREED_RING - 1);
 diff --git a/dm/host/tests/t_ue_heap_span.c b/dm/host/tests/t_ue_heap_span.c
-index c111142..452b6b4 100644
+index c111142f..452b6b4e 100644
 --- a/dm/host/tests/t_ue_heap_span.c
 +++ b/dm/host/tests/t_ue_heap_span.c
 @@ -60,7 +60,19 @@ static void test_freed_small_blocks(void) {

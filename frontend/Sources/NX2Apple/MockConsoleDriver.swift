@@ -287,6 +287,7 @@ import NXLauncher
         state.assigningPlayer = state.assigningPlayer ?? controller.player ?? 1
     }
     func setPadMerge(_ enabled: Bool) { state.padMerge = enabled }
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode) { state.keyboardPlayerMode = mode }
     func dismissToast() { toastTask?.cancel(); state.toast = nil; state.identifyingControllerID = nil }
     /// A transport event simulated by tests or a preview coordinator, without hardware discovery.
     func connect(_ controller: ConsoleController) {

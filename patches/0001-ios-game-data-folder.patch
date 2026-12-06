@@ -30,7 +30,7 @@ Issue: none
 
 diff --git a/dm/ios/Sources/DataBookmark.h b/dm/ios/Sources/DataBookmark.h
 new file mode 100644
-index 0000000..3aef333
+index 00000000..3aef3338
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.h
 @@ -0,0 +1,32 @@
@@ -68,7 +68,7 @@ index 0000000..3aef333
 +void dm_clear_picked_data(void);
 diff --git a/dm/ios/Sources/DataBookmark.m b/dm/ios/Sources/DataBookmark.m
 new file mode 100644
-index 0000000..3dcc383
+index 00000000..3dcc3834
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.m
 @@ -0,0 +1,79 @@
@@ -152,7 +152,7 @@ index 0000000..3dcc383
 +    [NSUserDefaults.standardUserDefaults removeObjectForKey:kPickedData];
 +}
 diff --git a/dm/ios/Sources/DmIOS-Bridging-Header.h b/dm/ios/Sources/DmIOS-Bridging-Header.h
-index c63e36f..7de6a83 100644
+index c63e36f5..7de6a830 100644
 --- a/dm/ios/Sources/DmIOS-Bridging-Header.h
 +++ b/dm/ios/Sources/DmIOS-Bridging-Header.h
 @@ -1,6 +1,11 @@
@@ -169,7 +169,7 @@ index c63e36f..7de6a83 100644
 +// action (re-send the game data as romfs.img from the launcher), or NULL. The launcher's Game data section shows it.
 +const char *dm_old_archive_message(void);
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 513914b..84c716e 100644
+index 513914b3..84c716eb 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
 @@ -10,6 +10,50 @@ import os
@@ -316,7 +316,7 @@ index 513914b..84c716e 100644
                      )
                  }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 379f9af..671cbfe 100644
+index 379f9aff..671cbfe6 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -37,6 +37,7 @@
@@ -362,7 +362,7 @@ index 379f9af..671cbfe 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index b0f1030..ee0aa07 100644
+index b0f10306..ee0aa073 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -9,9 +9,10 @@
@@ -591,7 +591,7 @@ index b0f1030..ee0aa07 100644
  }
  static int g_boot_ok;
 diff --git a/dm/ios/project.yml b/dm/ios/project.yml
-index 23109ef..2029a7d 100644
+index 23109ef6..2029a7d2 100644
 --- a/dm/ios/project.yml
 +++ b/dm/ios/project.yml
 @@ -90,7 +90,7 @@ targets:
@@ -605,7 +605,7 @@ index 23109ef..2029a7d 100644
  schemes:
 diff --git a/dm/ios/tests/test_aoc_layouts.py b/dm/ios/tests/test_aoc_layouts.py
 new file mode 100644
-index 0000000..3b042cd
+index 00000000..3b042cd6
 --- /dev/null
 +++ b/dm/ios/tests/test_aoc_layouts.py
 @@ -0,0 +1,92 @@
@@ -702,7 +702,7 @@ index 0000000..3b042cd
 +
 +if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_ipa_unsigned.py b/dm/ios/tests/test_ipa_unsigned.py
-index 7a86af8..bf8c0a0 100644
+index 7a86af88..bf8c0a00 100644
 --- a/dm/ios/tests/test_ipa_unsigned.py
 +++ b/dm/ios/tests/test_ipa_unsigned.py
 @@ -45,8 +45,13 @@ class UnsignedIpaTests(unittest.TestCase):
@@ -741,7 +741,7 @@ index 7a86af8..bf8c0a0 100644
      def test_slim_ipa_of_a_folder_has_no_identity(self):
          self.assertNotIn('Payload/DmIOS.app/romfs.id', self.pack(DM_COPY_ROMFS='NO'))
 diff --git a/dm/ios/tests/test_profile_pack.py b/dm/ios/tests/test_profile_pack.py
-index 840e7b9..913453d 100644
+index 840e7b9e..913453d1 100644
 --- a/dm/ios/tests/test_profile_pack.py
 +++ b/dm/ios/tests/test_profile_pack.py
 @@ -68,7 +68,8 @@ class ProfilePackTests(unittest.TestCase):
@@ -755,7 +755,7 @@ index 840e7b9..913453d 100644
  
  
 diff --git a/dm/ios/tests/test_romfs_startup.py b/dm/ios/tests/test_romfs_startup.py
-index efc36f4..4792b5e 100644
+index efc36f41..4792b5ef 100644
 --- a/dm/ios/tests/test_romfs_startup.py
 +++ b/dm/ios/tests/test_romfs_startup.py
 @@ -24,12 +24,19 @@ class Startup(unittest.TestCase):
@@ -825,7 +825,7 @@ index efc36f4..4792b5e 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_variant_startup.py b/dm/ios/tests/test_variant_startup.py
-index 6940019..f115ab6 100644
+index 69400196..f115ab6d 100644
 --- a/dm/ios/tests/test_variant_startup.py
 +++ b/dm/ios/tests/test_variant_startup.py
 @@ -17,7 +17,7 @@ class VariantStartup(unittest.TestCase):
@@ -838,10 +838,10 @@ index 6940019..f115ab6 100644
          fixture.write_text(
              '#import <Foundation/Foundation.h>\n#define DM_PLAYER_BUILD 1\n'
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index aa18dd0..3c87205 100755
+index fe492996..9afc42ea 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -298,6 +298,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
+@@ -304,6 +304,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
    done < <(prog_rows); prog_back
  else
  MAPS=()
@@ -851,7 +851,7 @@ index aa18dd0..3c87205 100755
  if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
    t "no game files in the IPA (DM_COPY_ROMFS=NO): the app takes Documents/romfs.img (scripts/push_romfs.sh)"
    # The image's identity (dm/host/romfs_identity.h) goes into the app as romfs.id: main.m then uses only a Documents/romfs.img with the same size and index hash, and says so when it is another version or missing.
-@@ -307,7 +310,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
+@@ -313,7 +316,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
      MAPS=("$P/romfs.id=$O/romfs.id"); t "game files identity: $(cat "$O/romfs.id")"
    fi
  elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi
@@ -862,10 +862,10 @@ index aa18dd0..3c87205 100755
 +  t "add-on content alongside the game data (DM_FULL_ROMFS=1 packs it): $(ls "$AOC" | tr '\n' ' ')"
 +fi
  if [ -n "${PSO:-}" ]; then MAPS+=("$P/pso=$PSO"); fi
- MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR" "$P=$APP")
- if [ "$GFXAPI" = nvn ] && [ -s "$GD/gl_capture.tsv" ]; then MAPS+=("$P/msl/gl=$MSL_IOS/gl"); fi
+ if [ "$MSLDIR" != none ]; then MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR"); fi
+ MAPS+=("$P=$APP")
 diff --git a/dm/ios/tools/xcode_projects.py b/dm/ios/tools/xcode_projects.py
-index a832ad5..0f5485d 100644
+index a832ad5a..0f5485df 100644
 --- a/dm/ios/tools/xcode_projects.py
 +++ b/dm/ios/tools/xcode_projects.py
 @@ -33,10 +33,42 @@ def workspace_projects(workspace):

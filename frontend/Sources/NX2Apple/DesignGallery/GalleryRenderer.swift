@@ -43,12 +43,16 @@ struct GalleryReleases: ReleaseSource {
 
     static func png(_ scene: GalleryScene, fixtures: GalleryFixtures, size: CGSize? = nil, settle: TimeInterval = 0.8) -> Data? {
         let frame = size ?? scene.size
+        return png(view: fixtures.view(scene, size: frame), size: frame, titled: !scene.isSheet, fitsContent: scene.fitsContent, settle: settle)
+    }
+
+    static func png(view: AnyView, size: CGSize, titled: Bool = true, fitsContent: Bool = false, settle: TimeInterval = 0.8) -> Data? {
         let wasStatic = LauncherGlass.forceStatic
         LauncherGlass.forceStatic = true
         defer { LauncherGlass.forceStatic = wasStatic }
-        let host = NSHostingView(rootView: fixtures.view(scene, size: frame))
-        if scene.fitsContent { host.frame = NSRect(origin: .zero, size: host.fittingSize) }   // a sheet as high as its content
-        let window = Window(size: scene.fitsContent ? host.frame.size : NSSize(width: frame.width, height: frame.height), titled: !scene.isSheet)
+        let host = NSHostingView(rootView: view)
+        if fitsContent { host.frame = NSRect(origin: .zero, size: host.fittingSize) }   // a sheet as high as its content
+        let window = Window(size: fitsContent ? host.frame.size : NSSize(width: size.width, height: size.height), titled: titled)
         window.contentView = host
         window.orderFront(nil)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }

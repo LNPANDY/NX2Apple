@@ -19,7 +19,7 @@ Issue: LNPANDY/NX2Apple#809
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsProfile.m
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index f8ad7d5..adf8880 100644
+index f8ad7d53..adf88809 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -1,6 +1,6 @@
@@ -66,7 +66,7 @@ index f8ad7d5..adf8880 100644
  - (BOOL)keyboardAllowed {
      if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index f2070e4..d0dfb39 100644
+index f2070e4f..d0dfb39f 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -78,7 +78,7 @@ static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOp
@@ -80,7 +80,7 @@ index f2070e4..d0dfb39 100644
  // fractions of the available travel on each axis (-1 left/top, 0 center, 1 right/bottom), keeping its aspect ratio and the overlay controls in place.
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsProfile.m b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
 new file mode 100644
-index 0000000..5f777bf
+index 00000000..5f777bf3
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
 @@ -0,0 +1,7 @@
@@ -92,7 +92,7 @@ index 0000000..5f777bf
 +    return &profile;
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index f3a0cfd..3ed84b7 100644
+index f3a0cfd4..3ed84b72 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -1690,6 +1690,36 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
@@ -133,10 +133,10 @@ index f3a0cfd..3ed84b7 100644
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index 66b404c..3740eb3 100644
+index 6e54977b..09518479 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3296,7 +3296,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3390,7 +3390,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.
@@ -146,10 +146,10 @@ index 66b404c..3740eb3 100644
  - **Found on:** [Pokémon Brilliant Diamond](../../dm/games/0100000011D90000/README.md).
  
 diff --git a/docs/settings.md b/docs/settings.md
-index 1570fd5..ccf8909 100644
+index 36d6fa3f..73e64bff 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -324,7 +324,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
+@@ -334,7 +334,7 @@ Each time the game starts, with or without cloud saves, the save it starts from
  
  ## In-game menu
  
@@ -158,7 +158,7 @@ index 1570fd5..ccf8909 100644
  
  The menu holds **Console mode**, **Custom viewport** (with **Picture size**, **Horizontal position** and **Vertical position** while on), **Rotation** and the **Frame-rate counter**, then **Controller layout** (**2D**, **3D**, and **Tap**, no controls and every touch to the game, in handheld mode), **Touch feedback** and **Game rumble**: the settings that take effect at once. A choice or range opens to show its options, the current one ticked. The menu's text keeps one size whatever the system text size, so it stays short over the game. A change is remembered as on the settings screen, which shows it at the next start; a setting `Documents/env.txt` fixes is shown, not changed. The other settings need the game to start again, so they are only on the settings screen: close the app fully and open it again.
  
-@@ -336,7 +336,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
+@@ -346,7 +346,7 @@ Apps packed with a contribution inbox show **Contribute prewarm lists automatica
  
  ## TV
  
