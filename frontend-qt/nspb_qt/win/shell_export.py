@@ -947,7 +947,7 @@ def _stage_and_pack_shell_ipa(
         _cleanup_tmp_sidecars(tmp_ipa)
         staged_app.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(tpl, staged_app, symlinks=True)
-        for fw in (staged_app / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come below
+        for fw in (staged_app / 'Frameworks').glob('*'):
             if fw.name != 'BurrowFFI.framework':
                 shutil.rmtree(fw, ignore_errors=True)
 

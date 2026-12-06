@@ -309,11 +309,11 @@ def rules(fork):
         Copy('frontend-qt/nspb_qt/assets/app_icon.png', 'fork/icon/windows/app_icon.png'),
         Copy('frontend-qt/nspb_qt/assets/app_icon.ico', 'fork/icon/windows/app_icon.ico'),
         r('tools/build_shell_template.py', "        shutil.rmtree(built / 'Frameworks', ignore_errors=True)\n",
-          "        for fw in (built / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come at export\n"
+          "        for fw in (built / 'Frameworks').glob('*'):\n"
           "            if fw.name != 'BurrowFFI.framework':\n"
           "                shutil.rmtree(fw, ignore_errors=True)\n"),
         r('frontend-qt/nspb_qt/win/shell_export.py', "        shutil.rmtree(staged_app / 'Frameworks', ignore_errors=True)\n",
-          "        for fw in (staged_app / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come below\n"
+          "        for fw in (staged_app / 'Frameworks').glob('*'):\n"
           "            if fw.name != 'BurrowFFI.framework':\n"
           "                shutil.rmtree(fw, ignore_errors=True)\n"),
         r('frontend-qt/nspb_qt/win/shell_export.py', "        executables = [f'Payload/{APP_NAME}/{SCHEME}']\n",
@@ -322,7 +322,7 @@ def rules(fork):
           "            executables.append(f'Payload/{APP_NAME}/Frameworks/BurrowFFI.framework/BurrowFFI')\n"),
         r('.github/workflows/build-qt.yml', "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n",
           "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n"
-          "          fork/burrow.sh   # the fork's shell links the p2p library\n"
+          "          fork/burrow.sh\n"
           "          test -d burrow/apple/BurrowFFI.xcframework/ios-arm64\n"),
         r('.github/workflows/build-qt.yml', "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n",
           "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n"
@@ -344,7 +344,6 @@ def rules(fork):
           '    package static func resolveRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {\n'
           '        forgetSharedRoot(defaults: defaults, home: home)\n'),
         r('frontend/Sources/NXCore/ShellLibrary.swift', '    /// Moves an old root to the default place and saves the answer.',
-          '    /// NX2Apple Online: a root saved before it had a shell folder of its own was NX2Apple\'s, whose shell.json names NX2Apple\'s app.\n'
           '    private static func forgetSharedRoot(defaults: UserDefaults, home: String) {\n'
           f'        if defaults.string(forKey: "shellRoot") == home + "{UPSTREAM_SHELL_ROOT}" {{ defaults.removeObject(forKey: "shellRoot") }}\n'
           '    }\n\n'
@@ -400,7 +399,7 @@ def rules(fork):
           '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n'
           '| `NXOnline` | NX2Apple Online\'s views: online play and friends (fork/README.md) | `NXLauncher`, `NXModel`, `NXCore`, NextendoKit, SwiftUI, AppKit |\n'),
         r('frontend-ios/Shell/App/ShellMain.m', '        fprintf(stderr, "boot: %s=%s\\n", keys[i], values[i]);',
-          '        size_t key_len = strlen(keys[i]);   // NX2Apple Online: a token is a secret, the log says only that it is set\n'
+          '        size_t key_len = strlen(keys[i]);\n'
           '        int secret = key_len >= 6 && !strcmp(keys[i] + key_len - 6, "_TOKEN");\n'
           '        fprintf(stderr, "boot: %s=%s\\n", keys[i], secret ? "(set)" : values[i]);'),
         r('frontend/Sources/NX2Apple/LiveConsoleDriver.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
@@ -458,7 +457,7 @@ def rules(fork):
           'gh release create "$GITHUB_REF_NAME" --draft --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        scheduleJoinAndClaim(isStartup: true)\n',
           '        scheduleJoinAndClaim(isStartup: true)\n'
-          '        OnlineLinks.play = { [weak self] titleID in   // NX2Apple Online: a room joined from a friend\'s row or a link starts its game\n'
+          '        OnlineLinks.play = { [weak self] titleID in\n'
           '            guard let url = URL(string: "nx2apple://launch/\\(titleID)") else { return }\n'
           '            _ = self?.handleDeepLink(url)\n'
           '        }\n'),
@@ -467,7 +466,7 @@ def rules(fork):
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroManage(game) }',
           'HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroPlayTogether(game); heroManage(game) }'),
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '    private func heroManage(_ game: LibraryGame) -> some View {\n',
-          '    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {   // NX2Apple Online: rooms (NXOnline/PlayTogether.swift)\n'
+          '    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {\n'
           '        if game.isReady && game.primary != .openOnDevice {\n'
           '            PlayTogether(titleID: game.titleID, name: game.displayName(loc.lang), play: { primaryAction(game) }) {\n'
           '                heroUtilityButton("person.2.fill", label: loc.t("nextendo.rooms.title"), id: "hero.together", action: $0)\n'
@@ -482,7 +481,7 @@ def rules(fork):
           '    private func heroManage(_ game: LibraryGame) -> some View {\n'),
         r('frontend/Sources/NX2Apple/NX2AppleApp.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
         r('frontend/Sources/NX2Apple/NX2AppleApp.swift', '    func applicationDidFinishLaunching(_ notification: Notification) {\n',
-          '    func application(_ application: NSApplication, open urls: [URL]) {   // nx2a-online:// links (Info.plist)\n'
+          '    func application(_ application: NSApplication, open urls: [URL]) {\n'
           '        OnlineLinkHandler.open(urls)\n'
           '    }\n\n'
           '    func applicationDidFinishLaunching(_ notification: Notification) {\n'),
@@ -493,7 +492,7 @@ def rules(fork):
         r('frontend-ios/Shell/project-shell.yml', '            CFBundleURLSchemes:\n              - nx2apple\n',
           '            CFBundleURLSchemes:\n              - nx2apple\n              - nx2a-online\n'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '    public func handleDeepLink(_ url: URL) -> Bool {\n',
-          '    public func handleDeepLink(_ url: URL) -> Bool {\n        if OnlineLinks.open(url) { return true }   // NX2Apple Online: room and friend links\n'),
+          '    public func handleDeepLink(_ url: URL) -> Bool {\n        if OnlineLinks.open(url) { return true }\n'),
         Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
         *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
         ShellCatalog('ShellUI'),

@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           command -v xcodegen || brew install xcodegen
           python3 tools/engine.py -q sync
-          fork/burrow.sh   # the fork's shell links the p2p library
+          fork/burrow.sh
           test -d burrow/apple/BurrowFFI.xcframework/ios-arm64
           python3 tools/build_shell_template.py --out "$RUNNER_TEMP/shell_template/DmShell.app"
           du -sh "$RUNNER_TEMP/shell_template/DmShell.app"

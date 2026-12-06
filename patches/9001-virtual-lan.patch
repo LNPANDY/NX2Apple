@@ -31,22 +31,22 @@ Upstream-Status: fork-only
 Reason: NX2Apple Online: local wireless over the internet, carried by the fork's p2p relay (fork/p2p.md); general enough to offer upstream later
 Issue: Lumysia/nx2apple-online#19
 ---
- dm/host/hle_ldn.c          |  93 ++++++++-----
- dm/host/hle_net_backend.c  | 136 +++++++++++++++++++
- dm/host/hle_net_vlan.c     | 269 +++++++++++++++++++++++++++++++++++++
- dm/host/net_socket.h       |   6 +-
- dm/host/net_vlan.h         |  56 ++++++++
- dm/host/tests/Makefile     |  14 ++
- dm/host/tests/t_vlan.c     | 140 +++++++++++++++++++
- dm/host/tests/t_vlan_net.c | 176 ++++++++++++++++++++++++
- 8 files changed, 856 insertions(+), 34 deletions(-)
+ dm/host/hle_ldn.c          |  92 ++++++++-----
+ dm/host/hle_net_backend.c  | 135 +++++++++++++++++++
+ dm/host/hle_net_vlan.c     | 261 +++++++++++++++++++++++++++++++++++++
+ dm/host/net_socket.h       |   4 +-
+ dm/host/net_vlan.h         |  36 +++++
+ dm/host/tests/Makefile     |  13 ++
+ dm/host/tests/t_vlan.c     | 133 +++++++++++++++++++
+ dm/host/tests/t_vlan_net.c | 165 +++++++++++++++++++++++
+ 8 files changed, 805 insertions(+), 34 deletions(-)
  create mode 100644 dm/host/hle_net_vlan.c
  create mode 100644 dm/host/net_vlan.h
  create mode 100644 dm/host/tests/t_vlan.c
  create mode 100644 dm/host/tests/t_vlan_net.c
 
 diff --git a/dm/host/hle_ldn.c b/dm/host/hle_ldn.c
-index 396e119..e20ff5f 100644
+index 396e119..d149690 100644
 --- a/dm/host/hle_ldn.c
 +++ b/dm/host/hle_ldn.c
 @@ -6,6 +6,7 @@
@@ -73,11 +73,10 @@ index 396e119..e20ff5f 100644
      return dm_net_lan_peer_interface(ip_n) != 0;
  }
  
-@@ -377,11 +380,20 @@ typedef union {
+@@ -377,11 +380,19 @@ typedef union {
      unsigned char bytes[CMSG_SPACE(sizeof(struct in_pktinfo))];
  } ldn_pktinfo;
  
-+// A datagram and its sender: on the virtual LAN the relay's header names the sender.
 +static ssize_t ldn_recvfrom(const ldn_ctx *ctx, int fd, void *buf, size_t size, struct sockaddr_in *from, socklen_t *flen) {
 +    if (ctx->test_loopback || !dm_net_vlan()) return recvfrom(fd, buf, size, MSG_DONTWAIT, (struct sockaddr *)from, flen);
 +    *from = (struct sockaddr_in){.sin_len = sizeof *from, .sin_family = AF_INET};
@@ -94,7 +93,7 @@ index 396e119..e20ff5f 100644
      if (!ctx->test_loopback && (ifindex || src_ip_n)) {
          struct iovec io = {pkt, plen};
          ldn_pktinfo control = {0};
-@@ -609,7 +621,7 @@ static void *ldn_ap_thread(void *raw) {
+@@ -609,7 +620,7 @@ static void *ldn_ap_thread(void *raw) {
                  uint8_t dgram[LDN_BUF];
                  struct sockaddr_in from = {0};
                  socklen_t flen = sizeof from;
@@ -103,7 +102,7 @@ index 396e119..e20ff5f 100644
                  if (got < 0) break;
                  if (flen != sizeof from || from.sin_family != AF_INET || !ldn_peer_allowed(ctx, from.sin_addr.s_addr)) continue;
                  int ptype = -1;
-@@ -620,7 +632,7 @@ static void *ldn_ap_thread(void *raw) {
+@@ -620,7 +631,7 @@ static void *ldn_ap_thread(void *raw) {
                      snap = ctx->info;
                      pthread_mutex_unlock(&ctx->mu);
                      if (created) {
@@ -112,7 +111,7 @@ index 396e119..e20ff5f 100644
                          int rc = ldn_send_udp(ctx, udp_fd, LDN_PKT_SCANRESP, &snap, sizeof snap, &from, ifindex, 0);
                          int err = rc < 0 ? errno : 0;
                          if (!ctx->test_loopback && atomic_fetch_add(&ctx->log_ap_scan, 1) < 8) {
-@@ -642,10 +654,12 @@ static void *ldn_ap_thread(void *raw) {
+@@ -642,10 +653,12 @@ static void *ldn_ap_thread(void *raw) {
                  socklen_t plen = sizeof peer;
                  int cfd = accept(tcp_fd, (struct sockaddr *)&peer, &plen);
                  if (cfd < 0) break;
@@ -127,7 +126,7 @@ index 396e119..e20ff5f 100644
                      close(cfd);
                      continue;
                  }
-@@ -820,7 +834,7 @@ static void ldn_stop_sta_locked(ldn_ctx *ctx) {
+@@ -820,7 +833,7 @@ static void ldn_stop_sta_locked(ldn_ctx *ctx) {
  
  // ---------- Core operations (used by HLE_FORCE hooks and unit tests) ----------
  static Result ldn_init(ldn_ctx *ctx) {
@@ -136,7 +135,7 @@ index 396e119..e20ff5f 100644
      if (ctx == &g_ldn) dm_net_set_ldn_peers(ldn_global_room_peers);
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_NONE) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
-@@ -856,7 +870,7 @@ static int ldn_get_state(ldn_ctx *ctx) {
+@@ -856,7 +869,7 @@ static int ldn_get_state(ldn_ctx *ctx) {
  }
  
  static Result ldn_open_ap(ldn_ctx *ctx) {
@@ -145,7 +144,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_INIT) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      ctx->state = LDN_AP;
-@@ -871,7 +885,7 @@ static Result ldn_open_ap(ldn_ctx *ctx) {
+@@ -871,7 +884,7 @@ static Result ldn_open_ap(ldn_ctx *ctx) {
  }
  
  static Result ldn_close_ap(ldn_ctx *ctx) {
@@ -154,7 +153,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP && ctx->state != LDN_AP_CREATED) {
          pthread_mutex_unlock(&ctx->mu);
-@@ -888,7 +902,7 @@ static Result ldn_close_ap(ldn_ctx *ctx) {
+@@ -888,7 +901,7 @@ static Result ldn_close_ap(ldn_ctx *ctx) {
  }
  
  static Result ldn_open_sta(ldn_ctx *ctx) {
@@ -163,7 +162,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_INIT) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      ctx->state = LDN_STA;
-@@ -900,7 +914,7 @@ static Result ldn_open_sta(ldn_ctx *ctx) {
+@@ -900,7 +913,7 @@ static Result ldn_open_sta(ldn_ctx *ctx) {
  }
  
  static Result ldn_close_sta(ldn_ctx *ctx) {
@@ -172,7 +171,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_STA && ctx->state != LDN_STA_CONNECTED) {
          pthread_mutex_unlock(&ctx->mu);
-@@ -918,7 +932,7 @@ static Result ldn_close_sta(ldn_ctx *ctx) {
+@@ -918,7 +931,7 @@ static Result ldn_close_sta(ldn_ctx *ctx) {
  
  static Result ldn_create_network(ldn_ctx *ctx, const ldn_netcfg *cfg, const ldn_seccfg *sec,
                                   const ldn_secprm *secprm, const ldn_usercfg *user) {
@@ -181,7 +180,7 @@ index 396e119..e20ff5f 100644
      if (!cfg || !sec || !user) return LDN_RES_INVALID_ARG;
      uint32_t ip_n = 0, mask_n = 0;
      if (ldn_local_ip(ctx, &ip_n, &mask_n)) return RES_FAIL;
-@@ -940,7 +954,7 @@ static Result ldn_create_network(ldn_ctx *ctx, const ldn_netcfg *cfg, const ldn_
+@@ -940,7 +953,7 @@ static Result ldn_create_network(ldn_ctx *ctx, const ldn_netcfg *cfg, const ldn_
          .sin_len = sizeof bind_addr,
          .sin_family = AF_INET,
          .sin_port = htons(want_port),
@@ -190,7 +189,7 @@ index 396e119..e20ff5f 100644
      };
      if (ldn_set_sock_defaults(tcp_fd, 1) || ldn_set_sock_defaults(udp_fd, 0) ||
          setsockopt(tcp_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one) < 0 ||
-@@ -1045,7 +1059,7 @@ static Result ldn_create_network(ldn_ctx *ctx, const ldn_netcfg *cfg, const ldn_
+@@ -1045,7 +1058,7 @@ static Result ldn_create_network(ldn_ctx *ctx, const ldn_netcfg *cfg, const ldn_
  }
  
  static Result ldn_destroy_network(ldn_ctx *ctx) {
@@ -199,7 +198,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      ldn_stop_ap_locked(ctx);
-@@ -1060,6 +1074,15 @@ static Result ldn_destroy_network(ldn_ctx *ctx) {
+@@ -1060,6 +1073,15 @@ static Result ldn_destroy_network(ldn_ctx *ctx) {
  
  static void ldn_send_scan_probes(const ldn_ctx *ctx, int fd, uint32_t local_ip_n, uint32_t mask_n, uint16_t port,
                                   int bcast_ok, size_t *out_peers, int *out_sent, int *out_err) {
@@ -215,7 +214,7 @@ index 396e119..e20ff5f 100644
      if (ctx->test_loopback) {
          struct sockaddr_in to = {
              .sin_len = sizeof to,
-@@ -1102,7 +1125,7 @@ static void ldn_send_scan_probes(const ldn_ctx *ctx, int fd, uint32_t local_ip_n
+@@ -1102,7 +1124,7 @@ static void ldn_send_scan_probes(const ldn_ctx *ctx, int fd, uint32_t local_ip_n
  
  static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max, const ldn_filter *f, int is_private) {
      if (out_count) *out_count = 0;
@@ -224,7 +223,7 @@ index 396e119..e20ff5f 100644
      if (!out || !out_count || max <= 0) return LDN_RES_INVALID_ARG;
      if (ldn_get_state(ctx) == LDN_NONE) return LDN_RES_INVALID_STATE;
  
-@@ -1122,7 +1145,7 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
+@@ -1122,7 +1144,7 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
          .sin_len = sizeof local_bind,
          .sin_family = AF_INET,
          .sin_port = 0,
@@ -233,7 +232,7 @@ index 396e119..e20ff5f 100644
      };
      if (bind(fd, (const struct sockaddr *)&local_bind, sizeof local_bind) < 0) {
          close(fd);
-@@ -1157,7 +1180,7 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
+@@ -1157,7 +1179,7 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
          for (int k = 0; k < 16; k++) {
              struct sockaddr_in from = {0};
              socklen_t flen = sizeof from;
@@ -242,7 +241,7 @@ index 396e119..e20ff5f 100644
              if (got < 0) break;
              if (flen != sizeof from || from.sin_family != AF_INET || !ldn_peer_allowed(ctx, from.sin_addr.s_addr)) continue;
              int ptype = -1;
-@@ -1203,15 +1226,16 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
+@@ -1203,15 +1225,16 @@ static Result ldn_scan(ldn_ctx *ctx, ldn_netinfo *out, int *out_count, int max,
  }
  
  static Result ldn_connect(ldn_ctx *ctx, const ldn_netinfo *ni, const ldn_usercfg *user, int version) {
@@ -262,7 +261,7 @@ index 396e119..e20ff5f 100644
  
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_STA) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
-@@ -1221,14 +1245,14 @@ static Result ldn_connect(ldn_ctx *ctx, const ldn_netinfo *ni, const ldn_usercfg
+@@ -1221,14 +1244,14 @@ static Result ldn_connect(ldn_ctx *ctx, const ldn_netinfo *ni, const ldn_usercfg
      int fd = socket(AF_INET, SOCK_STREAM, 0);
      if (fd < 0) return LDN_RES_CONNECT_FAILED;
      if (ldn_set_sock_defaults(fd, 1) ||
@@ -279,7 +278,7 @@ index 396e119..e20ff5f 100644
      int err = rc ? errno : 0;
      if (rc && err == EINPROGRESS) {
          uint64_t deadline = ldn_now_ms() + 3000;
-@@ -1314,7 +1338,7 @@ static Result ldn_connect(ldn_ctx *ctx, const ldn_netinfo *ni, const ldn_usercfg
+@@ -1314,7 +1337,7 @@ static Result ldn_connect(ldn_ctx *ctx, const ldn_netinfo *ni, const ldn_usercfg
  }
  
  static Result ldn_disconnect(ldn_ctx *ctx) {
@@ -288,7 +287,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_STA_CONNECTED) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      ldn_stop_sta_locked(ctx);
-@@ -1329,7 +1353,7 @@ static Result ldn_disconnect(ldn_ctx *ctx) {
+@@ -1329,7 +1352,7 @@ static Result ldn_disconnect(ldn_ctx *ctx) {
  }
  
  static Result ldn_get_netinfo(ldn_ctx *ctx, ldn_netinfo *out, ldn_node_update *updates, int update_count) {
@@ -297,7 +296,7 @@ index 396e119..e20ff5f 100644
      if (!out || (updates && update_count < 0)) return LDN_RES_INVALID_ARG;
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED && ctx->state != LDN_STA_CONNECTED) {
-@@ -1352,7 +1376,7 @@ static Result ldn_get_netinfo(ldn_ctx *ctx, ldn_netinfo *out, ldn_node_update *u
+@@ -1352,7 +1375,7 @@ static Result ldn_get_netinfo(ldn_ctx *ctx, ldn_netinfo *out, ldn_node_update *u
  static Result ldn_get_ipv4(ldn_ctx *ctx, uint32_t *ip_out, uint32_t *mask_out) {
      if (ip_out) *ip_out = 0;
      if (mask_out) *mask_out = 0;
@@ -306,7 +305,7 @@ index 396e119..e20ff5f 100644
      if (ldn_get_state(ctx) == LDN_NONE) return LDN_RES_INVALID_STATE;
      uint32_t ip_n = 0, mask_n = 0;
      if (ldn_local_ip(ctx, &ip_n, &mask_n)) return RES_FAIL;
-@@ -1362,7 +1386,7 @@ static Result ldn_get_ipv4(ldn_ctx *ctx, uint32_t *ip_out, uint32_t *mask_out) {
+@@ -1362,7 +1385,7 @@ static Result ldn_get_ipv4(ldn_ctx *ctx, uint32_t *ip_out, uint32_t *mask_out) {
  }
  
  static Result ldn_get_secprm(ldn_ctx *ctx, ldn_secprm *out) {
@@ -315,7 +314,7 @@ index 396e119..e20ff5f 100644
      if (!out) return LDN_RES_INVALID_ARG;
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED && ctx->state != LDN_STA_CONNECTED) {
-@@ -1376,7 +1400,7 @@ static Result ldn_get_secprm(ldn_ctx *ctx, ldn_secprm *out) {
+@@ -1376,7 +1399,7 @@ static Result ldn_get_secprm(ldn_ctx *ctx, ldn_secprm *out) {
  }
  
  static Result ldn_get_netcfg(ldn_ctx *ctx, ldn_netcfg *out) {
@@ -324,7 +323,7 @@ index 396e119..e20ff5f 100644
      if (!out) return LDN_RES_INVALID_ARG;
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED && ctx->state != LDN_STA_CONNECTED) {
-@@ -1393,7 +1417,7 @@ static Result ldn_get_netcfg(ldn_ctx *ctx, ldn_netcfg *out) {
+@@ -1393,7 +1416,7 @@ static Result ldn_get_netcfg(ldn_ctx *ctx, ldn_netcfg *out) {
  }
  
  static Result ldn_set_adv(ldn_ctx *ctx, const void *data, uint64_t size) {
@@ -333,7 +332,7 @@ index 396e119..e20ff5f 100644
      if ((size && !data) || size > sizeof ctx->info.ldn.adv) return LDN_RES_INVALID_ARG;
      dm_host_mutex_lock(&ctx->mu);
      int st = ctx->state;
-@@ -1416,7 +1440,7 @@ static Result ldn_set_adv(ldn_ctx *ctx, const void *data, uint64_t size) {
+@@ -1416,7 +1439,7 @@ static Result ldn_set_adv(ldn_ctx *ctx, const void *data, uint64_t size) {
  }
  
  static Result ldn_set_policy(ldn_ctx *ctx, int policy) {
@@ -342,7 +341,7 @@ index 396e119..e20ff5f 100644
      if (policy < 0 || policy > 3) return LDN_RES_INVALID_ARG;
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state == LDN_NONE) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
-@@ -1433,7 +1457,7 @@ static Result ldn_set_policy(ldn_ctx *ctx, int policy) {
+@@ -1433,7 +1456,7 @@ static Result ldn_set_policy(ldn_ctx *ctx, int policy) {
  }
  
  static Result ldn_add_filter(ldn_ctx *ctx, uint64_t mac_raw) {
@@ -351,7 +350,7 @@ index 396e119..e20ff5f 100644
      ldn_mac mac;
      for (int i = 0; i < 6; i++) mac.raw[i] = (uint8_t)((mac_raw >> (8 * i)) & 0xffu);
      dm_host_mutex_lock(&ctx->mu);
-@@ -1447,7 +1471,7 @@ static Result ldn_add_filter(ldn_ctx *ctx, uint64_t mac_raw) {
+@@ -1447,7 +1470,7 @@ static Result ldn_add_filter(ldn_ctx *ctx, uint64_t mac_raw) {
  }
  
  static Result ldn_clear_filter(ldn_ctx *ctx) {
@@ -360,7 +359,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state == LDN_NONE) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      ctx->accept_filter_count = 0;
-@@ -1456,7 +1480,7 @@ static Result ldn_clear_filter(ldn_ctx *ctx) {
+@@ -1456,7 +1479,7 @@ static Result ldn_clear_filter(ldn_ctx *ctx) {
  }
  
  static Result ldn_reject(ldn_ctx *ctx, uint32_t ipv4_h) {
@@ -369,7 +368,7 @@ index 396e119..e20ff5f 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      int matched = 0;
-@@ -1472,8 +1496,11 @@ static Result ldn_reject(ldn_ctx *ctx, uint32_t ipv4_h) {
+@@ -1472,8 +1495,11 @@ static Result ldn_reject(ldn_ctx *ctx, uint32_t ipv4_h) {
  }
  
  // ---------- nn::ldn HLE_FORCE takeovers ----------
@@ -383,17 +382,17 @@ index 396e119..e20ff5f 100644
  }
  HLE_FORCE("_ZN2nn3ldn8FinalizeEv", "local wireless: closes active AP/station sessions", void, h_ldn_Fini, void) {
      ldn_fini(&g_ldn);
-@@ -1483,7 +1510,7 @@ HLE_FORCE("_ZN2nn3ldn8GetStateEv", "local wireless: current nn::ldn::State (0 of
+@@ -1483,7 +1509,7 @@ HLE_FORCE("_ZN2nn3ldn8GetStateEv", "local wireless: current nn::ldn::State (0 of
  }
  HLE_FORCE("_ZN2nn3ldn22AttachStateChangeEventEPNS_2os15SystemEventTypeE", "local wireless state event: quiet offline; autoclear signaled on state/node changes in DM_NETWORK=lan",
            void, h_ldn_Attach, void *ev) {
 -    int lan = dm_net_lan_isolated();
-+    int lan = dm_net_local_play();   // the virtual LAN signals state changes as the real one does
++    int lan = dm_net_local_play();
      hle_bind_system_event(ev, lan ? 1 : 0);
      if (!lan) return;
      dm_host_mutex_lock(&g_ldn.mu);
 diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
-index d63d2fa..6003a84 100644
+index d63d2fa..295eba6 100644
 --- a/dm/host/hle_net_backend.c
 +++ b/dm/host/hle_net_backend.c
 @@ -11,6 +11,7 @@
@@ -422,11 +421,10 @@ index d63d2fa..6003a84 100644
      if (g_net_mode == DM_NET_LAN) {
          const dm_lan_hooks_t *h = net_lan_hooks();
          if (h && h->start) h->start();
-@@ -332,6 +336,120 @@ static void net_addr_out(void *p, unsigned *n, const struct sockaddr_in *in) {
+@@ -332,6 +336,119 @@ static void net_addr_out(void *p, unsigned *n, const struct sockaddr_in *in) {
      unsigned count = *n < sizeof a ? *n : (unsigned)sizeof a; memcpy(p, &a, count); *n = sizeof a;
  }
  
-+// ---------- DM_NETWORK=vlan (net_vlan.h): sockets on 127.0.0.1 standing for the virtual LAN's address, datagrams and connections through the relay ----------
 +static void net_vlan_out(void *addr, unsigned *len, uint32_t address, uint16_t port) {
 +    struct sockaddr_in a = {.sin_len = sizeof a, .sin_family = AF_INET, .sin_port = port, .sin_addr.s_addr = address};
 +    net_addr_out(addr, len, &a);
@@ -467,7 +465,7 @@ index d63d2fa..6003a84 100644
 +        int fd = accept(r->fd, NULL, NULL), err = errno;
 +        if (fd >= 0) {
 +            uint32_t from = 0; uint16_t port = 0;
-+            if (dm_vlan_accepted(fd, &from, &port) < 0) { close(fd); continue; }   // the next one, or EAGAIN: never waits on it
++            if (dm_vlan_accepted(fd, &from, &port) < 0) { close(fd); continue; }
 +            net_slot child = {.type = 1, .nonblock = r->nonblock, .peer = -1, .ttl = 64, .connection = NET_NATIVE_PEER,
 +                .conn_addr = from, .conn_port = port};
 +            int result = net_register_slot(fd, child);
@@ -506,7 +504,7 @@ index d63d2fa..6003a84 100644
 +        pthread_mutex_unlock(&g_net_lock);
 +        if (c == NET_UNCONNECTED) return net_error(89);   // EDESTADDRREQ
 +    }
-+    if (!dm_vlan_member(address)) return net_error(101);   // ENETUNREACH: the virtual LAN is all this socket reaches
++    if (!dm_vlan_member(address)) return net_error(101);   // ENETUNREACH
 +    uint64_t start = net_ms();
 +    for (;;) {
 +        ssize_t sent = dm_vlan_sendto(r->fd, buf, len, hostflags, address, port); int err = errno;
@@ -543,7 +541,7 @@ index d63d2fa..6003a84 100644
  int dm_net_socket(int family, int type, int protocol) {
      if (family != 2) return net_error(97);
      unsigned flags = (unsigned)type & ~0xfu; int base = type & 0xf;
-@@ -377,6 +495,10 @@ int dm_net_close_generation(int guest, uint64_t generation) {
+@@ -377,6 +494,10 @@ int dm_net_close_generation(int guest, uint64_t generation) {
  int dm_net_bind(int guest, const void *addr, unsigned len) {
      struct sockaddr_in a; if (net_addr_in(addr, len, &a)) return -1;
      net_ref r; if (net_borrow(guest, &r)) return -1;
@@ -554,7 +552,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          int result = bind(r.fd, (struct sockaddr *)&a, sizeof a), err = errno; close(r.fd);
          return net_host_result(result, err);
-@@ -445,6 +567,11 @@ static int net_connect_lan_locked(int fd, net_slot *s, const struct sockaddr_in
+@@ -445,6 +566,11 @@ static int net_connect_lan_locked(int fd, net_slot *s, const struct sockaddr_in
  int dm_net_connect(int guest, const void *addr, unsigned len) {
      struct sockaddr_in a; if (net_addr_in(addr, len, &a)) return -1;
      net_ref r; if (net_borrow(guest, &r)) return -1;
@@ -566,7 +564,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          uint64_t start = net_ms(); int result = connect(r.fd, (struct sockaddr *)&a, sizeof a), err = errno;
          if (result < 0 && err == EINPROGRESS && !r.nonblock) {   // a blocking connect: wait for the handshake, then report its own result
-@@ -521,6 +648,7 @@ int dm_net_accept(int guest, void *addr, unsigned *len) {
+@@ -521,6 +647,7 @@ int dm_net_accept(int guest, void *addr, unsigned *len) {
      if (addr && !len) return net_error(14);
      net_ref r; if (net_borrow(guest, &r)) return -1;
      uint64_t start = net_ms();
@@ -574,7 +572,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          int fd; struct sockaddr_in a = {0};
          for (;;) {
-@@ -564,6 +692,7 @@ int dm_net_accept(int guest, void *addr, unsigned *len) {
+@@ -564,6 +691,7 @@ int dm_net_accept(int guest, void *addr, unsigned *len) {
  int dm_net_name(int guest, void *addr, unsigned *len, int peer) {
      if (!addr || !len) return net_error(14);
      net_ref r; if (net_borrow(guest, &r)) return -1;
@@ -582,7 +580,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          struct sockaddr_in a = {0}; socklen_t n = sizeof a;
          int result = peer ? getpeername(r.fd, (struct sockaddr *)&a, &n) : getsockname(r.fd, (struct sockaddr *)&a, &n), err = errno; close(r.fd);
-@@ -669,6 +798,9 @@ long dm_net_recv(int guest, void *buf, unsigned long len, int flags, void *addr,
+@@ -669,6 +797,9 @@ long dm_net_recv(int guest, void *buf, unsigned long len, int flags, void *addr,
      int hostflags = net_message_flags(flags, 0); if (hostflags < 0) return -1;
      net_ref r; if (net_borrow(guest, &r)) return -1;
      uint64_t start = net_ms(); long result = -1; size_t total = 0; struct sockaddr_in a = {0};
@@ -592,7 +590,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          int have_addr = 0;
          for (;;) {
-@@ -800,6 +932,9 @@ long dm_net_send(int guest, const void *buf, unsigned long len, int flags, const
+@@ -800,6 +931,9 @@ long dm_net_send(int guest, const void *buf, unsigned long len, int flags, const
      net_ref r; if (net_borrow(guest, &r)) return -1;
      if (r.type == 2 && len > NET_UDP_MAX) { close(r.fd); return net_error(90); }   // EMSGSIZE
      uint64_t start = net_ms();
@@ -602,7 +600,7 @@ index d63d2fa..6003a84 100644
      if (!dm_net_lan_isolated()) {
          long result;
          for (;;) {
-@@ -1131,6 +1266,7 @@ int dm_net_ipconfig(uint32_t *address, uint32_t *mask) {
+@@ -1131,6 +1265,7 @@ int dm_net_ipconfig(uint32_t *address, uint32_t *mask) {
      if (address) *address = 0;
      if (mask) *mask = 0;
      if (!dm_net_enabled()) return -1;
@@ -612,11 +610,10 @@ index d63d2fa..6003a84 100644
          if (h && h->wifi_ipconfig && !h->wifi_ipconfig(address, mask)) return 0;
 diff --git a/dm/host/hle_net_vlan.c b/dm/host/hle_net_vlan.c
 new file mode 100644
-index 0000000..3aa1390
+index 0000000..040dc5d
 --- /dev/null
 +++ b/dm/host/hle_net_vlan.c
-@@ -0,0 +1,269 @@
-+// DM_NETWORK=vlan (net_vlan.h): the virtual LAN's address, the relay's port, the header and the socket calls on 127.0.0.1. Named hle_* so the host Makefile picks it up.
+@@ -0,0 +1,261 @@
 +#define DM_VLAN_IMPL
 +#include "net_vlan.h"
 +#include <arpa/inet.h>
@@ -636,7 +633,6 @@ index 0000000..3aa1390
 +static uint32_t g_vlan_address, g_vlan_mask;
 +static uint16_t g_vlan_relay;
 +
-+// The inbox, and the connections the relay named there and nobody accepted yet: by the port the relay connects from.
 +enum { VLAN_ARRIVALS = 64 };
 +static pthread_mutex_t g_vlan_lock = PTHREAD_MUTEX_INITIALIZER;
 +static int g_vlan_inbox = -1;
@@ -646,7 +642,6 @@ index 0000000..3aa1390
 +static void vlan_hello(void);
 +static void vlan_drain(void);
 +
-+// The inbox's own reader: the relay's lines for the log come any time, and a connection's name is ready before accept asks.
 +static void *vlan_inbox_reader(void *unused) {
 +    (void)unused;
 +    for (;;) {
@@ -715,7 +710,6 @@ index 0000000..3aa1390
 +
 +static struct sockaddr_in vlan_relay(void) { return dm_vlan_loopback(dm_vlan_relay_port()); }
 +
-+// Another player: on the virtual LAN, not a broadcast, not this player.
 +static int vlan_player(uint32_t address) {
 +    uint32_t self;
 +    return !dm_vlan_config(&self, NULL) && address != self && dm_vlan_member(address) && !dm_vlan_broadcast(address);
@@ -751,7 +745,6 @@ index 0000000..3aa1390
 +    return bind(fd, (const struct sockaddr *)&a, sizeof a);
 +}
 +
-+// Opens the inbox the first time and tells the relay where it is. Called with g_vlan_lock held.
 +static void vlan_hello(void) {
 +    if (g_vlan_inbox < 0) {
 +        int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -768,7 +761,6 @@ index 0000000..3aa1390
 +    (void)sendto(g_vlan_inbox, header, sizeof header, MSG_DONTWAIT, (const struct sockaddr *)&relay, sizeof relay);
 +}
 +
-+// The relay's line for the log, printable characters only.
 +static void vlan_log(const uint8_t *text, size_t len) {
 +    char line[DM_VLAN_LOG_MAX + 1];
 +    size_t n = len < DM_VLAN_LOG_MAX ? len : DM_VLAN_LOG_MAX;
@@ -777,7 +769,6 @@ index 0000000..3aa1390
 +    fprintf(stderr, "[dm] room: %s\n", line);
 +}
 +
-+// Takes what the relay put in the inbox: names of connections into g_vlan_arrivals, lines into the log. Called with g_vlan_lock held.
 +static void vlan_drain(void) {
 +    if (g_vlan_inbox < 0) return;
 +    for (;;) {
@@ -806,7 +797,6 @@ index 0000000..3aa1390
 +    }
 +}
 +
-+// A socket that sends before it was bound gets a port on 127.0.0.1, not on every interface as the kernel would give it.
 +static int vlan_bound(int fd) {
 +    if (vlan_local_port(fd)) return 0;
 +    return dm_vlan_bind(fd, 0);
@@ -844,7 +834,7 @@ index 0000000..3aa1390
 +            if (port) *port = p;
 +            return got - DM_VLAN_HEADER;
 +        }
-+        if (flags & MSG_PEEK) {   // a stray datagram at the head would be peeked forever: take it off and look again
++        if (flags & MSG_PEEK) {
 +            char drop;
 +            if (recv(fd, &drop, 1, MSG_DONTWAIT) < 0) return -1;
 +        }
@@ -880,16 +870,16 @@ index 0000000..3aa1390
 +        g_vlan_arrivals[i].from = 0;
 +        found = 1;
 +    }
-+    if (!found) vlan_hello();   // the relay may have missed the first hello
++    if (!found) vlan_hello();
 +    pthread_mutex_unlock(&g_vlan_lock);
 +    if (!found) { errno = ECONNABORTED; return -1; }
 +    return 0;
 +}
 diff --git a/dm/host/net_socket.h b/dm/host/net_socket.h
-index defeea3..ecbb444 100644
+index defeea3..dccf7ff 100644
 --- a/dm/host/net_socket.h
 +++ b/dm/host/net_socket.h
-@@ -8,11 +8,15 @@
+@@ -8,11 +8,13 @@
  #include <stdint.h>
  
  enum { DM_NET_FD_BASE = 64, DM_NET_FD_END = 1024, DM_NET_LAN_PEER_CAP = 16 };   // fd_set holds 1024 descriptors
@@ -899,27 +889,17 @@ index defeea3..ecbb444 100644
  int dm_net_enabled(void);                   // dm_net_mode() != DM_NET_OFF (kept as a function so offline tests can stub it)
  static inline int dm_net_lan_isolated(void) { return dm_net_mode() == DM_NET_LAN; }
  static inline int dm_net_online_enabled(void) { return dm_net_mode() == DM_NET_ONLINE; }
-+// DM_NETWORK=vlan: local wireless over a virtual LAN a host app carries (net_vlan.h)
 +static inline int dm_net_vlan(void) { return dm_net_mode() == DM_NET_VLAN; }
-+// Local wireless can run: on the LAN, or on the virtual one
 +static inline int dm_net_local_play(void) { return dm_net_lan_isolated() || dm_net_vlan(); }
  static inline int dm_net_owns(int fd) { return fd >= DM_NET_FD_BASE && fd < DM_NET_FD_END; }
  
  // Optional LAN discovery hooks registered by lan_discovery.m (or a test fixture). Points to static/process-lifetime storage, or NULL to clear.
 diff --git a/dm/host/net_vlan.h b/dm/host/net_vlan.h
 new file mode 100644
-index 0000000..d5293ec
+index 0000000..4687c1d
 --- /dev/null
 +++ b/dm/host/net_vlan.h
-@@ -0,0 +1,56 @@
-+// DM_NETWORK=vlan: local wireless over a virtual LAN that a host app carries, for play over the internet.
-+// The game's sockets on the virtual LAN are real sockets on 127.0.0.1 with the same port numbers, so poll and the guest's waits work as
-+// on any socket. Everything they send to the LAN goes to the relay (DM_VLAN_RELAY, a UDP and TCP port on 127.0.0.1): a UDP datagram with
-+// a header naming its destination, a TCP connection after a UDP "connect" message naming its destination. The relay delivers what other
-+// players send to the same port on 127.0.0.1: a UDP datagram with a header naming its source, and a TCP connection that it names before
-+// making it, with a "connect" message to this side's inbox (a UDP socket on 127.0.0.1 the relay learns from a "hello").
-+// DM_VLAN_IP is this player's address on the virtual LAN with its prefix (10.13.0.2/16). The engine knows nothing else about the relay.
-+// hle_net_vlan.c has the implementation. The weak definitions below keep every build and test that does not link it with vlan off.
+@@ -0,0 +1,36 @@
 +#pragma once
 +#include <netinet/in.h>
 +#include <stddef.h>
@@ -928,10 +908,10 @@ index 0000000..d5293ec
 +
 +enum {
 +    DM_VLAN_HEADER = 12,
-+    DM_VLAN_DATA = 0,      // a UDP datagram: to the relay with its destination, from the relay with its source
-+    DM_VLAN_CONNECT = 1,   // to the relay: a TCP connection from local_port is for the destination. To the inbox: one from local_port is from the source
-+    DM_VLAN_HELLO = 2,     // to the relay from the inbox: send connect messages here
-+    DM_VLAN_LOG = 3,       // to the inbox: a line about the room for the game's log (text after the header, at most DM_VLAN_LOG_MAX bytes)
++    DM_VLAN_DATA = 0,
++    DM_VLAN_CONNECT = 1,
++    DM_VLAN_HELLO = 2,
++    DM_VLAN_LOG = 3,
 +    DM_VLAN_LOG_MAX = 400,
 +};
 +
@@ -941,43 +921,30 @@ index 0000000..d5293ec
 +#define DM_VLAN_FN(ret, name, args, body) __attribute__((weak)) ret name args body
 +#endif
 +
-+// The address and mask on the virtual LAN, network byte order. -1 when DM_VLAN_IP or DM_VLAN_RELAY does not read.
 +DM_VLAN_FN(int, dm_vlan_config, (uint32_t *address, uint32_t *mask), { (void)address; (void)mask; return -1; })
-+// On the virtual LAN, its broadcast addresses included
 +DM_VLAN_FN(int, dm_vlan_member, (uint32_t address), { (void)address; return 0; })
 +DM_VLAN_FN(int, dm_vlan_broadcast, (uint32_t address), { (void)address; return 0; })
-+// The relay's UDP and TCP port on 127.0.0.1, network byte order; 0 when DM_VLAN_RELAY does not read.
 +DM_VLAN_FN(uint16_t, dm_vlan_relay_port, (void), { return 0; })
-+// A datagram to `address`:`port` from the UDP socket fd (bound to 127.0.0.1), through the relay. Returns the payload length sent.
 +DM_VLAN_FN(ssize_t, dm_vlan_sendto, (int fd, const void *buf, size_t len, int flags, uint32_t address, uint16_t port),
 +           { (void)fd; (void)buf; (void)len; (void)flags; (void)address; (void)port; return -1; })
-+// The next datagram from the relay with its source on the virtual LAN; datagrams from anyone else, and sources that are not another
-+// player, are dropped. Returns the payload length.
 +DM_VLAN_FN(ssize_t, dm_vlan_recvfrom, (int fd, void *buf, size_t len, int flags, uint32_t *address, uint16_t *port),
 +           { (void)fd; (void)buf; (void)len; (void)flags; (void)address; (void)port; return -1; })
-+// Tells the relay that the TCP socket fd (bound to 127.0.0.1) connects to `address`:`port`, then starts connecting it to the relay.
-+// Returns connect's result (-1 with EINPROGRESS for a non-blocking socket still connecting).
 +DM_VLAN_FN(int, dm_vlan_connect, (int fd, uint32_t address, uint16_t port), { (void)fd; (void)address; (void)port; return -1; })
-+// Who a connection accepted from the relay is from, as the relay named it before connecting. Never waits: -1 for a connection nobody
-+// named, which the caller closes.
 +DM_VLAN_FN(int, dm_vlan_accepted, (int fd, uint32_t *address, uint16_t *port), { (void)fd; (void)address; (void)port; return -1; })
-+// Binds fd to 127.0.0.1 on `port` (network byte order, 0 for any), the virtual LAN's address standing for this player.
 +DM_VLAN_FN(int, dm_vlan_bind, (int fd, uint16_t port), { (void)fd; (void)port; return -1; })
 +
-+// The header: kind, the other end's address and port (network byte order) and this socket's port (network byte order).
 +void dm_vlan_header_write(uint8_t out[DM_VLAN_HEADER], int kind, uint32_t address, uint16_t port, uint16_t local_port);
 +int dm_vlan_header_read(const uint8_t in[DM_VLAN_HEADER], int *kind, uint32_t *address, uint16_t *port, uint16_t *local_port);
 +struct sockaddr_in dm_vlan_loopback(uint16_t port_n);
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 38c4a23..c886c4f 100644
+index ce0f7c6..2513c91 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -722,3 +722,17 @@ run-nextendo: $(B)/t_nextendo
+@@ -721,3 +721,16 @@ run-nextendo: $(B)/t_nextendo
  	$(B)/t_nextendo
  $(B)/t_nextendo: t_nextendo.c ../hle_nextendo.c ../nextendo.h ../hle.h ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_nextendo.c
 +
-+# NX2Apple Online: local wireless over a virtual LAN (hle_net_vlan.c), run with the others by `run`
 +run: run-vlan
 +.PHONY: run-vlan
 +run-vlan: $(B)/t_vlan
@@ -992,12 +959,10 @@ index 38c4a23..c886c4f 100644
 +	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_vlan_net.c ../hle_net_backend.c ../hle_net_vlan.c ../hle_net_resolve.c
 diff --git a/dm/host/tests/t_vlan.c b/dm/host/tests/t_vlan.c
 new file mode 100644
-index 0000000..29eaee9
+index 0000000..3b2df27
 --- /dev/null
 +++ b/dm/host/tests/t_vlan.c
-@@ -0,0 +1,140 @@
-+// DM_NETWORK=vlan (hle_net_vlan.c): the virtual LAN's address, the header, and datagrams and connections through a relay on 127.0.0.1,
-+// with this test as the relay.
+@@ -0,0 +1,133 @@
 +#include "../net_vlan.h"
 +#include <arpa/inet.h>
 +#include <errno.h>
@@ -1049,7 +1014,6 @@ index 0000000..29eaee9
 +    h[0] = 'X';
 +    CHECK(dm_vlan_header_read(h, NULL, NULL, NULL, NULL) < 0, "a header without the magic is refused");
 +
-+    // A datagram out: to the relay, with its destination and this socket's port
 +    int game = socket(AF_INET, SOCK_DGRAM, 0);
 +    CHECK(dm_vlan_sendto(game, "scan", 4, 0, ip("10.13.255.255"), htons(11452)) == 4, "a datagram out from an unbound socket");
 +    CHECK(port_of(game) != 0, "the socket got a port on 127.0.0.1");
@@ -1060,7 +1024,6 @@ index 0000000..29eaee9
 +    CHECK(dm_vlan_header_read(got, &kind, &a, &p, &lp) == 0 && kind == DM_VLAN_DATA && a == ip("10.13.255.255") && p == htons(11452) && lp == port_of(game), "the destination and the sender's port");
 +    CHECK(from.sin_port == port_of(game), "it came from the game's socket");
 +
-+    // A datagram in: from the relay, with its source
 +    uint8_t in[DM_VLAN_HEADER + 5];
 +    dm_vlan_header_write(in, DM_VLAN_DATA, ip("10.13.0.3"), htons(5000), port_of(game));
 +    memcpy(in + DM_VLAN_HEADER, "reply", 5);
@@ -1073,7 +1036,6 @@ index 0000000..29eaee9
 +    n = dm_vlan_recvfrom(game, buf, sizeof buf, 0, &a, &p);
 +    CHECK(n == 5 && !memcmp(buf, "reply", 5) && a == ip("10.13.0.3") && p == htons(5000), "the payload and its source, the stranger's dropped");
 +
-+    // A connection out: announced over UDP, then to the relay's TCP port
 +    int listener = socket(AF_INET, SOCK_STREAM, 0), one = 1;
 +    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
 +    CHECK(dm_vlan_bind(listener, port_of(relay)) == 0 && listen(listener, 4) == 0, "the relay's TCP port");
@@ -1086,7 +1048,6 @@ index 0000000..29eaee9
 +    int carried = accept(listener, NULL, NULL);
 +    CHECK(carried >= 0, "the relay takes the connection");
 +
-+    // A connection in: the relay names it in the inbox by the port it connects from, then connects
 +    int game_listener = socket(AF_INET, SOCK_STREAM, 0);
 +    CHECK(dm_vlan_bind(game_listener, 0) == 0 && listen(game_listener, 4) == 0, "the game listens");
 +    struct sockaddr_in gl = dm_vlan_loopback(port_of(game_listener)), box = dm_vlan_loopback(inbox);
@@ -1114,7 +1075,6 @@ index 0000000..29eaee9
 +    int itself = accept(game_listener, NULL, NULL);
 +    CHECK(dm_vlan_accepted(itself, &a, &p) < 0, "a name that is this player is not taken");
 +
-+    // A line about the room: the inbox's reader puts it in the game's log (stderr), control characters made harmless
 +    fflush(stderr);
 +    char path[] = "/tmp/t_vlan_log_XXXXXX";
 +    int logfd = mkstemp(path), saved = dup(2);
@@ -1138,12 +1098,10 @@ index 0000000..29eaee9
 +}
 diff --git a/dm/host/tests/t_vlan_net.c b/dm/host/tests/t_vlan_net.c
 new file mode 100644
-index 0000000..8326b6e
+index 0000000..17e293d
 --- /dev/null
 +++ b/dm/host/tests/t_vlan_net.c
-@@ -0,0 +1,176 @@
-+// DM_NETWORK=vlan through the game's own entry points in hle_net.c (hle_net_backend.c, hle_net_vlan.c), with this test as the relay:
-+// addresses on the virtual LAN both ways, what the relay drops, connected and broadcast-connected sockets, MSG_PEEK, and connections both ways.
+@@ -0,0 +1,165 @@
 +#include "../hle_net.c"
 +#include "../net_vlan.h"
 +__thread _Atomic int dm_host_work;
@@ -1166,7 +1124,6 @@ index 0000000..8326b6e
 +static int checks, failed;
 +#define CHECK(c, what) do { checks++; if (!(c)) { failed++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, what); } } while (0)
 +
-+// Horizon's sockaddr_in: {u8 len, u8 family, u16 port, u32 address}, network order
 +static void address(uint8_t out[16], const char *ip, uint16_t port_n) {
 +    memset(out, 0, 16); out[0] = 16; out[1] = 2; memcpy(out + 2, &port_n, 2);
 +    struct in_addr a; inet_pton(AF_INET, ip, &a); memcpy(out + 4, &a.s_addr, 4);
@@ -1181,7 +1138,6 @@ index 0000000..8326b6e
 +static int g_relay, g_relay_tcp;
 +static uint16_t g_inbox;
 +
-+// The relay delivers a datagram to the game's port with its source
 +static void deliver(uint16_t to_n, const char *from, uint16_t from_port_n, const void *payload, size_t len) {
 +    uint8_t out[128];
 +    dm_vlan_header_write(out, DM_VLAN_DATA, ip(from), from_port_n, 0);
@@ -1189,7 +1145,6 @@ index 0000000..8326b6e
 +    struct sockaddr_in to = dm_vlan_loopback(to_n);
 +    sendto(g_relay, out, DM_VLAN_HEADER + len, 0, (struct sockaddr *)&to, sizeof to);
 +}
-+// What the relay hears next, past the inbox's hellos
 +static ssize_t heard(uint8_t *buf, size_t cap, struct sockaddr_in *from) {
 +    for (;;) {
 +        socklen_t n = sizeof *from; int kind;
@@ -1199,7 +1154,6 @@ index 0000000..8326b6e
 +        return got;
 +    }
 +}
-+// The relay connects to the game's listener; it names the connection in the inbox first when `who` is set
 +static int connect_in(uint16_t listener_n, const char *who, uint16_t who_port_n) {
 +    int fd = socket(AF_INET, SOCK_STREAM, 0);
 +    struct sockaddr_in self = dm_vlan_loopback(0);
@@ -1233,7 +1187,6 @@ index 0000000..8326b6e
 +          kind == DM_VLAN_HELLO && lp, "the inbox says hello");
 +    g_inbox = lp;
 +
-+    // UDP: the game's address is the virtual LAN's
 +    uint8_t na[16], to[16], src[16]; unsigned n; char data[64];
 +    int u = h_sk_Socket(2, 2, 0);
 +    address(na, "0.0.0.0", 0);
@@ -1248,7 +1201,6 @@ index 0000000..8326b6e
 +    address(to, "192.168.1.2", htons(5000));
 +    CHECK(h_nsk_SendTo(u, "x", 1, 0, to, 16) == -1 && h_sk_GetLastError() == 101, "outside the virtual LAN is ENETUNREACH 101");
 +
-+    // What the relay drops: sources that are not another player, short datagrams; then one that is
 +    deliver(up, "10.13.0.2", htons(1), "self", 4);
 +    deliver(up, "127.0.0.1", htons(1), "loop", 4);
 +    deliver(up, "10.13.255.255", htons(1), "bcst", 4);
@@ -1263,7 +1215,6 @@ index 0000000..8326b6e
 +          "RecvFrom gets it with its source on the virtual LAN");
 +    CHECK(h_sk_Recv(u, data, sizeof data, 0x80) == -1 && h_sk_GetLastError() == 11, "and nothing else is left");
 +
-+    // A connected socket hears its peer alone; one connected to a broadcast address hears everyone
 +    address(to, "10.13.0.9", htons(5000));
 +    CHECK(h_sk_Connect(u, to, 16) == 0, "connect UDP to a player");
 +    deliver(up, "10.13.0.7", htons(5000), "other", 5);
@@ -1277,7 +1228,6 @@ index 0000000..8326b6e
 +    CHECK(h_sk_Recv(u, data, sizeof data, 0) == 3 && !memcmp(data, "any", 3), "a socket connected to a broadcast address hears everyone");
 +    h_sk_Close(u);
 +
-+    // A connection out: announced to the relay, then connected to it
 +    int c = h_sk_Socket(2, 1, 0);
 +    address(to, "10.13.0.9", htons(6000));
 +    CHECK(h_sk_Connect(c, to, 16) == 0, "Connect to another player");
@@ -1292,7 +1242,6 @@ index 0000000..8326b6e
 +    CHECK(h_sk_Send(c, "hi", 2, 0) == 2 && recv(carried, data, 2, MSG_WAITALL) == 2, "bytes go through");
 +    close(carried); h_sk_Close(c);
 +
-+    // Connections in: a non-blocking listener never waits on one nobody named, and takes a named one with its source
 +    int l = h_sk_Socket(2, 1 | 0x20000000, 0);
 +    address(na, "0.0.0.0", 0); n = sizeof na;
 +    CHECK(l >= 0 && h_sk_Bind(l, na, 16) == 0 && h_sk_GetSockName(l, na, &n) == 0 && h_sk_Listen(l, 4) == 0, "a non-blocking listener");

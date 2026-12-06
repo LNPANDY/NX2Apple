@@ -128,7 +128,7 @@ extension LauncherView {
         .launcherGlassLayer()   // the hero's actions float over its artwork: glass (#1458)
     }
 
-    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {   // NX2Apple Online: rooms (NXOnline/PlayTogether.swift)
+    @ViewBuilder private func heroPlayTogether(_ game: LibraryGame) -> some View {
         if game.isReady && game.primary != .openOnDevice {
             PlayTogether(titleID: game.titleID, name: game.displayName(loc.lang), play: { primaryAction(game) }) {
                 heroUtilityButton("person.2.fill", label: loc.t("nextendo.rooms.title"), id: "hero.together", action: $0)

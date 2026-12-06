@@ -298,7 +298,7 @@ public struct ShellHostConfig: Sendable {
         // the game files are kept out of the iCloud backup (#618), also what an earlier version put there. A joined file can make a
         // game playable, so the library is read again.
         scheduleJoinAndClaim(isStartup: true)
-        OnlineLinks.play = { [weak self] titleID in   // NX2Apple Online: a room joined from a friend's row or a link starts its game
+        OnlineLinks.play = { [weak self] titleID in
             guard let url = URL(string: "nx2apple://launch/\(titleID)") else { return }
             _ = self?.handleDeepLink(url)
         }
@@ -1760,7 +1760,7 @@ public struct ShellHostConfig: Sendable {
 
     @discardableResult
     public func handleDeepLink(_ url: URL) -> Bool {
-        if OnlineLinks.open(url) { return true }   // NX2Apple Online: room and friend links
+        if OnlineLinks.open(url) { return true }
         guard DeepLinkRouter.isLaunchURL(url) else { return false }
         guard let request = DeepLinkRouter.parse(url) else {
             let message = hostText("No game was specified in the shortcut link.")

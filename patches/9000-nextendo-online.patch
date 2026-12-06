@@ -24,15 +24,15 @@ Issue: Lumysia/nx2apple-online#2
  dm/host/hle_net.c          |   5 +-
  dm/host/hle_net_backend.c  |   4 +-
  dm/host/hle_net_resolve.c  |   3 +
- dm/host/hle_nextendo.c     | 213 +++++++++++++++++++++++++++++++++++++
+ dm/host/hle_nextendo.c     | 210 +++++++++++++++++++++++++++++++++++++
  dm/host/hle_offline.c      |   7 +-
  dm/host/hle_sdk16.c        |   3 +-
  dm/host/hle_ssl_apple.m    |   7 ++
  dm/host/hle_time.c         |   3 +-
- dm/host/nextendo.h         |  20 ++++
- dm/host/tests/Makefile     |   8 ++
- dm/host/tests/t_nextendo.c |  83 +++++++++++++++
- 14 files changed, 367 insertions(+), 20 deletions(-)
+ dm/host/nextendo.h         |  18 ++++
+ dm/host/tests/Makefile     |   7 ++
+ dm/host/tests/t_nextendo.c |  80 ++++++++++++++
+ 14 files changed, 358 insertions(+), 20 deletions(-)
  create mode 100644 dm/host/hle_nextendo.c
  create mode 100644 dm/host/nextendo.h
  create mode 100644 dm/host/tests/t_nextendo.c
@@ -216,13 +216,10 @@ index 0b32f76..846ef3a 100644
      if (!dm_net_online_enabled()) return NX_ENETDOWN;
 diff --git a/dm/host/hle_nextendo.c b/dm/host/hle_nextendo.c
 new file mode 100644
-index 0000000..cd56254
+index 0000000..9a71bff
 --- /dev/null
 +++ b/dm/host/hle_nextendo.c
-@@ -0,0 +1,213 @@
-+// Online play through Nextendo Network (DM_NEXTENDO=1): what is specific to Nextendo on top of the DM_NETWORK=online transport, following
-+// Nextendo's guide for Switch 2 emulators and recomps (wiki.nextendo.network/developers). The launcher signs the player in and passes the
-+// game token and the network configuration (docs/env_switches.tsv, DM_NEXTENDO_*). Based on MJC626/nxnative-nextendo-online (MIT).
+@@ -0,0 +1,210 @@
 +#define DM_NEXTENDO_IMPL
 +#include "nextendo.h"
 +#include "hle.h"
@@ -534,12 +531,10 @@ index 225e2cd..ed1e57f 100644
  // steady time point}, +0x20 network clock context, +0x40 user time, +0x48 network time, +0x50 / +0x58 user / network calendar, +0x60 / +0x78 their additional info,
 diff --git a/dm/host/nextendo.h b/dm/host/nextendo.h
 new file mode 100644
-index 0000000..c569d63
+index 0000000..aa46719
 --- /dev/null
 +++ b/dm/host/nextendo.h
-@@ -0,0 +1,20 @@
-+// Online play through Nextendo Network (DM_NEXTENDO=1, set per game by the NX2Apple Online launcher), on top of the DM_NETWORK=online transport.
-+// hle_nextendo.c has the implementation. The weak definitions below keep every build and test that does not link it offline and unchanged.
+@@ -0,0 +1,18 @@
 +#pragma once
 +#include <stddef.h>
 +#include <stdint.h>
@@ -559,15 +554,14 @@ index 0000000..c569d63
 +DM_NEXTENDO_FN(uint32_t, dm_nextendo_id_token, (uint64_t *n, char *buf, uint64_t cap), { (void)buf; (void)cap; if (n) *n = 0; return 1; })
 +DM_NEXTENDO_FN(const char *, dm_nextendo_nickname, (void), { return NULL; })
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 934d40d..38c4a23 100644
+index 934d40d..ce0f7c6 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -714,3 +714,11 @@ $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
+@@ -714,3 +714,10 @@ $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
  $(B)/t_controllers_mac: t_controllers_mac.m ../home_quit.h ../mac_menu_l10n.h ../pad_hid.h ../pad_hid_mac.h ../pad_gip.h ../pad_gip_mac.h ../pad_pro.h ../pad_apple.h ../input_map.h ../input_preferences_mac.h ../controllers_mac.m ../controllers_mac.h ../pad_jc1.h ../pad_jc1_mac.h ../pad_map.h ../pad_motion.h ../steam_input.h ../pad_slots.h ../front.h ../dm_input.h ../haptics_apple.h ../hle_haptics.h ../dm.h ../motion_apple.h ../motion_pro_mac.h ../motion_pro.h $(GAME_H) | $(B)
  	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 +
-+# NX2Apple Online: Nextendo Network's part of online play (hle_nextendo.c), run with the others by `run`
 +run: run-nextendo
 +.PHONY: run-nextendo
 +run-nextendo: $(B)/t_nextendo
@@ -576,13 +570,10 @@ index 934d40d..38c4a23 100644
 +	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_nextendo.c
 diff --git a/dm/host/tests/t_nextendo.c b/dm/host/tests/t_nextendo.c
 new file mode 100644
-index 0000000..71fdf0d
+index 0000000..604be93
 --- /dev/null
 +++ b/dm/host/tests/t_nextendo.c
-@@ -0,0 +1,83 @@
-+// Nextendo Network's part of online play (hle_nextendo.c) with DM_NEXTENDO=1: which server names go to Nextendo, the certificate authority,
-+// the account id and the claims of the id token. Expected values are hand-written from Nextendo's documentation, not taken from the
-+// implementation.
+@@ -0,0 +1,80 @@
 +#include "../hle_nextendo.c"
 +
 +static int checks, fails;

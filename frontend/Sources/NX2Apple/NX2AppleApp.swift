@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { Self.deferTermination() } ? .terminateCancel : .terminateNow
     }
 
-    func application(_ application: NSApplication, open urls: [URL]) {   // nx2a-online:// links (Info.plist)
+    func application(_ application: NSApplication, open urls: [URL]) {
         OnlineLinkHandler.open(urls)
     }
 

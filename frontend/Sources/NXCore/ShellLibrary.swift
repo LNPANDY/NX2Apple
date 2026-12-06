@@ -170,7 +170,6 @@ package struct ShellLibrary: Codable, Equatable {
         return root
     }
 
-    /// NX2Apple Online: a root saved before it had a shell folder of its own was NX2Apple's, whose shell.json names NX2Apple's app.
     private static func forgetSharedRoot(defaults: UserDefaults, home: String) {
         if defaults.string(forKey: "shellRoot") == home + "/Library/Application Support/NX2Apple/shell" { defaults.removeObject(forKey: "shellRoot") }
     }
