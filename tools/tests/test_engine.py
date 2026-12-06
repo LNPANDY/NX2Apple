@@ -188,6 +188,28 @@ class Sync(Fixture):
     def test_the_seed_option_is_gone(self):
         self.tool('--seed', str(self.tmp), 'sync', expect=2)
 
+    def test_sync_appends_fork_settings_doc_idempotently(self):
+        up2 = self.up_commit('docs/settings.md', '# Settings\n\nUpstream settings.\n', 'add settings doc')
+        (self.r / '.upstream-ref').write_text(up2 + '\n', encoding='utf-8')
+        (self.r / 'patches/fork_settings.md').write_text(
+            '## NX2Apple Fork Settings\n\n### Shader prefetch\n\nFork details.\n',
+            encoding='utf-8',
+        )
+        self.tool('sync')
+        first = (self.eng / 'docs/settings.md').read_bytes()
+        text = first.decode('utf-8')
+        self.assertIn('Upstream settings.', text)
+        self.assertIn('## NX2Apple Fork Settings', text)
+        self.assertIn('### Shader prefetch', text)
+        self.assertEqual(text.count(E.P.FORK_SETTINGS_BEGIN), 1)
+        self.assertEqual(text.count(E.P.FORK_SETTINGS_END), 1)
+        self.assertEqual(git(self.eng, 'status', '--porcelain'), '')
+
+        self.tool('sync', '--force')
+        second = (self.eng / 'docs/settings.md').read_bytes()
+        self.assertEqual(first, second)
+        self.assertEqual(git(self.eng, 'status', '--porcelain'), '')
+
 
 class Hook(Fixture):
     def test_the_session_hook_syncs_and_prints_one_line(self):
@@ -302,6 +324,18 @@ class LocalWork(Fixture):
         self.assertIn('shader chain', out)
         self.assertFalse((self.r / 'patches/0002-touch-the-chain.patch').exists())
 
+    def test_export_excludes_settings_md(self):
+        self.tool('sync')
+        self.wu('dm/b.c', 'b1\nb2 engine\n', self.eng)
+        self.wu('docs/settings.md', '# Settings\n\nLocal doc edit.\n', self.eng)
+        git(self.eng, 'add', '-A')
+        git(self.eng, 'commit', '-q', '-m', 'Change b2 and settings doc')
+        out = self.tool('export', '--reason', 'r', '--issue', 'LNPANDY/NX2Apple#9')
+        self.assertIn('wrote patches/0002-change-b2-and-settings-doc.patch', out)
+        text = (self.r / 'patches/0002-change-b2-and-settings-doc.patch').read_text(encoding='utf-8')
+        self.assertIn('dm/b.c', text)
+        self.assertNotIn('docs/settings.md', text)
+
 
 class CheckAndBump(Fixture):
     def test_check_passes_and_rejects_an_incomplete_header(self):
@@ -327,6 +361,13 @@ class CheckAndBump(Fixture):
         self.add_patch('0002-switches.patch', 'docs/env_switches.tsv', 'DM_X\tdebug\tdm/a.c\tx\n', 'Edit env switches', header='Upstream-Status: fork-only\nReason: r\nIssue: LNPANDY/NX2Apple#1\n')
         out = self.tool('check', expect=1)
         self.assertIn('0002-switches.patch', out); self.assertIn('docs/env_switches.tsv', out); self.assertIn('generated', out)
+
+    def test_check_rejects_a_patch_that_carries_settings_md(self):
+        self.add_patch('0002-settings.patch', 'docs/settings.md', '# Settings\n\nhand edit\n', 'Edit settings doc', header='Upstream-Status: fork-only\nReason: r\nIssue: LNPANDY/NX2Apple#1\n')
+        out = self.tool('check', expect=1)
+        self.assertIn('0002-settings.patch', out)
+        self.assertIn('docs/settings.md', out)
+        self.assertIn('generated', out)
 
     def test_bump_drops_a_patch_upstream_took_and_moves_the_pin(self):
         self.tool('sync')

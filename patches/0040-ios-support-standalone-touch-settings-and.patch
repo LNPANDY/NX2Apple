@@ -23,8 +23,7 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      |    4 +
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
- docs/settings.md                              |   12 +-
- 16 files changed, 1911 insertions(+), 17 deletions(-)
+ 15 files changed, 1902 insertions(+), 14 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
@@ -2237,50 +2236,3 @@ index 610ac726..20905ed8 100644
  
      def test_malformed_platform_defaults_are_rejected(self):
          for default in ('1|', '|0', '1|0|1'):
-diff --git a/docs/settings.md b/docs/settings.md
-index fce4c75c..6d980f12 100644
---- a/docs/settings.md
-+++ b/docs/settings.md
-@@ -4,7 +4,7 @@ The screen before the game starts shows the settings the game supports. A settin
- 
- - [Tested defaults](#tested-defaults)
- - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
--- [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
-+- [Controls](#controls): [Touch feedback](#touch-feedback), [Touch controls size and left stick](#touch-controls-size-and-left-stick), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
- - [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Downsample HDR textures](#downsample-hdr-textures), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
- - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode), [Pause when the game window loses focus](#pause-when-the-game-window-loses-focus)
- - [In-game menu](#in-game-menu)
-@@ -120,7 +120,7 @@ Turn it on under **Advanced settings** on the start screen or in the in-game gea
- 
- ### Picture shape
- 
--Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizons). **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **16:9** is the Switch's picture. The taller picture has about a quarter more pixels, so it runs a little slower and warmer.
-+Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizons, Ocarina of Time). On iPhone and iPad, **Match screen** uses the 4:3 picture slot below the Dynamic Island in portrait and the window's taller shape on iPad or an unfolded iPhone Duo. **Portrait full screen** extends the portrait picture from the top edge of the screen past the Dynamic Island down to the touch controls and follows **Match screen** in landscape. **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **16:9 (Switch)** keeps the Switch's picture. Taller shapes render more pixels, so they can increase GPU time and heat.
- 
- ### Rotation
- 
-@@ -145,6 +145,10 @@ If another nxnative player is missing, enter their local IPv4 address under **Pl
- 
- A light tap from the phone when you press an on-screen button.
- 
-+### Touch controls size and left stick
-+
-+**Size** (small, medium or large) sets the size of the on-screen controls, and **Left stick** (corner, higher or inward) where the left stick sits. They are the same two choices as in the shell's settings, for a game's own app. A size that does not fit the screen moves toward medium, and the player's arrangement of single controls in the shell (`DM_TOUCH_LAYOUT`) is not edited here. The controller layout (2D, 3D, Tap) stays in the in-game menu.
-+
- ### Menu button
- 
- iPhone and iPad. Controls the gear that opens the [in-game menu](#in-game-menu). **Dimmed** (default) dims the gear to 25% opacity after three idle seconds; touching the gear restores full opacity, which stays while its menu is open or while you drag it. **Auto-hide** fades the gear completely out after three idle seconds (ideal when playing with a controller): touch the screen anywhere to bring it back without opening the menu, then tap it. **Off** hides the gear completely and gives its touch area back to the game or controls. The setting is only on the start screen so you cannot lock yourself out during play; to change it, fully close the app and use **Menu button** in **Controls** on the start screen. **Reset to tested defaults** also returns a moved gear to the top centre when you tap **Play**.
-@@ -383,10 +387,12 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
- | Custom viewport (iPhone and iPad) | `DM_VIEWPORT_CUSTOM` | `1` enables the custom landscape viewport settings, `0` centered Fit (default) |
- | Picture size | `DM_VIEWPORT_SCALE` | `0.60` to `1.00` of Fit, default `1.00` |
- | Picture position | `DM_VIEWPORT_X`, `DM_VIEWPORT_Y` | `-1.00` to `1.00` of the travel from center to the edge on each axis, default `0` |
--| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.6` MacBook (16:10, Mac only); `1.43` the iPhone Duo's shape, `0` 16:9 |
-+| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` matches the 4:3 portrait slot or a taller iPad / iPhone Duo window and otherwise uses 16:9 (iOS only), `portrait-full` extends the portrait picture past the Dynamic Island to the top of the controls and matches `auto` in landscape (iOS only), `1.6` MacBook 16:10 (Mac only), `1.43` the iPhone Duo's shape, `0` 16:9 |
- | Rotation (iPhone and iPad) | `DM_ROTATION` | `auto` as the device turns, `landscape`, `portrait` |
- | Frame-rate counter | `DM_SHOW_FPS` | `1`, `0` |
- | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
-+| Touch controls size | `DM_TOUCH_SIZE` | `small`, `medium`, `large` |
-+| Left stick of the touch controls | `DM_TOUCH_STICK` | `corner`, `higher`, `inward` |
- | Menu button (iPhone and iPad) | `DM_MENU_BUTTON` | `dim` (default), `fade` hidden until a touch, `off` |
- | Game rumble | `DM_RUMBLE` | `1`, `0` |
- | Rumble strength | `DM_RUMBLE_GAIN` | `0` to `16` |
