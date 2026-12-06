@@ -230,7 +230,10 @@ def build(root, eng, patches, sha):
     if landed:
         say('empty on the pin (upstream has them, `tools/engine.py bump` drops them): ' + ', '.join(p.file for p in landed))
     for out, tool in P.GENERATED:
-        if (eng / tool).is_file():
+        if out == 'docs/settings.md':
+            P.merge_settings_doc(root, eng)
+            continue
+        if tool and (eng / tool).is_file():
             if out == 'docs/env_switches.tsv':
                 P.merge_env_switches(root, eng)
             r = subprocess.run([sys.executable, '-X', 'utf8', str(eng / tool)], cwd=eng, capture_output=True, text=True, encoding='utf-8', errors='replace', check=False, env=P.clean_env())
