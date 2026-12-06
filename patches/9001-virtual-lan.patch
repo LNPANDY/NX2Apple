@@ -31,7 +31,7 @@ Upstream-Status: fork-only
 Reason: NX2Apple Online: local wireless over the internet, carried by the fork's p2p relay (fork/p2p.md); general enough to offer upstream later
 Issue: Lumysia/nx2apple-online#19
 ---
- dm/host/hle_ldn.c          |  84 +++++++-----
+ dm/host/hle_ldn.c          |  93 ++++++++-----
  dm/host/hle_net_backend.c  | 136 +++++++++++++++++++
  dm/host/hle_net_vlan.c     | 269 +++++++++++++++++++++++++++++++++++++
  dm/host/net_socket.h       |   6 +-
@@ -39,14 +39,14 @@ Issue: Lumysia/nx2apple-online#19
  dm/host/tests/Makefile     |  14 ++
  dm/host/tests/t_vlan.c     | 140 +++++++++++++++++++
  dm/host/tests/t_vlan_net.c | 176 ++++++++++++++++++++++++
- 8 files changed, 850 insertions(+), 31 deletions(-)
+ 8 files changed, 856 insertions(+), 34 deletions(-)
  create mode 100644 dm/host/hle_net_vlan.c
  create mode 100644 dm/host/net_vlan.h
  create mode 100644 dm/host/tests/t_vlan.c
  create mode 100644 dm/host/tests/t_vlan_net.c
 
 diff --git a/dm/host/hle_ldn.c b/dm/host/hle_ldn.c
-index 396e119..c4224e2 100644
+index 396e119..e20ff5f 100644
 --- a/dm/host/hle_ldn.c
 +++ b/dm/host/hle_ldn.c
 @@ -6,6 +6,7 @@
@@ -369,6 +369,29 @@ index 396e119..c4224e2 100644
      dm_host_mutex_lock(&ctx->mu);
      if (ctx->state != LDN_AP_CREATED) { pthread_mutex_unlock(&ctx->mu); return LDN_RES_INVALID_STATE; }
      int matched = 0;
+@@ -1472,8 +1496,11 @@ static Result ldn_reject(ldn_ctx *ctx, uint32_t ipv4_h) {
+ }
+ 
+ // ---------- nn::ldn HLE_FORCE takeovers ----------
+-HLE_FORCE("_ZN2nn3ldn10InitializeEv", "local wireless: offline cut; ldn_mitm LAN protocol under DM_NETWORK=lan", Result, h_ldn_Init, void) {
+-    return ldn_init(&g_ldn);
++HLE_FORCE("_ZN2nn3ldn10InitializeEv", "local wireless: offline cut; ldn_mitm LAN protocol under DM_NETWORK=lan or vlan", Result, h_ldn_Init, void) {
++    Result r = ldn_init(&g_ldn);
++    static atomic_int told;
++    if (dm_net_local_play() && !atomic_exchange(&told, 1)) LOG("ldn: Initialize for local play (%s): 0x%x", dm_net_vlan() ? "vlan" : "lan", (unsigned)r);
++    return r;
+ }
+ HLE_FORCE("_ZN2nn3ldn8FinalizeEv", "local wireless: closes active AP/station sessions", void, h_ldn_Fini, void) {
+     ldn_fini(&g_ldn);
+@@ -1483,7 +1510,7 @@ HLE_FORCE("_ZN2nn3ldn8GetStateEv", "local wireless: current nn::ldn::State (0 of
+ }
+ HLE_FORCE("_ZN2nn3ldn22AttachStateChangeEventEPNS_2os15SystemEventTypeE", "local wireless state event: quiet offline; autoclear signaled on state/node changes in DM_NETWORK=lan",
+           void, h_ldn_Attach, void *ev) {
+-    int lan = dm_net_lan_isolated();
++    int lan = dm_net_local_play();   // the virtual LAN signals state changes as the real one does
+     hle_bind_system_event(ev, lan ? 1 : 0);
+     if (!lan) return;
+     dm_host_mutex_lock(&g_ldn.mu);
 diff --git a/dm/host/hle_net_backend.c b/dm/host/hle_net_backend.c
 index d63d2fa..6003a84 100644
 --- a/dm/host/hle_net_backend.c
