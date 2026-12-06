@@ -29,7 +29,7 @@ struct NX2AppleApp: App {
     @StateObject private var session = LauncherSession()
 
     var body: some Scene {
-        WindowGroup("NX2Apple") {
+        WindowGroup("NX2Apple Online") {
             if let name = ProcessInfo.processInfo.environment["NSPB_ONBOARDING_DEMO"],
                let scenario = MockOnboardingDriver.Scenario(rawValue: name) {
                 OnboardingDemoHost(scenario: scenario)

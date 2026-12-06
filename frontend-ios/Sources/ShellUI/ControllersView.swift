@@ -186,7 +186,7 @@ public struct ControllersView: View {
                     if canOpenHomeButtonSettings {
                         Button(action: onOpenHomeButtonSettings) {
                             actionLabel(ShellStrings.text("Open Game Controller Settings"),
-                                        note: ShellStrings.text("Add NX2Apple under Home Button Override."),
+                                        note: ShellStrings.text("Add NX2Apple Online under Home Button Override."),
                                         symbol: "gearshape")
                         }
                         .accessibilityIdentifier("controllers.homeSettings")
@@ -195,7 +195,7 @@ public struct ControllersView: View {
                 } header: {
                     Text(ShellStrings.text("In a game"))
                 } footer: {
-                    Text(ShellStrings.text("By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple."))
+                    Text(ShellStrings.text("By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple Online use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple Online."))
                 }
             }
             .formStyle(.grouped)

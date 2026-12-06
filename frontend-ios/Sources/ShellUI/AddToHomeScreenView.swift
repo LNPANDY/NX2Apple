@@ -6,7 +6,7 @@ public enum HomeScreenGuideSteps {
     public static func allSteps() -> [String] {
         [
             ShellStrings.text("Tap below to save the cover icon to Photos and copy the game title."),
-            ShellStrings.text("In Shortcuts, search for NX2Apple and select the Launch Game action."),
+            ShellStrings.text("In Shortcuts, search for NX2Apple Online and select the Launch Game action."),
             ShellStrings.text("In the Launch Game card, tap Choose next to Game and pick this game."),
             ShellStrings.text("Tap Launch Game at the top, choose Rename, and paste the copied game title."),
             ShellStrings.text("Tap the Share button at the bottom and choose Add to Home Screen."),

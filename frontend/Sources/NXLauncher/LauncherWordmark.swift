@@ -4,7 +4,7 @@ import SwiftUI
 /// in Manrope bold and the cream, at the size of a title bar's text rather than a banner.
 package struct LauncherWordmark: View {
     package init() {}
-    package static let text = "NX2Apple"
+    package static let text = "NX2Apple Online"
     package var body: some View {
         Text(Self.text)
             .font(.manrope(17, .bold)).tracking(-0.4)

@@ -25,7 +25,7 @@ package struct LauncherBrandMark: View {
         }
         .foregroundStyle(onHero ? Color.white : tint)
         .frame(width: 36, height: 26)
-        .accessibilityLabel("NX2Apple")
+        .accessibilityLabel("NX2Apple Online")
         .allowsHitTesting(false)
     }
 }

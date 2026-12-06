@@ -143,8 +143,39 @@ class ShellCatalog:
 FORK_TEXTS = ('nextendo.', 'ios.ui.nextendo.')
 
 
+# Where upstream's texts name the app, they name the fork's: "NX2Apple" alone (not NX2Apple-shell, a folder) becomes the fork's name.
+APP_WORD = re.compile(r'(?<![A-Za-z0-9])NX2Apple(?![A-Za-z0-9-]| Online)')
+
+
+def our_name(text):
+    return APP_WORD.sub(load()['app_name'], text)
+
+
+class NamedLiterals:
+    """The iPhone shell's code names its texts by their English (ShellStrings.text("…"), hostText("…")): where that English names
+    the app, it follows the renamed language files (our_name)."""
+    LITERAL = re.compile(r'((?:ShellStrings\.text|hostText)\(")((?:[^"\\]|\\.)*)(")')
+
+    def __init__(self, path):
+        self.path = path
+
+    def apply(self, text):
+        return self.LITERAL.sub(lambda m: m.group(1) + our_name(m.group(2)) + m.group(3), text)
+
+
+def named_literal_files():
+    files = []
+    for base in ('frontend-ios/Sources', 'frontend-ios/Tests'):
+        for f in sorted((ROOT / base).rglob('*.swift')):
+            if f.name != 'LauncherTests.swift' and NamedLiterals.LITERAL.search(f.read_text(encoding='utf-8')) and \
+                    any(APP_WORD.search(m.group(2)) or 'NX2Apple Online' in m.group(2) for m in NamedLiterals.LITERAL.finditer(f.read_text(encoding='utf-8'))):
+                files.append(f.relative_to(ROOT).as_posix())
+    return files
+
+
 def fork_texts(code, texts):
     ours = ROOT / f'fork/l10n/{code}.json'
+    texts = {k: our_name(v) if isinstance(v, str) and not k.startswith('_') else v for k, v in texts.items()}
     if not ours.is_file():
         return texts
     kept = {k: v for k, v in texts.items() if not k.startswith(FORK_TEXTS)}
@@ -350,6 +381,14 @@ def rules(fork):
         r('frontend-qt/tests/test_swift_parity.py', "        shell_dir = state_dir / 'shell'\n", "        shell_dir = state_dir / 'shell-online'\n"),
         *[r(path, UPSTREAM_SHELL_ID, shell_id, every=True) for path in TESTS_NAMING_THE_SHELL],
         *[r(path, UPSTREAM_SHELL_ROOT, shell_root, every=True) for path in TESTS_NAMING_THE_SHELL_ROOT],
+        # the app's own name where the launchers show it (upstream's texts in frontend/l10n: our_name)
+        r('frontend/Sources/NXLauncher/LauncherWordmark.swift', 'static let text = "NX2Apple"', f'static let text = "{app}"'),
+        r('frontend/Sources/NXLauncher/AppCard.swift', 'CardRow("NX2Apple", detail:', f'CardRow("{app}", detail:'),
+        r('frontend/Sources/NXLauncher/LauncherBrandMark.swift', '.accessibilityLabel("NX2Apple")', f'.accessibilityLabel("{app}")'),
+        r('frontend/Sources/NX2Apple/NX2AppleApp.swift', 'WindowGroup("NX2Apple") {', f'WindowGroup("{app}") {{'),
+        r('frontend-ios/Shell/build_shell.sh', 'DM_SHELL_NAME=${DM_SHELL_NAME:-NX2Apple}', f'DM_SHELL_NAME=${{DM_SHELL_NAME:-{app}}}'),
+        r('tools/build_shell_template.py', "DM_SHELL_NAME='NX2Apple'", f"DM_SHELL_NAME='{app}'"),
+        r('frontend-qt/nspb_qt/win/shell_export.py', "info.setdefault('CFBundleDisplayName', 'NX2Apple')", f"info.setdefault('CFBundleDisplayName', '{app}')"),
         # the iPhone shell's check needs swift as the launcher's does: without it (Linux), CI runs it
         r('tools/githooks.py', "if c.cwd == 'frontend' and not shutil.which('swift'):", "if c.cwd in ('frontend', 'frontend-ios') and not shutil.which('swift'):"),
         r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),
@@ -489,6 +528,12 @@ def rules(fork):
         Rows('patches/fork_env_switches.tsv', 'fork/env_switches.tsv'),
         *[Texts(f.stem) for f in sorted((ROOT / 'fork/l10n').glob('*.json'))],
         ShellCatalog('ShellUI'),
+        ShellCatalog('ShellHost'),
+        *[NamedLiterals(path) for path in named_literal_files()],
+        r('frontend-ios/Tests/ShellHostTests/LauncherTests.swift', '#expect(hostText("NX2Apple") == "NX2Apple")',
+          f'#expect(hostText("{app}") == "{app}")', every=True),
+        r('frontend-ios/Tests/ShellUITests/ShellStringsTests.swift', '        "NX2Apple": ["de", "sv", "fr", "it", "ja"],',
+          f'        "{app}": ["de", "sv", "fr", "it", "ja"],'),
         # the night icon: the Icon Composer file and the PNGs made from it, whole files of the fork's (fork/icon)
         *[Copy(f'{app}/{part}', f'fork/icon/{part}') for app in ('frontend', 'frontend-ios')
           for part in ('AppIcon.icon/icon.json', 'AppIcon.icon/Assets/glow-soft.svg')],

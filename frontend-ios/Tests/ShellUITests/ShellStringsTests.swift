@@ -40,7 +40,7 @@ import Testing
         "Version": ["de", "sv", "fr"],
         "OK": ["de", "sv", "fr", "it", "ja"],
         "Switch 2": ["de", "sv", "fr", "it", "ja"],                      // the console's name
-        "NX2Apple": ["de", "sv", "fr", "it", "ja"],                      // the app's name
+        "NX2Apple Online": ["de", "sv", "fr", "it", "ja"],                      // the app's name
         "Amiibo": ["de", "sv", "fr", "it"],                               // Nintendo trademark spelling in Latin scripts
         "HDR": ["de", "sv", "fr", "it", "ja"],                           // HDR technical term
         "BT.2446": ["de", "sv", "fr", "it", "ja"],                       // ITU-R BT.2446 tone-mapping standard

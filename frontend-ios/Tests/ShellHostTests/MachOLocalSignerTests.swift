@@ -554,7 +554,7 @@ private struct FakeCertPicker: SideloadCertificatePicker {
 
         await model.playNow(Fixtures.orbit)
         #expect(launcher.launched.isEmpty, "disallowed external framework must be blocked before dlopen")
-        #expect(model.notice == hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple on your computer."))
+        #expect(model.notice == hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple Online on your computer."))
     }
 
     @Test func frameworkSignatureExtractsCMSSigningCertificateSHA1AndDetectsMismatch() throws {

@@ -63,7 +63,7 @@ public struct ShellHostView: View {
                             sideloadCertificate: model.sideloadCertificate,
                             canOpenHomeButtonSettings: model.canOpenHomeButtonSettings,
                             notice: model.notice,
-                            noticeTitle: hostText("NX2Apple"),
+                            noticeTitle: hostText("NX2Apple Online"),
                             noticeDismissTitle: hostText("OK"),
                             onDismissNotice: { model.notice = nil },
                             onModalPresentedChange: { libraryModalPresented = $0 },
@@ -110,7 +110,7 @@ public struct ShellHostView: View {
                     }
                 }
                 .alert(
-                    Text(verbatim: hostText("NX2Apple")),
+                    Text(verbatim: hostText("NX2Apple Online")),
                     isPresented: Binding(
                         get: { model.notice != nil && activeNoticeHost == .hostSheet },
                         set: { if !$0 { model.notice = nil } }
@@ -120,7 +120,7 @@ public struct ShellHostView: View {
                 } message: { Text(model.notice ?? "") }
             }
             .alert(
-                Text(verbatim: hostText("NX2Apple")),
+                Text(verbatim: hostText("NX2Apple Online")),
                 isPresented: Binding(
                     get: { model.notice != nil && (model.isDeepLinkLaunching || activeNoticeHost == .root) },
                     set: { if !$0 { model.notice = nil } }

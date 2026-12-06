@@ -1035,9 +1035,9 @@ public struct ShellHostConfig: Sendable {
                     return hostText("Joining .nxpart split files in this app's folder (\(doneSize) of \(totalSize)).")
                 }
                 if !imgChain.isEmpty && !expChain.isEmpty {
-                    return hostText("Shader files in this game data (\(imgChain)) do not match this app's version (\(expChain)). Send or copy updated game data from NX2Apple.")
+                    return hostText("Shader files in this game data (\(imgChain)) do not match this app's version (\(expChain)). Send or copy updated game data from NX2Apple Online.")
                 } else {
-                    return hostText("Shader files in this game data do not match this app's version. Send or copy updated game data from NX2Apple.")
+                    return hostText("Shader files in this game data do not match this app's version. Send or copy updated game data from NX2Apple Online.")
                 }
             case .missing(let hadUnjoinedParts):
                 if let progress = joiningProgress[id], progress.totalBytes > 0 {
@@ -1047,9 +1047,9 @@ public struct ShellHostConfig: Sendable {
                     return hostText("Joining .nxpart split files in this app's folder (\(doneSize) of \(totalSize)).")
                 }
                 if hadUnjoinedParts {
-                    return hostText("Shader files (msl) for this game are incomplete or still transferring. Wait for transfer to complete or send the game data again from NX2Apple.")
+                    return hostText("Shader files (msl) for this game are incomplete or still transferring. Wait for transfer to complete or send the game data again from NX2Apple Online.")
                 } else {
-                    return hostText("Shader files (msl) for this game are missing from its data folder. Send or copy the game data again from NX2Apple.")
+                    return hostText("Shader files (msl) for this game are missing from its data folder. Send or copy the game data again from NX2Apple Online.")
                 }
             }
         }
@@ -2219,7 +2219,7 @@ public struct ShellHostConfig: Sendable {
             if let hotRoot, isHotExternal {
                 guard config.supportsHotFrameworkLoading() else {
                     throw HotFrameworkUnsupportedError(
-                        message: hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple on your computer.")
+                        message: hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple Online on your computer.")
                     )
                 }
                 let fwURL = game.frameworkURL

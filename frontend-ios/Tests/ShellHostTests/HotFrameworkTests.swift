@@ -115,7 +115,7 @@ import Testing
         try box.write("external", to: externalExe)
         let refusal = FrameworkSignature.preflightExternal(executable: externalExe, appBundleURL: appBundle,
                                                            hostTeamID: nil, allowsHotLoading: false)
-        #expect(refusal == hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple on your computer."))
+        #expect(refusal == hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple Online on your computer."))
     }
 
     @Test func stagedFrameworkPromotesOnlyWhenReadyAndFootprintMatch() throws {

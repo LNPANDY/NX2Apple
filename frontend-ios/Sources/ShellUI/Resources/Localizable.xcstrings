@@ -4481,66 +4481,66 @@
         }
       }
     },
-    "Add NX2Apple under Home Button Override.": {
+    "Add NX2Apple Online under Home Button Override.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NX2Apple unter „Home-Taste überschreiben“ hinzufügen."
+            "value": "NX2Apple Online unter „Home-Taste überschreiben“ hinzufügen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add NX2Apple under Home Button Override."
+            "value": "Add NX2Apple Online under Home Button Override."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añade NX2Apple en Anulación del botón de inicio."
+            "value": "Añade NX2Apple Online en Anulación del botón de inicio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoutez NX2Apple dans Remplacement du bouton d’accueil."
+            "value": "Ajoutez NX2Apple Online dans Remplacement du bouton d’accueil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiungi NX2Apple in Sostituzione tasto Home."
+            "value": "Aggiungi NX2Apple Online in Sostituzione tasto Home."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ホームボタンの優先設定」に NX2Apple を追加します。"
+            "value": "「ホームボタンの優先設定」に NX2Apple Online を追加します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘홈 버튼 재정의’에 NX2Apple을 추가합니다."
+            "value": "‘홈 버튼 재정의’에 NX2Apple Online을 추가합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicione o NX2Apple em Substituição do Botão de Início."
+            "value": "Adicione o NX2Apple Online em Substituição do Botão de Início."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lägg till NX2Apple under Åsidosätt hemknapp."
+            "value": "Lägg till NX2Apple Online under Åsidosätt hemknapp."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在“主屏幕按钮覆盖”中添加 NX2Apple。"
+            "value": "在“主屏幕按钮覆盖”中添加 NX2Apple Online。"
           }
         }
       }
@@ -8001,66 +8001,66 @@
         }
       }
     },
-    "By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple.": {
+    "By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple Online use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple Online.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standardmäßig öffnet langes Drücken der Home-Taste am Controller unter iOS die Apple-Spiele-App. Um sie in NX2Apple zu nutzen, wähle „Einstellungen > Allgemein > Gamecontroller > Home-Taste überschreiben“ und füge NX2Apple hinzu."
+            "value": "Standardmäßig öffnet langes Drücken der Home-Taste am Controller unter iOS die Apple-Spiele-App. Um sie in NX2Apple Online zu nutzen, wähle „Einstellungen > Allgemein > Gamecontroller > Home-Taste überschreiben“ und füge NX2Apple Online hinzu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple."
+            "value": "By default on iOS, holding the controller Home button opens the Apple Games app. To let NX2Apple Online use it, go to Settings > General > Game Controller > Home Button Override, then add NX2Apple Online."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "De forma predeterminada en iOS, mantener pulsado el botón de inicio del mando abre la app Juegos de Apple. Para usarlo en NX2Apple, ve a Ajustes > General > Mando de videojuegos > Anulación del botón de inicio y añade NX2Apple."
+            "value": "De forma predeterminada en iOS, mantener pulsado el botón de inicio del mando abre la app Juegos de Apple. Para usarlo en NX2Apple Online, ve a Ajustes > General > Mando de videojuegos > Anulación del botón de inicio y añade NX2Apple Online."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par défaut sur iOS, maintenir le bouton d’accueil de la manette ouvre l’app Jeux d’Apple. Pour l’utiliser dans NX2Apple, accédez à Réglages > Général > Manette de jeu > Remplacement du bouton d’accueil, puis ajoutez NX2Apple."
+            "value": "Par défaut sur iOS, maintenir le bouton d’accueil de la manette ouvre l’app Jeux d’Apple. Pour l’utiliser dans NX2Apple Online, accédez à Réglages > Général > Manette de jeu > Remplacement du bouton d’accueil, puis ajoutez NX2Apple Online."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per impostazione predefinita su iOS, tenere premuto il tasto Home del controller apre l’app Giochi di Apple. Per usarlo in NX2Apple, vai in Impostazioni > Generali > Controller di gioco > Sostituzione tasto Home e aggiungi NX2Apple."
+            "value": "Per impostazione predefinita su iOS, tenere premuto il tasto Home del controller apre l’app Giochi di Apple. Per usarlo in NX2Apple Online, vai in Impostazioni > Generali > Controller di gioco > Sostituzione tasto Home e aggiungi NX2Apple Online."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS の標準設定では、コントローラーのホームボタン長押しで純正「ゲーム」アプリが開きます。NX2Apple で使うには、「設定 > 一般 > ゲームコントローラ > ホームボタンの優先設定」でアプリを追加し NX2Apple を選択してください。"
+            "value": "iOS の標準設定では、コントローラーのホームボタン長押しで純正「ゲーム」アプリが開きます。NX2Apple Online で使うには、「設定 > 一般 > ゲームコントローラ > ホームボタンの優先設定」でアプリを追加し NX2Apple Online を選択してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 기본 설정에서는 컨트롤러 홈 버튼을 길게 누르면 기본 ‘게임’ 앱이 열립니다. NX2Apple에서 사용하려면 ‘설정 > 일반 > 게임 컨트롤러 > 홈 버튼 재정의’에서 앱을 추가하고 NX2Apple을 선택하세요."
+            "value": "iOS 기본 설정에서는 컨트롤러 홈 버튼을 길게 누르면 기본 ‘게임’ 앱이 열립니다. NX2Apple Online에서 사용하려면 ‘설정 > 일반 > 게임 컨트롤러 > 홈 버튼 재정의’에서 앱을 추가하고 NX2Apple Online을 선택하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por padrão no iOS, segurar o botão de Início do controle abre o app Jogos da Apple. Para usá-lo no NX2Apple, acesse Ajustes > Geral > Controle de Videogame > Substituição do Botão de Início e adicione o NX2Apple."
+            "value": "Por padrão no iOS, segurar o botão de Início do controle abre o app Jogos da Apple. Para usá-lo no NX2Apple Online, acesse Ajustes > Geral > Controle de Videogame > Substituição do Botão de Início e adicione o NX2Apple Online."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Som standard i iOS öppnas Apples Spel-app när du håller in handkontrollens hemknapp. För att låta NX2Apple använda den går du till Inställningar > Allmänt > Spelkontroll > Åsidosätt hemknapp och lägger till NX2Apple."
+            "value": "Som standard i iOS öppnas Apples Spel-app när du håller in handkontrollens hemknapp. För att låta NX2Apple Online använda den går du till Inställningar > Allmänt > Spelkontroll > Åsidosätt hemknapp och lägger till NX2Apple Online."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS 默认会将长按手柄主屏幕按钮用于打开系统自带的“游戏”App。若要用于返回启动器，请前往“设置 > 通用 > 手柄控制器”，在“主屏幕按钮”下方的“主屏幕按钮覆盖”中添加并选择 NX2Apple。"
+            "value": "iOS 默认会将长按手柄主屏幕按钮用于打开系统自带的“游戏”App。若要用于返回启动器，请前往“设置 > 通用 > 手柄控制器”，在“主屏幕按钮”下方的“主屏幕按钮覆盖”中添加并选择 NX2Apple Online。"
           }
         }
       }
@@ -20609,66 +20609,66 @@
         }
       }
     },
-    "In Shortcuts, search for NX2Apple and select the Launch Game action.": {
+    "In Shortcuts, search for NX2Apple Online and select the Launch Game action.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche in Kurzbefehle nach NX2Apple und wähle die Aktion „Launch Game“."
+            "value": "Suche in Kurzbefehle nach NX2Apple Online und wähle die Aktion „Launch Game“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Shortcuts, search for NX2Apple and select the Launch Game action."
+            "value": "In Shortcuts, search for NX2Apple Online and select the Launch Game action."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En Atajos, busca NX2Apple y selecciona la acción Launch Game."
+            "value": "En Atajos, busca NX2Apple Online y selecciona la acción Launch Game."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans Raccourcis, recherchez NX2Apple et choisissez l’action Launch Game."
+            "value": "Dans Raccourcis, recherchez NX2Apple Online et choisissez l’action Launch Game."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Comandi Rapidi, cerca NX2Apple e seleziona l’azione Launch Game."
+            "value": "In Comandi Rapidi, cerca NX2Apple Online e seleziona l’azione Launch Game."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「ショートカット」で NX2Apple を検索し、「Launch Game」アクションを選びます。"
+            "value": "「ショートカット」で NX2Apple Online を検索し、「Launch Game」アクションを選びます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "단축어 앱에서 NX2Apple을 검색하고 Launch Game 동작을 선택합니다."
+            "value": "단축어 앱에서 NX2Apple Online을 검색하고 Launch Game 동작을 선택합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No app Atalhos, busque por NX2Apple e selecione a ação Launch Game."
+            "value": "No app Atalhos, busque por NX2Apple Online e selecione a ação Launch Game."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sök efter NX2Apple i Genvägar och välj åtgärden Launch Game."
+            "value": "Sök efter NX2Apple Online i Genvägar och välj åtgärden Launch Game."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跳转到「快捷指令」后搜索 NX2Apple，选择「Launch Game」操作。"
+            "value": "跳转到「快捷指令」后搜索 NX2Apple Online，选择「Launch Game」操作。"
           }
         }
       }
@@ -45121,66 +45121,66 @@
         }
       }
     },
-    "Transfer games from NX2Apple on your Mac or PC, or choose a game data folder in Settings.": {
+    "Transfer games from NX2Apple Online on your Mac or PC, or choose a game data folder in Settings.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übertrage Spiele über NX2Apple auf deinem Mac oder PC oder wähle in den Einstellungen einen Spieldaten-Ordner."
+            "value": "Übertrage Spiele über NX2Apple Online auf deinem Mac oder PC oder wähle in den Einstellungen einen Spieldaten-Ordner."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfer games from NX2Apple on your Mac or PC, or choose a game data folder in Settings."
+            "value": "Transfer games from NX2Apple Online on your Mac or PC, or choose a game data folder in Settings."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfiere juegos desde NX2Apple en tu Mac o PC, o elige una carpeta de datos en Ajustes."
+            "value": "Transfiere juegos desde NX2Apple Online en tu Mac o PC, o elige una carpeta de datos en Ajustes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transférez des jeux depuis NX2Apple sur votre Mac ou PC, ou choisissez un dossier de données dans Réglages."
+            "value": "Transférez des jeux depuis NX2Apple Online sur votre Mac ou PC, ou choisissez un dossier de données dans Réglages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasferisci i giochi da NX2Apple sul tuo Mac o PC oppure scegli una cartella dati nelle Impostazioni."
+            "value": "Trasferisci i giochi da NX2Apple Online sul tuo Mac o PC oppure scegli una cartella dati nelle Impostazioni."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac または PC の NX2Apple からゲームを転送するか、設定でゲームデータフォルダを選択してください。"
+            "value": "Mac または PC の NX2Apple Online からゲームを転送するか、設定でゲームデータフォルダを選択してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 또는 PC의 NX2Apple에서 게임을 전송하거나 설정에서 게임 데이터 폴더를 선택하세요."
+            "value": "Mac 또는 PC의 NX2Apple Online에서 게임을 전송하거나 설정에서 게임 데이터 폴더를 선택하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfira jogos pelo NX2Apple no seu Mac ou PC, ou escolha uma pasta de dados nos Ajustes."
+            "value": "Transfira jogos pelo NX2Apple Online no seu Mac ou PC, ou escolha uma pasta de dados nos Ajustes."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "För över spel från NX2Apple på din Mac eller PC, eller välj en mapp för speldata i Inställningar."
+            "value": "För över spel från NX2Apple Online på din Mac eller PC, eller välj en mapp för speldata i Inställningar."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从 Mac 或 PC 上的 NX2Apple 传输游戏，或在「设置」中选择游戏数据目录。"
+            "value": "从 Mac 或 PC 上的 NX2Apple Online 传输游戏，或在「设置」中选择游戏数据目录。"
           }
         }
       }
@@ -47745,66 +47745,66 @@
         }
       }
     },
-    "When NX2Apple is installed through SideStore, AltStore, or another sideload tool with a development profile, import the same .p12 certificate used to sign the app here so game frameworks in Frameworks are signed with the matching certificate on launch. Distribution or mismatched certificates cannot load from Frameworks and require reinstalling from your computer. Installs directly from Xcode on a Mac do not need this.": {
+    "When NX2Apple Online is installed through SideStore, AltStore, or another sideload tool with a development profile, import the same .p12 certificate used to sign the app here so game frameworks in Frameworks are signed with the matching certificate on launch. Distribution or mismatched certificates cannot load from Frameworks and require reinstalling from your computer. Installs directly from Xcode on a Mac do not need this.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn NX2Apple über SideStore, AltStore oder ein anderes Sideload-Tool mit Entwicklungsprofil installiert wurde, importiere hier dasselbe .p12-Zertifikat, mit dem die App signiert wurde, damit Frameworks beim Start passend signiert werden. Distributions- oder abweichende Zertifikate können nicht aus Frameworks laden und erfordern eine Neuinstallation am Computer. Bei direkter Installation über Xcode auf dem Mac ist dies nicht nötig."
+            "value": "Wenn NX2Apple Online über SideStore, AltStore oder ein anderes Sideload-Tool mit Entwicklungsprofil installiert wurde, importiere hier dasselbe .p12-Zertifikat, mit dem die App signiert wurde, damit Frameworks beim Start passend signiert werden. Distributions- oder abweichende Zertifikate können nicht aus Frameworks laden und erfordern eine Neuinstallation am Computer. Bei direkter Installation über Xcode auf dem Mac ist dies nicht nötig."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When NX2Apple is installed through SideStore, AltStore, or another sideload tool with a development profile, import the same .p12 certificate used to sign the app here so game frameworks in Frameworks are signed with the matching certificate on launch. Distribution or mismatched certificates cannot load from Frameworks and require reinstalling from your computer. Installs directly from Xcode on a Mac do not need this."
+            "value": "When NX2Apple Online is installed through SideStore, AltStore, or another sideload tool with a development profile, import the same .p12 certificate used to sign the app here so game frameworks in Frameworks are signed with the matching certificate on launch. Distribution or mismatched certificates cannot load from Frameworks and require reinstalling from your computer. Installs directly from Xcode on a Mac do not need this."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si instalaste NX2Apple con SideStore, AltStore u otra herramienta de sideload usando un perfil de desarrollo, importa aquí el mismo certificado .p12 con el que se firmó la app para que los frameworks en Frameworks coincidan al iniciar. Los certificados de distribución o distintos no pueden cargar desde Frameworks y requieren reinstalar desde el ordenador. Las instalaciones directas desde Xcode en un Mac no lo necesitan."
+            "value": "Si instalaste NX2Apple Online con SideStore, AltStore u otra herramienta de sideload usando un perfil de desarrollo, importa aquí el mismo certificado .p12 con el que se firmó la app para que los frameworks en Frameworks coincidan al iniciar. Los certificados de distribución o distintos no pueden cargar desde Frameworks y requieren reinstalar desde el ordenador. Las instalaciones directas desde Xcode en un Mac no lo necesitan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lorsque NX2Apple est installé via SideStore, AltStore ou un autre outil de sideload avec un profil de développement, importez ici le même certificat .p12 que celui utilisé pour signer l'app afin que les frameworks dans Frameworks soient signés à l'identique au lancement. Les certificats de distribution ou différents ne peuvent pas charger depuis Frameworks et nécessitent une réinstallation depuis votre ordinateur. Les installations directes depuis Xcode sur Mac n'en ont pas besoin."
+            "value": "Lorsque NX2Apple Online est installé via SideStore, AltStore ou un autre outil de sideload avec un profil de développement, importez ici le même certificat .p12 que celui utilisé pour signer l'app afin que les frameworks dans Frameworks soient signés à l'identique au lancement. Les certificats de distribution ou différents ne peuvent pas charger depuis Frameworks et nécessitent une réinstallation depuis votre ordinateur. Les installations directes depuis Xcode sur Mac n'en ont pas besoin."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quando NX2Apple è installato tramite SideStore, AltStore o un altro strumento sideload con profilo di sviluppo, importa qui lo stesso certificato .p12 usato per firmare l'app così i framework in Frameworks vengono firmati in modo coerente all'avvio. I certificati di distribuzione o diversi non possono caricare da Frameworks e richiedono la reinstallazione dal computer. Le installazioni dirette da Xcode su Mac non ne hanno bisogno."
+            "value": "Quando NX2Apple Online è installato tramite SideStore, AltStore o un altro strumento sideload con profilo di sviluppo, importa qui lo stesso certificato .p12 usato per firmare l'app così i framework in Frameworks vengono firmati in modo coerente all'avvio. I certificati di distribuzione o diversi non possono caricare da Frameworks e richiedono la reinstallazione dal computer. Le installazioni dirette da Xcode su Mac non ne hanno bisogno."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SideStore や AltStore などの開発用プロファイルで NX2Apple をサイドロードした場合、アプリ署名に使ったのと同じ .p12 証明書をここで読み込むと Frameworks のゲームフレームワークが一致する証明書で自動署名されます。配布用証明書や異なる証明書では読み込めないためパソコンから再インストールしてください。Mac の Xcode からの直接インストールでは不要です。"
+            "value": "SideStore や AltStore などの開発用プロファイルで NX2Apple Online をサイドロードした場合、アプリ署名に使ったのと同じ .p12 証明書をここで読み込むと Frameworks のゲームフレームワークが一致する証明書で自動署名されます。配布用証明書や異なる証明書では読み込めないためパソコンから再インストールしてください。Mac の Xcode からの直接インストールでは不要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "개발용 프로파일을 사용해 SideStore, AltStore 등으로 NX2Apple을 사이드로드한 경우, 앱 서명에 사용한 것과 동일한 .p12 인증서를 여기에 가져오면 실행 시 Frameworks의 게임 프레임워크가 일치하는 인증서로 자동 서명됩니다. 배포용 또는 다른 인증서로는 불러올 수 없으므로 컴퓨터에서 다시 설치해야 합니다. Mac의 Xcode로 직접 설치한 경우에는 설정할 필요가 없습니다."
+            "value": "개발용 프로파일을 사용해 SideStore, AltStore 등으로 NX2Apple Online을 사이드로드한 경우, 앱 서명에 사용한 것과 동일한 .p12 인증서를 여기에 가져오면 실행 시 Frameworks의 게임 프레임워크가 일치하는 인증서로 자동 서명됩니다. 배포용 또는 다른 인증서로는 불러올 수 없으므로 컴퓨터에서 다시 설치해야 합니다. Mac의 Xcode로 직접 설치한 경우에는 설정할 필요가 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quando o NX2Apple é instalado via SideStore, AltStore ou outra ferramenta de sideload com perfil de desenvolvimento, importe aqui o mesmo certificado .p12 usado para assinar o app para que os frameworks em Frameworks sejam assinados de forma idêntica ao iniciar. Certificados de distribuição ou diferentes não carregam de Frameworks e exigem reinstalar pelo computador. Instalações diretas pelo Xcode no Mac não precisam disso."
+            "value": "Quando o NX2Apple Online é instalado via SideStore, AltStore ou outra ferramenta de sideload com perfil de desenvolvimento, importe aqui o mesmo certificado .p12 usado para assinar o app para que os frameworks em Frameworks sejam assinados de forma idêntica ao iniciar. Certificados de distribuição ou diferentes não carregam de Frameworks e exigem reinstalar pelo computador. Instalações diretas pelo Xcode no Mac não precisam disso."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "När NX2Apple har installerats via SideStore, AltStore eller ett annat sidoladdningsverktyg med utvecklarprofil importerar du samma .p12-certifikat som appen signerades med så att ramverk i Frameworks signeras med matchande certifikat vid start. Distributionscertifikat eller avvikande certifikat kan inte läsa in från Frameworks och kräver ominstallation från datorn. Direktinstallationer från Xcode på Mac behöver inte detta."
+            "value": "När NX2Apple Online har installerats via SideStore, AltStore eller ett annat sidoladdningsverktyg med utvecklarprofil importerar du samma .p12-certifikat som appen signerades med så att ramverk i Frameworks signeras med matchande certifikat vid start. Distributionscertifikat eller avvikande certifikat kan inte läsa in från Frameworks och kräver ominstallation från datorn. Direktinstallationer från Xcode på Mac behöver inte detta."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 SideStore、AltStore 等工具以开发描述文件侧载安装 NX2Apple 时，在此导入与签壳同一张的 .p12 证书，即可让放入 Frameworks 文件夹的游戏框架在启动时以一致证书自动签名运行。分发证书或证书不一致无法从 Frameworks 加载，需在电脑上重新安装。通过 Mac Xcode 直接安装无需设置。"
+            "value": "通过 SideStore、AltStore 等工具以开发描述文件侧载安装 NX2Apple Online 时，在此导入与签壳同一张的 .p12 证书，即可让放入 Frameworks 文件夹的游戏框架在启动时以一致证书自动签名运行。分发证书或证书不一致无法从 Frameworks 加载，需在电脑上重新安装。通过 Mac Xcode 直接安装无需设置。"
           }
         }
       }

@@ -512,18 +512,18 @@ public enum FrameworkSignature {
             return nil
         }
         guard allowsHotLoading else {
-            return hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple on your computer.")
+            return hostText("This app signature does not support loading games from Documents/Frameworks. Reinstall the app from NX2Apple Online on your computer.")
         }
         guard let info = inspect(executable: executable, fileManager: fm) else {
-            return hostText("The game's framework executable could not be read. Install the game again from NX2Apple.")
+            return hostText("The game's framework executable could not be read. Install the game again from NX2Apple Online.")
         }
         guard info.hasCodeSignature else {
-            return hostText("This game's framework in Documents/Frameworks is unsigned. Reinstall it with the same signing team from NX2Apple, or import your sideload .p12 certificate in Settings to sign it automatically on this device.")
+            return hostText("This game's framework in Documents/Frameworks is unsigned. Reinstall it with the same signing team from NX2Apple Online, or import your sideload .p12 certificate in Settings to sign it automatically on this device.")
         }
         if let requiredTeam = hostTeamID, !requiredTeam.isEmpty {
             guard info.teamID == requiredTeam else {
                 let actual = info.teamID ?? "ad-hoc"
-                return hostText("This game's framework is signed for \(actual), while this app is signed for team \(requiredTeam). Reinstall it with the same signing team from NX2Apple, or import your sideload .p12 certificate in Settings to sign it automatically on this device.")
+                return hostText("This game's framework is signed for \(actual), while this app is signed for team \(requiredTeam). Reinstall it with the same signing team from NX2Apple Online, or import your sideload .p12 certificate in Settings to sign it automatically on this device.")
             }
         }
         if let expectedSHA1 = hostCertSHA1, !expectedSHA1.isEmpty,

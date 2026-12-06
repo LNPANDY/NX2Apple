@@ -77,7 +77,7 @@ func sampleGame() throws -> LaunchableGame {
         let enPath = try #require(HostStrings.bundle.path(forResource: "en", ofType: "lproj"))
         HostStrings.captureBundle = Bundle(path: zhPath)
         defer { HostStrings.captureBundle = nil }
-        #expect(hostText("NX2Apple") == "NX2Apple")
+        #expect(hostText("NX2Apple Online") == "NX2Apple Online")
         #expect(localizeEngineLaunchError("This game was updated while the app was open. Close and reopen the app to load the new build.")
             == "应用打开期间此游戏已更新。请关闭并重新打开应用以加载新版本。")
         #expect(localizeEngineLaunchError("A game is already running.") == "已有游戏正在运行。")
@@ -88,7 +88,7 @@ func sampleGame() throws -> LaunchableGame {
         #expect(localizedZH.contains("证书不一致"))
         #expect(localizedZH.contains("请在电脑上重新安装"))
         HostStrings.captureBundle = Bundle(path: enPath)
-        #expect(hostText("NX2Apple") == "NX2Apple")
+        #expect(hostText("NX2Apple Online") == "NX2Apple Online")
         let localizedEN = localizeEngineLaunchError(sandboxMmapRaw)
         #expect(!localizedEN.contains("dlopen("))
         #expect(localizedEN.contains("certificate does not match"))

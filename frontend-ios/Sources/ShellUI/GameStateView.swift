@@ -146,7 +146,7 @@ public struct EmptyLibraryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(ShellStrings.text("Your games will appear here when they are included in this app."))
                         .shellText(compactVertical ? 14 : 15).foregroundStyle(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
-                    Text(ShellStrings.text("Transfer games from NX2Apple on your Mac or PC, or choose a game data folder in Settings."))
+                    Text(ShellStrings.text("Transfer games from NX2Apple Online on your Mac or PC, or choose a game data folder in Settings."))
                         .shellText(compactVertical ? 13 : 14).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("empty.guide")
                     if let onOpenSettings {

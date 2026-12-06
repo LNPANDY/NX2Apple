@@ -121,7 +121,7 @@ package struct AppCard: View {
 
     private var updatesGroup: some View {
         CardGroup(loc.t("settings.updates")) {
-            CardRow("NX2Apple", detail: String(format: loc.t("app.version"), updates.version),
+            CardRow("NX2Apple Online", detail: String(format: loc.t("app.version"), updates.version),
                 dot: updates.staged != nil ? LauncherPalette.ready : nil) {
                 if updates.busy {
                     SettingsUpdateAction(updateBusyTitle, busy: true, action: {})

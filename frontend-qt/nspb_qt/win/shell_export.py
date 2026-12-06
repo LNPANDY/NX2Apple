@@ -777,7 +777,7 @@ def _update_shell_plist(staged_app: Path, bundle_id: str, repo: Path) -> None:
     with open(plist_p, 'rb') as f:
         info = plistlib.load(f)
     info['CFBundleIdentifier'] = bundle_id
-    info.setdefault('CFBundleDisplayName', 'NX2Apple')
+    info.setdefault('CFBundleDisplayName', 'NX2Apple Online')
     chain = _dm_chain(repo)
     if chain:
         info['DMChain'] = chain
