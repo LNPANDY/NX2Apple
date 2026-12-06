@@ -9,14 +9,14 @@ Reason: Preserve DLC aoc and has_aoc across fast refresh and harden shader_map s
 Issue: https://github.com/LNPANDY/NX2Apple/issues/1818 https://github.com/LNPANDY/NX2Apple/issues/1820
 ---
  dm/tools/build_seed.py                      | 250 ++++++++--
- dm/tools/build_seed_hooks.py                | 159 ++++++-
- dm/tools/tests/test_build_seed_1818_1820.py | 477 ++++++++++++++++++++
+ dm/tools/build_seed_hooks.py                | 166 ++++++-
+ dm/tools/tests/test_build_seed_1818_1820.py | 506 ++++++++++++++++++++
  scripts/build_ipa_from_nsp.py               |  21 +-
- 4 files changed, 853 insertions(+), 54 deletions(-)
+ 4 files changed, 889 insertions(+), 54 deletions(-)
  create mode 100644 dm/tools/tests/test_build_seed_1818_1820.py
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index a3b45770..dc54835a 100755
+index a3b4577..dc54835 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -574,6 +574,87 @@ def shader_pkg_has_unkeyed_records(pkg_dir):
@@ -412,7 +412,7 @@ index a3b45770..dc54835a 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 92f51ed5..68b738ca 100644
+index 31ba951..d0413fc 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -173,7 +173,17 @@ def _dedupe_paths(paths):
@@ -521,7 +521,7 @@ index 92f51ed5..68b738ca 100644
      _nsp.NSP_FOLDER = None
      prep = _nsp._prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env, mac_pack)
      app = prep['app']
-@@ -1005,11 +1038,72 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+@@ -1007,11 +1040,79 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
          resplit_unkeyed_seed_pkg = True
          _nsp.say(resplit_msg)
      nvn_gl = gfx == 'nvn' and bool(_nsp.capture_wanted(g, 'gl')) and Path(str(_nsp.rfs.source(game))).exists()
@@ -568,26 +568,33 @@ index 92f51ed5..68b738ca 100644
 +                if Path(cand_p).suffix == '.app' and Path(cand_p).is_dir():
 +                    app_cands.append(Path(cand_p))
 +            for app_cand in _nsp._dedupe_paths(app_cands):
-+                app_aoc = app_cand / 'Contents/Resources/aoc'
-+                if not app_aoc.is_dir() or app_aoc.is_symlink():
-+                    continue
-+                valid_app_imgs = _valid_aoc_images(app_aoc)
-+                if not valid_app_imgs:
-+                    continue
-+                if work_aoc.exists():
-+                    _nsp.rmtree(work_aoc)
-+                work_aoc.mkdir(parents=True, exist_ok=True)
-+                for src_img in valid_app_imgs:
-+                    _nsp._clone_or_link_file(src_img, work_aoc / src_img.name)
-+                dlc_roms = _valid_aoc_images(work_aoc)
++                for rel_aoc in (
++                    'Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc',
++                    'Contents/Resources/aoc',
++                ):
++                    app_aoc = app_cand / rel_aoc
++                    if not app_aoc.is_dir() or app_aoc.is_symlink():
++                        continue
++                    valid_app_imgs = _valid_aoc_images(app_aoc)
++                    if not valid_app_imgs:
++                        continue
++                    if work_aoc.exists():
++                        _nsp.rmtree(work_aoc)
++                    work_aoc.mkdir(parents=True, exist_ok=True)
++                    for src_img in valid_app_imgs:
++                        _nsp._clone_or_link_file(src_img, work_aoc / src_img.name)
++                    dlc_roms = _valid_aoc_images(work_aoc)
++                    if dlc_roms:
++                        aoc = work_aoc
++                        _nsp.say(f'reusing add-on content from {app_cand.name} ({len(dlc_roms)} DLC)')
++                        break
 +                if dlc_roms:
-+                    aoc = work_aoc
-+                    _nsp.say(f'reusing add-on content from {app_cand.name} ({len(dlc_roms)} DLC)')
 +                    break
 +
 +    if seed_meta.get('has_aoc') and not dlc_roms and not getattr(args, 'allow_missing_aoc', False):
 +        raise _nsp.BuildError(
-+            'build seed expects DLC (has_aoc=true), but no valid <index>.img was found in --aoc-dir, work/aoc, or existing .app/Contents/Resources/aoc. '
++            'build seed expects DLC (has_aoc=true), but no valid <index>.img was found in --aoc-dir, work/aoc, '
++            'or existing .app AddOnContent.bundle/Contents/Resources/aoc. '
 +            'Pass --aoc-dir with the DLC images, pass --allow-missing-aoc to build without DLC, or rebuild from game packages'
 +        )
  
@@ -597,7 +604,7 @@ index 92f51ed5..68b738ca 100644
          'user_icon': user_icon, 'spare_icon': spare_icon, 'gamemod': gamemod, 'lang_in': lang_in,
          'want_lang': want_lang, 'env': env, 'py': py, 'app': app, 'fam': {}, 'g': g, 'reg': reg,
          'provisional': provisional, 'shadowed': shadowed, 'derived': derived, 'pkg_ver': pkg_ver,
-@@ -1130,10 +1224,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
+@@ -1134,10 +1235,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
      return None
  
  
@@ -657,10 +664,10 @@ index 92f51ed5..68b738ca 100644
  def require_seed_jit(game):
 diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
 new file mode 100644
-index 00000000..872a3ec4
+index 0000000..fac9717
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_1818_1820.py
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,506 @@
 +#!/usr/bin/env python3
 +"""Regression tests for #1818 (DLC aoc & has_aoc preservation) and #1820 (shader_map & seed table rules)."""
 +
@@ -841,6 +848,35 @@ index 00000000..872a3ec4
 +        self.assertEqual([p.name for p in ctx2['dlc_roms']], ['2.img'])
 +        self.assertFalse((work_clone / 'aoc' / '0.img').exists())
 +        self.assertFalse((work_clone / 'aoc' / 'corrupt.img').exists())
++
++        # 2b. Real macOS .app layout: AddOnContent.bundle holds the real <index>.img files while
++        # Contents/Resources/aoc is a symlink to ../PlugIns/AddOnContent.bundle/Contents/Resources/aoc.
++        mac_bundle = self.root / 'RealMacGame.app'
++        plugin_aoc = mac_bundle / 'Contents' / 'PlugIns' / 'AddOnContent.bundle' / 'Contents' / 'Resources' / 'aoc'
++        self._make_romfs_img(plugin_aoc / '1.img', marker='dlc1.dat', payload=b'DLC1')
++        self._make_romfs_img(plugin_aoc / '5.img', marker='dlc5.dat', payload=b'DLC5')
++        res_dir = mac_bundle / 'Contents' / 'Resources'
++        res_dir.mkdir(parents=True, exist_ok=True)
++        os.symlink('../PlugIns/AddOnContent.bundle/Contents/Resources/aoc', res_dir / 'aoc')
++        work_mac_plugin = self.root / 'work_mac_plugin_clone'
++        args_mac_plugin = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(work_mac_plugin),
++            '--prefill-msl', str(mac_bundle),
++            '--romfs', 'separate',
++        ])
++        fs_arg2b, s_root2b, prefill2b = nsp._seed_hooks.validate_seed_args(args_mac_plugin, False)
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++        ):
++            ctx2b = nsp._seed_hooks.prepare_seed_context(
++                args_mac_plugin, fs_arg2b, s_root2b, prefill2b, REPO, 'ios', False, False, False, 'separate'
++            )
++        self.assertEqual(ctx2b['aoc'], (work_mac_plugin / 'aoc').resolve())
++        self.assertEqual([p.name for p in ctx2b['dlc_roms']], ['1.img', '5.img'])
 +
 +        # 3. has_aoc=True without any valid aoc -> raises BuildError unless --allow-missing-aoc
 +        work_missing = self.root / 'work_missing_aoc'
@@ -1139,7 +1175,7 @@ index 00000000..872a3ec4
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 63fa4f65..35afff05 100755
+index 5f257a7..87c1551 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -4464,7 +4464,8 @@ def parse_args(argv):

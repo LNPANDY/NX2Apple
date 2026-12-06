@@ -480,4 +480,48 @@ final class RefreshPrecheckTests: XCTestCase {
         )
         XCTAssertEqual(factsPlan.iosPlan, .needsImgRecovery(rebuildsShaders: true))
     }
+
+    func testSeedAOCFinderResolvesRealMacAppAddOnContentBundleAlongsideSymlinkedResourcesAOC() throws {
+        let outDir = tempDir.appendingPathComponent("out-mac-aoc-plugin")
+        let macApp = outDir.appendingPathComponent("Dead Cells.app")
+        let pluginAOC = macApp.appendingPathComponent("Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc")
+        try fm.createDirectory(at: pluginAOC, withIntermediateDirectories: true)
+        try Data("DMROMFS1dlc1".utf8).write(to: pluginAOC.appendingPathComponent("1.img"))
+        let resDir = macApp.appendingPathComponent("Contents/Resources")
+        try fm.createDirectory(at: resDir, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(
+            atPath: resDir.appendingPathComponent("aoc").path,
+            withDestinationPath: "../PlugIns/AddOnContent.bundle/Contents/Resources/aoc"
+        )
+
+        let found = SeedAOCFinder.collectLocalAOCDirectory(
+            titleID: "0100646009FBE000",
+            outDir: outDir.path,
+            gameName: "Dead Cells",
+            macAppPath: macApp.path,
+            oneGameIPAPath: nil,
+            knownArchivePath: nil,
+            workDir: nil
+        )
+        XCTAssertEqual(found, pluginAOC.path)
+
+        // Ensure an external symlinked Resources/aoc without AddOnContent.bundle is still rejected.
+        let escapeTarget = tempDir.appendingPathComponent("outside-aoc")
+        try fm.createDirectory(at: escapeTarget, withIntermediateDirectories: true)
+        try Data("DMROMFS1esc".utf8).write(to: escapeTarget.appendingPathComponent("1.img"))
+        let badApp = tempDir.appendingPathComponent("bad-out/Evil.app")
+        let badRes = badApp.appendingPathComponent("Contents/Resources")
+        try fm.createDirectory(at: badRes, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: badRes.appendingPathComponent("aoc").path, withDestinationPath: escapeTarget.path)
+        let badFound = SeedAOCFinder.collectLocalAOCDirectory(
+            titleID: "0100646009FBE000",
+            outDir: badApp.deletingLastPathComponent().path,
+            gameName: "Evil",
+            macAppPath: badApp.path,
+            oneGameIPAPath: nil,
+            knownArchivePath: nil,
+            workDir: nil
+        )
+        XCTAssertNil(badFound)
+    }
 }
