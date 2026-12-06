@@ -19,10 +19,11 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4311 +++++++++++++++++
- dm/tools/build_seed_hooks.py                  | 1149 +++++
+ dm/tools/build_seed_hooks.py                  | 1144 +++++
  dm/tools/romfs.py                             |   45 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
+ dm/tools/tests/test_build_seed.py             |  588 +++
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
  .../tests/test_build_seed_profile_version.py  | 1143 +++++
  .../tests/test_build_seed_rc2_regressions.py  |  769 +++
@@ -32,9 +33,10 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 |  191 +-
- 16 files changed, 9651 insertions(+), 77 deletions(-)
+ 17 files changed, 10234 insertions(+), 77 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
+ create mode 100644 dm/tools/tests/test_build_seed.py
  create mode 100644 dm/tools/tests/test_build_seed_gfx_api.py
  create mode 100644 dm/tools/tests/test_build_seed_profile_version.py
  create mode 100644 dm/tools/tests/test_build_seed_rc2_regressions.py
@@ -43,7 +45,7 @@ Issue: LNPANDY/NX2Apple#1652
  create mode 100644 dm/tools/tests/test_build_seed_zstd.py
 
 diff --git a/dm/ios/tests/test_bundle_id.py b/dm/ios/tests/test_bundle_id.py
-index 6d8fda2a..9264ace3 100644
+index 6d8fda2..9264ace 100644
 --- a/dm/ios/tests/test_bundle_id.py
 +++ b/dm/ios/tests/test_bundle_id.py
 @@ -137,7 +137,7 @@ class CliBundleIdWorkflowTests(unittest.TestCase):
@@ -56,7 +58,7 @@ index 6d8fda2a..9264ace3 100644
              }.items():
                  stack.enter_context(patch.object(build, name, return_value=value))
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index afbb18e6..6bbc892f 100755
+index afbb18e..6bbc892 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -103,12 +103,33 @@ export DM_SCHEME_NAME
@@ -169,7 +171,7 @@ index afbb18e6..6bbc892f 100755
  if [ "$DM_COPY_ROMFS" != NO ] && [ -n "$AOC" ] && [ -d "$AOC" ]; then
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 new file mode 100755
-index 00000000..68e9a477
+index 0000000..68e9a47
 --- /dev/null
 +++ b/dm/tools/build_seed.py
 @@ -0,0 +1,4311 @@
@@ -4486,10 +4488,10 @@ index 00000000..68e9a477
 +    sys.exit(main())
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
 new file mode 100644
-index 00000000..cfcb8c83
+index 0000000..1c0e6a8
 --- /dev/null
 +++ b/dm/tools/build_seed_hooks.py
-@@ -0,0 +1,1149 @@
+@@ -0,0 +1,1144 @@
 +"""Decoupled --from-seed helpers and build pipeline hooks for scripts/build_ipa_from_nsp.py.
 +
 +All references to symbols on build_ipa_from_nsp go through late-bound `_nsp.<attr>`
@@ -4499,6 +4501,7 @@ index 00000000..cfcb8c83
 +"""
 +
 +import getpass
++import inspect
 +import os
 +import re
 +import shutil
@@ -5494,40 +5497,34 @@ index 00000000..cfcb8c83
 +    }
 +
 +
-+_PIPELINE_REQUIRED = (
-+    'args', 'repo', 'prepare_xcode', 'platform', 'mac', 'mac_pack', 'seen_shaders', 'shell_fw', 'keep',
-+    'romfs_mode', 'shader_files', 'from_seed_arg', 'seed_root', 'prefill_msl', 'nsp_dir', 'nup', 'aoc_dir',
-+    'dump', 'existing', 'keys', 'user_icon', 'spare_icon', 'gamemod', 'lang_in', 'want_lang', 'env', 'py',
-+    'app', 'fam', 'g', 'reg', 'provisional', 'shadowed', 'derived', 'pkg_ver', 'versions', 'work', 'out_ipa',
-+    'project', 'workspace', 'saved_signing', 'xlate', 'logs', 'picks', 'nup_label', 'ex', 'heapck', 'nx',
-+    'dirs', 'sv', 'game', 'src', 'gfx', 'play', 'use_nvn_runtime', 'runtime_python', 'glslc', 'vkcap',
-+    'glcap', 'nvn_gl', 'uedec', 'aoc', 'dlc_roms', 'base', 'app_name',
-+)
-+
-+_PIPELINE_OPTIONAL = {
-+    'xcode_projects': None,
-+    'out_file': None,
-+    'out_home': None,
-+    'seed_dir': None,
-+    'seed_meta': None,
-+    'seed_romfs_id': None,
-+    'resplit_unkeyed_seed_pkg': False,
-+}
-+
-+
 +def call_pipeline(fn, scope, extra=None):
-+    """Forward the prepared inputs from _main into _run_build_pipeline."""
++    """Forward prepared inputs from _main into _run_build_pipeline using its signature."""
 +    merged = dict(scope)
 +    if extra:
 +        merged.update(extra)
 +    if 'gamemod' not in merged and hasattr(_nsp, 'gamemod'):
 +        merged['gamemod'] = _nsp.gamemod
-+    kwargs = {k: merged[k] for k in _PIPELINE_REQUIRED}
-+    for k, default in _PIPELINE_OPTIONAL.items():
-+        val = merged.get(k, default)
-+        if k == 'seed_meta' and val is None:
-+            val = {}
-+        kwargs[k] = val
++    sig = inspect.signature(fn)
++    kwargs = {}
++    missing = []
++    for name, param in sig.parameters.items():
++        if param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):
++            continue
++        if name in merged:
++            val = merged[name]
++            if name == 'seed_meta' and val is None:
++                val = {}
++            kwargs[name] = val
++        elif param.default is inspect.Parameter.empty:
++            missing.append(name)
++        elif name == 'seed_meta' and not param.default:
++            kwargs[name] = {}
++    if missing:
++        raise KeyError(
++            f'{getattr(fn, "__name__", "pipeline")} missing required pipeline argument(s): '
++            f'{", ".join(missing)}'
++        )
++    sig.bind(**kwargs)
 +    return fn(**kwargs)
 +
 +
@@ -5640,7 +5637,7 @@ index 00000000..cfcb8c83
 +    """Explain that --romfs separate fast refresh skipped rebuilding RomFS.img."""
 +    _nsp.say('the game files were not rebuilt (fast refresh kept the cached RomFS identity matching the copy already on the phone)')
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 48422602..1f253ce0 100644
+index 4842260..1f253ce 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -19,6 +19,7 @@ from pathlib import Path as _Path
@@ -5739,7 +5736,7 @@ index 48422602..1f253ce0 100644
  
  if __name__ == '__main__':
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 7ea0b371..0cb071e3 100755
+index 7ea0b37..0cb071e 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -31,6 +31,9 @@ GFX_API_CODES = {'nvn': 1, 'vulkan': 2, 'gl': 3}
@@ -5921,7 +5918,7 @@ index 7ea0b371..0cb071e3 100755
              if len(args.pos) != 2:
                  raise ValueError('expected IMAGE and MSL_SRC arguments')
 diff --git a/dm/tools/shader_lib.py b/dm/tools/shader_lib.py
-index 2c607a9a..778b8398 100644
+index 2c607a9..778b839 100644
 --- a/dm/tools/shader_lib.py
 +++ b/dm/tools/shader_lib.py
 @@ -23,7 +23,9 @@
@@ -6009,9 +6006,603 @@ index 2c607a9a..778b8398 100644
 +
 +
  if __name__ == '__main__': sys.exit(main())
+diff --git a/dm/tools/tests/test_build_seed.py b/dm/tools/tests/test_build_seed.py
+new file mode 100644
+index 0000000..c35e768
+--- /dev/null
++++ b/dm/tools/tests/test_build_seed.py
+@@ -0,0 +1,588 @@
++#!/usr/bin/env python3
++"""AST scope contract and dynamic pipeline binding tests for persistent build seeds."""
++
++import ast
++import builtins
++import inspect
++import sys
++import textwrap
++import types
++import unittest
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++REPO = HERE.parent.parent.parent
++for _p in (REPO, REPO / 'dm' / 'tools'):
++    if str(_p) not in sys.path:
++        sys.path.insert(0, str(_p))
++
++from dm.tools import build_seed_hooks  # noqa: E402
++
++BUILTIN_NAMES = frozenset(dir(builtins)) | frozenset(
++    {
++        '__name__',
++        '__file__',
++        '__doc__',
++        '__package__',
++        '__spec__',
++        '__builtins__',
++        '__cached__',
++        '__loader__',
++    }
++)
++
++
++def _arg_names(args_node: ast.arguments) -> set[str]:
++    names = {a.arg for a in args_node.posonlyargs}
++    names.update(a.arg for a in args_node.args)
++    names.update(a.arg for a in args_node.kwonlyargs)
++    if args_node.vararg is not None:
++        names.add(args_node.vararg.arg)
++    if args_node.kwarg is not None:
++        names.add(args_node.kwarg.arg)
++    return names
++
++
++def _target_names(node: ast.AST) -> set[str]:
++    names: set[str] = set()
++    if isinstance(node, ast.Name):
++        names.add(node.id)
++    elif isinstance(node, (ast.Tuple, ast.List, ast.Starred)):
++        elts = node.elts if hasattr(node, 'elts') else [node.value]
++        for elt in elts:
++            names.update(_target_names(elt))
++    return names
++
++
++def _pattern_names(pattern: ast.AST) -> set[str]:
++    names: set[str] = set()
++    if isinstance(pattern, ast.MatchAs):
++        if pattern.name:
++            names.add(pattern.name)
++        if pattern.pattern is not None:
++            names.update(_pattern_names(pattern.pattern))
++    elif isinstance(pattern, ast.MatchStar):
++        if pattern.name:
++            names.add(pattern.name)
++    elif isinstance(pattern, ast.MatchMapping):
++        if pattern.rest:
++            names.add(pattern.rest)
++        for sub in pattern.patterns:
++            names.update(_pattern_names(sub))
++    elif isinstance(pattern, ast.MatchSequence):
++        for sub in pattern.patterns:
++            names.update(_pattern_names(sub))
++    elif isinstance(pattern, ast.MatchOr):
++        for sub in pattern.patterns:
++            names.update(_pattern_names(sub))
++    elif isinstance(pattern, ast.MatchClass):
++        for sub in pattern.patterns:
++            names.update(_pattern_names(sub))
++        for sub in pattern.kwd_patterns:
++            names.update(_pattern_names(sub))
++    return names
++
++
++def _collect_block_bindings(stmts: list[ast.stmt], *, include_nested_globals: bool = False) -> tuple[set[str], set[str], set[str]]:
++    """Collect (local_bindings, global_decls, nonlocal_decls) within a single lexical scope."""
++    bound: set[str] = set()
++    global_decls: set[str] = set()
++    nonlocal_decls: set[str] = set()
++
++    def walk_expr_for_walrus(expr: ast.AST | None) -> None:
++        if expr is None:
++            return
++        if isinstance(expr, ast.NamedExpr):
++            bound.update(_target_names(expr.target))
++            walk_expr_for_walrus(expr.value)
++            return
++        if isinstance(expr, ast.Lambda):
++            return
++        for child in ast.iter_child_nodes(expr):
++            walk_expr_for_walrus(child)
++
++    def visit_stmt(stmt: ast.stmt) -> None:
++        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
++            bound.add(stmt.name)
++            for dec in stmt.decorator_list:
++                walk_expr_for_walrus(dec)
++            for d in stmt.args.defaults:
++                walk_expr_for_walrus(d)
++            for d in stmt.args.kw_defaults:
++                walk_expr_for_walrus(d)
++            if include_nested_globals:
++                for sub in ast.walk(stmt):
++                    if isinstance(sub, ast.Global):
++                        bound.update(sub.names)
++            return
++        if isinstance(stmt, ast.ClassDef):
++            bound.add(stmt.name)
++            for dec in stmt.decorator_list:
++                walk_expr_for_walrus(dec)
++            for base in stmt.bases:
++                walk_expr_for_walrus(base)
++            for kw in stmt.keywords:
++                walk_expr_for_walrus(kw.value)
++            if include_nested_globals:
++                for sub in ast.walk(stmt):
++                    if isinstance(sub, ast.Global):
++                        bound.update(sub.names)
++            return
++        if isinstance(stmt, ast.Import):
++            for alias in stmt.names:
++                bound.add(alias.asname or alias.name.split('.')[0])
++            return
++        if isinstance(stmt, ast.ImportFrom):
++            for alias in stmt.names:
++                if alias.name != '*':
++                    bound.add(alias.asname or alias.name)
++            return
++        if isinstance(stmt, ast.Global):
++            global_decls.update(stmt.names)
++            return
++        if isinstance(stmt, ast.Nonlocal):
++            nonlocal_decls.update(stmt.names)
++            return
++        if isinstance(stmt, ast.Assign):
++            for target in stmt.targets:
++                bound.update(_target_names(target))
++            walk_expr_for_walrus(stmt.value)
++            return
++        if isinstance(stmt, ast.AnnAssign):
++            bound.update(_target_names(stmt.target))
++            walk_expr_for_walrus(stmt.value)
++            return
++        if isinstance(stmt, ast.AugAssign):
++            bound.update(_target_names(stmt.target))
++            walk_expr_for_walrus(stmt.value)
++            return
++        if isinstance(stmt, (ast.For, ast.AsyncFor)):
++            bound.update(_target_names(stmt.target))
++            walk_expr_for_walrus(stmt.iter)
++            for s in stmt.body:
++                visit_stmt(s)
++            for s in stmt.orelse:
++                visit_stmt(s)
++            return
++        if isinstance(stmt, (ast.With, ast.AsyncWith)):
++            for item in stmt.items:
++                walk_expr_for_walrus(item.context_expr)
++                if item.optional_vars is not None:
++                    bound.update(_target_names(item.optional_vars))
++            for s in stmt.body:
++                visit_stmt(s)
++            return
++        if isinstance(stmt, (ast.If, ast.While)):
++            walk_expr_for_walrus(stmt.test)
++            for s in stmt.body:
++                visit_stmt(s)
++            for s in stmt.orelse:
++                visit_stmt(s)
++            return
++        if isinstance(stmt, ast.Try):
++            for s in stmt.body:
++                visit_stmt(s)
++            for handler in stmt.handlers:
++                if handler.name:
++                    bound.add(handler.name)
++                for s in handler.body:
++                    visit_stmt(s)
++            for s in stmt.orelse:
++                visit_stmt(s)
++            for s in stmt.finalbody:
++                visit_stmt(s)
++            return
++        if hasattr(ast, 'TryStar') and isinstance(stmt, ast.TryStar):
++            for s in stmt.body:
++                visit_stmt(s)
++            for handler in stmt.handlers:
++                if handler.name:
++                    bound.add(handler.name)
++                for s in handler.body:
++                    visit_stmt(s)
++            for s in stmt.orelse:
++                visit_stmt(s)
++            for s in stmt.finalbody:
++                visit_stmt(s)
++            return
++        if isinstance(stmt, ast.Match):
++            walk_expr_for_walrus(stmt.subject)
++            for case in stmt.cases:
++                bound.update(_pattern_names(case.pattern))
++                walk_expr_for_walrus(case.guard)
++                for s in case.body:
++                    visit_stmt(s)
++            return
++        if isinstance(stmt, ast.Delete):
++            for target in stmt.targets:
++                bound.update(_target_names(target))
++            return
++        for child in ast.iter_child_nodes(stmt):
++            walk_expr_for_walrus(child)
++
++    for s in stmts:
++        visit_stmt(s)
++    return bound - global_decls - nonlocal_decls, global_decls, nonlocal_decls
++
++
++def _module_symbols(module_tree: ast.Module) -> set[str]:
++    top_bound, _, _ = _collect_block_bindings(module_tree.body, include_nested_globals=True)
++    return top_bound | BUILTIN_NAMES
++
++
++def _find_top_level_function(module_tree: ast.Module, func_name: str) -> ast.FunctionDef:
++    for node in module_tree.body:
++        if isinstance(node, ast.FunctionDef) and node.name == func_name:
++            return node
++    raise AssertionError(f'top-level function {func_name!r} not found')
++
++
++def _find_free_variables(module_tree: ast.Module, func_name: str) -> set[str]:
++    """Return all unbound Load names referenced inside func_name (including nested scopes)."""
++    func_node = _find_top_level_function(module_tree, func_name)
++    mod_syms = _module_symbols(module_tree)
++    free_vars: set[str] = set()
++
++    def scan_expr(expr: ast.AST | None, scope_bound: set[str]) -> None:
++        if expr is None:
++            return
++        if isinstance(expr, ast.Name):
++            if isinstance(expr.ctx, ast.Load) and expr.id not in scope_bound:
++                free_vars.add(expr.id)
++            return
++        if isinstance(expr, ast.Lambda):
++            for d in expr.args.defaults:
++                scan_expr(d, scope_bound)
++            for d in expr.args.kw_defaults:
++                scan_expr(d, scope_bound)
++            scan_expr(expr.body, scope_bound | _arg_names(expr.args))
++            return
++        if isinstance(expr, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
++            comp_bound = set(scope_bound)
++            for idx, gen in enumerate(expr.generators):
++                scan_expr(gen.iter, scope_bound if idx == 0 else comp_bound)
++                comp_bound.update(_target_names(gen.target))
++                for cond in gen.ifs:
++                    scan_expr(cond, comp_bound)
++            if isinstance(expr, ast.DictComp):
++                scan_expr(expr.key, comp_bound)
++                scan_expr(expr.value, comp_bound)
++            else:
++                scan_expr(expr.elt, comp_bound)
++            return
++        for child in ast.iter_child_nodes(expr):
++            scan_expr(child, scope_bound)
++
++    def scan_function(fn: ast.FunctionDef | ast.AsyncFunctionDef, enclosing_bound: set[str]) -> None:
++        local_bound, _, _ = _collect_block_bindings(fn.body)
++        fn_bound = enclosing_bound | _arg_names(fn.args) | local_bound
++        scan_stmts(fn.body, fn_bound)
++
++    def scan_stmts(stmts: list[ast.stmt], scope_bound: set[str]) -> None:
++        for stmt in stmts:
++            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, scope_bound)
++                for d in stmt.args.defaults:
++                    scan_expr(d, scope_bound)
++                for d in stmt.args.kw_defaults:
++                    scan_expr(d, scope_bound)
++                scan_function(stmt, scope_bound)
++                continue
++            if isinstance(stmt, ast.ClassDef):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, scope_bound)
++                for base in stmt.bases:
++                    scan_expr(base, scope_bound)
++                for kw in stmt.keywords:
++                    scan_expr(kw.value, scope_bound)
++                cls_bound, _, _ = _collect_block_bindings(stmt.body)
++                scan_stmts(stmt.body, scope_bound | cls_bound)
++                continue
++            if isinstance(stmt, (ast.If, ast.While)):
++                scan_expr(stmt.test, scope_bound)
++                scan_stmts(stmt.body, scope_bound)
++                scan_stmts(stmt.orelse, scope_bound)
++                continue
++            if isinstance(stmt, (ast.For, ast.AsyncFor)):
++                scan_expr(stmt.iter, scope_bound)
++                scan_stmts(stmt.body, scope_bound)
++                scan_stmts(stmt.orelse, scope_bound)
++                continue
++            if isinstance(stmt, (ast.With, ast.AsyncWith)):
++                for item in stmt.items:
++                    scan_expr(item.context_expr, scope_bound)
++                scan_stmts(stmt.body, scope_bound)
++                continue
++            if isinstance(stmt, ast.Try):
++                scan_stmts(stmt.body, scope_bound)
++                for handler in stmt.handlers:
++                    scan_expr(handler.type, scope_bound)
++                    scan_stmts(handler.body, scope_bound)
++                scan_stmts(stmt.orelse, scope_bound)
++                scan_stmts(stmt.finalbody, scope_bound)
++                continue
++            if hasattr(ast, 'TryStar') and isinstance(stmt, ast.TryStar):
++                scan_stmts(stmt.body, scope_bound)
++                for handler in stmt.handlers:
++                    scan_expr(handler.type, scope_bound)
++                    scan_stmts(handler.body, scope_bound)
++                scan_stmts(stmt.orelse, scope_bound)
++                scan_stmts(stmt.finalbody, scope_bound)
++                continue
++            if isinstance(stmt, ast.Match):
++                scan_expr(stmt.subject, scope_bound)
++                for case in stmt.cases:
++                    scan_expr(case.guard, scope_bound)
++                    scan_stmts(case.body, scope_bound)
++                continue
++            if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.Pass, ast.Break, ast.Continue)):
++                continue
++            for child in ast.iter_child_nodes(stmt):
++                scan_expr(child, scope_bound)
++
++    scan_function(func_node, mod_syms)
++    return free_vars
++
++
++def _pipeline_param_sets(func_node: ast.FunctionDef) -> tuple[set[str], set[str]]:
++    """Return (required_params, optional_params) from a function AST definition."""
++    pos_all = list(func_node.args.posonlyargs) + list(func_node.args.args)
++    num_defaults = len(func_node.args.defaults)
++    split_at = len(pos_all) - num_defaults
++    required = {a.arg for a in pos_all[:split_at]}
++    optional = {a.arg for a in pos_all[split_at:]}
++    for kw, default in zip(func_node.args.kwonlyargs, func_node.args.kw_defaults):
++        if default is None:
++            required.add(kw.arg)
++        else:
++            optional.add(kw.arg)
++    return required, optional
++
++
++def _is_call_pipeline_return(stmt: ast.stmt) -> ast.Call | None:
++    if not isinstance(stmt, ast.Return) or not isinstance(stmt.value, ast.Call):
++        return None
++    fn = stmt.value.func
++    if isinstance(fn, ast.Attribute) and fn.attr == 'call_pipeline':
++        return stmt.value
++    if isinstance(fn, ast.Name) and fn.id == 'call_pipeline':
++        return stmt.value
++    return None
++
++
++def _stmts_terminate(stmts: list[ast.stmt]) -> bool:
++    for stmt in stmts:
++        if isinstance(stmt, (ast.Return, ast.Raise)):
++            return True
++        if isinstance(stmt, ast.If) and stmt.orelse:
++            if _stmts_terminate(stmt.body) and _stmts_terminate(stmt.orelse):
++                return True
++    return False
++
++
++def _must_assigned_before_pipeline_calls(main_node: ast.FunctionDef) -> dict[str, set[str]]:
++    """Compute locals guaranteed to be assigned before each call_pipeline() return in _main."""
++    results: dict[str, set[str]] = {}
++
++    def walk_block(stmts: list[ast.stmt], assigned: set[str]) -> set[str]:
++        cur = set(assigned)
++        for stmt in stmts:
++            call = _is_call_pipeline_return(stmt)
++            if call is not None:
++                kind = 'from_seed' if len(call.args) >= 3 else 'normal'
++                results[kind] = set(cur)
++                return cur
++            if isinstance(stmt, ast.Assign):
++                for target in stmt.targets:
++                    cur.update(_target_names(target))
++            elif isinstance(stmt, ast.AnnAssign):
++                if stmt.value is not None:
++                    cur.update(_target_names(stmt.target))
++            elif isinstance(stmt, ast.AugAssign):
++                cur.update(_target_names(stmt.target))
++            elif isinstance(stmt, ast.Import):
++                for alias in stmt.names:
++                    cur.add(alias.asname or alias.name.split('.')[0])
++            elif isinstance(stmt, ast.ImportFrom):
++                for alias in stmt.names:
++                    if alias.name != '*':
++                        cur.add(alias.asname or alias.name)
++            elif isinstance(stmt, ast.If):
++                body_out = walk_block(stmt.body, cur)
++                else_out = walk_block(stmt.orelse, cur)
++                body_ends = _stmts_terminate(stmt.body)
++                else_ends = _stmts_terminate(stmt.orelse)
++                if body_ends and not else_ends:
++                    cur = else_out
++                elif else_ends and not body_ends:
++                    cur = body_out
++                elif not body_ends and not else_ends:
++                    cur = body_out & else_out
++            elif isinstance(stmt, (ast.With, ast.AsyncWith)):
++                for item in stmt.items:
++                    if item.optional_vars is not None:
++                        cur.update(_target_names(item.optional_vars))
++                cur = walk_block(stmt.body, cur)
++        return cur
++
++    walk_block(main_node.body, _arg_names(main_node.args))
++    return results
++
++
++def _prepare_seed_context_keys(hooks_tree: ast.Module) -> set[str]:
++    fn = _find_top_level_function(hooks_tree, 'prepare_seed_context')
++    for stmt in reversed(fn.body):
++        if isinstance(stmt, ast.Return) and isinstance(stmt.value, ast.Dict):
++            keys: set[str] = set()
++            for key_node in stmt.value.keys:
++                if not isinstance(key_node, ast.Constant) or not isinstance(key_node.value, str):
++                    raise AssertionError('prepare_seed_context return dict must use static string keys')
++                keys.add(key_node.value)
++            return keys
++    raise AssertionError('prepare_seed_context return dict literal not found')
++
++
++class PipelineScopeContractTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        nsp_src = (REPO / 'scripts' / 'build_ipa_from_nsp.py').read_text(encoding='utf-8')
++        hooks_src = (REPO / 'dm' / 'tools' / 'build_seed_hooks.py').read_text(encoding='utf-8')
++        cls.nsp_tree = ast.parse(nsp_src, filename='scripts/build_ipa_from_nsp.py')
++        cls.hooks_tree = ast.parse(hooks_src, filename='dm/tools/build_seed_hooks.py')
++
++    def test_run_build_pipeline_has_zero_free_variables(self):
++        free_vars = _find_free_variables(self.nsp_tree, '_run_build_pipeline')
++        self.assertEqual(
++            free_vars,
++            set(),
++            f'_run_build_pipeline references unbound variable(s): {sorted(free_vars)}',
++        )
++
++    def test_both_main_paths_cover_all_required_pipeline_params(self):
++        pipeline_fn = _find_top_level_function(self.nsp_tree, '_run_build_pipeline')
++        main_fn = _find_top_level_function(self.nsp_tree, '_main')
++        required_params, optional_params = _pipeline_param_sets(pipeline_fn)
++        all_params = required_params | optional_params
++
++        assigned = _must_assigned_before_pipeline_calls(main_fn)
++        self.assertIn('from_seed', assigned, '_main is missing the --from-seed call_pipeline() return')
++        self.assertIn('normal', assigned, '_main is missing the normal call_pipeline() return')
++
++        seed_keys = _prepare_seed_context_keys(self.hooks_tree)
++        from_seed_provided = assigned['from_seed'] | seed_keys
++        missing_from_seed = required_params - from_seed_provided
++        self.assertEqual(
++            missing_from_seed,
++            set(),
++            f'--from-seed path does not provide required _run_build_pipeline param(s): {sorted(missing_from_seed)}',
++        )
++        self.assertEqual(
++            all_params - (from_seed_provided | optional_params),
++            set(),
++            'prepare_seed_context + _main locals + defaults must cover every _run_build_pipeline parameter',
++        )
++
++        missing_normal = required_params - assigned['normal']
++        self.assertEqual(
++            missing_normal,
++            set(),
++            f'normal _main path does not guarantee required _run_build_pipeline param(s): {sorted(missing_normal)}',
++        )
++        self.assertEqual(
++            all_params - (assigned['normal'] | optional_params),
++            set(),
++            'normal _main locals + defaults must cover every _run_build_pipeline parameter',
++        )
++
++    def test_negative_ast_audit_catches_missing_out_file_param(self):
++        broken_src = textwrap.dedent(
++            """\
++            def mac_app_name(name):
++                return name
++
++            def _run_build_pipeline(mac_pack, out_home, work, app_name, shadowed=False):
++                out_ipa = None
++                if mac_pack and not out_file:
++                    out_ipa = (out_home or work.parent) / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
++                return out_ipa
++            """
++        )
++        broken_tree = ast.parse(broken_src, filename='synthetic_broken.py')
++        self.assertEqual(_find_free_variables(broken_tree, '_run_build_pipeline'), {'out_file'})
++
++        fixed_src = broken_src.replace(
++            'def _run_build_pipeline(mac_pack, out_home, work, app_name, shadowed=False):',
++            'def _run_build_pipeline(mac_pack, out_home, work, app_name, out_file=None, shadowed=False):',
++        )
++        fixed_tree = ast.parse(fixed_src, filename='synthetic_fixed.py')
++        self.assertEqual(_find_free_variables(fixed_tree, '_run_build_pipeline'), set())
++
++    def test_negative_ast_audit_catches_nested_and_comprehension_free_vars(self):
++        src = textwrap.dedent(
++            """\
++            def _run_build_pipeline(items):
++                ok = [x for x in items if x > 0]
++                def helper(y):
++                    return y + missing_in_nested
++                return [helper(z) + missing_in_comp for z in ok]
++            """
++        )
++        tree = ast.parse(src, filename='synthetic_nested.py')
++        self.assertEqual(
++            _find_free_variables(tree, '_run_build_pipeline'),
++            {'missing_in_nested', 'missing_in_comp'},
++        )
++
++
++class CallPipelineDynamicBindingTests(unittest.TestCase):
++    def test_binds_required_ignores_extra_and_uses_function_defaults(self):
++        called = {}
++
++        def sample_pipeline(a, b, opt_none=None, opt_flag=False, seed_meta=()):
++            called['args'] = (a, b, opt_none, opt_flag, seed_meta)
++            return 'ok'
++
++        hooks = build_seed_hooks.bind(types.SimpleNamespace())
++        res = hooks.call_pipeline(
++            sample_pipeline,
++            {'a': 1, 'b': 'from_scope', 'unused_local': 999},
++            {'b': 'from_extra', 'another_unused': 123},
++        )
++        self.assertEqual(res, 'ok')
++        self.assertEqual(called['args'], (1, 'from_extra', None, False, {}))
++
++    def test_missing_required_raises_key_error_before_body_executes(self):
++        executed = False
++
++        def sample_pipeline(a, b, c=3):
++            nonlocal executed
++            executed = True
++            return a, b, c
++
++        hooks = build_seed_hooks.bind(types.SimpleNamespace())
++        with self.assertRaises(KeyError) as ctx:
++            hooks.call_pipeline(sample_pipeline, {'a': 1})
++        self.assertFalse(executed, 'pipeline body must not execute when required arguments are missing')
++        self.assertIn('b', str(ctx.exception))
++
++    def test_gamemod_falls_back_to_bound_module_namespace(self):
++        fake_gamemod = object()
++
++        def sample_pipeline(gamemod, opt=42):
++            return gamemod, opt
++
++        hooks = build_seed_hooks.bind(types.SimpleNamespace(gamemod=fake_gamemod))
++        got_mod, got_opt = hooks.call_pipeline(sample_pipeline, {})
++        self.assertIs(got_mod, fake_gamemod)
++        self.assertEqual(got_opt, 42)
++
++    def test_no_hardcoded_pipeline_allowlists_in_hooks(self):
++        self.assertFalse(hasattr(build_seed_hooks, '_PIPELINE_REQUIRED'))
++        self.assertFalse(hasattr(build_seed_hooks, '_PIPELINE_OPTIONAL'))
++        src = inspect.getsource(build_seed_hooks.call_pipeline)
++        self.assertIn('inspect.signature', src)
++
++
++if __name__ == '__main__':
++    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_gfx_api.py b/dm/tools/tests/test_build_seed_gfx_api.py
 new file mode 100644
-index 00000000..dcfe8876
+index 0000000..dcfe887
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_gfx_api.py
 @@ -0,0 +1,153 @@
@@ -6170,7 +6761,7 @@ index 00000000..dcfe8876
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
 new file mode 100644
-index 00000000..7f0c60ba
+index 0000000..7f0c60b
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_profile_version.py
 @@ -0,0 +1,1143 @@
@@ -7319,7 +7910,7 @@ index 00000000..7f0c60ba
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
 new file mode 100644
-index 00000000..b8582625
+index 0000000..b858262
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
 @@ -0,0 +1,769 @@
@@ -8094,7 +8685,7 @@ index 00000000..b8582625
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_romfs_guard.py b/dm/tools/tests/test_build_seed_romfs_guard.py
 new file mode 100644
-index 00000000..a2478642
+index 0000000..a247864
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_romfs_guard.py
 @@ -0,0 +1,243 @@
@@ -8343,7 +8934,7 @@ index 00000000..a2478642
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_windows_dir_loop.py b/dm/tools/tests/test_build_seed_windows_dir_loop.py
 new file mode 100644
-index 00000000..1a5e3117
+index 0000000..1a5e311
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_windows_dir_loop.py
 @@ -0,0 +1,284 @@
@@ -8633,7 +9224,7 @@ index 00000000..1a5e3117
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_zstd.py b/dm/tools/tests/test_build_seed_zstd.py
 new file mode 100644
-index 00000000..92d967f2
+index 0000000..92d967f
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_zstd.py
 @@ -0,0 +1,1155 @@
@@ -9793,7 +10384,7 @@ index 00000000..92d967f2
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_nsp_multi_program.py b/dm/tools/tests/test_nsp_multi_program.py
-index 103e35b9..83b0100a 100644
+index 103e35b..83b0100 100644
 --- a/dm/tools/tests/test_nsp_multi_program.py
 +++ b/dm/tools/tests/test_nsp_multi_program.py
 @@ -244,7 +244,7 @@ class EndToEndBuildOrder(unittest.TestCase):
@@ -9815,7 +10406,7 @@ index 103e35b9..83b0100a 100644
              for attr, kw in patches:
                  stack.enter_context(mock.patch.object(nsp, attr, **kw))
 diff --git a/dm/tools/tests/test_nsp_progress.py b/dm/tools/tests/test_nsp_progress.py
-index 6a5ad9af..d39edade 100644
+index 6a5ad9a..d39edad 100644
 --- a/dm/tools/tests/test_nsp_progress.py
 +++ b/dm/tools/tests/test_nsp_progress.py
 @@ -591,6 +591,7 @@ class ShellFrameworkProgress(unittest.TestCase):
@@ -9827,7 +10418,7 @@ index 6a5ad9af..d39edade 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 9bc2c76b..b6f15023 100755
+index 9bc2c76..b6f1502 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -58,6 +58,9 @@ import tree_tar   # one file in place of a build's folders of many small files
