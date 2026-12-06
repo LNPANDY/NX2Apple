@@ -1313,7 +1313,7 @@ class Model(QObject):
 
     # ---- repository download and updates (the SwiftUI app has these; parity matters) ----
 
-    REPO_URL = 'https://github.com/LNPANDY/NX2Apple.git'
+    REPO_URL = 'https://github.com/Lumysia/nx2apple-online.git'
 
     def git_binary(self) -> str | None:
         """The git to use: on Windows the app's own PortableGit first (it may have downloaded

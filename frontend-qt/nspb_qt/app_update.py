@@ -27,8 +27,8 @@ APP_VERSION = '1.5.4.1'
 MAX_UPDATE_ENTRIES = 40_000
 MAX_UPDATE_BYTES = 2 * 1024 * 1024 * 1024
 
-LATEST_RELEASE_URL = 'https://api.github.com/repos/LNPANDY/NX2Apple/releases/latest'
-RELEASES_PAGE_URL = 'https://github.com/LNPANDY/NX2Apple/releases/latest'
+LATEST_RELEASE_URL = 'https://api.github.com/repos/Lumysia/nx2apple-online/releases/latest'
+RELEASES_PAGE_URL = 'https://github.com/Lumysia/nx2apple-online/releases'
 
 #: Accepted Windows release zip names, newest first.
 ASSET_NAMES = (

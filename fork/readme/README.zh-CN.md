@@ -20,7 +20,7 @@ NX2Apple Online 把你拥有的 Switch 游戏构建成 Mac、iPhone 和 iPad 上
 
 从 [Releases](https://github.com/Lumysia/nx2apple-online/releases) 下载 App 并解压。App 没有经过 Apple 公证，所以第一次打开时 macOS 会拦下它：打开「系统设置」>「隐私与安全性」，点「仍要打开」（较旧的 macOS 上，右键点 App 再选「打开」）。之后跟着设置向导走就行，App 会自己保持最新。
 
-你需要一台 Apple 芯片的 Mac，以及你自己的游戏备份和密钥。iPhone 和 iPad 版由 App 替你构建。
+你需要一台 Apple 芯片的 Mac 或一台 Windows 电脑，以及你自己的游戏备份和密钥。Mac 自己就能玩，也能构建 iPhone 和 iPad 版。Windows 电脑负责构建 iPhone 和 iPad 版，在手机或平板上玩，也能和朋友一起玩。
 
 ## 一起玩
 

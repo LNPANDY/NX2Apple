@@ -36,8 +36,11 @@ jobs:
           set -euo pipefail
           command -v xcodegen || brew install xcodegen
           python3 tools/engine.py -q sync
+          p2p/apple.sh   # the fork's shell links the p2p library
+          test -d p2p/apple/NXP2PFFI.xcframework/ios-arm64
           python3 tools/build_shell_template.py --out "$RUNNER_TEMP/shell_template/DmShell.app"
           du -sh "$RUNNER_TEMP/shell_template/DmShell.app"
+          test -f "$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/NXP2PFFI.framework/NXP2PFFI"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -364,9 +367,9 @@ jobs:
             ver="${BASH_REMATCH[1]}"
             rc="${BASH_REMATCH[2]}"
             if ! gh release view "$TAG" >/dev/null 2>&1; then
-              gh release create "$TAG" --prerelease --latest=false --verify-tag \
-                --title "NX2Apple $ver release candidate $rc" \
-                --notes "Release candidate $rc of NX2Apple $ver."
+              gh release create "$TAG" --draft --prerelease --latest=false --verify-tag \
+                --title "NX2Apple Online $ver release candidate $rc" \
+                --notes "Release candidate $rc of NX2Apple Online $ver."
             fi
           else
             # On a final tag, wait briefly for build-mac-app.yml to create the release with its full notes if both run in parallel
@@ -375,7 +378,7 @@ jobs:
               sleep 10
             done
             if ! gh release view "$TAG" >/dev/null 2>&1; then
-              gh release create "$TAG" --verify-tag --title "$TAG" --notes "NX2Apple $TAG"
+              gh release create "$TAG" --verify-tag --title "$TAG" --notes "NX2Apple Online $TAG"
             fi
           fi
           gh release upload "$TAG" frontend-qt/NX2Apple-windows-x64.zip --clobber

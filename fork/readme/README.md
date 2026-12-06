@@ -20,7 +20,7 @@ It is [NX2Apple](https://github.com/LNPANDY/NX2Apple) with online play added. It
 
 Get the app from the [releases](https://github.com/Lumysia/nx2apple-online/releases) and unzip it. The app is not notarized, so the first time macOS blocks it: open System Settings > Privacy & Security and click Open Anyway (on older macOS, right-click the app and choose Open). The setup takes you through the rest, and the app keeps itself up to date.
 
-You need an Apple silicon Mac, and your own game dumps and keys. The app builds the iPhone and iPad version for you.
+You need an Apple silicon Mac or a Windows PC, and your own game dumps and keys. A Mac plays the games itself and builds the iPhone and iPad app. A Windows PC builds the iPhone and iPad app, and you play there, with friends too.
 
 ## Play together
 

@@ -20,7 +20,7 @@ NX2Apple Online trasforma i giochi Switch che possiedi in app per Mac, iPhone e 
 
 Scarica l’app dalle [release](https://github.com/Lumysia/nx2apple-online/releases) ed estraila. L’app non è autenticata da Apple, quindi la prima volta macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e fai clic su Apri comunque (sui macOS meno recenti, clic destro sull’app e poi Apri). Per il resto ti guida la configurazione, e l’app si tiene aggiornata da sola.
 
-Ti servono un Mac con chip Apple e i tuoi dump dei giochi e le tue chiavi. La versione per iPhone e iPad la crea l’app per te.
+Ti servono un Mac con chip Apple o un PC Windows, e i tuoi dump dei giochi e le tue chiavi. Un Mac fa girare i giochi da sé e crea l’app per iPhone e iPad. Un PC Windows crea l’app per iPhone e iPad, e giochi lì, anche con gli amici.
 
 ## Gioca insieme
 

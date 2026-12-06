@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         )
         self.m.ask_file = self._ask_metal_archive
         self.m.ask_sdk_archive = self._ask_sdk_archive
-        self.setWindowTitle(f'NX2Apple v{APP_VERSION}')
+        self.setWindowTitle(f'NX2Apple Online v{APP_VERSION}')
         self.setWindowFlags(
             Qt.Window
             | Qt.FramelessWindowHint
@@ -415,7 +415,7 @@ class MainWindow(QMainWindow):
                     pm.scaled(26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                 )
         left_lay.addWidget(self.app_icon_lbl)
-        self.title_label = QLabel('NX2Apple')
+        self.title_label = QLabel('NX2Apple Online')
         self.title_label.setStyleSheet('font-size: 16pt; font-weight: 800; color: #ffffff;')
         self.title_label.setMinimumWidth(0)
         left_lay.addWidget(self.title_label)
@@ -3971,7 +3971,7 @@ class MainWindow(QMainWindow):
         self.repo_btn.setVisible(not self.m.uses_bundled_engine)
         self.repo_btn.setEnabled(not busy and not self.m.running)
         if not ok:
-            url = 'https://github.com/LNPANDY/NX2Apple'
+            url = 'https://github.com/Lumysia/nx2apple-online'
             self.repo_hint_label.setText(
                 f'{t("repo.firstHint")}<br>{t("repo.manualHint")} '
                 f'<a href="{url}" style="color:{style.ACCENT};">{url}</a>{t("repo.manualHint2")}'

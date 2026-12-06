@@ -21,6 +21,7 @@
     "fork-checks.yml",
     "tests.yml",
     "build-mac-app.yml",
+    "build-qt.yml",
     "release-notes.yml",
     "pr-scope.yml"
   ]

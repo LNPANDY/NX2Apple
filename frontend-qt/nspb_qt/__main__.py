@@ -40,7 +40,7 @@ def main() -> int:
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setApplicationName('NS Port Builder')
-    app.setApplicationDisplayName('NX2Apple')
+    app.setApplicationDisplayName('NX2Apple Online')
     icon = app_icon()
     if not icon.isNull():
         app.setWindowIcon(icon)

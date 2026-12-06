@@ -20,7 +20,7 @@ NX2Apple Online은 내가 가진 Switch 게임을 Mac, iPhone, iPad용 앱으로
 
 [릴리스](https://github.com/Lumysia/nx2apple-online/releases)에서 앱을 받아 압축을 풉니다. 앱이 공증을 받지 않았기 때문에 처음에는 macOS가 실행을 막습니다. '시스템 설정' > '개인정보 보호 및 보안'을 열고 '그래도 열기'를 누르세요(이전 macOS에서는 앱을 마우스 오른쪽 버튼으로 눌러 '열기'). 나머지는 설정 안내를 따라가면 되고, 앱은 알아서 최신 상태를 유지합니다.
 
-Apple 실리콘 Mac과 직접 만든 게임 덤프 및 키가 필요합니다. iPhone·iPad 버전은 앱이 대신 빌드해 줍니다.
+Apple 실리콘 Mac이나 Windows PC, 그리고 직접 만든 게임 덤프와 키가 필요합니다. Mac에서는 바로 플레이할 수 있고 iPhone·iPad 버전도 빌드합니다. Windows PC는 iPhone·iPad 버전을 빌드하고, 플레이는 그쪽에서 합니다. 친구와 함께하는 것도 됩니다.
 
 ## 함께 플레이
 

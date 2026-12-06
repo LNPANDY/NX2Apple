@@ -245,6 +245,43 @@ def rules(fork):
         r('.github/workflows/build-mac-app.yml', '"Release candidate $RC of NX2Apple $VERSION.', f'"Release candidate $RC of {app} $VERSION.'),
         r('.github/workflows/build-mac-app.yml', 'notes="NX2Apple $GITHUB_REF_NAME"', f'notes="{app} $GITHUB_REF_NAME"'),
         r('frontend-ios/Sources/ShellDemo/HostDemo.swift', f'"{github}/releases"', f'"{ours}/releases"'),
+        # the Windows launcher (frontend-qt, build-qt.yml): ours by name and update source, and the iPhone app it packs is the fork's
+        # shell, whose p2p library (Frameworks/NXP2PFFI.framework) the template and the export keep
+        r('frontend-qt/nspb_qt/app_update.py', f"'https://api.github.com/repos/{upstream}/releases/latest'", f"'https://api.github.com/repos/{repo}/releases/latest'"),
+        r('frontend-qt/nspb_qt/app_update.py', f"'{github}/releases/latest'", f"'{ours}/releases'"),
+        r('frontend-qt/nspb_qt/model.py', f"REPO_URL = '{github}.git'", f"REPO_URL = '{ours}.git'"),
+        r('frontend-qt/nspb_qt/ui.py', f"url = '{github}'", f"url = '{ours}'"),
+        r('frontend-qt/nspb_qt/ui.py', "self.title_label = QLabel('NX2Apple')", f"self.title_label = QLabel('{app}')"),
+        r('frontend-qt/nspb_qt/ui.py', "self.setWindowTitle(f'NX2Apple v{APP_VERSION}')", f"self.setWindowTitle(f'{app} v{{APP_VERSION}}')"),
+        r('frontend-qt/nspb_qt/__main__.py', "app.setApplicationDisplayName('NX2Apple')", f"app.setApplicationDisplayName('{app}')"),
+        Copy('frontend-qt/nspb_qt/assets/app_icon.png', 'fork/icon/windows/app_icon.png'),
+        Copy('frontend-qt/nspb_qt/assets/app_icon.ico', 'fork/icon/windows/app_icon.ico'),
+        r('tools/build_shell_template.py', "        shutil.rmtree(built / 'Frameworks', ignore_errors=True)\n",
+          "        for fw in (built / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come at export\n"
+          "            if fw.name != 'NXP2PFFI.framework':\n"
+          "                shutil.rmtree(fw, ignore_errors=True)\n"),
+        r('frontend-qt/nspb_qt/win/shell_export.py', "        shutil.rmtree(staged_app / 'Frameworks', ignore_errors=True)\n",
+          "        for fw in (staged_app / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come below\n"
+          "            if fw.name != 'NXP2PFFI.framework':\n"
+          "                shutil.rmtree(fw, ignore_errors=True)\n"),
+        r('frontend-qt/nspb_qt/win/shell_export.py', "        executables = [f'Payload/{APP_NAME}/{SCHEME}']\n",
+          "        executables = [f'Payload/{APP_NAME}/{SCHEME}']\n"
+          "        if (staged_app / 'Frameworks' / 'NXP2PFFI.framework' / 'NXP2PFFI').is_file():\n"
+          "            executables.append(f'Payload/{APP_NAME}/Frameworks/NXP2PFFI.framework/NXP2PFFI')\n"),
+        r('.github/workflows/build-qt.yml', "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n",
+          "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n"
+          "          p2p/apple.sh   # the fork's shell links the p2p library\n"
+          "          test -d p2p/apple/NXP2PFFI.xcframework/ios-arm64\n"),
+        r('.github/workflows/build-qt.yml', "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n",
+          "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n"
+          "          test -f \"$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/NXP2PFFI.framework/NXP2PFFI\"\n"),
+        # a release candidate is a draft until fork-sync.yml has seen everything green, as build-mac-app.yml's
+        r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --prerelease --latest=false --verify-tag \\\n'
+          '                --title "NX2Apple $ver release candidate $rc" \\\n                --notes "Release candidate $rc of NX2Apple $ver."\n',
+          '              gh release create "$TAG" --draft --prerelease --latest=false --verify-tag \\\n'
+          f'                --title "{app} $ver release candidate $rc" \\\n                --notes "Release candidate $rc of {app} $ver."\n'),
+        r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --verify-tag --title "$TAG" --notes "NX2Apple $TAG"\n',
+          f'              gh release create "$TAG" --verify-tag --title "$TAG" --notes "{app} $TAG"\n'),
         # the iPhone shell's check needs swift as the launcher's does: without it (Linux), CI runs it
         r('tools/githooks.py', "if c.cwd == 'frontend' and not shutil.which('swift'):", "if c.cwd in ('frontend', 'frontend-ios') and not shutil.which('swift'):"),
         r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),

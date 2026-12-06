@@ -20,7 +20,7 @@ Es ist [NX2Apple](https://github.com/LNPANDY/NX2Apple) mit Onlinespiel. Es wird 
 
 Lade die App aus den [Releases](https://github.com/Lumysia/nx2apple-online/releases) und entpacke sie. Die App ist nicht notarisiert, deshalb blockiert macOS sie beim ersten Mal: Öffne Systemeinstellungen > Datenschutz & Sicherheit und klicke auf „Dennoch öffnen“ (auf älterem macOS: Rechtsklick auf die App und „Öffnen“). Den Rest erledigt die Einrichtung, und die App hält sich selbst aktuell.
 
-Du brauchst einen Mac mit Apple-Chip sowie eigene Spiel-Dumps und Schlüssel. Die Version für iPhone und iPad baut die App für dich.
+Du brauchst einen Mac mit Apple-Chip oder einen Windows-PC sowie eigene Spiel-Dumps und Schlüssel. Ein Mac spielt die Spiele selbst und baut die App für iPhone und iPad. Ein Windows-PC baut die App für iPhone und iPad, und dort spielst du, auch mit Freunden.
 
 ## Zusammen spielen
 

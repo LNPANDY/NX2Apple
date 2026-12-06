@@ -20,7 +20,7 @@ Det är [NX2Apple](https://github.com/LNPANDY/NX2Apple) med onlinespel. Den inst
 
 Hämta appen från [versionerna](https://github.com/Lumysia/nx2apple-online/releases) och packa upp den. Appen är inte notariserad, så första gången blockerar macOS den: öppna Systeminställningar > Integritet och säkerhet och klicka på Öppna ändå (på äldre macOS högerklickar du på appen och väljer Öppna). Konfigurationen guidar dig genom resten, och appen håller sig själv uppdaterad.
 
-Du behöver en Mac med Apple-chip och dina egna speldumpar och nycklar. Versionen för iPhone och iPad bygger appen åt dig.
+Du behöver en Mac med Apple-chip eller en Windows-dator, och dina egna speldumpar och nycklar. En Mac kör spelen själv och bygger appen för iPhone och iPad. En Windows-dator bygger appen för iPhone och iPad, och där spelar du, även med vänner.
 
 ## Spela tillsammans
 

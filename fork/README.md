@@ -63,4 +63,4 @@ The fork changes NX2Apple's and nxnative's code only for its own features. A sma
 
 ## Windows
 
-The fork does not ship the Windows launcher. NX2Apple's Windows build is still in testing, and the online part has no Windows side, so `build-qt.yml` stays off. The only rule in `frontend-qt/` is its version, which its tests keep equal to the Mac launcher's.
+The fork ships the Windows launcher too (`frontend-qt`, built by `build-qt.yml` into `NX2Apple-windows-x64.zip`). A PC runs no games: it builds the iPhone and iPad app, and that app is the fork's shell with rooms and friends, so a player on Windows plays online from the iPhone. The PC side has nothing online. `build-qt.yml` builds the shell template on a Mac runner after `p2p/apple.sh`, and the template and the export keep `Frameworks/NXP2PFFI.framework`, the p2p library the shell links. Its rules give the launcher the fork's name, update source, repository and icon (`fork/icon/windows`). On a release candidate it makes a draft as `build-mac-app.yml` does, and the sync publishes the candidate only when both builds are green.

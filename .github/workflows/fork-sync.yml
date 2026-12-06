@@ -273,16 +273,18 @@ jobs:
           BUILDING: ${{ needs.sync.outputs.tag }}
         run: |
           sha=$(git rev-parse HEAD)
-          watch() {   # the tag's push started build-mac-app.yml: a release candidate comes out of it as a draft
-            id=""
-            for _ in $(seq 30); do
-              id=$(gh run list --workflow build-mac-app.yml --branch "$1" --event push --json databaseId --jq '.[0].databaseId // empty')
-              [ -n "$id" ] && break
-              sleep 10
+          watch() {   # the tag's push started build-mac-app.yml and build-qt.yml: a release candidate comes out of them as a draft
+            for workflow in build-mac-app.yml build-qt.yml; do
+              id=""
+              for _ in $(seq 30); do
+                id=$(gh run list --workflow "$workflow" --branch "$1" --event push --json databaseId --jq '.[0].databaseId // empty')
+                [ -n "$id" ] && break
+                sleep 10
+              done
+              [ -n "$id" ] || { echo "::error::$workflow did not start on $1"; exit 1; }
+              echo "$1, $workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+              gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::$workflow failed on $1: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
             done
-            [ -n "$id" ] || { echo "::error::build-mac-app.yml did not start on $1"; exit 1; }
-            echo "$1: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
-            gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::the build of $1 failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
             if [ "$(gh release view "$1" --json isDraft --jq .isDraft)" = true ]; then
               gh release edit "$1" --draft=false --prerelease --latest=false
             fi
@@ -316,8 +318,10 @@ jobs:
     steps:
       - name: Delete the release candidate of the red merge
         run: |
-          for id in $(gh run list --workflow build-mac-app.yml --branch "$TAG" --event push --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'); do
-            gh run cancel "$id" || true
+          for workflow in build-mac-app.yml build-qt.yml; do
+            for id in $(gh run list --workflow "$workflow" --branch "$TAG" --event push --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'); do
+              gh run cancel "$id" || true
+            done
           done
           gh release delete "$TAG" --yes --cleanup-tag 2> /dev/null || gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" || true
           echo "$TAG is gone"
