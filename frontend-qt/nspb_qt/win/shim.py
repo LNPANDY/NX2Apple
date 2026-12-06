@@ -607,6 +607,8 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         if getattr(mod, '_nspb_patched', False) or not hasattr(mod, 'compile'):
             return
         mod._nspb_patched = True
+        if hasattr(mod, 'tools') and hasattr(mod, 'METAL') and hasattr(mod, 'METALLIB'):
+            mod.tools = lambda: (mod.METAL, mod.METALLIB)
         _orig_ios_compile = mod.compile
 
         def _win_ios_compile(msl, air, lib):
@@ -744,6 +746,8 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
     type(os.environ).get = _win_env_get
     if 'game' in sys.modules:
         _patch_game_module(sys.modules['game'])
+    if 'ios_metal' in sys.modules:
+        _patch_ios_metal_module(sys.modules['ios_metal'])
     if 'shader_split' in sys.modules:
         _patch_shader_split_module(sys.modules['shader_split'])
     if 'uepak' in sys.modules:
@@ -933,6 +937,64 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 raise
         return str(cached)
 
+    def _dispatch_xcrun(rest):
+        resolved = _resolve(rest)
+        if resolved is not None:
+            return resolved
+        cmd = [sys.executable, _XCRUN] + rest
+        if sum(len(str(a)) + 1 for a in cmd) > _MAX_COMMAND_LINE:
+            import json, tempfile
+            fd, path = tempfile.mkstemp(prefix='nspb-xcrun-', suffix='.json')
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(rest, f)
+            return [sys.executable, _XCRUN, '--args-file', path]
+        return cmd
+
+    def _direct_metal_to_xcrun_rest(tool, raw_args):
+        """Convert a direct `metal.exe` / `metallib.exe` argv (e.g. `dmsh_build.py` MAC_RUN or
+        unpatched `ios_metal.tools()`) into an equivalent `xcrun -sdk <sdk> <tool> ...` rest list.
+
+        Strips `-isysroot <path>` (Windows `metal.exe` splits space-bearing sysroots when invoking
+        its internal frontend) while using the stripped path and target flags to infer the SDK.
+        """
+        cleaned = []
+        sdk = None
+        i = 0
+        while i < len(raw_args):
+            tok = str(raw_args[i])
+            if tok == '-isysroot' and i + 1 < len(raw_args):
+                val = str(raw_args[i + 1]).lower()
+                if sdk is None:
+                    if 'iphone' in val:
+                        sdk = 'iphoneos'
+                    elif 'macosx' in val or 'metal developer tools' in val:
+                        sdk = 'macosx'
+                i += 2
+                continue
+            if tok.startswith('-isysroot') and len(tok) > len('-isysroot'):
+                val = tok[len('-isysroot'):].lower()
+                if sdk is None:
+                    if 'iphone' in val:
+                        sdk = 'iphoneos'
+                    elif 'macosx' in val or 'metal developer tools' in val:
+                        sdk = 'macosx'
+                i += 1
+                continue
+            low = tok.lower()
+            if low.startswith('-mios-version-min=') or (low.startswith('-target=') and 'ios' in low):
+                sdk = 'iphoneos'
+            elif low.startswith(('-mmacosx-version-min=', '-mmacos-version-min=')) or (low.startswith('-target=') and 'macos' in low):
+                sdk = 'macosx'
+            elif low in ('-target', '--target') and i + 1 < len(raw_args):
+                tval = str(raw_args[i + 1]).lower()
+                if 'ios' in tval:
+                    sdk = 'iphoneos'
+                elif 'macos' in tval:
+                    sdk = 'macosx'
+            cleaned.append(raw_args[i])
+            i += 1
+        return ['-sdk', sdk or 'iphoneos', tool] + cleaned
+
     def _map(args):
         if isinstance(args, (str, bytes)) or not args:
             return args
@@ -942,17 +1004,10 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         head = args[0].replace('\\', '/')
         base = head.rsplit('/', 1)[-1].lower()
         if base in ('xcrun', 'xcrun.exe'):
-            resolved = _resolve(args[1:])
-            if resolved is not None:
-                return resolved
-            cmd = [sys.executable, _XCRUN] + args[1:]
-            if sum(len(str(a)) + 1 for a in cmd) > _MAX_COMMAND_LINE:
-                import json, tempfile
-                fd, path = tempfile.mkstemp(prefix='nspb-xcrun-', suffix='.json')
-                with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                    json.dump(args[1:], f)
-                return [sys.executable, _XCRUN, '--args-file', path]
-            return cmd
+            return _dispatch_xcrun(args[1:])
+        if base in ('metal', 'metal.exe', 'metallib', 'metallib.exe'):
+            tool = 'metallib' if base in ('metallib', 'metallib.exe') else 'metal'
+            return _dispatch_xcrun(_direct_metal_to_xcrun_rest(tool, args[1:]))
         if base in ('oodle_emu.py', 'nspb_oodle_host', 'nxw_oodle_host'):
             py_exe = os.environ.get('NSPB_PYTHON') or sys.executable
             return [py_exe, _OODLE_EMU] + args[1:]
@@ -1026,9 +1081,15 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
     _init = subprocess.Popen.__init__
 
     def _popen_init(self, args, *a, **k):
+        mapped = _map(args)
         if os.environ.get('NSPB_SHIM_TRACE'):
-            print('nspb shim:', args, '->', _map(args), file=sys.stderr)
-        _init(self, _map(args), *a, **k)
+            print('nspb shim:', args, '->', mapped, file=sys.stderr)
+        if isinstance(mapped, (list, tuple)) and len(mapped) >= 2 and mapped[1] == _XCRUN:
+            child_env = dict(os.environ if k.get('env') is None else k['env'])
+            child_env['NSPB_SHIM_OFF'] = '1'
+            k = dict(k)
+            k['env'] = child_env
+        _init(self, mapped, *a, **k)
 
     subprocess.Popen.__init__ = _popen_init
 
