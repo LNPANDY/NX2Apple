@@ -276,9 +276,11 @@ jobs:
           watch() {   # the tag's push started build-mac-app.yml and build-qt.yml: a release candidate comes out of them as a draft
             for workflow in build-mac-app.yml build-qt.yml; do
               id=""
-              for _ in $(seq 30); do
-                id=$(gh run list --workflow "$workflow" --branch "$1" --event push --json databaseId --jq '.[0].databaseId // empty')
+              for attempt in $(seq 60); do
+                # the tag's push starts it, or a dispatch on the tag does (a push has not always started build-qt.yml)
+                id=$(gh run list --workflow "$workflow" --branch "$1" --json databaseId,event --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0].databaseId // empty')
                 [ -n "$id" ] && break
+                [ "$attempt" = 30 ] && gh workflow run "$workflow" --ref "$1" && echo "$workflow did not start on the push of $1: dispatched"
                 sleep 10
               done
               [ -n "$id" ] || { echo "::error::$workflow did not start on $1"; exit 1; }
