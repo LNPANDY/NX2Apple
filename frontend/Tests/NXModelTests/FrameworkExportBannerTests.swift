@@ -157,7 +157,7 @@ final class FrameworkExportBannerTests: XCTestCase {
         XCTAssertEqual(outcome.signedTeam, team)
         let signCmd = try XCTUnwrap(runner.commands.first { $0.first == "/usr/bin/codesign" }, "codesign must be invoked")
         let idIdx = try XCTUnwrap(signCmd.firstIndex(of: "--identifier"), "codesign must pass --identifier: \(signCmd)")
-        XCTAssertEqual(signCmd[idIdx + 1], "org.nxnative.shell.\(team)")
+        XCTAssertEqual(signCmd[idIdx + 1], "io.github.lumysia.nx2apple-online.shell.\(team)")
     }
 
     func testStandaloneFrameworkExportPrefersPersistedShellBundleIDForMatchingTeamOnly() throws {
@@ -188,7 +188,7 @@ final class FrameworkExportBannerTests: XCTestCase {
         let idIdx1 = try XCTUnwrap(signCmd1.firstIndex(of: "--identifier"), "codesign must pass --identifier: \(signCmd1)")
         XCTAssertEqual(signCmd1[idIdx1 + 1], "com.example.nx2apple")
 
-        // Case 2: paid team installed under default org.nxnative.shell keeps default bundle ID.
+        // Case 2: paid team installed under default io.github.lumysia.nx2apple-online.shell keeps default bundle ID.
         let paidShell = temporary.appendingPathComponent("shell-paid")
         try ShellLibrary(bundleID: ShellLibrary.defaultBundleID, team: team).save(root: paidShell.path)
         XCTAssertEqual(
@@ -273,7 +273,7 @@ final class FrameworkExportBannerTests: XCTestCase {
         XCTAssertEqual(build.doneNote, String(format: build.t("shell.frameworkExportDoneSigned"), team, dest))
         let signCmd = try XCTUnwrap(runner.commands.first { $0.first == "/usr/bin/codesign" })
         let idIdx = try XCTUnwrap(signCmd.firstIndex(of: "--identifier"), "codesign must pass --identifier: \(signCmd)")
-        XCTAssertEqual(signCmd[idIdx + 1], "org.nxnative.shell.\(team)")
+        XCTAssertEqual(signCmd[idIdx + 1], "io.github.lumysia.nx2apple-online.shell.\(team)")
 
         // 4. Explicit unsigned choice always resolves to "".
         devices.exportFrameworkUnsigned = true
@@ -325,7 +325,7 @@ final class FrameworkExportBannerTests: XCTestCase {
         XCTAssertEqual(build.doneNote, String(format: build.t("shell.frameworkExportDoneSigned"), team, dest))
         let signCmd = try XCTUnwrap(runner.commands.first { $0.first == "/usr/bin/codesign" })
         let idIdx = try XCTUnwrap(signCmd.firstIndex(of: "--identifier"), "codesign must pass --identifier: \(signCmd)")
-        XCTAssertEqual(signCmd[idIdx + 1], "org.nxnative.shell.\(team)")
+        XCTAssertEqual(signCmd[idIdx + 1], "io.github.lumysia.nx2apple-online.shell.\(team)")
     }
 
     @MainActor func testExportFrameworkBundleRespectsExplicitUnsignedChoiceAndStripsSignature() throws {

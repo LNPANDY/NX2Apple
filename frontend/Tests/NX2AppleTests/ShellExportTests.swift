@@ -36,11 +36,11 @@ import NXModel
         XCTAssertEqual(ShellInstall.exportAppPath(root: root), root + "/export/derived-data/Build/Products/Release-iphoneos/DmShell.app")
         // not the install's derived data: the signed app of an install, a reinstall and a re-sign stays where it is
         XCTAssertNotEqual(ShellInstall.exportDerivedData(root: root), ShellInstall.derivedData(root: root))
-        let build = ShellInstall.exportBuildCommand(xcrun: "/x", root: root, bundleID: "org.nxnative.shell")
+        let build = ShellInstall.exportBuildCommand(xcrun: "/x", root: root, bundleID: "io.github.lumysia.nx2apple-online.shell")
         XCTAssertEqual(build, ["/x", "xcodebuild", "-project", root + "/project/DmShell.xcodeproj", "-target", "DmShell", "-configuration", "Release", "-sdk", "iphoneos",
                                "SYMROOT=" + root + "/export/derived-data/Build/Products",
                                "OBJROOT=" + root + "/export/derived-data/Build/Intermediates.noindex",
-                               "PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
+                               "PRODUCT_BUNDLE_IDENTIFIER=io.github.lumysia.nx2apple-online.shell", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
                                "CODE_SIGN_IDENTITY=", "build"])
         // no team, no device, no provisioning
         XCTAssertFalse(build.contains { $0.hasPrefix("DEVELOPMENT_TEAM") || $0 == "-allowProvisioningUpdates" || $0 == "-allowProvisioningDeviceRegistration" || $0.hasPrefix("id=") })
@@ -301,7 +301,7 @@ import NXModel
         let app = ShellInstall.exportAppPath(root: f.root)
         let framework = "Frameworks/DmGame\(titleID).framework"
         try write(app + "/" + framework + "/msl/b-test/shader.json", "reflection")
-        let info = ["CFBundleIdentifier": "org.nxnative.shell", "CFBundleExecutable": "DmShell", "CFBundleName": "DmShell", "CFBundlePackageType": "APPL"]
+        let info = ["CFBundleIdentifier": "io.github.lumysia.nx2apple-online.shell", "CFBundleExecutable": "DmShell", "CFBundleName": "DmShell", "CFBundlePackageType": "APPL"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: URL(fileURLWithPath: app + "/Info.plist"))
         try write(ShellInstall.entitlementsPath(root: f.root),
                   "<plist version=\"1.0\"><dict><key>com.apple.developer.kernel.increased-memory-limit</key><true/></dict></plist>")
@@ -541,17 +541,17 @@ import NXModel
 
     func testTheShellAppIsFoundByItsBundleIDPrefix() {
         let apps = [InstalledApp(bundle: "com.apple.mobilesafari", name: "Safari"),
-                    InstalledApp(bundle: "org.nxnative.shell.ABC123", name: "NX2Apple"),
+                    InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell.ABC123", name: "NX2Apple"),
                     InstalledApp(bundle: "org.nxnative.0100535012974000", name: "Odyssey"),
-                    InstalledApp(bundle: "org.nxnative.shell", name: "NX2Apple")]
-        XCTAssertEqual(ShellInstall.shellApps(in: apps).map(\.bundle), ["org.nxnative.shell", "org.nxnative.shell.ABC123"])
+                    InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell", name: "NX2Apple")]
+        XCTAssertEqual(ShellInstall.shellApps(in: apps).map(\.bundle), ["io.github.lumysia.nx2apple-online.shell", "io.github.lumysia.nx2apple-online.shell.ABC123"])
         XCTAssertEqual(ShellInstall.shellApps(in: Array(apps.prefix(1))), [])
     }
 
     func testOneAppIsUsedWithoutAskingAndTheCopyGoesIntoItsContainer() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("com.apple.mobilesafari", "Safari"), ("org.nxnative.shell.ABC123", "NX2Apple")])
+        try listApps([("com.apple.mobilesafari", "Safari"), ("io.github.lumysia.nx2apple-online.shell.ABC123", "NX2Apple")])
         var progress: [(Int64, Int64)] = []
         var i = sender(f)
         i.copyProgress = { progress.append(($0, $1)) }
@@ -559,11 +559,11 @@ import NXModel
         XCTAssertTrue(outcome.ok, outcome.message)
         XCTAssertEqual(outcome.message, L10n.string("shell.sendDone", .en))
         XCTAssertEqual(outcome.appName, "NX2Apple")
-        XCTAssertEqual(outcome.bundleID, "org.nxnative.shell.ABC123")
+        XCTAssertEqual(outcome.bundleID, "io.github.lumysia.nx2apple-online.shell.ABC123")
         let copies = calls.filter { $0.hasPrefix("devicectl device copy to") }
         XCTAssertEqual(copies.count, 2)
         for copy in copies {
-            XCTAssertTrue(copy.contains("--device DEV-1 ") && copy.contains("--domain-type appDataContainer --domain-identifier org.nxnative.shell.ABC123"), copy)
+            XCTAssertTrue(copy.contains("--device DEV-1 ") && copy.contains("--domain-type appDataContainer --domain-identifier io.github.lumysia.nx2apple-online.shell.ABC123"), copy)
             XCTAssertTrue(copy.contains("--destination Documents/games/\(titleID)/"), copy)
         }
         XCTAssertEqual(progress.last?.0, 14)
@@ -574,7 +574,7 @@ import NXModel
     func testTheCopyBarStaysIndeterminateUntilBytesAreDone() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("org.nxnative.shell.ABC123", "NX2Apple")])
+        try listApps([("io.github.lumysia.nx2apple-online.shell.ABC123", "NX2Apple")])
         var stages: [ShellStage] = []
         var i = sender(f)
         i.stage = { stages.append($0) }
@@ -590,7 +590,7 @@ import NXModel
     func testSendingAnUnchangedImageKeepsTheSendCompletionMessage() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        let bundle = "org.nxnative.shell"
+        let bundle = "io.github.lumysia.nx2apple-online.shell"
         try write(f.repo + "/" + RepoLayout.romfsImageTool, "print('DMROMFSID1 same-image')")
         var i = sender(f)
         i.defaults = testDefaults
@@ -607,13 +607,13 @@ import NXModel
     func testSeveralAppsAreAskedAboutAndNoneSaysToInstallFirst() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("org.nxnative.shell", "NX2Apple"), ("org.nxnative.shell.ABC123", "NX2Apple")])
+        try listApps([("io.github.lumysia.nx2apple-online.shell", "NX2Apple"), ("io.github.lumysia.nx2apple-online.shell.ABC123", "NX2Apple")])
         let several = sender(f).sendData(titleID: titleID, archive: archive)
         XCTAssertFalse(several.ok)
-        XCTAssertEqual(several.apps.map(\.bundle), ["org.nxnative.shell", "org.nxnative.shell.ABC123"])
+        XCTAssertEqual(several.apps.map(\.bundle), ["io.github.lumysia.nx2apple-online.shell", "io.github.lumysia.nx2apple-online.shell.ABC123"])
         XCTAssertTrue(calls.filter { $0.hasPrefix("devicectl device copy") }.isEmpty, "nothing is copied before the player chooses")
         // the chosen one
-        let chosen = sender(f).sendData(titleID: titleID, archive: archive, bundleID: "org.nxnative.shell.ABC123")
+        let chosen = sender(f).sendData(titleID: titleID, archive: archive, bundleID: "io.github.lumysia.nx2apple-online.shell.ABC123")
         XCTAssertTrue(chosen.ok, chosen.message)
         // none
         try listApps([("com.apple.mobilesafari", "Safari")])
@@ -626,7 +626,7 @@ import NXModel
     func testARefusalKeepsDevicectlsWordsForTheDetails() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("org.nxnative.shell", "NX2Apple")])
+        try listApps([("io.github.lumysia.nx2apple-online.shell", "NX2Apple")])
         try write(state + "/refuse", "")
         let outcome = sender(f).sendData(titleID: titleID, archive: archive)
         XCTAssertFalse(outcome.ok)
@@ -641,7 +641,7 @@ import NXModel
     func testACopyIntoAListedAppThatFailsIsAlwaysARefusal() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("org.nxnative.shell", "NX2Apple")])
+        try listApps([("io.github.lumysia.nx2apple-online.shell", "NX2Apple")])
         for words in ["ERROR: Could not find the app's data container. (com.apple.dt.CoreDeviceError error 3)",
                       "ERROR: The application is not installed on the device.", "ERROR: Operation not permitted (NSPOSIXErrorDomain error 1)"] {
             try write(state + "/refuse", words)
@@ -674,7 +674,7 @@ import NXModel
         let skipped = ShellInstaller.Outcome(ok: true, message: "", copySkipped: true)
         XCTAssertEqual(DataSend.after(skipped, notConnected: "off"), .failed("off"))
         var several = ShellInstaller.Outcome(ok: false, message: "")
-        several.apps = [InstalledApp(bundle: "org.nxnative.shell", name: "A"), InstalledApp(bundle: "org.nxnative.shell.T", name: "B")]
+        several.apps = [InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell", name: "A"), InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell.T", name: "B")]
         XCTAssertEqual(DataSend.after(several, notConnected: "off"), .chooseApp(several.apps))
         var none = ShellInstaller.Outcome(ok: false, message: "")
         none.dataFailure = .appNotFound
@@ -755,7 +755,7 @@ import NXModel
     @MainActor func testTheStoreSendsToTheDeviceItFoundTheAppOn() throws {
         let f = try makeFixture()
         let archive = try makeArchive()
-        try listApps([("org.nxnative.shell.ABC123", "NX2Apple")])
+        try listApps([("io.github.lumysia.nx2apple-online.shell.ABC123", "NX2Apple")])
         try write(state + "/devices-ok", "")
         testDefaults.set(f.root, forKey: "shellRoot")
         let stores = LauncherStores(xcrun: f.xcrun, defaults: testDefaults); let model = stores.build
@@ -803,7 +803,7 @@ import NXModel
         ]
         let device = ShellInstall.parseListing(try JSONSerialization.data(withJSONObject: ["result": ["files": listing]]))
         XCTAssertEqual(ShellInstall.filesToCopy(local: local, device: device), ["romfs.img"])
-        let command = ShellInstall.copyCommand(xcrun: "/xcrun", device: "fixture", bundleID: "org.nxnative.shell",
+        let command = ShellInstall.copyCommand(xcrun: "/xcrun", device: "fixture", bundleID: "io.github.lumysia.nx2apple-online.shell",
                                                titleID: titleID, source: archive + "/romfs.img", relativePath: "romfs.img")
         XCTAssertFalse(command.contains("--remove-existing-content"))
 
@@ -1366,7 +1366,7 @@ import NXModel
 
     @MainActor func testCustomExportBundleIDValidationExportAndSendMatching() throws {
         // Validation boundaries
-        for valid in ["com.example.nx2apple", "org.nxnative.shell", "com.my-team1.app-2", "a.b", "  com.trimmed.id  "] {
+        for valid in ["com.example.nx2apple", "io.github.lumysia.nx2apple-online.shell", "com.my-team1.app-2", "a.b", "  com.trimmed.id  "] {
             XCTAssertTrue(ShellInstall.isValidBundleID(valid), "expected valid: \(valid)")
         }
         for invalid in ["", "   ", "singlelabel", ".leading.dot", "trailing.dot.", "com..empty", "com.-bad.id", "com.bad-.id", "com.has space.id", "com.bad_char.id"] {
@@ -1393,7 +1393,7 @@ import NXModel
 
         // Export with invalid custom bundle ID fails immediately before running xcodebuild
         let f = try makeFixture()
-        try ShellLibrary(bundleID: "org.nxnative.shell.DIRECTTEAM", team: "DIRECTTEAM").save(root: f.root)
+        try ShellLibrary(bundleID: "io.github.lumysia.nx2apple-online.shell.DIRECTTEAM", team: "DIRECTTEAM").save(root: f.root)
         var badInstaller = installer(f)
         badInstaller.exportBundleID = "bad id!"
         let badOutcome = badInstaller.export(framework: f.framework, titleID: titleID, name: "Sample")
@@ -1410,7 +1410,7 @@ import NXModel
         let xcodeCall = try XCTUnwrap(calls.first { $0.hasPrefix("xcodebuild ") })
         XCTAssertTrue(xcodeCall.contains("PRODUCT_BUNDLE_IDENTIFIER=com.custom.nx2apple"), xcodeCall)
         let savedLib = ShellLibrary.load(root: f.root)
-        XCTAssertEqual(savedLib.bundleID, "org.nxnative.shell.DIRECTTEAM", "direct-install bundleID must stay intact")
+        XCTAssertEqual(savedLib.bundleID, "io.github.lumysia.nx2apple-online.shell.DIRECTTEAM", "direct-install bundleID must stay intact")
         XCTAssertEqual(savedLib.exportBundleID, "com.custom.nx2apple")
 
         // Step 3 sendData finds the custom-ID shell on device (using persisted shell.json exportBundleID even if installer field is blank)

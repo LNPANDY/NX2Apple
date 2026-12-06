@@ -31,7 +31,7 @@ from . import fix_ipa_modes, macho_sign, toolchain as tc
 IPA_NAME = 'NX2Apple.ipa'
 APP_NAME = 'DmShell.app'
 SCHEME = 'DmShell'
-DEFAULT_BUNDLE_ID = 'org.nxnative.shell'
+DEFAULT_BUNDLE_ID = 'io.github.lumysia.nx2apple-online.shell'
 DISCARD_PREFIX = '.discarded-'
 SHELL_ENTITLEMENTS = {'com.apple.developer.kernel.increased-memory-limit': True}
 PACK_STORE_SUFFIXES = '.metallib:.img:.png:.jpg:.jpeg:.ttf:.zst'

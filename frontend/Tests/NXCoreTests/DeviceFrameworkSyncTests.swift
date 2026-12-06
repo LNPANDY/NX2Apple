@@ -6,7 +6,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
     private let stagedTID = "0100CD801CE5E000"
     private let incompleteStagingTID = "0100E65002BB8000"
 
-    /// Fixture captured from real `xcrun devicectl device info files --device <UDID> --domain-type appDataContainer --domain-identifier org.nxnative.shell.<TEAM> --subdirectory Documents/Frameworks --json-output <path>`
+    /// Fixture captured from real `xcrun devicectl device info files --device <UDID> --domain-type appDataContainer --domain-identifier io.github.lumysia.nx2apple-online.shell.<TEAM> --subdirectory Documents/Frameworks --json-output <path>`
     /// (device identifiers sanitized for repository cleanliness).
     private func realDevicectlFrameworksJSON() -> Data {
         let json = #"""
@@ -16,7 +16,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
               "devicectl", "device", "info", "files",
               "--device", "00008150-0000000000000000",
               "--domain-type", "appDataContainer",
-              "--domain-identifier", "org.nxnative.shell.TESTTEAM01",
+              "--domain-identifier", "io.github.lumysia.nx2apple-online.shell.TESTTEAM01",
               "--subdirectory", "Documents/Frameworks",
               "--json-output", "/tmp/frameworks.json"
             ],
@@ -25,7 +25,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
           "result": {
             "deviceIdentifier": "00008150-0000000000000000",
             "domain": "appDataContainer",
-            "domainIdentifier": "org.nxnative.shell.TESTTEAM01",
+            "domainIdentifier": "io.github.lumysia.nx2apple-online.shell.TESTTEAM01",
             "files": [
               {
                 "metadata": { "lastModDate": "2026-11-22T13:52:51.000Z", "size": 234 },
@@ -105,7 +105,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
             realDevicectlFrameworksJSON(),
             deviceUDID: "DEV-1",
             deviceName: "Test iPhone",
-            bundleID: "org.nxnative.shell.TESTTEAM01"
+            bundleID: "io.github.lumysia.nx2apple-online.shell.TESTTEAM01"
         )
         XCTAssertNotNil(entries)
         let byID = Dictionary(uniqueKeysWithValues: (entries ?? []).map { ($0.titleID, $0) })
@@ -113,7 +113,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
 
         let pokopia = byID[pokopiaTID]!
         XCTAssertEqual(pokopia.frameworkName, "DmGame0400A3A01EE4C000.framework")
-        XCTAssertEqual(pokopia.bundleID, "org.nxnative.shell.TESTTEAM01")
+        XCTAssertEqual(pokopia.bundleID, "io.github.lumysia.nx2apple-online.shell.TESTTEAM01")
         XCTAssertNil(byID[incompleteStagingTID])
     }
 
@@ -159,7 +159,7 @@ final class DeviceFrameworkSyncTests: XCTestCase {
         {
           "result": {
             "apps": [
-              { "bundleIdentifier": "org.nxnative.shell.TESTTEAM01", "name": "NX2Apple", "url": "file:///App.app" }
+              { "bundleIdentifier": "io.github.lumysia.nx2apple-online.shell.TESTTEAM01", "name": "NX2Apple", "url": "file:///App.app" }
             ]
           }
         }

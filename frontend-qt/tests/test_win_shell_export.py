@@ -759,7 +759,7 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
 
         valid = [
             'com.example.nx2apple',
-            'org.nxnative.shell',
+            'io.github.lumysia.nx2apple-online.shell',
             'com.my-team1.app-2',
             'a.b',
             '  com.trimmed.id  ',
@@ -819,7 +819,7 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
             tpl.mkdir(parents=True)
             (tpl / 'DmShell').write_bytes(b'\xcf\xfa\xed\xfe' + b'\x00' * 64)
             with open(tpl / 'Info.plist', 'wb') as pf:
-                plistlib.dump({'CFBundleIdentifier': 'org.nxnative.shell', 'CFBundleName': 'NX2Apple'}, pf)
+                plistlib.dump({'CFBundleIdentifier': 'io.github.lumysia.nx2apple-online.shell', 'CFBundleName': 'NX2Apple'}, pf)
 
             tid = '01007EF00011E000'
             fw = Path(tmp) / 'work' / 'shell-framework' / f'DmGame{tid}.framework'
@@ -833,7 +833,7 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
             (fw / 'launcher.json').write_text('{}', encoding='utf-8')
 
             # Existing direct-install shell.json preserves its original bundleID while exportBundleID records custom export ID
-            se.ShellLibrary(bundle_id='org.nxnative.shell.TEAM123456', team='TEAM123456').save(root)
+            se.ShellLibrary(bundle_id='io.github.lumysia.nx2apple-online.shell.TEAM123456', team='TEAM123456').save(root)
 
             # Invalid custom bundle ID is rejected before touching files
             bad_ok, _, bad_msg, _ = se.export_shell(
@@ -864,7 +864,7 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
             self.assertEqual(plist_data['CFBundleIdentifier'], 'com.custom.nx2apple')
 
             loaded = se.ShellLibrary.load(root)
-            self.assertEqual(loaded.bundle_id, 'org.nxnative.shell.TEAM123456')
+            self.assertEqual(loaded.bundle_id, 'io.github.lumysia.nx2apple-online.shell.TEAM123456')
             self.assertEqual(loaded.export_bundle_id, 'com.custom.nx2apple')
 
             # Clearing custom_bundle_id on repack reverts exported IPA to library.bundle_id
@@ -876,10 +876,10 @@ class StandaloneFrameworkExportTest(unittest.TestCase):
                     root=root, repo=repo, python_exe=sys.executable, custom_bundle_id='',
                 )
             self.assertTrue(ok2, _msg2)
-            self.assertEqual(signed_calls[-1][1], 'org.nxnative.shell.TEAM123456')
+            self.assertEqual(signed_calls[-1][1], 'io.github.lumysia.nx2apple-online.shell.TEAM123456')
             with zipfile.ZipFile(ipa_file2, 'r') as zf:
                 plist_data2 = plistlib.loads(zf.read('Payload/DmShell.app/Info.plist'))
-            self.assertEqual(plist_data2['CFBundleIdentifier'], 'org.nxnative.shell.TEAM123456')
+            self.assertEqual(plist_data2['CFBundleIdentifier'], 'io.github.lumysia.nx2apple-online.shell.TEAM123456')
             self.assertEqual(se.ShellLibrary.load(root).export_bundle_id, '')
 
         # Amiibo target discovery recognizes custom shared shell bundle IDs (exact and team-suffixed)

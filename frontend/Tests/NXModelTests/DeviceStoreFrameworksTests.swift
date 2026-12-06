@@ -30,13 +30,13 @@ import XCTest
                     return DeviceFrameworkDiscoveryResult(
                         deviceUDID: udid,
                         deviceName: name,
-                        bundleID: "org.nxnative.shell.TEAM1",
+                        bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM1",
                         state: .ready,
                         entries: [
                             DeviceFrameworkEntry(
                                 titleID: "0100000000010000",
                                 frameworkName: "DmGame0100000000010000.framework",
-                                bundleID: "org.nxnative.shell.TEAM1",
+                                bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM1",
                                 deviceUDID: udid,
                                 deviceName: name
                             ),
@@ -46,13 +46,13 @@ import XCTest
                 return DeviceFrameworkDiscoveryResult(
                     deviceUDID: udid,
                     deviceName: name,
-                    bundleID: "org.nxnative.shell.TEAM1",
+                    bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM1",
                     state: .ready,
                     entries: [
                         DeviceFrameworkEntry(
                             titleID: self.pokopiaTID,
                             frameworkName: "DmGame0400A3A01EE4C000.framework",
-                            bundleID: "org.nxnative.shell.TEAM1",
+                            bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM1",
                             deviceUDID: udid,
                             deviceName: name
                         ),

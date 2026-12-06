@@ -2404,7 +2404,7 @@ class MainWindow(QMainWindow):
         self.bundle_id_lbl.setObjectName('muted')
         self.bundle_id_edit = QLineEdit()
         self.bundle_id_edit.setObjectName('mono')
-        self.bundle_id_edit.setPlaceholderText('org.nxnative.shell')
+        self.bundle_id_edit.setPlaceholderText('io.github.lumysia.nx2apple-online.shell')
         self.bundle_id_edit.setClearButtonEnabled(True)
         self.bundle_id_edit.setText(getattr(self.m, 'export_bundle_id', ''))
         self.bundle_id_edit.textChanged.connect(self._on_export_bundle_id_changed)

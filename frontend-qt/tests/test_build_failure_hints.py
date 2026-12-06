@@ -132,9 +132,9 @@ class Rows(unittest.TestCase):
     def test_apple_error_9120_and_lookalikes_across_all_languages(self):
         real_9120 = (
             "/tmp/shell/project/DmShell.xcodeproj: error: Failed to register bundle identifier: "
-            "The app identifier \"org.nxnative.shell\" cannot be registered to your development team "
+            "The app identifier \"io.github.lumysia.nx2apple-online.shell\" cannot be registered to your development team "
             "because it is not available. (9120) (in target 'DmShell' from project 'DmShell')\n"
-            "/tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'org.nxnative.shell' were found\n"
+            "/tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found\n"
         )
         f = bf.classify(real_9120)
         self.assertEqual(f.kind, bf.APP_ID_LIMIT)
@@ -154,8 +154,8 @@ class Rows(unittest.TestCase):
             'Communication with Apple failed on port 9120: connection reset',
             'error: clang frontend command failed with exit code 1 (pid 9120)',
             'error: Failed to register bundle identifier (91200)',
-            'error: Failed to register bundle identifier: The app identifier "org.nxnative.shell" cannot be registered to your development team because it is not available.',
-            "error: No profiles for 'org.nxnative.shell' were found",
+            'error: Failed to register bundle identifier: The app identifier "io.github.lumysia.nx2apple-online.shell" cannot be registered to your development team because it is not available.',
+            "error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found",
             'ERROR: This device has reached the maximum number of installed apps using a free developer profile (code -36607).',
         ):
             self.assertNotEqual(bf.classify(lookalike).kind, bf.APP_ID_LIMIT, lookalike)

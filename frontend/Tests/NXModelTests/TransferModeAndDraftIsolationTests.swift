@@ -399,7 +399,7 @@ import XCTest
         defaults.set(shellRoot, forKey: "shellRoot")
         try fm.createDirectory(atPath: shellRoot + "/derived-data/Build/Products/Release-iphoneos/DmShell.app", withIntermediateDirectories: true)
         var lib = ShellLibrary()
-        lib.bundleID = "org.nxnative.shell.test"
+        lib.bundleID = "io.github.lumysia.nx2apple-online.shell.test"
         try lib.save(root: shellRoot)
 
         func makeGameFixture(_ tid: String, _ name: String) throws -> DeferredShellGame {
@@ -515,7 +515,7 @@ import XCTest
         defaults.set(shellRoot, forKey: "shellRoot")
         try FileManager.default.createDirectory(atPath: shellRoot + "/derived-data/Build/Products/Release-iphoneos/DmShell.app", withIntermediateDirectories: true)
         var lib = ShellLibrary()
-        lib.bundleID = "org.nxnative.shell.test"
+        lib.bundleID = "io.github.lumysia.nx2apple-online.shell.test"
         try lib.save(root: shellRoot)
 
         let fw = tempDir.appendingPathComponent("DmGame.framework").path

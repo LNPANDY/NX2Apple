@@ -264,7 +264,7 @@ final class AmiiboLibraryTests: XCTestCase {
         let tid = "01006F8002326000"
         let apps = [
             InstalledApp(bundle: "com.apple.mobilesafari", name: "Safari"),
-            InstalledApp(bundle: "org.nxnative.shell.TEAM123", name: "NX2Apple"),
+            InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell.TEAM123", name: "NX2Apple"),
             InstalledApp(bundle: "org.nxnative.01006f8002326000.TEAM123", name: "Animal Crossing"),
         ]
 
@@ -292,7 +292,7 @@ final class AmiiboLibraryTests: XCTestCase {
                   "result": {
                     "apps": [
                       { "bundleIdentifier": "org.nxnative.01006f8002326000.TEAM123", "name": "ACNH" },
-                      { "bundleIdentifier": "org.nxnative.shell.TEAM123", "name": "NX2Apple" }
+                      { "bundleIdentifier": "io.github.lumysia.nx2apple-online.shell.TEAM123", "name": "NX2Apple" }
                     ]
                   }
                 }
@@ -318,7 +318,7 @@ final class AmiiboLibraryTests: XCTestCase {
         XCTAssertTrue(copyCommands[0].contains("Documents/amiibo/Isabelle_Winter_00b405.bin"))
         XCTAssertTrue(copyCommands[0].contains("org.nxnative.01006f8002326000.TEAM123"))
         XCTAssertTrue(copyCommands[1].contains("Documents/games/01006F8002326000/amiibo/Isabelle_Winter_00b405.bin"))
-        XCTAssertTrue(copyCommands[1].contains("org.nxnative.shell.TEAM123"))
+        XCTAssertTrue(copyCommands[1].contains("io.github.lumysia.nx2apple-online.shell.TEAM123"))
         XCTAssertFalse(copyCommands.flatMap { $0 }.contains("--remove-existing-content"))
     }
 
@@ -372,7 +372,7 @@ final class AmiiboLibraryTests: XCTestCase {
         installer.home = fakeHome.path
         installer.runner = RecordingRunner(status: 0, recorder: emptyRecorder)
         installer.log = { emptyRecorder.log($0) }
-        installer.syncLocalAmiiboIfPresent(titleID: tid, bundleID: "org.nxnative.shell")
+        installer.syncLocalAmiiboIfPresent(titleID: tid, bundleID: "io.github.lumysia.nx2apple-online.shell")
         XCTAssertTrue(emptyRecorder.commands.isEmpty)
 
         // When local Amiibo files exist, failures are logged without blocking the caller.
@@ -382,7 +382,7 @@ final class AmiiboLibraryTests: XCTestCase {
         let failingRecorder = LockedRecorder()
         installer.runner = RecordingRunner(status: 1, recorder: failingRecorder)
         installer.log = { failingRecorder.log($0) }
-        installer.syncLocalAmiiboIfPresent(titleID: tid, bundleID: "org.nxnative.shell")
+        installer.syncLocalAmiiboIfPresent(titleID: tid, bundleID: "io.github.lumysia.nx2apple-online.shell")
         XCTAssertEqual(failingRecorder.commands.count, 1)
         XCTAssertTrue(failingRecorder.commands[0].contains("Documents/games/01006F8002326000/amiibo/Isabelle_Winter_00b405.bin"))
         XCTAssertTrue(failingRecorder.logs.joined().contains("amiibo: skipped Isabelle_Winter_00b405.bin"))

@@ -134,8 +134,8 @@ final class SignatureTests: IsolatedDefaultsTestCase {
         let newExpiry = Date(timeIntervalSince1970: 1_794_604_800)
         let matching = try teamProfileData(
             uuid: "OLD-UUID-1",
-            name: "iOS Team Provisioning Profile: org.nxnative.shell.TEAM123456",
-            appID: "TEAM123456.org.nxnative.shell.TEAM123456",
+            name: "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell.TEAM123456",
+            appID: "TEAM123456.io.github.lumysia.nx2apple-online.shell.TEAM123456",
             team: "TEAM123456",
             expires: oldExpiry,
             cmsWrapped: true
@@ -150,24 +150,24 @@ final class SignatureTests: IsolatedDefaultsTestCase {
         )
         let matchingBase = try teamProfileData(
             uuid: "OLD-UUID-BASE",
-            name: "iOS Team Provisioning Profile: org.nxnative.shell",
-            appID: "TEAM123456.org.nxnative.shell",
+            name: "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
+            appID: "TEAM123456.io.github.lumysia.nx2apple-online.shell",
             team: "TEAM123456",
             expires: oldExpiry,
             cmsWrapped: true
         )
         let unrelatedSuffix = try teamProfileData(
             uuid: "OTHER-SUFFIX-UUID",
-            name: "iOS Team Provisioning Profile: com.example.org.nxnative.shell",
-            appID: "TEAM123456.com.example.org.nxnative.shell",
+            name: "iOS Team Provisioning Profile: com.example.io.github.lumysia.nx2apple-online.shell",
+            appID: "TEAM123456.com.example.io.github.lumysia.nx2apple-online.shell",
             team: "TEAM123456",
             expires: oldExpiry,
             cmsWrapped: true
         )
         let otherTeam = try teamProfileData(
             uuid: "OTHER-TEAM-UUID",
-            name: "iOS Team Provisioning Profile: org.nxnative.shell",
-            appID: "OTHERTEAM9.org.nxnative.shell",
+            name: "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
+            appID: "OTHERTEAM9.io.github.lumysia.nx2apple-online.shell",
             team: "OTHERTEAM9",
             expires: oldExpiry,
             cmsWrapped: true
@@ -175,8 +175,8 @@ final class SignatureTests: IsolatedDefaultsTestCase {
         let missingTeamSameName = try PropertyListSerialization.data(
             fromPropertyList: [
                 "UUID": "MISSING-TEAM-UUID",
-                "Name": "iOS Team Provisioning Profile: org.nxnative.shell",
-                "Entitlements": ["application-identifier": "OTHERTEAM9.org.nxnative.shell"],
+                "Name": "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
+                "Entitlements": ["application-identifier": "OTHERTEAM9.io.github.lumysia.nx2apple-online.shell"],
                 "ExpirationDate": oldExpiry,
             ],
             format: .xml,
@@ -185,7 +185,7 @@ final class SignatureTests: IsolatedDefaultsTestCase {
         let nameOnlyNoEntitlements = try PropertyListSerialization.data(
             fromPropertyList: [
                 "UUID": "NAME-ONLY-UUID",
-                "Name": "iOS Team Provisioning Profile: org.nxnative.shell",
+                "Name": "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
                 "TeamIdentifier": ["TEAM123456"],
                 "ExpirationDate": oldExpiry,
             ],
@@ -211,14 +211,14 @@ final class SignatureTests: IsolatedDefaultsTestCase {
 
         // 1. Rollback path (e.g. offline xcodebuild failure): every moved profile and _CodeSignature is restored intact.
         let stagedFail = AppSignature.stageProfilesForResign(
-            app: app, bundleID: "org.nxnative.shell.TEAM123456", team: "TEAM123456", home: home
+            app: app, bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM123456", team: "TEAM123456", home: home
         )
         XCTAssertFalse(fm.fileExists(atPath: cachedMatch))
         XCTAssertFalse(fm.fileExists(atPath: legacyMatch), "base bundleID profile must also be staged when bundleID already carries .TEAM suffix")
         XCTAssertFalse(fm.fileExists(atPath: embedded))
         XCTAssertFalse(fm.fileExists(atPath: app + "/_CodeSignature"))
         XCTAssertTrue(fm.fileExists(atPath: cachedOther), "unrelated app profiles must never be touched")
-        XCTAssertTrue(fm.fileExists(atPath: cachedSuffix), "another app whose bundleID merely ends with .org.nxnative.shell must never be touched")
+        XCTAssertTrue(fm.fileExists(atPath: cachedSuffix), "another app whose bundleID merely ends with .io.github.lumysia.nx2apple-online.shell must never be touched")
         XCTAssertTrue(fm.fileExists(atPath: cachedOtherTeam), "another team's profile must never be touched")
         XCTAssertTrue(fm.fileExists(atPath: cachedMissingTeam), "a profile without TeamIdentifier must never be matched by Name")
         XCTAssertTrue(fm.fileExists(atPath: cachedNameOnly), "a profile without Entitlements.application-identifier must never be matched by Name")
@@ -232,12 +232,12 @@ final class SignatureTests: IsolatedDefaultsTestCase {
 
         // 2. Commit path after xcodebuild writes a new 7-day profile: stale cached profiles are discarded and the new 7-day expiry wins.
         let stagedOK = AppSignature.stageProfilesForResign(
-            app: app, bundleID: "org.nxnative.shell.TEAM123456", team: "TEAM123456", home: home
+            app: app, bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM123456", team: "TEAM123456", home: home
         )
         let renewed = try teamProfileData(
             uuid: "NEW-UUID-7DAY",
-            name: "iOS Team Provisioning Profile: org.nxnative.shell.TEAM123456",
-            appID: "TEAM123456.org.nxnative.shell.TEAM123456",
+            name: "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell.TEAM123456",
+            appID: "TEAM123456.io.github.lumysia.nx2apple-online.shell.TEAM123456",
             team: "TEAM123456",
             expires: newExpiry,
             cmsWrapped: true
@@ -347,7 +347,7 @@ final class SignatureTests: IsolatedDefaultsTestCase {
         try Data("sig".utf8).write(to: URL(fileURLWithPath: app + "/_CodeSignature/CodeResources"))
 
         let now = Date(timeIntervalSince1970: 1_794_100_000)
-        let bundleID = "org.nxnative.shell.TEAM123456"
+        let bundleID = "io.github.lumysia.nx2apple-online.shell.TEAM123456"
         let team = "TEAM123456"
         let appID = "\(team).\(bundleID)"
         let validExpiry = now.addingTimeInterval(5 * 86_400)

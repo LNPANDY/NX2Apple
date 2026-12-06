@@ -520,7 +520,7 @@ class WindowsEngineContractTests(unittest.TestCase):
             tpl.mkdir(parents=True)
             (tpl / 'DmShell').write_bytes(b'\xcf\xfa\xed\xfe' + b'\x00' * 28)
             with open(tpl / 'Info.plist', 'wb') as pf:
-                plistlib.dump({'CFBundleIdentifier': 'org.nxnative.shell'}, pf)
+                plistlib.dump({'CFBundleIdentifier': 'io.github.lumysia.nx2apple-online.shell'}, pf)
 
             fw = tmp / 'DmGame_0100000000010000.framework'
             msl_b = fw / 'msl' / 'b-1.0'

@@ -9,7 +9,7 @@ final class ShellRootMigrationTests: XCTestCase {
     private var home: String { base + "/home" }
     private var out: String { base + "/Games" }
     private var oldRoot: String { out + "/NX2Apple-shell" }
-    private var newRoot: String { home + "/Library/Application Support/NX2Apple/shell" }
+    private var newRoot: String { home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell" }
 
     override func setUpWithError() throws {
         base = fm.temporaryDirectory.path + "/nspb-migrate-" + UUID().uuidString
@@ -30,7 +30,7 @@ final class ShellRootMigrationTests: XCTestCase {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
         }
         try Data("shader".utf8).write(to: URL(fileURLWithPath: mirror + "/game.manifest.json"))
-        var json: [String: Any] = ["bundleID": "org.nxnative.shell.TEAM", "team": "TEAM",
+        var json: [String: Any] = ["bundleID": "io.github.lumysia.nx2apple-online.shell.TEAM", "team": "TEAM",
                                    "games": [["titleID": "0100AAAA", "name": "A", "framework": mirror],
                                              ["titleID": "0100BBBB", "name": "B", "framework": build]]]
         for (k, v) in extra { json[k] = v }

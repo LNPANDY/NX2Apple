@@ -17,7 +17,7 @@ package struct ShellLibrary: Codable, Equatable {
         self.exportBundleID = exportBundleID
     }
 
-    package static let defaultBundleID = "org.nxnative.shell"
+    package static let defaultBundleID = "io.github.lumysia.nx2apple-online.shell"
 
     package var bundleID = ShellLibrary.defaultBundleID
     package var team = ""
@@ -147,6 +147,7 @@ package struct ShellLibrary: Codable, Equatable {
     /// chosen, and that look must not decide where builds save (#492). Since #427 the default no longer depends on the output
     /// folder: it is `ShellRootMigration.defaultRoot`. A root saved by an older version shows until `resolveRoot` moves it.
     package static func previewRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {
+        forgetSharedRoot(defaults: defaults, home: home)
         if let saved = defaults.string(forKey: "shellRoot"), rootIsUsable(saved) { return saved }
         return ShellRootMigration.defaultRoot(home: home)
     }
@@ -156,6 +157,7 @@ package struct ShellLibrary: Codable, Equatable {
     /// safe (`ShellRootMigration`), and otherwise stays where it is. `parent` is where an older version would have made it. A saved
     /// root at a volume root is repaired (#492).
     package static func resolveRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {
+        forgetSharedRoot(defaults: defaults, home: home)
         if let saved = defaults.string(forKey: "shellRoot"), rootIsUsable(saved) {
             // A cache folder the player moved there (Move cache folder, ShellRootMove) is named like an old one but stays
             let legacy = ShellRootMigration.isLegacy(saved, home: home) && !defaults.bool(forKey: ShellRootMove.pickedKey)
@@ -166,6 +168,11 @@ package struct ShellLibrary: Codable, Equatable {
         let root = ShellRootMigration.defaultRoot(home: home)
         defaults.set(root, forKey: "shellRoot")
         return root
+    }
+
+    /// NX2Apple Online: a root saved before it had a shell folder of its own was NX2Apple's, whose shell.json names NX2Apple's app.
+    private static func forgetSharedRoot(defaults: UserDefaults, home: String) {
+        if defaults.string(forKey: "shellRoot") == home + "/Library/Application Support/NX2Apple/shell" { defaults.removeObject(forKey: "shellRoot") }
     }
 
     /// Moves an old root to the default place and saves the answer. When the old folder has to stay, it stays the saved root.

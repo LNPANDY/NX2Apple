@@ -438,7 +438,7 @@ class RefreshFlowCoreTests(unittest.TestCase):
              mock.patch('nspb_qt.refresh_flow.subprocess.Popen', side_effect=lambda a, **_kw: _Proc(a, 'dir')):
             ok, out_path = rf.pull_img_from_ios_device(
                 device_id='UDID-1',
-                bundle_id='org.nxnative.shell',
+                bundle_id='io.github.lumysia.nx2apple-online.shell',
                 title_id='0100152000022000',
                 dest_dir=dest_dir,
                 dest_filename='Mario Kart.img',
@@ -454,7 +454,7 @@ class RefreshFlowCoreTests(unittest.TestCase):
              mock.patch('nspb_qt.refresh_flow.subprocess.Popen', side_effect=lambda a, **_kw: _Proc(a, 'bad')):
             ok_bad, _msg = rf.pull_img_from_ios_device(
                 device_id='UDID-1',
-                bundle_id='org.nxnative.shell',
+                bundle_id='io.github.lumysia.nx2apple-online.shell',
                 title_id='0100152000022000',
                 dest_dir=dest_bad,
                 dest_filename='Mario Kart.img',

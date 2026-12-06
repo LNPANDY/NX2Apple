@@ -159,6 +159,46 @@ def r(path, old, new, every=False):
     return Replace(path, old, new, every)
 
 
+# The iPhone and iPad app the launchers build is the fork's own, beside NX2Apple's on the same device: its bundle ID, and on the
+# Mac a shell folder of its own (NX2Apple's keeps shell.json, which names the app's bundle ID). The tests that name either follow.
+UPSTREAM_SHELL_ID = 'org.nxnative.shell'
+UPSTREAM_SHELL_ROOT = '/Library/Application Support/NX2Apple/shell'
+TESTS_NAMING_THE_SHELL = [
+    'frontend/Tests/NX2AppleTests/BuildRecorderTests.swift',
+    'frontend/Tests/NX2AppleTests/DeviceFrameworkLibraryTests.swift',
+    'frontend/Tests/NX2AppleTests/GameDeletionTests.swift',
+    'frontend/Tests/NX2AppleTests/MultiEngineLibraryTests.swift',
+    'frontend/Tests/NX2AppleTests/ShellExportCaptureTests.swift',
+    'frontend/Tests/NX2AppleTests/ShellExportTests.swift',
+    'frontend/Tests/NX2AppleTests/ShellInstallTests.swift',
+    'frontend/Tests/NX2AppleTests/ShellReceiptResignTests.swift',
+    'frontend/Tests/NX2AppleTests/SignatureTests.swift',
+    'frontend/Tests/NX2AppleTests/SingleGameTeamBundleIDTests.swift',
+    'frontend/Tests/NXCoreTests/AmiiboLibraryTests.swift',
+    'frontend/Tests/NXCoreTests/DeviceFrameworkSyncTests.swift',
+    'frontend/Tests/NXCoreTests/DeviceToolsRunnerTests.swift',
+    'frontend/Tests/NXCoreTests/ShellRootMigrationTests.swift',
+    'frontend/Tests/NXCoreTests/ShellRootMoveTests.swift',
+    'frontend/Tests/NXModelTests/BuildStoreTests.swift',
+    'frontend/Tests/NXModelTests/DeviceStoreFrameworksTests.swift',
+    'frontend/Tests/NXModelTests/FrameworkExportBannerTests.swift',
+    'frontend/Tests/NXModelTests/TransferModeAndDraftIsolationTests.swift',
+    'frontend-qt/tests/test_amiibo.py',
+    'frontend-qt/tests/test_batch_refresh_and_img_guide.py',
+    'frontend-qt/tests/test_build_failure_hints.py',
+    'frontend-qt/tests/test_pr_b2_regressions.py',
+    'frontend-qt/tests/test_swift_parity.py',
+    'frontend-qt/tests/test_win_shell_export.py',
+]
+TESTS_NAMING_THE_SHELL_ROOT = [
+    'frontend/Tests/NX2AppleTests/ShellInstallTests.swift',
+    'frontend/Tests/NXModelTests/FastRefreshStoreTests.swift',
+    'frontend/Tests/NXModelTests/BuildStoreProcessAndStopTests.swift',
+    'frontend/Tests/NXModelTests/BuildStoreTests.swift',
+    'frontend/Tests/NXCoreTests/ShellRootMoveTests.swift',
+    'frontend/Tests/NXCoreTests/PreflightAndProgressCoreTests.swift',
+    'frontend/Tests/NXCoreTests/ShellRootMigrationTests.swift',
+]
 TESTS_NAMING_THE_REPOSITORY = [
     'frontend/Tests/NX2AppleTests/EngineUpdaterTests.swift',
     'frontend/Tests/NX2AppleTests/ReleaseNotesTests.swift',
@@ -221,6 +261,7 @@ def rules(fork):
     """Every rule, for the fork described by `fork` (load())."""
     upstream, repo, app, bundle, key = fork['upstream'], fork['repository'], fork['app_name'], fork['bundle_id'], fork['public_key']
     github, ours = f'https://github.com/{upstream}', f'https://github.com/{repo}'
+    shell_id, shell_root = f'{bundle}.shell', f'/Library/Application Support/{bundle}/shell'
     return [
         Version(fork['revision']),
         QtVersion(fork['revision']),
@@ -282,6 +323,33 @@ def rules(fork):
           f'                --title "{app} $ver release candidate $rc" \\\n                --notes "Release candidate $rc of {app} $ver."\n'),
         r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --verify-tag --title "$TAG" --notes "NX2Apple $TAG"\n',
           f'              gh release create "$TAG" --verify-tag --title "$TAG" --notes "{app} $TAG"\n'),
+        # the fork's own iPhone and iPad app (UPSTREAM_SHELL_ID above), on both launchers
+        r('frontend/Sources/NXCore/ShellLibrary.swift', f'defaultBundleID = "{UPSTREAM_SHELL_ID}"', f'defaultBundleID = "{shell_id}"'),
+        r('frontend/Sources/NXCore/ShellRootMigration.swift', f'home + "{UPSTREAM_SHELL_ROOT}"', f'home + "{shell_root}"'),
+        r('frontend/Sources/NXCore/ShellLibrary.swift',
+          '    package static func previewRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {\n',
+          '    package static func previewRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {\n'
+          '        forgetSharedRoot(defaults: defaults, home: home)\n'),
+        r('frontend/Sources/NXCore/ShellLibrary.swift',
+          '    package static func resolveRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {\n',
+          '    package static func resolveRoot(defaults: UserDefaults = .standard, parent: String, home: String = NSHomeDirectory()) -> String {\n'
+          '        forgetSharedRoot(defaults: defaults, home: home)\n'),
+        r('frontend/Sources/NXCore/ShellLibrary.swift', '    /// Moves an old root to the default place and saves the answer.',
+          '    /// NX2Apple Online: a root saved before it had a shell folder of its own was NX2Apple\'s, whose shell.json names NX2Apple\'s app.\n'
+          '    private static func forgetSharedRoot(defaults: UserDefaults, home: String) {\n'
+          f'        if defaults.string(forKey: "shellRoot") == home + "{UPSTREAM_SHELL_ROOT}" {{ defaults.removeObject(forKey: "shellRoot") }}\n'
+          '    }\n\n'
+          '    /// Moves an old root to the default place and saves the answer.'),
+        r('tools/build_shell_template.py', f"DM_BUNDLE_ID='{UPSTREAM_SHELL_ID}'", f"DM_BUNDLE_ID='{shell_id}'"),
+        r('frontend-qt/nspb_qt/win/shell_export.py', f"DEFAULT_BUNDLE_ID = '{UPSTREAM_SHELL_ID}'", f"DEFAULT_BUNDLE_ID = '{shell_id}'"),
+        r('frontend-qt/nspb_qt/ui.py', f"setPlaceholderText('{UPSTREAM_SHELL_ID}')", f"setPlaceholderText('{shell_id}')"),
+        r('frontend-qt/nspb_qt/amiibo.py', f"SHELL_BUNDLE_PREFIX = '{UPSTREAM_SHELL_ID}'", f"SHELL_BUNDLE_PREFIX = '{shell_id}'"),
+        r('frontend-qt/nspb_qt/refresh_flow.py', f"bundle_id = custom_bid or '{UPSTREAM_SHELL_ID}'", f"bundle_id = custom_bid or '{shell_id}'"),
+        r('frontend-qt/nspb_qt/model.py', "return str(lib.default_state_dir() / 'shell')", "return str(lib.default_state_dir() / 'shell-online')"),
+        r('frontend-qt/nspb_qt/library.py', "shell_root or str(self.state_dir / 'shell')", "shell_root or str(self.state_dir / 'shell-online')", every=True),
+        r('frontend-qt/tests/test_swift_parity.py', "        shell_dir = state_dir / 'shell'\n", "        shell_dir = state_dir / 'shell-online'\n"),
+        *[r(path, UPSTREAM_SHELL_ID, shell_id, every=True) for path in TESTS_NAMING_THE_SHELL],
+        *[r(path, UPSTREAM_SHELL_ROOT, shell_root, every=True) for path in TESTS_NAMING_THE_SHELL_ROOT],
         # the iPhone shell's check needs swift as the launcher's does: without it (Linux), CI runs it
         r('tools/githooks.py', "if c.cwd == 'frontend' and not shutil.which('swift'):", "if c.cwd in ('frontend', 'frontend-ios') and not shutil.which('swift'):"),
         r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),

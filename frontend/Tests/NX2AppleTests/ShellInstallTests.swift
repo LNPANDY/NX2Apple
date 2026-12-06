@@ -35,14 +35,14 @@ import NXModel
         let root = path("shell")
         XCTAssertEqual(ShellLibrary.load(root: root), ShellLibrary())   // no file yet
         var library = ShellLibrary.load(root: root)
-        XCTAssertEqual(library.bundleID, "org.nxnative.shell")
+        XCTAssertEqual(library.bundleID, "io.github.lumysia.nx2apple-online.shell")
         let one = path("one.framework"), two = path("two.framework"), gone = path("gone.framework")
         for f in [one, two] { try fm.createDirectory(atPath: f, withIntermediateDirectories: true) }
         library.team = team
         library.add(.init(titleID: "A", name: "One", framework: one))
         library.add(.init(titleID: "B", name: "Two", framework: two))
         library.add(.init(titleID: "C", name: "Gone", framework: gone))
-        library.bundleID = "org.nxnative.shell." + team
+        library.bundleID = "io.github.lumysia.nx2apple-online.shell." + team
         try library.save(root: root)
         XCTAssertEqual(ShellLibrary.load(root: root), library)
 
@@ -53,7 +53,7 @@ import NXModel
         again.dropMissing()
         XCTAssertEqual(again.games.map(\.titleID), ["A", "B"])
         try again.save(root: root)
-        XCTAssertEqual(ShellLibrary.load(root: root).bundleID, "org.nxnative.shell." + team)   // the bundle ID stays
+        XCTAssertEqual(ShellLibrary.load(root: root).bundleID, "io.github.lumysia.nx2apple-online.shell." + team)   // the bundle ID stays
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: root + "/shell.json"))) as? [String: Any]
         XCTAssertEqual(Set(json?.keys.map { $0 } ?? []), ["bundleID", "team", "games"])
     }
@@ -63,10 +63,10 @@ import NXModel
         let defaults = TestDefaults.make("nspb-shell")
         let home = temporary.path + "/home"
         XCTAssertEqual(ShellLibrary.resolveRoot(defaults: defaults, parent: "/Volumes/A", home: home),
-                       home + "/Library/Application Support/NX2Apple/shell")
+                       home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell")
         XCTAssertEqual(ShellLibrary.resolveRoot(defaults: defaults, parent: "/Volumes/B", home: home),
-                       home + "/Library/Application Support/NX2Apple/shell")
-        XCTAssertEqual(defaults.string(forKey: "shellRoot"), home + "/Library/Application Support/NX2Apple/shell")
+                       home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell")
+        XCTAssertEqual(defaults.string(forKey: "shellRoot"), home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell")
         // a root the player chose themselves is not touched
         defaults.set("/Volumes/Games/Cache/shell", forKey: "shellRoot")
         XCTAssertEqual(ShellLibrary.resolveRoot(defaults: defaults, parent: "/Volumes/B", home: home), "/Volumes/Games/Cache/shell")
@@ -77,7 +77,7 @@ import NXModel
     func testAnEmptyOrRootParentNeverSavesTheShellAtTheVolumeRoot() {
         let defaults = TestDefaults.make("nspb-shell")
         let home = "/Users/tester"
-        let root = "/Users/tester/Library/Application Support/NX2Apple/shell"
+        let root = "/Users/tester/Library/Application Support/io.github.lumysia.nx2apple-online/shell"
         for parent in ["", "/", "relative/games"] {
             XCTAssertEqual(ShellLibrary.resolveRoot(defaults: defaults, parent: parent, home: home), root)
             XCTAssertEqual(defaults.string(forKey: "shellRoot"), root)
@@ -89,14 +89,14 @@ import NXModel
         let defaults = TestDefaults.make("nspb-shell")
         defaults.set("/NX2Apple-shell", forKey: "shellRoot")
         XCTAssertEqual(ShellLibrary.resolveRoot(defaults: defaults, parent: "/Users/tester/games", home: "/Users/tester"),
-                       "/Users/tester/Library/Application Support/NX2Apple/shell")
-        XCTAssertEqual(defaults.string(forKey: "shellRoot"), "/Users/tester/Library/Application Support/NX2Apple/shell")   // the bad value is replaced
+                       "/Users/tester/Library/Application Support/io.github.lumysia.nx2apple-online/shell")
+        XCTAssertEqual(defaults.string(forKey: "shellRoot"), "/Users/tester/Library/Application Support/io.github.lumysia.nx2apple-online/shell")   // the bad value is replaced
     }
 
     func testThePreviewDoesNotSaveARoot() {
         let defaults = TestDefaults.make("nspb-shell")
         XCTAssertEqual(ShellLibrary.previewRoot(defaults: defaults, parent: "/Volumes/A", home: "/Users/tester"),
-                       "/Users/tester/Library/Application Support/NX2Apple/shell")
+                       "/Users/tester/Library/Application Support/io.github.lumysia.nx2apple-online/shell")
         XCTAssertNil(defaults.string(forKey: "shellRoot"))
         defaults.set("/Volumes/A/NX2Apple-shell", forKey: "shellRoot")
         XCTAssertEqual(ShellLibrary.previewRoot(defaults: defaults, parent: "/Volumes/B"), "/Volumes/A/NX2Apple-shell")   // an old root shows until it moves
@@ -183,20 +183,20 @@ import NXModel
         XCTAssertEqual(ShellInstall.buildArguments(workDir: "/W", team: "T"), ["--shell-framework", "/W/shell-framework", "--team-id", "T"])
         XCTAssertEqual(ShellInstall.frameworkPath(workDir: "/W", titleID: "01"), "/W/shell-framework/DmGame01.framework")
         XCTAssertEqual(ShellInstall.projectCommand(package: "/pkg/frontend-ios"), ["/bin/bash", "/pkg/frontend-ios/Shell/build_shell.sh", "--prepare-xcode"])
-        let env = ShellInstall.projectEnvironment(root: root, frameworks: ["/f/a", "/f/b"], bundleID: "org.nxnative.shell", team: "T",
+        let env = ShellInstall.projectEnvironment(root: root, frameworks: ["/f/a", "/f/b"], bundleID: "io.github.lumysia.nx2apple-online.shell", team: "T",
                                                   python: "/py", path: "/opt/homebrew/bin:/usr/bin", home: "/h", user: "u")
-        XCTAssertEqual(env, ["SHELL_DIR": root + "/project", "DM_SHELL_FRAMEWORKS": "/f/a\n/f/b", "DM_BUNDLE_ID": "org.nxnative.shell",
+        XCTAssertEqual(env, ["SHELL_DIR": root + "/project", "DM_SHELL_FRAMEWORKS": "/f/a\n/f/b", "DM_BUNDLE_ID": "io.github.lumysia.nx2apple-online.shell",
                              "DM_TEAM_ID": "T", "DM_XCODE_DERIVED_DATA": root + "/derived-data", "FONT_PY": "/py",
                              "PATH": "/opt/homebrew/bin:/usr/bin", "HOME": "/h", "USER": "u", "LANG": "en_US.UTF-8"])
         let build = ["/x", "xcodebuild", "-project", root + "/project/DmShell.xcodeproj", "-scheme", "DmShell", "-configuration", "Release",
                      "-destination", "id=D", "-derivedDataPath", root + "/derived-data",
                      "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration", "DEVELOPMENT_TEAM=T"]
-        let defaultBuild = ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: "org.nxnative.shell")
-        XCTAssertEqual(defaultBuild, build + ["PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell", "build"])
+        let defaultBuild = ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: "io.github.lumysia.nx2apple-online.shell")
+        XCTAssertEqual(defaultBuild, build + ["PRODUCT_BUNDLE_IDENTIFIER=io.github.lumysia.nx2apple-online.shell", "build"])
         XCTAssertTrue(defaultBuild.contains("-allowProvisioningUpdates"))
         XCTAssertTrue(defaultBuild.contains("-allowProvisioningDeviceRegistration"))
         XCTAssertEqual(ShellInstall.buildCommand(xcrun: "/x", root: root, device: "D", team: "T", bundleID: ShellLibrary.teamVariant(team: "T")),
-                       build + ["PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell.T", "build"])
+                       build + ["PRODUCT_BUNDLE_IDENTIFIER=io.github.lumysia.nx2apple-online.shell.T", "build"])
         XCTAssertEqual(ShellInstall.installCommand(xcrun: "/x", device: "D", app: ShellInstall.appPath(root: root)),
                        ["/x", "devicectl", "device", "install", "app", "--device", "D",
                         root + "/derived-data/Build/Products/Release-iphoneos/DmShell.app"])
@@ -320,7 +320,7 @@ import NXModel
                 sys.stderr.write(open(STATE + '/xcodebuild-error').read())
                 sys.exit(70)
             bundle = [x.split('=', 1)[1] for x in a if x.startswith('PRODUCT_BUNDLE_IDENTIFIER=')][0]
-            if os.path.exists(STATE + '/taken') and bundle == 'org.nxnative.shell':
+            if os.path.exists(STATE + '/taken') and bundle == 'io.github.lumysia.nx2apple-online.shell':
                 print('error: The app identifier "' + bundle + '" cannot be registered to your development team because it is not available. Change your bundle identifier to a unique string to try again.', flush=True)
                 sys.exit(65)
             if os.path.exists(STATE + '/noprofile') and bundle == open(STATE + '/noprofile').read().strip():
@@ -572,7 +572,7 @@ import NXModel
 
     func testHeadlessInstallCopiesOnlyWhatTheDeviceLacksAndKeepsTheSave() throws {
         let f = try makeFixture()
-        let bundle = "org.nxnative.shell"
+        let bundle = "io.github.lumysia.nx2apple-online.shell"
         let save = container + "/\(bundle)/Documents/save/slot1.bin"
         try write(save, "my save")   // the app is on the device already, with a save
 
@@ -587,7 +587,7 @@ import NXModel
         XCTAssertEqual(copies().count, 2)
         XCTAssertEqual(try String(contentsOfFile: save), "my save")
         let env = try String(contentsOfFile: state + "/shell-env.txt")
-        for line in ["DM_BUNDLE_ID=org.nxnative.shell", "DM_SHELL_FRAMEWORKS=\(mirrored(f.root))", "DM_TEAM_ID=TEAM123456",
+        for line in ["DM_BUNDLE_ID=io.github.lumysia.nx2apple-online.shell", "DM_SHELL_FRAMEWORKS=\(mirrored(f.root))", "DM_TEAM_ID=TEAM123456",
                      "SHELL_DIR=\(f.root)/project", "DM_XCODE_DERIVED_DATA=\(f.root)/derived-data", "FONT_PY=/usr/bin/python3", "DM_SHELL_PACKAGE=\(f.repo)/frontend-ios"] {
             XCTAssertTrue(env.contains(line), line)
         }
@@ -640,7 +640,7 @@ import NXModel
     func testSameSizeGameUpdateNeedsAnotherCopyUntilItSucceeds() throws {
         let f = try fixtureWithRomFSTool()
         let image = f.archive + "/romfs.img"
-        let deviceImage = container + "/org.nxnative.shell/Documents/games/\(titleID)/romfs.img"
+        let deviceImage = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)/romfs.img"
         let first = romfsImage(), update = romfsImage(index: 1)
         try first.write(to: URL(fileURLWithPath: image))
         var i = installer(f)
@@ -681,7 +681,7 @@ import NXModel
         try update.write(to: image)
         try write(manifest, #"{"display_version":"1.1","package_version":"v65536"}"#)
         XCTAssertEqual(install(i, f).copied, 1)
-        let docs = container + "/org.nxnative.shell/Documents"
+        let docs = container + "/io.github.lumysia.nx2apple-online.shell/Documents"
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: docs + "/games/\(titleID)/romfs.img")), update)
 
         // A different paired device has its own copy history, even if its directory listing looks identical.
@@ -696,7 +696,7 @@ import NXModel
     func testTeamVariantRetryStoresTheBundleIDAndTheNextRunUsesIt() throws {
         let f = try makeFixture()
         try write(state + "/taken", "")
-        let variant = "org.nxnative.shell." + team
+        let variant = "io.github.lumysia.nx2apple-online.shell." + team
         let save = container + "/\(variant)/Documents/save/slot1.bin"
         try write(save, "my save")
 
@@ -705,7 +705,7 @@ import NXModel
         XCTAssertEqual(ShellLibrary.load(root: f.root).bundleID, variant)
         var builds = calls.filter { $0.hasPrefix("xcodebuild") }
         XCTAssertEqual(builds.count, 2)
-        XCTAssertTrue(builds[0].contains("PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell build"))
+        XCTAssertTrue(builds[0].contains("PRODUCT_BUNDLE_IDENTIFIER=io.github.lumysia.nx2apple-online.shell build"))
         XCTAssertTrue(builds[1].contains("PRODUCT_BUNDLE_IDENTIFIER=\(variant) build"))
         XCTAssertEqual(try String(contentsOfFile: container + "/\(variant)/Documents/games/\(titleID)/romfs.img"), "DMROMFS189")
 
@@ -790,13 +790,13 @@ import NXModel
     }
 
     func testTheRetryRuleIsApartFromTheCardRule() {
-        let a = "org.nxnative.shell.AAAAAAAAAA", b = "org.nxnative.shell.BBBBBBBBBB"
+        let a = "io.github.lumysia.nx2apple-online.shell.AAAAAAAAAA", b = "io.github.lumysia.nx2apple-online.shell.BBBBBBBBBB"
         let noProfileA = "error: No profiles for '\(a)' were found"
         XCTAssertTrue(ShellInstall.retryUnderTeamVariant(noProfileA, attempted: a, variant: b), "a team change still retries")
         XCTAssertFalse(BuildFailureClassifier.signingTeamTaken(noProfileA), "but is not carded as registered to another team")
         XCTAssertFalse(ShellInstall.retryUnderTeamVariant("error: No profiles for '\(b)' were found", attempted: b, variant: b))
-        XCTAssertTrue(ShellInstall.retryUnderTeamVariant("error: No profiles for 'org.nxnative.shell' were found",
-                                                         attempted: "org.nxnative.shell", variant: b))
+        XCTAssertTrue(ShellInstall.retryUnderTeamVariant("error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found",
+                                                         attempted: "io.github.lumysia.nx2apple-online.shell", variant: b))
         XCTAssertTrue(ShellInstall.retryUnderTeamVariant("cannot be registered to your development team", attempted: a, variant: b))
         XCTAssertFalse(ShellInstall.retryUnderTeamVariant("error: something else", attempted: a, variant: b))
     }
@@ -851,7 +851,7 @@ import NXModel
     func testMemoryCapabilityFreeSpaceAndLogCommand() {
         XCTAssertTrue(ShellInstall.memoryCapabilityMissing("error: Provisioning profile \"x\" doesn't include the Increased Memory Limit capability."))
         XCTAssertTrue(ShellInstall.memoryCapabilityMissing("doesn't include the com.apple.developer.kernel.increased-memory-limit entitlement"))
-        XCTAssertFalse(ShellInstall.memoryCapabilityMissing("error: No profiles for 'org.nxnative.shell' were found"))
+        XCTAssertFalse(ShellInstall.memoryCapabilityMissing("error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found"))
         XCTAssertEqual(ShellInstall.shellLogCommand(xcrun: "/x", device: "D", bundleID: "b", destination: "/t.txt"),
                        ["/x", "devicectl", "device", "copy", "from", "--device", "D", "--domain-type", "appDataContainer",
                         "--domain-identifier", "b", "--source", "Documents/shell-log.txt", "--destination", "/t.txt"])
@@ -864,7 +864,7 @@ import NXModel
 
     func testNoSpaceRefusesTheCopyAndALaterRunWithRoomCopies() throws {
         let f = try makeFixture()
-        let log = container + "/org.nxnative.shell/Documents/shell-log.txt"
+        let log = container + "/io.github.lumysia.nx2apple-online.shell/Documents/shell-log.txt"
         try write(log, "shell: free space 9999999999 bytes\nshell: free space 5 bytes\n")   // the last line counts
         var r = install(installer(f), f)
         XCTAssertFalse(r.ok)
@@ -1014,7 +1014,7 @@ import NXModel
         XCTAssertTrue(r.ok && !r.copySkipped, r.message)
         XCTAssertEqual(waits, [true, false])
         XCTAssertEqual(copies().count, 2)
-        XCTAssertEqual(try String(contentsOfFile: container + "/org.nxnative.shell/Documents/games/\(titleID)/romfs.img"), "DMROMFS189")
+        XCTAssertEqual(try String(contentsOfFile: container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)/romfs.img"), "DMROMFS189")
     }
 
     func testCancellingTheWaitCopiesNothing() throws {
@@ -1049,7 +1049,7 @@ import NXModel
 
     func testAFailedCopyIsIncompleteAndRetryCopiesOnlyWhatIsMissingOrShort() throws {
         let f = try makeFixture()
-        let games = container + "/org.nxnative.shell/Documents/games/\(titleID)"
+        let games = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)"
         try write(state + "/fail-on", "romfs.img")
         var r = install(installer(f), f)
         XCTAssertFalse(r.ok)
@@ -1134,7 +1134,7 @@ import NXModel
 
     func testALargeFileGoesInPartsAndAStoppedSendResumes() throws {
         let f = try makeFixture()
-        let games = container + "/org.nxnative.shell/Documents/games/\(titleID)"
+        let games = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)"
         var i = installer(f)
         i.partSize = 4
         var log = ""
@@ -1168,14 +1168,14 @@ import NXModel
 
     func testSendingToAnAppThatMayNotJoinPartsSplitsOnlyWhatCannotGoWhole() throws {
         let f = try makeFixture()
-        let docs = container + "/org.nxnative.shell/Documents"
+        let docs = container + "/io.github.lumysia.nx2apple-online.shell/Documents"
         let games = docs + "/games/\(titleID)"
         try fm.createDirectory(atPath: docs, withIntermediateDirectories: true)
         var i = installer(f)
         i.partSize = 4
         i.singleCopyLimit = 100
         // an app that never said it joins parts: the 10-byte image fits one copy, so it goes whole
-        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "org.nxnative.shell",
+        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "io.github.lumysia.nx2apple-online.shell",
                                       outcome: .init(ok: true, message: "")).copied, 2)
         XCTAssertEqual(try String(contentsOfFile: games + "/romfs.img"), "DMROMFS189")
         XCTAssertTrue(calls.contains { $0.contains("--source Documents/shell-features.txt") })
@@ -1183,7 +1183,7 @@ import NXModel
         // too large for one copy: parts all the same
         try fm.removeItem(atPath: games)
         i.singleCopyLimit = 4
-        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "org.nxnative.shell",
+        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "io.github.lumysia.nx2apple-online.shell",
                                       outcome: .init(ok: true, message: "")).copied, 4)
         XCTAssertTrue(fm.fileExists(atPath: games + "/romfs.img.nxpart.0002.0003"))
 
@@ -1191,7 +1191,7 @@ import NXModel
         try fm.removeItem(atPath: games)
         i.singleCopyLimit = 100
         try write(docs + "/shell-features.txt", "data-parts 1\n")
-        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "org.nxnative.shell",
+        XCTAssertEqual(i.copyGameData(titleID: titleID, archive: f.archive, app: "", bundleID: "io.github.lumysia.nx2apple-online.shell",
                                       outcome: .init(ok: true, message: "")).copied, 4)
         XCTAssertFalse(fm.fileExists(atPath: games + "/romfs.img"))
     }
@@ -1199,7 +1199,7 @@ import NXModel
     func testPartsOfAnotherImageAreSentAgain() throws {
         let f = try fixtureWithRomFSTool()
         let image = URL(fileURLWithPath: f.archive + "/romfs.img")
-        let games = container + "/org.nxnative.shell/Documents/games/\(titleID)"
+        let games = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)"
         try romfsImage().write(to: image)   // 58 bytes: 4 parts of 16
         var i = installer(f)
         i.partSize = 16
@@ -1268,7 +1268,7 @@ import NXModel
         XCTAssertEqual(model.installedOn, device)
         XCTAssertEqual(model.installedAppPath, f.root + "/derived-data/Build/Products/Release-iphoneos/DmShell.app")
         XCTAssertFalse(model.running)
-        let games = container + "/org.nxnative.shell/Documents/games/\(titleID)"
+        let games = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)"
         XCTAssertTrue(fm.fileExists(atPath: games + "/romfs.img"))
         XCTAssertEqual(ShellLibrary.load(root: f.root).games.map(\.titleID), [titleID])
 
@@ -1285,7 +1285,7 @@ import NXModel
         try? fm.removeItem(atPath: pkgLink); try? fm.removeItem(atPath: shellLink)
         try fm.createSymbolicLink(atPath: pkgLink, withDestinationPath: translocated)
         try fm.createSymbolicLink(atPath: shellLink, withDestinationPath: "/private/var/folders/xx/T/AppTranslocation/2CFF0344-0DA8/Shell")
-        try write(container + "/org.nxnative.shell/Documents/save/slot1.bin", "my save")
+        try write(container + "/io.github.lumysia.nx2apple-online.shell/Documents/save/slot1.bin", "my save")
         model.home = path("home")
         let cachedProfiles = model.home + "/Library/Developer/Xcode/UserData/Provisioning Profiles"
         try fm.createDirectory(atPath: cachedProfiles, withIntermediateDirectories: true)
@@ -1294,9 +1294,9 @@ import NXModel
         let staleProfile = try PropertyListSerialization.data(
             fromPropertyList: [
                 "UUID": "STALE-UUID",
-                "Name": "iOS Team Provisioning Profile: org.nxnative.shell",
+                "Name": "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
                 "TeamIdentifier": [team],
-                "Entitlements": ["application-identifier": "\(team).org.nxnative.shell"],
+                "Entitlements": ["application-identifier": "\(team).io.github.lumysia.nx2apple-online.shell"],
                 "ExpirationDate": staleExpiry
             ],
             format: .xml,
@@ -1305,9 +1305,9 @@ import NXModel
         let freshProfile = try PropertyListSerialization.data(
             fromPropertyList: [
                 "UUID": "FRESH-UUID",
-                "Name": "iOS Team Provisioning Profile: org.nxnative.shell",
+                "Name": "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
                 "TeamIdentifier": [team],
-                "Entitlements": ["application-identifier": "\(team).org.nxnative.shell"],
+                "Entitlements": ["application-identifier": "\(team).io.github.lumysia.nx2apple-online.shell"],
                 "ExpirationDate": freshExpiry
             ],
             format: .xml,
@@ -1347,9 +1347,9 @@ import NXModel
         let recentProfile = try PropertyListSerialization.data(
             fromPropertyList: [
                 "UUID": "RECENT-UUID",
-                "Name": "iOS Team Provisioning Profile: org.nxnative.shell",
+                "Name": "iOS Team Provisioning Profile: io.github.lumysia.nx2apple-online.shell",
                 "TeamIdentifier": [team],
-                "Entitlements": ["application-identifier": "\(team).org.nxnative.shell"],
+                "Entitlements": ["application-identifier": "\(team).io.github.lumysia.nx2apple-online.shell"],
                 "CreationDate": Date().addingTimeInterval(-3600),
                 "ExpirationDate": freshExpiry
             ],
@@ -1370,10 +1370,10 @@ import NXModel
         XCTAssertTrue(build.contains("-project \(f.root)/project/DmShell.xcodeproj -scheme DmShell"), build)
         XCTAssertTrue(build.contains("-allowProvisioningUpdates"), build)
         XCTAssertTrue(build.contains("-allowProvisioningDeviceRegistration"), build)
-        XCTAssertTrue(build.contains("PRODUCT_BUNDLE_IDENTIFIER=org.nxnative.shell build"), build)
+        XCTAssertTrue(build.contains("PRODUCT_BUNDLE_IDENTIFIER=io.github.lumysia.nx2apple-online.shell build"), build)
         XCTAssertEqual(log.filter { $0.hasPrefix("devicectl device install app") }.count, 1)
         XCTAssertTrue(log.allSatisfy { !$0.contains("--remove-existing-content") })
-        XCTAssertEqual(try String(contentsOfFile: container + "/org.nxnative.shell/Documents/save/slot1.bin"), "my save")
+        XCTAssertEqual(try String(contentsOfFile: container + "/io.github.lumysia.nx2apple-online.shell/Documents/save/slot1.bin"), "my save")
         XCTAssertEqual(model.doneNote, String(format: model.t("dev.resigned"), "iPhone"))
         XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: pkgLink), f.repo + "/frontend-ios")
         XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: shellLink), f.repo + "/frontend-ios/Shell/App")
@@ -1497,7 +1497,7 @@ import NXModel
         XCTAssertTrue(model.buildingGame, "retrying the data copy keeps buildingGame true so BuildRecorder and BuildNotifications record the completed iOS build")
         XCTAssertEqual(model.installedOn, device)
         XCTAssertEqual(calls.filter { $0.hasPrefix("xcodebuild") }.count, signs)
-        XCTAssertEqual(try String(contentsOfFile: container + "/org.nxnative.shell/Documents/games/\(titleID)/romfs.img"), "DMROMFS189")
+        XCTAssertEqual(try String(contentsOfFile: container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)/romfs.img"), "DMROMFS189")
     }
 
     @MainActor func testShellTargetWithoutDeviceStopsBeforeBuilding() throws {
@@ -1667,8 +1667,8 @@ import NXModel
     func testAppIDLimit9120DoesNotRetryTeamVariantAndReportsAppIDLimit() throws {
         let f = try makeFixture()
         try write(state + "/xcodebuild-error", """
-        /tmp/shell/project/DmShell.xcodeproj: error: Failed to register bundle identifier: The app identifier "org.nxnative.shell" cannot be registered to your development team because it is not available. (9120) (in target 'DmShell' from project 'DmShell')
-        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'org.nxnative.shell' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'org.nxnative.shell'. (in target 'DmShell' from project 'DmShell')
+        /tmp/shell/project/DmShell.xcodeproj: error: Failed to register bundle identifier: The app identifier "io.github.lumysia.nx2apple-online.shell" cannot be registered to your development team because it is not available. (9120) (in target 'DmShell' from project 'DmShell')
+        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'io.github.lumysia.nx2apple-online.shell'. (in target 'DmShell' from project 'DmShell')
 
         """)
         let outcome = install(installer(f), f)
@@ -1677,7 +1677,7 @@ import NXModel
         XCTAssertEqual(outcome.failure, .appIDLimit)
         XCTAssertTrue(outcome.message.contains("9120"), outcome.message)
         let builds = try String(contentsOfFile: state + "/calls.txt", encoding: .utf8).split(separator: "\n").filter { $0.hasPrefix("xcodebuild") }
-        XCTAssertEqual(builds.count, 1, "must not retry under org.nxnative.shell.<team> when 9120 is reached: \(builds)")
+        XCTAssertEqual(builds.count, 1, "must not retry under io.github.lumysia.nx2apple-online.shell.<team> when 9120 is reached: \(builds)")
     }
 
     func testNamedArchiveImageInstallsToCanonicalDeviceRomfsImgOverwritingLegacyCopy() throws {
@@ -1686,7 +1686,7 @@ import NXModel
         i.decideCopy = { _ in .copy }
         XCTAssertTrue(install(i, f).ok)
 
-        let deviceGameDir = container + "/org.nxnative.shell/Documents/games/\(titleID)"
+        let deviceGameDir = container + "/io.github.lumysia.nx2apple-online.shell/Documents/games/\(titleID)"
         try write(deviceGameDir + "/romfs.img", "legacy-romfs-copy")
 
         let namedArchive = path("out/games/Hades")
@@ -1908,7 +1908,7 @@ import NXModel
         let f = try makeFixture()
         let twoLineError = """
         /tmp/shell/project/DmShell.xcodeproj: error: No Accounts: Add a new account in Accounts settings. (in target 'DmShell' from project 'DmShell')
-        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'org.nxnative.shell' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'org.nxnative.shell'. (in target 'DmShell' from project 'DmShell')
+        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'io.github.lumysia.nx2apple-online.shell' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'io.github.lumysia.nx2apple-online.shell'. (in target 'DmShell' from project 'DmShell')
         """
         // 1. ShellInstaller path: reports .noSigningAccount, keeps "No Accounts:" message, and skips team-variant retry
         try write(state + "/xcodebuild-error", twoLineError + "\n")
@@ -1943,7 +1943,7 @@ import NXModel
 
         let twoLineVariantError = """
         /tmp/shell/project/DmShell.xcodeproj: error: No Accounts: Add a new account in Accounts settings. (in target 'DmShell' from project 'DmShell')
-        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'org.nxnative.shell.\(team)' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'org.nxnative.shell.\(team)'. (in target 'DmShell' from project 'DmShell')
+        /tmp/shell/project/DmShell.xcodeproj: error: No profiles for 'io.github.lumysia.nx2apple-online.shell.\(team)' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'io.github.lumysia.nx2apple-online.shell.\(team)'. (in target 'DmShell' from project 'DmShell')
         """
         try write(state + "/xcodebuild-error", twoLineVariantError + "\n")
         let resigned = expectation(description: "Resign fails with noSigningAccount")

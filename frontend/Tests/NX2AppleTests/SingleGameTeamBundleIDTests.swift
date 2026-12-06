@@ -20,7 +20,7 @@ final class SingleGameTeamBundleIDTests: XCTestCase {
         let teamBundle = "org.nxnative.\(titleID.lowercased()).TEAM123456"
         let apps = [
             InstalledApp(bundle: "com.apple.mobilesafari", name: "Safari"),
-            InstalledApp(bundle: "org.nxnative.shell.TEAM123456", name: "NX2Apple"),
+            InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell.TEAM123456", name: "NX2Apple"),
             InstalledApp(bundle: teamBundle, name: "Hades"),
         ]
         let matched = SaveDiscovery.match(apps, titleID: titleID, name: "Hades", recordedBundle: nil)

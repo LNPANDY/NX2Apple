@@ -9,7 +9,7 @@ final class ShellRootMoveTests: XCTestCase {
     private let fm = FileManager.default
     private var base: String!
     private var home: String { base + "/home" }
-    private var source: String { home + "/Library/Application Support/NX2Apple/shell" }
+    private var source: String { home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell" }
     private var picked: String { base + "/Drive/Games" }
     private var destination: String { ShellRootMove.destination(inside: picked) }
     private var buildFramework: String { base + "/Out/build/DmGame0100BBBB.framework" }
@@ -39,7 +39,7 @@ final class ShellRootMoveTests: XCTestCase {
         try Data("{\"manifest\":1}".utf8).write(to: URL(fileURLWithPath: mirror + "/game.manifest.json"))
         try fm.createSymbolicLink(atPath: mirror + "/Current", withDestinationPath: "DmGame0100AAAA")
         try Data("project".utf8).write(to: URL(fileURLWithPath: source + "/project/project.yml"))
-        let json: [String: Any] = ["bundleID": "org.nxnative.shell.TEAM", "team": "TEAM", "futureKey": 7,
+        let json: [String: Any] = ["bundleID": "io.github.lumysia.nx2apple-online.shell.TEAM", "team": "TEAM", "futureKey": 7,
                                    "games": [["titleID": "0100AAAA", "name": "A", "framework": mirror],
                                              ["titleID": "0100BBBB", "name": "B", "framework": buildFramework]]]
         try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: source + "/shell.json"))

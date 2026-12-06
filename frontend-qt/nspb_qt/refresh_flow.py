@@ -2412,7 +2412,7 @@ if HAS_QT:
 
             shell_cache = getattr(self.m, 'shell_cache_path', '')
             custom_bid = str(getattr(self.m, 'export_bundle_id', '') or '').strip()
-            bundle_id = custom_bid or 'org.nxnative.shell'
+            bundle_id = custom_bid or 'io.github.lumysia.nx2apple-online.shell'
             shell_json = os.path.join(shell_cache, 'shell.json') if shell_cache else ''
             if not custom_bid and shell_json and os.path.isfile(shell_json):
                 try:

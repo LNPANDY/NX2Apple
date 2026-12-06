@@ -53,7 +53,7 @@ import XCTest
         let devEntry = DeviceFrameworkEntry(
             titleID: pokopiaTID,
             frameworkName: "DmGame0400A3A01EE4C000.framework",
-            bundleID: "org.nxnative.shell.TEAM1",
+            bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM1",
             deviceUDID: "DEV-1",
             deviceName: "Test iPhone"
         )
@@ -130,7 +130,7 @@ import XCTest
         let entry = DeviceFrameworkEntry(
             titleID: pokopiaTID,
             frameworkName: "DmGame0400A3A01EE4C000.framework",
-            bundleID: "org.nxnative.shell.TESTTEAM01",
+            bundleID: "io.github.lumysia.nx2apple-online.shell.TESTTEAM01",
             deviceUDID: "DEV-1",
             deviceName: "Test iPhone"
         )
@@ -142,7 +142,7 @@ import XCTest
             stores.deviceStore.devices = [phone]
             stores.deviceStore.installDevice = phone.id
             stores.deviceStore.discoverDeviceFrameworks = { udid, name, _ in
-                DeviceFrameworkDiscoveryResult(deviceUDID: udid, deviceName: name, bundleID: "org.nxnative.shell.TESTTEAM01", state: .ready, entries: [entry])
+                DeviceFrameworkDiscoveryResult(deviceUDID: udid, deviceName: name, bundleID: "io.github.lumysia.nx2apple-online.shell.TESTTEAM01", state: .ready, entries: [entry])
             }
             let library = GameLibrary(file: tmp.appendingPathComponent("lib-\(lang.code).json"), artwork: tmp.appendingPathComponent("art-\(lang.code)"))
             var pokopia = LibraryGame(titleID: pokopiaTID, name: "Pokemon Pokopia")

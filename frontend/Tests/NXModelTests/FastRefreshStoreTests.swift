@@ -112,7 +112,7 @@ import XCTest
         let store = BuildStore(localizer: localizer, runner: runner, repo: repo, deps: deps, engine: engine, devices: devices,
                                defaults: defaults, targetChanged: {})
         store.home = temporary.appendingPathComponent("test-home").path
-        try? fm.createDirectory(atPath: store.home + "/Library/Application Support/NX2Apple/shell", withIntermediateDirectories: true)
+        try? fm.createDirectory(atPath: store.home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell", withIntermediateDirectories: true)
         return store
     }
 

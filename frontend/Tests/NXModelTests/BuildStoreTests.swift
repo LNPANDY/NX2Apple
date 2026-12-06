@@ -694,10 +694,10 @@ import XCTest
     private func moveStore() throws -> (BuildStore, cache: String) {
         let store = makeStore()
         store.home = temporary.path + "/home"
-        let cache = store.home + "/Library/Application Support/NX2Apple/shell"
+        let cache = store.home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell"
         try FileManager.default.createDirectory(atPath: cache + "/frameworks/DmGame0100AAAA.framework", withIntermediateDirectories: true)
         try Data("shader".utf8).write(to: URL(fileURLWithPath: cache + "/frameworks/DmGame0100AAAA.framework/game.manifest.json"))
-        let json: [String: Any] = ["bundleID": "org.nxnative.shell.TEAM", "team": "TEAM", "games": [["titleID": "0100AAAA", "name": "A", "framework": cache + "/frameworks/DmGame0100AAAA.framework"]]]
+        let json: [String: Any] = ["bundleID": "io.github.lumysia.nx2apple-online.shell.TEAM", "team": "TEAM", "games": [["titleID": "0100AAAA", "name": "A", "framework": cache + "/frameworks/DmGame0100AAAA.framework"]]]
         try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: cache + "/shell.json"))
         XCTAssertEqual(store.shellCachePath, cache)
         XCTAssertTrue(store.shellCacheIsDefault)

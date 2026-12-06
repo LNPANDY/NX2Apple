@@ -83,8 +83,8 @@ final class ShellExportCaptureTests: IsolatedDefaultsTestCase {
         try shot("6-refused", card())
         model.finderShown = true   // after Copy with Finder (#491)
         try shot("6a-refused-finder", card())
-        model.send = .chooseApp([InstalledApp(bundle: "org.nxnative.shell.ABCDE12345", name: "NX2Apple"),
-                                 InstalledApp(bundle: "org.nxnative.shell", name: "NX2Apple")])
+        model.send = .chooseApp([InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell.ABCDE12345", name: "NX2Apple"),
+                                 InstalledApp(bundle: "io.github.lumysia.nx2apple-online.shell", name: "NX2Apple")])
         try shot("6b-choose-app", card())
         model.send = .idle
         stores.deviceStore.sendWhere = SendWhere.drive

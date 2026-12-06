@@ -125,19 +125,19 @@ final class DeviceToolsRunnerTests: XCTestCase {
         XCTAssertEqual(all.map(\.sha1), [sha1A, sha1B], "distribution certificates stay excluded while same-team dev certs are preserved")
 
         let beaconB = ShellHotInstall.HostBeacon(
-            bundleID: "org.nxnative.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
+            bundleID: "io.github.lumysia.nx2apple-online.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
             version: "1.5.1", expiresAtEpoch: 1_900_000_000, allowsHotPush: true, certSHA1: sha1B.lowercased()
         )
         XCTAssertEqual(ShellHotInstall.matchingSigningIdentity(for: beaconB, team: "2ATBYHQ9BB", runner: fake), sha1B)
 
         let beaconDist = ShellHotInstall.HostBeacon(
-            bundleID: "org.nxnative.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
+            bundleID: "io.github.lumysia.nx2apple-online.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
             version: "1.5.1", expiresAtEpoch: 1_900_000_000, allowsHotPush: false, certSHA1: sha1Dist
         )
         XCTAssertNil(ShellHotInstall.matchingSigningIdentity(for: beaconDist, team: "2ATBYHQ9BB", runner: fake))
 
         let beaconOther = ShellHotInstall.HostBeacon(
-            bundleID: "org.nxnative.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
+            bundleID: "io.github.lumysia.nx2apple-online.shell", teamID: "2ATBYHQ9BB", chain: "b-1",
             version: "1.5.1", expiresAtEpoch: 1_900_000_000, allowsHotPush: true,
             certSHA1: String(repeating: "C", count: 40)
         )

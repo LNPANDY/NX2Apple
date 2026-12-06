@@ -23,12 +23,12 @@ final class ShellReceiptResignTests: IsolatedDefaultsTestCase {
     private func makeSignedShellApp(root: URL, titles: [(String, String)]) throws -> String {
         let appDir = URL(fileURLWithPath: ShellInstall.appPath(root: root.path))
         try fm.createDirectory(at: appDir, withIntermediateDirectories: true)
-        let plist: [String: Any] = ["CFBundleIdentifier": "org.nxnative.shell.TEAM123", "CFBundleExecutable": "DmShell"]
+        let plist: [String: Any] = ["CFBundleIdentifier": "io.github.lumysia.nx2apple-online.shell.TEAM123", "CFBundleExecutable": "DmShell"]
         let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try plistData.write(to: appDir.appendingPathComponent("Info.plist"))
         try Data("profile".utf8).write(to: appDir.appendingPathComponent(AppSignature.profileName))
 
-        var shellLib = ShellLibrary(bundleID: "org.nxnative.shell.TEAM123", team: "TEAM123")
+        var shellLib = ShellLibrary(bundleID: "io.github.lumysia.nx2apple-online.shell.TEAM123", team: "TEAM123")
         for (tid, name) in titles {
             let fw = ShellInstall.mirroredFramework(root: root.path, titleID: tid)
             try fm.createDirectory(atPath: fw, withIntermediateDirectories: true)

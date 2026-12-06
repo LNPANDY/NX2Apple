@@ -153,13 +153,13 @@ final class PreflightAndProgressCoreTests: XCTestCase {
             return nil
         }
         XCTAssertFalse(
-            BuildSpace.sameVolume("/Volumes/ExternalSSD/Out", "/Users/player/Library/Application Support/NX2Apple/shell", volumeID: lookup)
+            BuildSpace.sameVolume("/Volumes/ExternalSSD/Out", "/Users/player/Library/Application Support/io.github.lumysia.nx2apple-online/shell", volumeID: lookup)
         )
         XCTAssertTrue(
-            BuildSpace.sameVolume("/Users/player/Games", "/Users/player/Library/Application Support/NX2Apple/shell", volumeID: lookup)
+            BuildSpace.sameVolume("/Users/player/Games", "/Users/player/Library/Application Support/io.github.lumysia.nx2apple-online/shell", volumeID: lookup)
         )
         XCTAssertTrue(
-            BuildSpace.sameVolume("/Network/UnknownShare", "/Users/player/Library/Application Support/NX2Apple/shell", volumeID: lookup),
+            BuildSpace.sameVolume("/Network/UnknownShare", "/Users/player/Library/Application Support/io.github.lumysia.nx2apple-online/shell", volumeID: lookup),
             "unknown volume identifiers must not false-block a build"
         )
     }

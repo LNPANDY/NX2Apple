@@ -38,7 +38,7 @@ _HEX16_RE = re.compile(r'^[0-9a-fA-F]{16}$')
 _UNSAFE_FILENAME_CHARS = ('/', '\\', ':', '\x00')
 _SWITCH_PLATFORM_KEYS = ('gamesSwitch', 'gamesSwitch2')
 
-SHELL_BUNDLE_PREFIX = 'org.nxnative.shell'
+SHELL_BUNDLE_PREFIX = 'io.github.lumysia.nx2apple-online.shell'
 
 REQUIRED_L10N_KEYS: tuple[str, ...] = (
     'amiibo.title',

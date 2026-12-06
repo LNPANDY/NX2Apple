@@ -245,7 +245,7 @@ import XCTest
             try Data("data".utf8).write(to: url)
         }
         var shellLib = ShellLibrary(games: [.init(titleID: tid, name: "Hades", framework: shell.appendingPathComponent("frameworks/DmGame\(tid).framework").path)])
-        shellLib.bundleID = "org.nxnative.shell"
+        shellLib.bundleID = "io.github.lumysia.nx2apple-online.shell"
         try shellLib.save(root: shell.path)
 
         var game = LibraryGame(titleID: tid, name: "Hades", appPath: mngApp.path, ipaPath: out.appendingPathComponent("\(tid).ipa").path)

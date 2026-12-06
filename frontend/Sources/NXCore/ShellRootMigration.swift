@@ -12,7 +12,7 @@ package enum ShellRootMigration {
 
     /// `~/Library/Application Support/NX2Apple/shell`, next to the engine trees.
     package static func defaultRoot(home: String = NSHomeDirectory()) -> String {
-        home + "/Library/Application Support/NX2Apple/shell"
+        home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell"
     }
 
     /// Whether a root is one this launcher made inside an output folder, which is the only kind that moves. A root the player

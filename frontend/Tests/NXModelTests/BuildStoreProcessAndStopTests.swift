@@ -246,7 +246,7 @@ import XCTest
         let store = BuildStore(localizer: localizer, runner: runner, repo: repo, deps: deps,
                                engine: engine, devices: devices, defaults: defaults)
         store.home = temporary.path
-        try fm.createDirectory(atPath: store.home + "/Library/Application Support/NX2Apple/shell", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: store.home + "/Library/Application Support/io.github.lumysia.nx2apple-online/shell", withIntermediateDirectories: true)
         store.target = BuildTarget.ios
         store.shellDeviceChecked = true
         store.updateSlot("base") { $0.paths = [baseNSP] }

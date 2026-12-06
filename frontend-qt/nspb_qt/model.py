@@ -475,7 +475,7 @@ class Model(QObject):
 
     @staticmethod
     def default_shell_cache_path() -> str:
-        return str(lib.default_state_dir() / 'shell')
+        return str(lib.default_state_dir() / 'shell-online')
 
     @property
     def shell_cache_path(self) -> str:

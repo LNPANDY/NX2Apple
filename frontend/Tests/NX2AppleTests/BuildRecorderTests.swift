@@ -188,7 +188,7 @@ import XCTest
         m.exportedIPAPath = ipaURL.path
         try Data("ipa".utf8).write(to: ipaURL)
         assertStandaloneAction("sendGameData") {
-            m.sendGameData(bundle: "org.nxnative.shell")
+            m.sendGameData(bundle: "io.github.lumysia.nx2apple-online.shell")
         }
 
         // 5. copyToDrive

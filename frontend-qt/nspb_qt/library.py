@@ -948,7 +948,7 @@ class GameLibrary:
 
     def sync_ios_shell_state(self, shell_root: str = '', *, persist: bool = False) -> bool:
         """Reconcile iOS build/IPA/install status from `<shell_root>` even when `derived-data` is absent."""
-        root = shell_root or str(self.state_dir / 'shell')
+        root = shell_root or str(self.state_dir / 'shell-online')
         shell_info = _shell_built_games_info(root)
         if not shell_info:
             return False
@@ -1205,7 +1205,7 @@ class GameLibrary:
         resolved_ipa = ipa_path if _is_valid_ios_output(ipa_path) else ''
         resolved_ios_app = ''
         resolved_installed = ''
-        s_root = shell_root or str(self.state_dir / 'shell')
+        s_root = shell_root or str(self.state_dir / 'shell-online')
         shell_info = _shell_built_games_info(s_root).get(tid.upper())
         if shell_info is not None:
             resolved_ios_app = str(shell_info.get('framework_path') or '')

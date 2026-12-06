@@ -351,7 +351,7 @@ class SharedShellParityTests(unittest.TestCase):
                 tpl.mkdir(parents=True)
                 (tpl / 'DmShell').write_bytes(_make_arm64_macho(tc.MH_EXECUTE))
                 with open(tpl / 'Info.plist', 'wb') as f:
-                    plistlib.dump({'CFBundleExecutable': 'DmShell', 'CFBundleIdentifier': 'org.nxnative.shell'}, f)
+                    plistlib.dump({'CFBundleExecutable': 'DmShell', 'CFBundleIdentifier': 'io.github.lumysia.nx2apple-online.shell'}, f)
 
             fake_windir = root / 'Windows'
             fonts_dir = fake_windir / 'Fonts'
@@ -2023,7 +2023,7 @@ class ParityWindowTests(unittest.TestCase):
             tpl.mkdir(parents=True)
             (tpl / 'DmShell').write_bytes(make_arm64_macho(tc.MH_EXECUTE))
             with open(tpl / 'Info.plist', 'wb') as f:
-                plistlib.dump({'CFBundleExecutable': 'DmShell', 'CFBundleIdentifier': 'org.nxnative.shell'}, f)
+                plistlib.dump({'CFBundleExecutable': 'DmShell', 'CFBundleIdentifier': 'io.github.lumysia.nx2apple-online.shell'}, f)
 
             # 2. Verify start_build passes --shell-framework in shared mode vs -o + DM_FULL_ROMFS=1 in oneGame mode
             eng = ROOT / 'engine'
@@ -2809,7 +2809,7 @@ class ParityWindowTests(unittest.TestCase):
 
         tid = '0100535012974000'
         state_dir = Path(self._state_tmp.name) / 'state'
-        shell_dir = state_dir / 'shell'
+        shell_dir = state_dir / 'shell-online'
         fw_dir = shell_dir / 'frameworks' / f'DmGame{tid}.framework'
         fw_dir.mkdir(parents=True, exist_ok=True)
         (fw_dir / 'game.manifest.json').write_text(

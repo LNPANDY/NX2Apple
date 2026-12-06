@@ -346,16 +346,16 @@ class AmiiboDeviceSyncTests(unittest.TestCase):
             '/Documents/amiibo/Isabelle_Winter_00b405.bin',
         )
         self.assertEqual(
-            amiibo_mod.remote_amiibo_path('org.nxnative.shell', tid, fname),
+            amiibo_mod.remote_amiibo_path('io.github.lumysia.nx2apple-online.shell', tid, fname),
             '/Documents/games/01006F8002326000/amiibo/Isabelle_Winter_00b405.bin',
         )
         self.assertEqual(
-            amiibo_mod.remote_amiibo_path('org.nxnative.shell.TEAM123', tid, fname),
+            amiibo_mod.remote_amiibo_path('io.github.lumysia.nx2apple-online.shell.TEAM123', tid, fname),
             '/Documents/games/01006F8002326000/amiibo/Isabelle_Winter_00b405.bin',
         )
 
         # Prefix collisions and unrelated bundles must be rejected
-        for bad_bid in ('org.nxnative.shellx', 'org.nxnative.01007ef00011e000', 'com.apple.mobilesafari'):
+        for bad_bid in ('io.github.lumysia.nx2apple-online.shellx', 'org.nxnative.01007ef00011e000', 'com.apple.mobilesafari'):
             with self.assertRaises(ValueError):
                 amiibo_mod.remote_amiibo_path(bad_bid, tid, fname)
 
@@ -363,7 +363,7 @@ class AmiiboDeviceSyncTests(unittest.TestCase):
         cmd = amiibo_mod.devicectl_copy_to_command(
             '/usr/bin/xcrun',
             'DEV-1',
-            'org.nxnative.shell',
+            'io.github.lumysia.nx2apple-online.shell',
             '/tmp/Isabelle_Winter_00b405.bin',
             '/Documents/games/01006F8002326000/amiibo/Isabelle_Winter_00b405.bin',
         )
@@ -392,7 +392,7 @@ class AmiiboDeviceSyncTests(unittest.TestCase):
                 prefer_shared=True,
                 list_devices_fn=lambda: [fake_dev],
                 list_apps_fn=lambda _d: [
-                    amiibo_mod.InstalledDeviceApp('org.nxnative.shell.ABC', 'NX2Apple'),
+                    amiibo_mod.InstalledDeviceApp('io.github.lumysia.nx2apple-online.shell.ABC', 'NX2Apple'),
                     amiibo_mod.InstalledDeviceApp('org.nxnative.01006f8002326000.ABC', 'ACNH'),
                 ],
                 push_file_fn=lambda d, b, s, dst: (pushed_shell.append((d, b, s, dst)) or True, ''),
@@ -412,7 +412,7 @@ class AmiiboDeviceSyncTests(unittest.TestCase):
                 prefer_shared=False,
                 list_devices_fn=lambda: [fake_dev],
                 list_apps_fn=lambda _d: [
-                    amiibo_mod.InstalledDeviceApp('org.nxnative.shell.ABC', 'NX2Apple'),
+                    amiibo_mod.InstalledDeviceApp('io.github.lumysia.nx2apple-online.shell.ABC', 'NX2Apple'),
                     amiibo_mod.InstalledDeviceApp('org.nxnative.01006f8002326000.ABC', 'ACNH'),
                 ],
                 push_file_fn=lambda d, b, s, dst: (pushed_solo.append((d, b, s, dst)) or True, ''),

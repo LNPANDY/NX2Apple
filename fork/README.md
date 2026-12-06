@@ -35,7 +35,7 @@ The fork's version is NX2Apple's `appVersion` plus a fourth number, the `revisio
 
 Releases are built and signed the way NX2Apple builds them (RELEASING.md): the app is signed ad hoc in CI, an IPA is signed on the player's Mac, and `latest.json` is signed with the Ed25519 key in the secret `ENGINE_SIGNING_KEY`. Its public half is `frontend/engine-signing.pub` and the key in `EngineManifest.swift`. No Apple certificate is involved.
 
-The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip holds `NX2Apple Online.app`, so it installs beside NX2Apple and keeps its own settings. Both apps share the game library, the saves and the engine store under Application Support, which keeps engines apart by their `engine_id`.
+The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip holds `NX2Apple Online.app`, so it installs beside NX2Apple and keeps its own settings. Both apps share the game library, the saves and the engine store under Application Support, which keeps engines apart by their `engine_id`. The iPhone and iPad app the launchers build is the fork's own too, `io.github.lumysia.nx2apple-online.shell`, so it installs beside NX2Apple's shell on the same device. On the Mac its folder (shell.json, the frameworks' mirror) is `~/Library/Application Support/io.github.lumysia.nx2apple-online/shell`, on Windows `shell-online` in the launcher's state folder, apart from NX2Apple's.
 
 ## Online play
 

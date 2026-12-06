@@ -81,7 +81,7 @@ def build_template(out_app: Path, engine: Path | None = None) -> Path:
             os.environ,
             LC_ALL='C',
             DM_SHELL_PACKAGE=str(pkg_dir),
-            DM_BUNDLE_ID='org.nxnative.shell',
+            DM_BUNDLE_ID='io.github.lumysia.nx2apple-online.shell',
             DM_TEAM_ID='0000000000',
             DM_SHELL_NAME='NX2Apple',
             DM_APP_VERSION='1.0',

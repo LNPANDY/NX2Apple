@@ -42,7 +42,7 @@ final class GameDeletionTests: IsolatedDefaultsTestCase {
         }
         var library = ShellLibrary(games: [.init(titleID: titleID, name: "Hades", framework: path + "/shell/frameworks/DmGame\(titleID).framework"),
                                            .init(titleID: other, name: "Other", framework: path + "/shell/frameworks/DmGame\(other).framework")])
-        library.bundleID = "org.nxnative.shell"
+        library.bundleID = "io.github.lumysia.nx2apple-online.shell"
         try library.save(root: path + "/shell")
         var game = LibraryGame(titleID: titleID, name: "Hades", appPath: path + "/out/Hades.app", ipaPath: path + "/out/\(titleID).ipa",
                                archivePath: path + "/out/games/\(titleID)")
@@ -84,7 +84,7 @@ final class GameDeletionTests: IsolatedDefaultsTestCase {
             XCTAssertTrue(exists(kept), kept)
         }
         XCTAssertEqual(ShellLibrary.load(root: path + "/shell").games.map(\.titleID), [other], "the next shared app leaves the game out")
-        XCTAssertEqual(ShellLibrary.load(root: path + "/shell").bundleID, "org.nxnative.shell")
+        XCTAssertEqual(ShellLibrary.load(root: path + "/shell").bundleID, "io.github.lumysia.nx2apple-online.shell")
     }
 
     func testDeletingWithSavesRemovesThemAndTheBuildFolder() throws {
@@ -164,7 +164,7 @@ final class GameDeletionTests: IsolatedDefaultsTestCase {
 
         var shellLib = ShellLibrary(games: [.init(titleID: titleID, name: "Hades",
                                                   framework: path + "/shell/frameworks/DmGame\(titleID).framework")])
-        shellLib.bundleID = "org.nxnative.shell"
+        shellLib.bundleID = "io.github.lumysia.nx2apple-online.shell"
         try shellLib.save(root: path + "/shell")
         ShellLibrary.recordInstalled(root: path + "/shell")
         XCTAssertFalse(exists("shell/derived-data"))
