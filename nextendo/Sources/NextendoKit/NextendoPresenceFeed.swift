@@ -1,23 +1,16 @@
 import Foundation
 
-/// Tells the player's friends which game they are playing while it runs, on the fork's own network and on Nextendo while signed in:
-/// Nextendo shows a presence for 90 seconds, so it is sent again every minute, and set back to offline when the game ends. The player picks what friends see on the friends page.
 @MainActor
 public final class NextendoPresenceFeed: ObservableObject {
-    /// What friends see while the player plays, the player's choice on the friends page.
     public enum Visibility: String, CaseIterable, Sendable {
-        /// Online, and the game (the default, as on a console).
         case playing
-        /// Online, without the game.
         case online
-        /// Offline.
         case offline
     }
 
     public static let shared = NextendoPresenceFeed()
     static let visibilityKey = "nextendo.presence"
 
-    /// Kept, and sent at once when a game runs.
     @Published public var visibility: Visibility {
         didSet {
             defaults.set(visibility.rawValue, forKey: Self.visibilityKey)
@@ -29,7 +22,6 @@ public final class NextendoPresenceFeed: ObservableObject {
     private let p2p: P2PFriends
     private let defaults: UserDefaults
     private var feed: Task<Void, Never>?
-    /// The title ID of the game the presence follows now.
     private var current: String?
 
     public init(session: NextendoSession = .shared, p2p: P2PFriends = .shared, defaults: UserDefaults = .standard) {
@@ -39,8 +31,6 @@ public final class NextendoPresenceFeed: ObservableObject {
         visibility = defaults.string(forKey: Self.visibilityKey).flatMap(Visibility.init(rawValue:)) ?? .playing
     }
 
-    /// Follows `titleID` from when `running` first says the game runs (a start that fails shows nothing) until it says the game
-    /// ended, checked every few seconds at first, then each time the presence is sent. The game started last replaces any other.
     public func playing(_ titleID: String, while running: @escaping @MainActor () -> Bool) {
         feed?.cancel()
         current = nil
@@ -67,7 +57,6 @@ public final class NextendoPresenceFeed: ObservableObject {
         }
     }
 
-    /// True once `condition` holds, false when it did not within `seconds` or the task was cancelled.
     private static func wait(seconds: TimeInterval, until condition: @MainActor () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while !Task.isCancelled {

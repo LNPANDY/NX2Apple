@@ -5,28 +5,17 @@ public struct NextendoAccount: Equatable, Sendable {
     public var pid: String
 }
 
-/// What went wrong last, for the launchers to say in the player's language.
 public enum NextendoNotice: Equatable, Sendable {
     case noClientID, signedOut, cancelled, listener, expired, scope, network
-    /// Nextendo answered with an error: its HTTP status and code.
     case http(String)
-    /// The sign-in page said no, with its error.
     case refused(String)
-    /// The account may not play online.
     case notAllowed(NextendoRefusal)
-    /// online-server.json does not read: the app uses Nextendo Network.
     case serverFile
-    /// A friend request: no player has the code, it is the player's own, or a friend list is full.
     case unknownFriendCode, ownFriendCode, friendListFull
-    /// The session was signed in before the friends features and has not their scopes: sign in again.
     case friendsScope
-    /// What was typed to add a friend is neither an invite link nor, while signed in to a server, a friend code.
     case notAnInvite
-    /// The fork's own network cannot be reached (no connection, or the player could not be found).
     case unreachable
-    /// No room with that link or code is open.
     case noRoom
-    /// The host closed the room this player was in.
     case roomClosed
 
     init(_ error: Error) {
@@ -48,15 +37,10 @@ public enum NextendoNotice: Equatable, Sendable {
     }
 }
 
-/// Why Nextendo does not let an account play online (GET /api/online-status).
 public enum NextendoRefusal: String, Sendable {
     case unverified, discordUnlinked = "discord_unlinked", suspended, disabled, elsewhere, unknown
 }
 
-/// The player's Nextendo session: sign-in, sign-out, and the environment a game starts with when online play is on for it.
-///
-/// One per app (`shared`), as the session is the app's own: the Mac launcher, its game processes' launch and the iPhone shell all
-/// go through it, and its defaults are the app's. Tests make their own with their own stores.
 @MainActor
 public final class NextendoSession: ObservableObject {
     public static let shared = NextendoSession()
@@ -72,11 +56,9 @@ public final class NextendoSession: ObservableObject {
     private var signIn: NextendoSignIn?
     private var access: (value: String, until: Date)?
     private var renewing: Task<String, Error>?
-    /// The game token, Nextendo's network configuration and its yes to online play, until the token expires.
     private var ready: (env: [NextendoEnv: String], until: Date)?
     private var preparing: Task<[NextendoEnv: String], Error>?
 
-    /// `store`: where the refresh token lives, by default the app's own for the API's server.
     public init(api: NextendoAPI = NextendoAPI(), store: NextendoTokenStore? = nil, defaults: UserDefaults = .standard) {
         self.api = api
         self.store = store ?? NextendoStores.platformDefault(for: api.config.server)
@@ -88,17 +70,14 @@ public final class NextendoSession: ObservableObject {
         if api.config.serverFileUnreadable { notice = .serverFile }
     }
 
-    /// The settings of the session are the server's: another server has its own account.
     var accountKey: String { "online.\(server.key).account" }
 
-    /// The client ID online-server.json names, else the one built in for Nextendo Network.
     public var clientID: String { server.clientID ?? (server.isNextendo ? BakedClientID.value : "") }
 
     public var server: NextendoServer { api.config.server }
 
     public var signedIn: Bool { account != nil }
 
-    /// A session signed in as `account` that keeps nothing and never asks Nextendo, for the design gallery and the captures.
     public convenience init(showing account: NextendoAccount) {
         self.init(store: NextendoStores.none, defaults: UserDefaults(suiteName: "nextendo.preview") ?? .standard)
         self.account = account
@@ -139,11 +118,8 @@ public final class NextendoSession: ObservableObject {
         if let refresh, !clientID.isEmpty { await api.revoke(refresh, clientID: clientID) }
     }
 
-    /// The environment of a game that starts now: its room's while one is open (P2PRooms.swift), empty when online play is off for it, else DM_NEXTENDO=1 with the session's game
-    /// token and Nextendo's network configuration. A start waits for Nextendo `launchDeadline` seconds at most: past it, or when the
-    /// session cannot be made ready, the game starts offline and the notice says why. What was asked goes on and serves the next start.
     public func launchEnvironment(titleID: String) async -> [String: String] {
-        if let room = P2PFriends.shared.roomEnvironment(titleID: titleID) { return room }   // a room plays local wireless, not Nextendo
+        if let room = P2PFriends.shared.roomEnvironment(titleID: titleID) { return room }
         guard games.isEnabled(titleID) else { return [:] }
         do {
             var env = try await readyEnvironment(within: api.config.launchDeadline)
@@ -164,7 +140,6 @@ public final class NextendoSession: ObservableObject {
         return try await Self.first(of: task, within: seconds)
     }
 
-    /// The task's value, or NextendoError.timedOut after `seconds`, whichever comes first. The task goes on either way.
     private nonisolated static func first<T: Sendable>(of task: Task<T, Error>, within seconds: TimeInterval) async throws -> T {
         let race = Race<T>()
         return try await withCheckedThrowingContinuation { continuation in
@@ -176,7 +151,6 @@ public final class NextendoSession: ObservableObject {
         }
     }
 
-    /// Asks Nextendo for a game token, the network configuration and whether the account may play online.
     private func prepare() async throws -> [NextendoEnv: String] {
         defer { preparing = nil }
         let access = try await accessToken()
@@ -190,20 +164,16 @@ public final class NextendoSession: ObservableObject {
         return env
     }
 
-    /// Runs an account route with a website access token, once more with a new one when Nextendo no longer takes it.
     public func authorized<T>(_ route: (String) async throws -> T) async throws -> T {
         let token = try await accessToken()
         do {
             return try await route(token)
         } catch NextendoError.http(401, _) {
-            // a request that failed with a token another one has already replaced takes the new one
             if access?.value == token { access = nil }
             return try await route(try await accessToken())
         }
     }
 
-    /// The website access token, renewed with the refresh token when it is old. Nextendo hands out a new refresh token with each
-    /// one and takes the old one back, so two renewals at once would sign the player out: a second caller waits for the first.
     func accessToken() async throws -> String {
         if let access, access.until > Date() { return access.value }
         if let renewing { return try await renewing.value }
@@ -247,7 +217,6 @@ public final class NextendoSession: ObservableObject {
     }
 }
 
-/// Two outcomes racing for one continuation: the first one resumes it, the later one is dropped.
 private final class Race<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<T, Error>?

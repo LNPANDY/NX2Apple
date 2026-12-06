@@ -3,9 +3,7 @@ import Foundation
 public enum NextendoError: Error, Equatable, Sendable {
     case noClientID
     case signedOut
-    /// Nextendo no longer takes the refresh token (revoked, or older than 30 days): the session signed out.
     case expired
-    /// Nextendo did not answer in time for a game's start.
     case timedOut
     case cancelled
     case listener
@@ -24,7 +22,6 @@ public struct NextendoGameToken: Equatable, Sendable {
     public var token: String
     public var pid: String
     public var username: String
-    /// Seconds the token is good for, as Nextendo says.
     public var lifetime: TimeInterval?
 }
 
@@ -34,7 +31,6 @@ public struct NextendoNetworkConfig: Equatable, Sendable {
     public var caPEM: String?
 }
 
-/// Nextendo Network's API for emulators and recomps (wiki.nextendo.network/developers).
 public struct NextendoAPI: Sendable {
     public let config: NextendoConfig
     let session: URLSession
@@ -87,7 +83,6 @@ public struct NextendoAPI: Sendable {
                                      caPEM: pem?.contains("BEGIN CERTIFICATE") == true ? pem : nil)
     }
 
-    /// nil when the account may play online, else Nextendo's reason.
     public func onlineRefusal(gameToken: String) async throws -> String? {
         let j = try await call(.onlineStatus, method: "GET", bearer: gameToken)
         guard j.bool("allow") == false else { return nil }

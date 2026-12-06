@@ -1,7 +1,4 @@
 #!/bin/bash
-# The fork's quick checks, which run on Linux in seconds: run them before a change to the strings, the rules, the patch queue or
-# Burrow's pin goes in. They catch what the macOS jobs would fail on late (unused keys, a semicolon, a word left in English).
-# Usage: fork/precheck.sh (from anywhere in the checkout). Compares with origin/main for the patch queue.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 fail=0

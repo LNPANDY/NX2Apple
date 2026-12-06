@@ -5,9 +5,6 @@ import NXLauncher
 import NXModel
 import NextendoKit
 
-/// Settings > Library > Online play > Friends: the player's profile and friend code, adding a friend, the requests, the friends with
-/// what they play and their play history, the player's own recent games and the blocked players, of the fork's own network and of a
-/// Nextendo server while signed in (OnlineFriends).
 package struct FriendsSheet: View {
     @ObservedObject private var friends: OnlineFriends
     @ObservedObject private var presence: NextendoPresenceFeed
@@ -21,7 +18,6 @@ package struct FriendsSheet: View {
     @State private var forgetting = false
     private let close: () -> Void
 
-    /// A removal or a block waits for a yes under the friend's row.
     struct Question: Equatable {
         var action: NextendoFriendAction
         var key: PlayerKey
@@ -48,15 +44,13 @@ package struct FriendsSheet: View {
         } buttons: {
             DSSheetPrimaryButton(loc.t("nextendo.friends.done"), action: close)
         }
-        .task {   // the lists keep themselves current while the sheet is open: no button for it
+        .task {
             while !Task.isCancelled {
                 await friends.reload()
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
     }
-
-    // MARK: The player
 
     private var profile: some View {
         CardGroup("") {
@@ -102,7 +96,6 @@ package struct FriendsSheet: View {
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
 
-    /// The name friends on the fork's network see. The first time it is a made-up one, kept with one click.
     private var nameRow: some View {
         let p2p = friends.p2p
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,7 +129,6 @@ package struct FriendsSheet: View {
         }
     }
 
-    /// A controller's A on the status goes to the next choice.
     private func cycleVisibility() {
         let all = NextendoPresenceFeed.Visibility.allCases
         presence.visibility = all[((all.firstIndex(of: presence.visibility) ?? 0) + 1) % all.count]
@@ -175,8 +167,6 @@ package struct FriendsSheet: View {
         Task { if await friends.sendRequest(code) { code = "" } }
     }
 
-    // MARK: Requests
-
     private var requests: some View {
         CardGroup(loc.t("nextendo.friends.requests")) {
             rows(friends.list.requests) { player in
@@ -194,8 +184,6 @@ package struct FriendsSheet: View {
             rows(friends.list.sent, detail: { _ in loc.t("nextendo.friends.waiting") }) { _ in EmptyView() }
         }
     }
-
-    // MARK: Friends
 
     private var friendList: some View {
         CardGroup(loc.t("nextendo.friends.list"), footnote: friends.list.friends.isEmpty ? loc.t("nextendo.friends.none") : "") {
@@ -219,7 +207,6 @@ package struct FriendsSheet: View {
         }
     }
 
-    /// Joins a friend's room and starts its game, then gets out of the way.
     private func join(_ room: String) {
         Task {
             await OnlineLinks.join(room, friends: friends.p2p)
@@ -271,8 +258,6 @@ package struct FriendsSheet: View {
         }
     }
 
-    // MARK: The player's games and blocks
-
     private var recentlyPlayed: some View {
         CardGroup(loc.t("nextendo.friends.myHistory")) {
             ForEach(Array(friends.played.prefix(5).enumerated()), id: \.element.id) { index, game in
@@ -291,8 +276,6 @@ package struct FriendsSheet: View {
         }
         .buttonStyle(LauncherSecondaryButtonStyle())
     }
-
-    // MARK: This device's identity, out of the way at the bottom
 
     private var identity: some View {
         CardGroup(loc.t("nextendo.friends.identity")) {
@@ -316,9 +299,6 @@ package struct FriendsSheet: View {
         }
     }
 
-    // MARK: Rows
-
-    /// Rows with each player's friend code, or with `detail` instead.
     private func rows<Trailing: View>(_ players: [OnlinePlayer], detail: ((OnlinePlayer) -> String)? = nil,
                                       @ViewBuilder trailing: @escaping (OnlinePlayer) -> Trailing) -> some View {
         ForEach(Array(players.enumerated()), id: \.element.key) { index, player in

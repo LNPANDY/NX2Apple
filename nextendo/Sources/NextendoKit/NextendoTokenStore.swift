@@ -1,14 +1,11 @@
 import Foundation
 import Security
 
-/// Where the refresh token lives between launches. Nothing else of the sign-in is kept, and no token is ever logged.
 public protocol NextendoTokenStore: Sendable {
     func load() -> String?
     func save(_ token: String?)
 }
 
-/// A file only the user can read (0600 in a 0700 folder). The Mac app is signed ad hoc, so a keychain item would ask for the
-/// password again after every update, when the app's signature changes.
 public struct NextendoFileTokenStore: NextendoTokenStore {
     public let url: URL
 
@@ -32,7 +29,6 @@ public struct NextendoFileTokenStore: NextendoTokenStore {
     }
 }
 
-/// A keychain item of this device only, for the iPhone app, whose signature stays the same across its updates.
 public struct NextendoKeychainTokenStore: NextendoTokenStore {
     public let service: String
 
@@ -62,7 +58,6 @@ public struct NextendoKeychainTokenStore: NextendoTokenStore {
 }
 
 public enum NextendoStores {
-    /// Keeps nothing.
     public static let none: NextendoTokenStore = NothingStore()
 
     private struct NothingStore: NextendoTokenStore {
@@ -70,8 +65,6 @@ public enum NextendoStores {
         func save(_ token: String?) {}
     }
 
-    /// The app's own for `server`: a file in its folder on the Mac, a keychain item on iPhone and iPad, named by the bundle identifier
-    /// and the server, so a server never sees another one's token.
     public static func platformDefault(for server: NextendoServer, bundle: Bundle = .main) -> NextendoTokenStore {
         #if os(macOS)
         return NextendoFileTokenStore(url: appFolder(bundle: bundle).appendingPathComponent("\(server.key).session"))
@@ -80,8 +73,6 @@ public enum NextendoStores {
         #endif
     }
 
-    /// The app's folder for the online features' files: Application Support/<bundle identifier> on the Mac, the app's Documents on
-    /// iPhone and iPad (the Files app shows it).
     public static func appFolder(bundle: Bundle = .main) -> URL {
         #if os(macOS)
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

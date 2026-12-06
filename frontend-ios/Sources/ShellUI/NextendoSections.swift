@@ -1,7 +1,6 @@
 import NextendoKit
 import SwiftUI
 
-/// Settings: the Nextendo account and the friends. Another server, or a client ID of a player's own, is online-server.json's.
 struct NextendoAccountSection: View {
     @ObservedObject private var session = NextendoSession.shared
     @State private var showsFriends = false
@@ -55,7 +54,6 @@ struct NextendoAccountSection: View {
     private var server: String { session.server.name }
 }
 
-/// A game's page: whether it plays online.
 struct NextendoGameSection: View {
     let titleID: String
     var name = ""
@@ -89,7 +87,6 @@ struct NextendoGameSection: View {
     }
 }
 
-/// One line under Play together: how to start, or how friends come in once the room is open.
 struct RoomFooter: View {
     let titleID: String
     @ObservedObject var p2p: P2PFriends = .shared
@@ -103,8 +100,6 @@ struct RoomFooter: View {
     }
 }
 
-/// A room of this game on the fork's own network: open one and send the link, or paste a friend's link or code. Then the game starts
-/// as usual and its local wireless plays with everyone in the room (P2PRooms.swift).
 struct RoomControls: View {
     let titleID: String
     var name = ""
@@ -171,7 +166,7 @@ struct RoomControls: View {
     private func open() {
         busy = true
         Task {
-            _ = await p2p.hostRoom(titleID: titleID, game: name)   // then Share: on a phone the link goes out through a message
+            _ = await p2p.hostRoom(titleID: titleID, game: name)
             busy = false
         }
     }
@@ -196,7 +191,6 @@ struct RoomControls: View {
 }
 
 extension NextendoNotice {
-    /// What a notice of `server`'s session says, in the shell's language.
     func text(server: String) -> String {
         switch self {
         case .noClientID: return ShellStrings.text("This build has no \(server) client ID. Name one as client_id in online-server.json.")

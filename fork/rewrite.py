@@ -58,7 +58,6 @@ class Version:
 
 
 class QtVersion:
-    """The Qt front end's version, which its tests keep equal to the Mac launcher's."""
     path = 'frontend-qt/nspb_qt/app_update.py'
     LINE = re.compile(r"^(APP_VERSION = ')(\d+\.\d+\.\d+)(?:\.\d+)?(')", re.M)
 
@@ -83,7 +82,6 @@ class SeriesTail:
 
 
 class Rows:
-    """Every row of a fork-owned TSV is in an upstream TSV, keyed by its first column."""
 
     def __init__(self, path, source):
         self.path, self.source = path, source
@@ -96,7 +94,6 @@ class Rows:
 
 
 class Copy:
-    """A fork-owned file stands in for an upstream one, byte for byte."""
 
     def __init__(self, path, source):
         self.path, self.source = path, source
@@ -106,14 +103,12 @@ class Copy:
 
 
 class Gone:
-    """An upstream file the fork does not ship: upstream's text under the fork's name would only go stale."""
 
     def __init__(self, path):
         self.path = path
 
 
 class Texts:
-    """The fork's launcher texts, `fork/l10n/<code>.json`, are lines of upstream's language file of the same code."""
 
     def __init__(self, code):
         self.code, self.path = code, f'frontend/l10n/{code}.json'
@@ -123,7 +118,6 @@ class Texts:
 
 
 class ShellCatalog:
-    """The iPhone shell's string catalog, as tools/l10n_shell_catalogs.py writes it from the language files with the fork's texts."""
 
     def __init__(self, target):
         self.target, self.path = target, f'frontend-ios/Sources/{target}/Resources/Localizable.xcstrings'
@@ -138,12 +132,8 @@ class ShellCatalog:
         except SystemExit as e:
             raise Stale(f'{self.path}: {e}')
 
-
-# The keys the fork owns: in a language file they are the fork's lines only, so a line the fork drops goes away too.
 FORK_TEXTS = ('nextendo.', 'ios.ui.nextendo.')
 
-
-# Where upstream's texts name the app, they name the fork's: "NX2Apple" alone (not NX2Apple-shell, a folder) becomes the fork's name.
 APP_WORD = re.compile(r'(?<![A-Za-z0-9])NX2Apple(?![A-Za-z0-9-]| Online)')
 
 
@@ -152,8 +142,6 @@ def our_name(text):
 
 
 class NamedLiterals:
-    """The iPhone shell's code names its texts by their English (ShellStrings.text("…"), hostText("…")): where that English names
-    the app, it follows the renamed language files (our_name)."""
     LITERAL = re.compile(r'((?:ShellStrings\.text|hostText)\(")((?:[^"\\]|\\.)*)(")')
 
     def __init__(self, path):
@@ -189,9 +177,6 @@ def dump_texts(texts):
 def r(path, old, new, every=False):
     return Replace(path, old, new, every)
 
-
-# The iPhone and iPad app the launchers build is the fork's own, beside NX2Apple's on the same device: its bundle ID, and on the
-# Mac a shell folder of its own (NX2Apple's keeps shell.json, which names the app's bundle ID). The tests that name either follow.
 UPSTREAM_SHELL_ID = 'org.nxnative.shell'
 UPSTREAM_SHELL_ROOT = '/Library/Application Support/NX2Apple/shell'
 TESTS_NAMING_THE_SHELL = [
@@ -238,7 +223,6 @@ TESTS_NAMING_THE_REPOSITORY = [
     'tools/tests/test_release_manifest.py',
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
-# The p2p library's build keeps its dependencies in a cache (never on a tag, as upstream's other caches). Tests build the quick ci profile.
 P2P_CACHE = ('      - name: Burrow\'s cache\n'
              '{cond}'
              '        uses: actions/cache@v5\n'
@@ -251,7 +235,6 @@ P2P_STEP = (P2P_CACHE.format(profile='release', cond="        if: ${{ !startsWit
             + '      - name: Burrow (fork/burrow.sh)\n        run: fork/burrow.sh\n')
 P2P_STEP_CI = (P2P_CACHE.format(profile='ci', cond='')
                + '      - name: Burrow (fork/burrow.sh)\n        env:\n          BURROW_PROFILE: ci\n        run: fork/burrow.sh\n')
-# The launcher links the p2p library's framework: it goes into the bundle, where the executable looks for it.
 P2P_FRAMEWORK = ('          mkdir -p "{app}/Contents/Frameworks" && ditto {build}/release/BurrowFFI.framework "{app}/Contents/Frameworks/BurrowFFI.framework"'
                  ' && install_name_tool -add_rpath @executable_path/../Frameworks "{app}/Contents/MacOS/NSPortBuilder"\n')
 SYNC_PUSH_SKIP = "    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'\n"
@@ -278,19 +261,17 @@ ALSO_UPSTREAM = """  - type: dropdown
       required: true
 """
 AGENTS_FIRST = '\n\n- **Install the git hooks first.**'
-AGENTS_QUICK = "- **The fork's quick checks.** Before a change to `fork/l10n`, `fork/rewrite.py` or `patches/` goes into a PR, run `fork/precheck.sh` (Linux, seconds). A string nothing uses, a semicolon or a word left in English fails the macOS jobs much later otherwise. The friends and rooms library is Burrow (Lumysia/burrow), which `fork/burrow.sh` fetches into `burrow/` at the tag `fork/fork.json` pins and builds: change it there, then move the pin.\n"
+AGENTS_QUICK = "- **The fork's quick checks.** Before a change to `fork/l10n`, `fork/rewrite.py` or `patches/` goes into a PR, run `fork/precheck.sh` (Linux, seconds). A string nothing uses, a semicolon or a word left in English fails the macOS jobs much later otherwise. The friends and rooms library is Burrow (Lumysia/burrow), which `fork/burrow.sh` fetches into `burrow/` at the tag `fork/fork.json` pins and builds: change it there, then move the pin.\n" + "- **No comments in the fork's code** (`fork/`, `nextendo/`, `frontend/Sources/NXOnline`, the iPhone shell's `Nextendo*` files, `fork-sync.yml` and `fork-checks.yml`). Names and structure explain it. Keep one only when the code cannot be understood without it, or a file header must carry it (licence, tool directive, shebang). Never add a comment that restates a line, narrates a change or describes the setup. What a reader needs beyond the code goes in `fork/README.md` or `fork/p2p.md`. Upstream's files keep their own style.\n"
 AGENTS_FORK = ('- **This repository is a fork.** It is {repo}, NX2Apple ({upstream}) with online play. Read [fork/README.md](fork/README.md) '
                'first. A change to a line of a file upstream owns is a rule in `fork/rewrite.py`, never a hand edit. The `Fork sync` workflow '
                'merges upstream every day and pushes `main` itself: "never push main" below is for people and agents, not for it.\n')
 
 
 def load(root=ROOT):
-    """fork/fork.json as the tree has it now."""
     return json.loads((root / 'fork/fork.json').read_text(encoding='utf-8'))
 
 
 def rules(fork):
-    """Every rule, for the fork described by `fork` (load())."""
     upstream, repo, app, bundle, key = fork['upstream'], fork['repository'], fork['app_name'], fork['bundle_id'], fork['public_key']
     github, ours = f'https://github.com/{upstream}', f'https://github.com/{repo}'
     shell_id, shell_root = f'{bundle}.shell', f'/Library/Application Support/{bundle}/shell'
@@ -318,8 +299,6 @@ def rules(fork):
         r('.github/workflows/build-mac-app.yml', '"Release candidate $RC of NX2Apple $VERSION.', f'"Release candidate $RC of {app} $VERSION.'),
         r('.github/workflows/build-mac-app.yml', 'notes="NX2Apple $GITHUB_REF_NAME"', f'notes="{app} $GITHUB_REF_NAME"'),
         r('frontend-ios/Sources/ShellDemo/HostDemo.swift', f'"{github}/releases"', f'"{ours}/releases"'),
-        # the Windows launcher (frontend-qt, build-qt.yml): ours by name and update source, and the iPhone app it packs is the fork's
-        # shell, whose p2p library (Frameworks/BurrowFFI.framework) the template and the export keep
         r('frontend-qt/nspb_qt/app_update.py', f"'https://api.github.com/repos/{upstream}/releases/latest'", f"'https://api.github.com/repos/{repo}/releases/latest'"),
         r('frontend-qt/nspb_qt/app_update.py', f"'{github}/releases/latest'", f"'{ours}/releases'"),
         r('frontend-qt/nspb_qt/model.py', f"REPO_URL = '{github}.git'", f"REPO_URL = '{ours}.git'"),
@@ -348,14 +327,12 @@ def rules(fork):
         r('.github/workflows/build-qt.yml', "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n",
           "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n"
           "          test -f \"$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/BurrowFFI.framework/BurrowFFI\"\n"),
-        # a release candidate is a draft until fork-sync.yml has seen everything green, as build-mac-app.yml's
         r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --prerelease --latest=false --verify-tag \\\n'
           '                --title "NX2Apple $ver release candidate $rc" \\\n                --notes "Release candidate $rc of NX2Apple $ver."\n',
           '              gh release create "$TAG" --draft --prerelease --latest=false --verify-tag \\\n'
           f'                --title "{app} $ver release candidate $rc" \\\n                --notes "Release candidate $rc of {app} $ver."\n'),
         r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --verify-tag --title "$TAG" --notes "NX2Apple $TAG"\n',
           f'              gh release create "$TAG" --verify-tag --title "$TAG" --notes "{app} $TAG"\n'),
-        # the fork's own iPhone and iPad app (UPSTREAM_SHELL_ID above), on both launchers
         r('frontend/Sources/NXCore/ShellLibrary.swift', f'defaultBundleID = "{UPSTREAM_SHELL_ID}"', f'defaultBundleID = "{shell_id}"'),
         r('frontend/Sources/NXCore/ShellRootMigration.swift', f'home + "{UPSTREAM_SHELL_ROOT}"', f'home + "{shell_root}"'),
         r('frontend/Sources/NXCore/ShellLibrary.swift',
@@ -382,7 +359,6 @@ def rules(fork):
         r('frontend-qt/tests/test_swift_parity.py', "        shell_dir = state_dir / 'shell'\n", "        shell_dir = state_dir / 'shell-online'\n"),
         *[r(path, UPSTREAM_SHELL_ID, shell_id, every=True) for path in TESTS_NAMING_THE_SHELL],
         *[r(path, UPSTREAM_SHELL_ROOT, shell_root, every=True) for path in TESTS_NAMING_THE_SHELL_ROOT],
-        # the app's own name where the launchers show it (upstream's texts in frontend/l10n: our_name)
         r('frontend/Sources/NXLauncher/LauncherWordmark.swift', 'static let text = "NX2Apple"', f'static let text = "{app}"'),
         r('frontend/Sources/NXLauncher/AppCard.swift', 'CardRow("NX2Apple", detail:', f'CardRow("{app}", detail:'),
         r('frontend/Sources/NXLauncher/LauncherBrandMark.swift', '.accessibilityLabel("NX2Apple")', f'.accessibilityLabel("{app}")'),
@@ -390,7 +366,6 @@ def rules(fork):
         r('frontend-ios/Shell/build_shell.sh', 'DM_SHELL_NAME=${DM_SHELL_NAME:-NX2Apple}', f'DM_SHELL_NAME=${{DM_SHELL_NAME:-{app}}}'),
         r('tools/build_shell_template.py', "DM_SHELL_NAME='NX2Apple'", f"DM_SHELL_NAME='{app}'"),
         r('frontend-qt/nspb_qt/win/shell_export.py', "info.setdefault('CFBundleDisplayName', 'NX2Apple')", f"info.setdefault('CFBundleDisplayName', '{app}')"),
-        # the iPhone shell's check needs swift as the launcher's does: without it (Linux), CI runs it
         r('tools/githooks.py', "if c.cwd == 'frontend' and not shutil.which('swift'):", "if c.cwd in ('frontend', 'frontend-ios') and not shutil.which('swift'):"),
         r('tools/try-pr', f'REPO=${{NX2APPLE_REPO:-{upstream}}}', f'REPO=${{NX2APPLE_REPO:-{repo}}}'),
         r('tools/try-pr', 'app="$dir/NX2Apple.app"', f'app="$dir/{app}.app"'),
@@ -402,17 +377,14 @@ def rules(fork):
         r('tools/release_manifest.py', f"GITHUB_REPO = '{upstream}'", f"GITHUB_REPO = '{repo}'"),
         r('tools/release_notes.py', f"DEFAULT_REPO = '{upstream}'", f"DEFAULT_REPO = '{repo}'"),
         r('.github/ISSUE_TEMPLATE/config.yml', f'url: {github}#readme', f'url: {ours}#readme'),
-        # the issue forms: questions go where they are answered, a launcher problem plain NX2Apple has too goes upstream
         r('.github/ISSUE_TEMPLATE/config.yml', QUESTIONS.format(github=github), FORK_QUESTIONS.format(github=github)),
         *[r(f'.github/ISSUE_TEMPLATE/{form}', f'  - type: dropdown\n    id: {first}\n', ALSO_UPSTREAM.format(github=github) + f'  - type: dropdown\n    id: {first}\n')
           for form, first in (('launcher.yml', 'kind'), ('build_problem.yml', 'step'))],
         *[r(path, github, ours, every=True) for path in TESTS_NAMING_THE_REPOSITORY],
         r('AGENTS.md', AGENTS_FIRST, '\n\n' + AGENTS_FORK.format(repo=repo, upstream=upstream) + AGENTS_FIRST.lstrip('\n')),
         r('AGENTS.md', '- **Language and text.** Everything is in English', AGENTS_QUICK + '- **Language and text.** Everything is in English'),
-        r('.gitignore', '/engine/\n', '/engine/\n/burrow/\n'),   # Burrow, fetched by fork/burrow.sh
-        # online play: NextendoKit in both apps, the Mac launcher's card and Play, the iPhone shell's sections and launch
+        r('.gitignore', '/engine/\n', '/engine/\n/burrow/\n'),
         r('frontend/Package.swift', '    platforms: [.macOS(.v13)],\n', '    platforms: [.macOS(.v13)],\n    dependencies: [.package(path: "../nextendo")],\n'),
-        # the fork's views are the target NXOnline (frontend/Sources/NXOnline), between NXLauncher and NX2Apple
         r('frontend/Package.swift', '        .executableTarget(name: "NX2Apple", dependencies: ["NXLauncher", "NXModel", "NXCore"],',
           '        .target(name: "NXOnline", dependencies: ["NXLauncher", "NXModel", "NXCore", .product(name: "NextendoKit", package: "nextendo")], path: "Sources/NXOnline"),\n'
           '        .executableTarget(name: "NX2Apple", dependencies: ["NXLauncher", "NXModel", "NXCore", "NXOnline"],'),
@@ -427,12 +399,10 @@ def rules(fork):
         r('frontend/ARCHITECTURE.md', '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n',
           '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n'
           '| `NXOnline` | NX2Apple Online\'s views: online play and friends (fork/README.md) | `NXLauncher`, `NXModel`, `NXCore`, NextendoKit, SwiftUI, AppKit |\n'),
-        # the shell's log lists the game's environment: a token's value never goes there
         r('frontend-ios/Shell/App/ShellMain.m', '        fprintf(stderr, "boot: %s=%s\\n", keys[i], values[i]);',
           '        size_t key_len = strlen(keys[i]);   // NX2Apple Online: a token is a secret, the log says only that it is set\n'
           '        int secret = key_len >= 6 && !strcmp(keys[i] + key_len - 6, "_TOKEN");\n'
           '        fprintf(stderr, "boot: %s=%s\\n", keys[i], secret ? "(set)" : values[i]);'),
-        # the console mode's Play (a controller on the Mac) starts games the same way as the desktop's
         r('frontend/Sources/NX2Apple/LiveConsoleDriver.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
         r('frontend/Sources/NX2Apple/LiveConsoleDriver.swift',
           '                        self.openGame(latest, environment: environment.merging(choice) { $1 }, gameID: gameID, generation: generation)\n',
@@ -480,13 +450,10 @@ def rules(fork):
           '        var game = baseGame\n        game.environment.merge(await NextendoSession.shared.launchEnvironment(titleID: game.titleID)) { $1 }\n'
           '        NextendoPresenceFeed.shared.playing(game.titleID) { [config, titleID = game.titleID] in config.activeRunningGameID() == titleID }\n'
           '        // Remembered when Play is triggered'),
-        # the sync's own push to main was tested on its branch before it landed: no second round of macOS jobs (its tags still build)
         r('.github/workflows/tests.yml', '    name: Stack (is this the tip?)\n', '    name: Stack (is this the tip?)\n' + SYNC_PUSH_SKIP),
         r('.github/workflows/build-mac-app.yml', '    name: Stack (tip, packaging)\n', '    name: Stack (tip, packaging)\n' + SYNC_PUSH_SKIP),
-        # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
         r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|fork/fork\.json|\.github/workflows/tests"),
         r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|fork/fork\\.json|"),
-        # a release candidate is a draft until fork-sync.yml has seen its tests and its build green, then it publishes it
         r('.github/workflows/build-mac-app.yml', 'gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"',
           'gh release create "$GITHUB_REF_NAME" --draft --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"'),
         r('frontend-ios/Sources/ShellHost/ShellHostModel.swift', '        scheduleJoinAndClaim(isStartup: true)\n',
@@ -495,7 +462,6 @@ def rules(fork):
           '            guard let url = URL(string: "nx2apple://launch/\\(titleID)") else { return }\n'
           '            _ = self?.handleDeepLink(url)\n'
           '        }\n'),
-        # rooms: the game's Play together button beside Play, and the fork's links open the app (fork/p2p.md)
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', '                    heroPrimary(game)\n                    heroEngineMenu(game)\n',
           '                    heroPrimary(game)\n                    heroEngineMenu(game)\n                    heroPlayTogether(game)\n'),
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'HStack(spacing: 12) { heroPrimary(game); heroEngineMenu(game); heroManage(game) }',
@@ -537,14 +503,11 @@ def rules(fork):
           f'#expect(hostText("{app}") == "{app}")', every=True),
         r('frontend-ios/Tests/ShellUITests/ShellStringsTests.swift', '        "NX2Apple": ["de", "sv", "fr", "it", "ja"],',
           f'        "{app}": ["de", "sv", "fr", "it", "ja"],'),
-        # the night icon: the Icon Composer file and the PNGs made from it, whole files of the fork's (fork/icon)
         *[Copy(f'{app}/{part}', f'fork/icon/{part}') for app in ('frontend', 'frontend-ios')
           for part in ('AppIcon.icon/icon.json', 'AppIcon.icon/Assets/glow-soft.svg')],
         Copy('frontend-ios/AppIcon.png', 'fork/icon/AppIcon.png'),
         SeriesTail(fork['patches']),
-        # the READMEs are the fork's own, one per language the app speaks (fork/readme): upstream's edits to its own do not reach them
         *[Copy(f.name, f'fork/readme/{f.name}') for f in sorted((ROOT / 'fork/readme').glob('README*.md'))],
-        # one short CONTRIBUTING.md of the fork's, in English, instead of upstream's process and its translations
         Copy('CONTRIBUTING.md', 'fork/CONTRIBUTING.md'),
         Gone('CONTRIBUTING.it.md'), Gone('CONTRIBUTING.zh-CN.md'),
     ]
@@ -555,7 +518,6 @@ def paths(rules):
 
 
 def run(rules, only=None, write=True):
-    """Apply the rules (to `only`'s files when given). Returns (changed paths, stale messages)."""
     changed, stale = [], []
     for path in paths(rules):
         if only is not None and path not in only:
@@ -572,7 +534,6 @@ def run(rules, only=None, write=True):
             stale.append(f'{path}: the file is gone')
             continue
         if copies:
-            # a whole file of the fork's: upstream may not have it, or may have deleted it
             had = f.read_bytes() if f.is_file() else None
             data = copies[-1].apply_bytes(had)
             if data != had:

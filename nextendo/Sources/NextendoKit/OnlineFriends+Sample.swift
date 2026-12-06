@@ -1,8 +1,6 @@
 import Foundation
 
 extension OnlineFriends {
-    /// Fixture players for the design gallery and the captures: friends of the fork's own network playing, online and offline, a
-    /// friend from Nextendo, a request each way, a block and two games played. It never asks anyone.
     public static func sample() -> OnlineFriends {
         let kart = OnlinePresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour",
                                   room: "nx2a-online://room/0400C3F00006E000/K7P4-QX2M-9TDA")
@@ -29,7 +27,6 @@ extension OnlineFriends {
 }
 
 extension P2PFriends {
-    /// A player with no room (`hosting` nil), or in a room of Mario Kart World with two others, for the captures. It never asks anyone.
     public static func sample(hosting: Bool?) -> P2PFriends {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("p2p-sample-\(UUID().uuidString)")
         let friends = P2PFriends(folder: folder, defaults: UserDefaults(suiteName: "p2p-sample-\(UUID().uuidString)") ?? .standard)

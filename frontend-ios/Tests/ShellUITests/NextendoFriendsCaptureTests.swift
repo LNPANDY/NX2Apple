@@ -5,8 +5,6 @@ import UIKit
 import XCTest
 @testable import ShellUI
 
-/// The friends screen on fixture players at an iPhone's size and at a form sheet's on an iPad, drawn on the Simulator in its language.
-/// `TEST_RUNNER_NX_ONLINE_CAPTURE_DIR=<dir> xcodebuild test -scheme ShellUI-Package …` writes the PNGs (fork-checks.yml does).
 @MainActor final class NextendoFriendsCaptureTests: XCTestCase {
     func testTheFriendsScreenDrawsOnAPhoneAndATablet() throws {
         let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
@@ -19,8 +17,6 @@ import XCTest
             window.isHidden = false
             RunLoop.main.run(until: Date().addingTimeInterval(1.5))
             host.view.layoutIfNeeded()
-            // A test bundle has no window scene, so the window is never on screen and drawHierarchy draws white.
-            // Rendering the layer tree draws what the views laid out.
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in
                 window.layer.render(in: context.cgContext)
             }
@@ -58,7 +54,6 @@ import XCTest
         }
     }
 
-    /// The game page's Play together section as it sits in the game's settings.
     private struct NextendoGameSectionPreview: View {
         let p2p: P2PFriends
         var body: some View {
@@ -70,7 +65,6 @@ import XCTest
         }
     }
 
-    /// How many distinct colours a coarse grid of the image holds: a blank capture has one.
     private static func colors(in image: UIImage) -> Int {
         guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
         var seen = Set<UInt32>()

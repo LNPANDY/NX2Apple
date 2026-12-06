@@ -1,11 +1,7 @@
-# The fork's own checks on every pull request and on the daily sync's merge: the rules in fork/rewrite.py are applied, the fork's tools,
-# NextendoKit passes its tests (Burrow, the library under it, tests itself in Lumysia/burrow), and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
-# the shell package on the Mac only).
 name: Fork checks
 
 on:
   pull_request:
-    # closed: a merged or closed pull request's run in progress is cancelled by the next one in its group, which does nothing
     types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
     inputs:
@@ -22,8 +18,6 @@ permissions:
   contents: read
 
 jobs:
-  # A merged or closed pull request's other runs (tests.yml, build-mac-app.yml) keep going after it: their concurrency only cancels
-  # within the pull request. They hold the few macOS runners the sync's merge and its release candidate wait for, so they stop here.
   closed:
     name: Stop the runs of a closed pull request
     if: github.event.action == 'closed'
@@ -45,7 +39,6 @@ jobs:
             gh run cancel "$id" || true
           done
 
-  # The macOS jobs run on the tip of a stack only, as tests.yml's (CONTRIBUTING.md, "CI on stacks"). A skipped job counts as passed.
   stack:
     name: Stack (is this the tip?)
     if: github.event.action != 'closed'
@@ -150,9 +143,6 @@ jobs:
           xcrun simctl list devices available
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
           echo "id=$id" >> "$GITHUB_OUTPUT"
-      # Upstream runs the shell package with swift test on the Mac and keeps its Simulator tests local; on a hosted
-      # Simulator their host tests can hang the runner. This job runs the views (ShellUITests, which hold the online
-      # screens) and only builds the demo app with its tests.
       - name: ShellUI on the Simulator
         working-directory: frontend-ios
         env:

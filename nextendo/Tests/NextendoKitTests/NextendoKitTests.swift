@@ -32,7 +32,6 @@ final class MemoryStore: NextendoTokenStore, @unchecked Sendable {
 }
 
 extension NextendoConfig {
-    /// Nextendo Network with a client ID, as online-server.json would name one: tests do not depend on the built-in one.
     static var testing: NextendoConfig {
         var config = standard
         config.server.clientID = "nxc_test"

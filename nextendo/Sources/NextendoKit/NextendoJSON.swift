@@ -1,7 +1,5 @@
 import Foundation
 
-/// A JSON object of Nextendo's answers, read leniently: a number may come as a string and a string as a number, and a missing or
-/// mistyped field reads as nil.
 struct NextendoJSON {
     let fields: [String: Any]
 
@@ -27,7 +25,6 @@ struct NextendoJSON {
 
     func bool(_ key: String) -> Bool? { (fields[key] as? NSNumber)?.boolValue }
 
-    /// A date given as seconds or milliseconds since 1970, or in ISO 8601.
     func date(_ key: String) -> Date? {
         switch fields[key] {
         case let n as NSNumber:

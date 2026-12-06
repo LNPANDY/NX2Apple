@@ -5,7 +5,6 @@ import NXLauncher
 import NXModel
 import NextendoKit
 
-/// A game of the library, as the online card lists it.
 package struct OnlineGame: Equatable {
     package var titleID: String
     package var name: String
@@ -16,8 +15,6 @@ package struct OnlineGame: Equatable {
     }
 }
 
-/// Settings > Library > Online play: the friends, the Nextendo account and the games that play online on its server. Another server, or a client
-/// ID of a player's own, is online-server.json's (NextendoServer).
 package struct NextendoCard: View {
     @ObservedObject private var session: NextendoSession
     @ObservedObject private var friends: OnlineFriends
@@ -26,7 +23,6 @@ package struct NextendoCard: View {
     @State private var showsFriends = false
     private let games: [OnlineGame]
 
-    /// `games`: the library's, one row per title ID, by name.
     package init(games: [OnlineGame], session: NextendoSession = .shared, friends: OnlineFriends = .shared) {
         self.session = session
         self.friends = friends
@@ -95,8 +91,6 @@ package struct NextendoCard: View {
     }
 }
 
-/// Play: a game with online play on starts once its Nextendo session is ready (NextendoSession.launchEnvironment). Once the game
-/// runs, the player's friends may see it (NextendoPresenceFeed).
 @MainActor
 package enum NextendoLaunch {
     package static func start(_ titleID: String, _ go: @escaping ([String: String]) -> Void) {
@@ -121,7 +115,6 @@ package enum NextendoLaunch {
         NextendoPresenceFeed.shared.playing(titleID) { running(titleID) }
     }
 
-    /// A build of the game runs on this Mac: one of the running apps has it as DMTitleID in its Info.plist.
     static func running(_ titleID: String) -> Bool {
         NSWorkspace.shared.runningApplications.contains { app in
             guard let info = app.bundleURL.flatMap({ NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist")) }) else { return false }
@@ -131,7 +124,6 @@ package enum NextendoLaunch {
 }
 
 extension Localizer {
-    /// What a notice of `server`'s session says, in the launcher's language.
     func nextendo(_ notice: NextendoNotice, server: String) -> String {
         switch notice {
         case .noClientID: return String(format: t("nextendo.error.noClientID"), server)

@@ -5,9 +5,6 @@ import NXLauncher
 import NXModel
 import NextendoKit
 
-/// The game's Play together button beside Play: open a room and play in one click (the link is copied for the friends), or paste a
-/// friend's link and play. A friend's open room also shows on their row in the friends list, and a room link opens the app and
-/// joins (OnlineLinks). The button is the launcher's own, made by `label` with the action that opens the panel.
 package struct PlayTogether<Label: View>: View {
     @ObservedObject private var p2p: P2PFriends
     @State private var open = false
@@ -112,7 +109,6 @@ package struct PlayTogetherPanel: View {
         }
     }
 
-    /// Who is in the room, as the friends list shows players: the host marked, and a player whose link dropped as reconnecting.
     private func members(_ room: OnlineRoom) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             if room.members.isEmpty {
@@ -166,13 +162,11 @@ package struct PlayTogetherPanel: View {
     }
 }
 
-/// The fork's links the Mac app is asked to open (its Info.plist claims nx2a-online://).
 package enum OnlineLinkHandler {
     @MainActor package static func open(_ urls: [URL]) {
         for url in urls { OnlineLinks.open(url) }
     }
 
-    /// How a room joined from a link or a friend's row starts its game: the launcher's Play.
     @MainActor package static func play(_ start: @escaping (String) -> Void) {
         OnlineLinks.play = start
     }

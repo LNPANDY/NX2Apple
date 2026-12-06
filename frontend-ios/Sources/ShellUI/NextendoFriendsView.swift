@@ -1,8 +1,6 @@
 import NextendoKit
 import SwiftUI
 
-/// Settings > Friends: the player's profile and friend code, adding a friend, the requests, the friends with what they play, the
-/// player's own recent games and the blocked players. Friends of the fork's own network, and of a Nextendo server while signed in (OnlineFriends).
 struct OnlineFriendsView: View {
     @ObservedObject var friends: OnlineFriends
     @ObservedObject var presence: NextendoPresenceFeed
@@ -112,7 +110,6 @@ struct OnlineFriendsView: View {
         }
     }
 
-    /// The name friends on the fork's network see. The first time it is a made-up one, kept with one tap.
     private var nameRow: some View {
         let p2p = friends.p2p
         let draft = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -221,7 +218,6 @@ struct OnlineFriendsView: View {
     }
 }
 
-/// A friend's page: what they play, their play history and what can be done with them.
 struct NextendoFriendDetail: View {
     let friend: OnlinePlayer
     @ObservedObject var friends: OnlineFriends
@@ -268,11 +264,9 @@ struct NextendoFriendDetail: View {
     }
 }
 
-/// One player in a list: picture with presence, name and a line under it, and the row's buttons.
 struct FriendLine<Trailing: View>: View {
     let player: OnlinePlayer
     let detail: String
-    /// The detail is a friend code: it stays whole, and the name gives way.
     let code: Bool
     let friends: OnlineFriends
     let trailing: Trailing
@@ -302,12 +296,10 @@ struct FriendLine<Trailing: View>: View {
     }
 }
 
-/// A player's picture from Nextendo on their profile colour, with their initial until it loads and a dot when they are online.
 struct FriendPicture: View {
     let player: OnlinePlayer?
     let friends: OnlineFriends
     let size: CGFloat
-    /// The dot, the player's presence unless given.
     var status: OnlinePresence.Status?
 
     var body: some View {
@@ -331,7 +323,6 @@ struct FriendPicture: View {
     }
 }
 
-/// A game of a play history: its name, how long it was played and when last.
 struct PlayedLine: View {
     let game: PlayedGame
 
@@ -352,7 +343,6 @@ struct PlayedLine: View {
 }
 
 extension OnlinePresence {
-    /// What the player is doing, in a row's line.
     var text: String {
         switch status {
         case .offline: return ShellStrings.text("Offline")
@@ -366,7 +356,6 @@ extension OnlinePresence {
 }
 
 extension Color {
-    /// A profile colour as Nextendo gives it, #RRGGBB.
     init?(profileHex hex: String?) {
         guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
         self.init(red: Double(value >> 16 & 0xff) / 255, green: Double(value >> 8 & 0xff) / 255, blue: Double(value & 0xff) / 255)
@@ -374,6 +363,5 @@ extension Color {
 }
 
 extension NextendoPresenceFeed.Visibility {
-    /// The dot the player's own picture shows for the choice: none when they appear offline.
     var status: OnlinePresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
 }

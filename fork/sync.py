@@ -36,7 +36,6 @@ def fork():
 
 
 def out(**kv):
-    """Print key=value lines, and add them to the step's outputs (a value of several lines as a heredoc)."""
     lines = ''.join(f'{k}<<EOF\n{v}\nEOF\n' if '\n' in str(v) else f'{k}={v}\n' for k, v in kv.items())
     sys.stdout.write(lines)
     target = os.environ.get('GITHUB_OUTPUT')
@@ -46,7 +45,6 @@ def out(**kv):
 
 
 def unmerged():
-    """The conflicted files, each with the stages the index has of it (1 base, 2 ours, 3 theirs)."""
     stages = {}
     for line in git('ls-files', '--unmerged', '-z').stdout.split('\0'):
         if line:
@@ -56,8 +54,6 @@ def unmerged():
 
 
 def resolve_conflicts(rules):
-    """Take upstream's side of every conflicted file the rules cover, for the rules to be applied again. Returns
-    (taken, left, gone): the files taken, the conflicts no rule covers, and the covered files upstream deleted."""
     covered = set(rewrite.paths(rules))
     owned = {rule.path for rule in rules if isinstance(rule, rewrite.Copy)}
     dropped = {rule.path for rule in rules if isinstance(rule, rewrite.Gone)}
@@ -69,7 +65,6 @@ def resolve_conflicts(rules):
             git('rm', '-q', '--force', '--', path)
             taken.append(path)
         elif path in owned:
-            # a whole file of the fork's: whatever upstream did to its own, the rule writes the fork's again
             (ROOT / path).write_bytes(next(r for r in rules if r.path == path and isinstance(r, rewrite.Copy)).apply_bytes(None))
             git('add', '--', path)
             taken.append(path)
@@ -82,7 +77,6 @@ def resolve_conflicts(rules):
 
 
 def reset_revision(before_version):
-    """A new upstream version starts the fork's revision again at 1."""
     data = fork()
     if rewrite.upstream_version() != before_version and data['revision'] != 1:
         data['revision'] = 1
@@ -138,9 +132,6 @@ def version_tuple(v):
 
 
 def release_plan(latest, base, revision, finals, skipped=()):
-    """What to release, from NX2Apple's latest release tag, main's upstream version, the fork's revision and the fork's final
-    release tags. The fork's build of an NX2Apple release goes out once, when main is at that version. When NX2Apple released a
-    version main has already moved past (it bumped the version the same day), the plan says `missed`: that one needs a hand."""
     m = FINAL.match(latest)
     if not m:
         return {'release': 'none', 'reason': 'upstream has no final release'}

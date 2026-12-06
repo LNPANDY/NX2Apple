@@ -1,19 +1,14 @@
 import Foundation
 
-/// What a player is doing, as their friends see it.
 public struct OnlinePresence: Equatable, Sendable {
     public enum Status: Int, Sendable {
         case offline = 0, online = 1, playing = 2
     }
 
     public var status: Status
-    /// The game's 16-digit title ID, empty when none.
     public var titleID: String
-    /// The game's name as Nextendo knows it, empty when it does not.
     public var game: String
-    /// The game's own line under its name (a mode, a course), empty for none.
     public var detail: String
-    /// The link of the room the player hosts for the game, to join it from their row. Friends on the fork's network only.
     public var room: String?
 
     public init(status: Status, titleID: String = "", game: String = "", detail: String = "", room: String? = nil) {
@@ -34,7 +29,6 @@ public struct OnlinePresence: Equatable, Sendable {
     }
 }
 
-/// Who a player is: an account on a Nextendo server, or a key of the fork's own network.
 public enum PlayerKey: Hashable, Sendable {
     case nextendo(Int)
     case p2p(String)
@@ -47,7 +41,6 @@ public enum PlayerKey: Hashable, Sendable {
         if case .p2p(let id) = self { id } else { nil }
     }
 
-    /// A name for the player in identifiers: controller targets, accessibility.
     public var tag: String {
         switch self {
         case .nextendo(let pid): "n\(pid)"
@@ -56,14 +49,11 @@ public enum PlayerKey: Hashable, Sendable {
     }
 }
 
-/// A player: the one using the app, a friend, someone who asked or was asked to be one, or a blocked player.
 public struct OnlinePlayer: Identifiable, Equatable, Sendable {
     public var key: PlayerKey
     public var username: String
-    /// The display name, empty when the player has not set one.
     public var name: String
     public var friendCode: String
-    /// The profile's colour (#RRGGBB), behind the avatar.
     public var color: String?
     public var presence: OnlinePresence
     public var favorite: Bool
@@ -93,7 +83,6 @@ public struct OnlinePlayer: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The friends, the requests the player has received and the ones they have sent.
 public struct FriendList: Equatable, Sendable {
     public var friends: [OnlinePlayer]
     public var requests: [OnlinePlayer]
@@ -105,7 +94,6 @@ public struct FriendList: Equatable, Sendable {
         self.sent = sent
     }
 
-    /// Favourites first, then who is playing, who is online and who is not, each by name.
     public var sortedFriends: [OnlinePlayer] {
         friends.sorted {
             if $0.favorite != $1.favorite { return $0.favorite }
@@ -115,7 +103,6 @@ public struct FriendList: Equatable, Sendable {
     }
 }
 
-/// A game in a play history.
 public struct PlayedGame: Identifiable, Equatable, Sendable {
     public var titleID: String
     public var name: String

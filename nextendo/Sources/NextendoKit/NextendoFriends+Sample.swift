@@ -1,8 +1,6 @@
 import Foundation
 
 extension NextendoFriends {
-    /// Fixture players for the design gallery and the captures: a profile, friends playing, online and offline, a request each
-    /// way, a block and two games played. It never asks Nextendo.
     public static func sample() -> NextendoFriends {
         let kart = OnlinePresence(status: .playing, titleID: "0400C3F00006E000", game: "Mario Kart World", detail: "Knockout Tour")
         let day: TimeInterval = 86_400

@@ -1,17 +1,8 @@
-# Daily: follow LNPANDY/NX2Apple. Merges its main (fork/sync.py, the rules in fork/rewrite.py settle conflicts in the files the fork
-# rewrites), checks the patch queue with the fork's patches, runs tests.yml on the merge and lands it on main. It then publishes main's
-# engine to engine-experimental and, when NX2Apple has published a final release this fork has not followed yet, releases the fork's
-# build of it (a release candidate, then the final release on the same commit). A release candidate is tagged on the merge that is
-# tested, as soon as its tests start: build-mac-app.yml builds it next to them as a draft, and it is published only when both are green
-# (a red run deletes the draft and the tag). What lands on main meanwhile never rides into a release untested. Anything that stops it
-# opens or updates one issue.
-# Runs on other branches merge and check without landing anything (the way to try a change to this workflow). Pushes use the sync
-# App's token (fork/README.md), everything else the workflow's own.
 name: Fork sync
 
 on:
   schedule:
-    - cron: '40 23 * * *'   # after NX2Apple's own nightly engine sync at 21:30 UTC
+    - cron: '40 23 * * *'
   workflow_dispatch:
     inputs:
       release:
@@ -49,8 +40,6 @@ jobs:
     steps:
       - name: Sync token
         id: app
-        # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
-        # often do), and it starts the workflows a push starts, as a person's push would.
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.NX2A_SYNC_APP_ID }}
@@ -66,8 +55,6 @@ jobs:
         run: |
           git config user.name "$(jq -r .commit_identity.name fork/fork.json)"
           git config user.email "$(jq -r .commit_identity.email fork/fork.json)"
-          # The git hooks are for people's clones: this job's checks are tests.yml and fork-checks.yml on the merge, and the
-          # pre-push hook would run them again here without their toolchains (tools/engine.py installs it when unset).
           git config core.hooksPath /dev/null
           git remote add upstream "https://github.com/$(jq -r .upstream fork/fork.json).git"
           git fetch --no-tags upstream main
@@ -103,7 +90,6 @@ jobs:
           { echo "kind=$kind"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
           echo "$kind release of $version"
 
-      # A release is tested on exactly its tree, also when there is nothing to merge: these runs are the only tests it gets.
       - name: tests.yml and fork-checks.yml on the merge
         id: tests
         if: steps.merge.outputs.changed == 'yes' || steps.plan.outputs.kind == 'rc' || steps.plan.outputs.kind == 'final'
@@ -114,13 +100,12 @@ jobs:
         run: |
           sha=$(git rev-parse HEAD)
           branch="fork-sync/${UPSTREAM:0:12}"
-          [ -n "$UPSTREAM" ] || branch="fork-sync/release-${sha:0:12}"   # nothing merged: main as it is, for the release
+          [ -n "$UPSTREAM" ] || branch="fork-sync/release-${sha:0:12}"
           git push -f origin "HEAD:refs/heads/$branch"
           { echo "branch=$branch"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
           gh workflow run tests.yml --ref "$branch"
-          gh workflow run fork-checks.yml --ref "$branch" -f captures=false   # the captures are for reviewing views, not for a sync
+          gh workflow run fork-checks.yml --ref "$branch" -f captures=false
           if [ "$KIND" = rc ]; then
-            # the candidate of this very merge builds while it is tested: a draft until the release job sees both green
             tag=$(python3 fork/sync.py next-rc "$VERSION")
             git tag "$tag" "$sha"
             git push origin "refs/tags/$tag"
@@ -146,7 +131,6 @@ jobs:
           BRANCH: ${{ steps.tests.outputs.branch }}
         run: |
           if [ "${{ steps.merge.outputs.changed }}" = yes ]; then
-            # main may have taken pull requests while the merge was tested: they are checked on their own, so they join it
             for _ in 1 2 3; do
               git push origin HEAD:main && break
               git fetch --no-tags origin main
@@ -158,7 +142,6 @@ jobs:
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Workflows this fork runs
-        # after the merge too: a workflow upstream adds is on as soon as it lands
         if: github.ref == 'refs/heads/main' && !cancelled()
         run: python3 fork/sync.py workflows
 
@@ -166,7 +149,7 @@ jobs:
     needs: sync
     if: github.ref == 'refs/heads/main' && needs.sync.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 120   # it may wait for a tests.yml run
+    timeout-minutes: 120
     concurrency: engine-experimental
     env:
       ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
@@ -182,9 +165,6 @@ jobs:
       - run: python -m pip install -r tools/requirements-release.txt
       - name: Signing key
         run: python tools/release_manifest.py check-key --pub frontend/engine-signing.pub
-      # The engine is the pin and the patches: a green tests.yml run on any commit with the same ones counts (the merge tested on
-      # the sync branch, main, a pull request). One still running is waited for. With none, nothing is published and nothing fails:
-      # a cancelled run on main is not a broken engine, and the next sync publishes it.
       - name: tests.yml is green on this engine
         id: gate
         env:
@@ -240,8 +220,6 @@ jobs:
     steps:
       - name: Sync token
         id: app
-        # The GitHub App nx2apple-online-sync: a push with it may change workflows (GITHUB_TOKEN's may not, and upstream's merges
-        # often do), and it starts the workflows a push starts, as a person's push would.
         uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.NX2A_SYNC_APP_ID }}
@@ -250,7 +228,6 @@ jobs:
           permission-workflows: write
       - uses: actions/checkout@v7
         with:
-          # the merge that was tested, not what landed: main may have taken pull requests since, which were not tested with it
           ref: ${{ needs.sync.outputs.tested || needs.sync.outputs.head }}
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
@@ -262,7 +239,6 @@ jobs:
           echo "::error::${REPORT#- }"
           exit 1
       - name: Workflows this fork runs
-        # again right before tagging: a tag push starts every active workflow (build-qt.yml attached a Windows zip to rc1)
         if: needs.sync.outputs.kind == 'rc' || needs.sync.outputs.kind == 'final'
         run: python3 fork/sync.py workflows
       - name: Build a tag
@@ -273,11 +249,10 @@ jobs:
           BUILDING: ${{ needs.sync.outputs.tag }}
         run: |
           sha=$(git rev-parse HEAD)
-          watch() {   # the tag's push started build-mac-app.yml and build-qt.yml: a release candidate comes out of them as a draft
+          watch() {
             for workflow in build-mac-app.yml build-qt.yml; do
               id=""
               for attempt in $(seq 60); do
-                # the tag's push starts it, or a dispatch on the tag does (a push has not always started build-qt.yml)
                 id=$(gh run list --workflow "$workflow" --branch "$1" --json databaseId,event --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0].databaseId // empty')
                 [ -n "$id" ] && break
                 [ "$attempt" = 30 ] && gh workflow run "$workflow" --ref "$1" && echo "$workflow did not start on the push of $1: dispatched"
@@ -298,7 +273,7 @@ jobs:
             watch "$1"
           }
           if [ -n "$BUILDING" ]; then
-            watch "$BUILDING"   # tagged on the merge when its tests started, green now
+            watch "$BUILDING"
           else
             rc_here=$(git tag --points-at "$sha" | grep -E "^v${VERSION//./\\.}-rc[1-9][0-9]*$" | head -1 || true)
             if [ "$KIND" = rc ] || [ -z "$rc_here" ]; then
@@ -310,7 +285,6 @@ jobs:
           fi
 
   discard:
-    # a red merge publishes nothing: the candidate tagged when its tests started goes, with its build and its draft
     needs: sync
     if: always() && needs.sync.result != 'success' && needs.sync.outputs.tag != ''
     runs-on: ubuntu-latest
@@ -349,7 +323,6 @@ jobs:
           failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "failure") | .key' | paste -sd, -)
           cancelled=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "cancelled") | .key' | paste -sd, -)
           if [ -z "$failed" ]; then
-            # a cancelled run says nothing about the sync: it neither closes the issue nor opens one
             [ "$REF" = main ] && [ -z "$cancelled" ] && python3 fork/sync.py close-issue "$RUN"
             exit 0
           fi

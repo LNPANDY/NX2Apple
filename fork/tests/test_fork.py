@@ -150,7 +150,6 @@ class Issue(unittest.TestCase):
 
 
 class Merge(unittest.TestCase):
-    """The daily merge on a copy of this checkout: upstream's side is the tree before the fork's first commit."""
 
     def setUp(self):
         added = git(ROOT, 'log', '--diff-filter=A', '--format=%H', '--', 'fork/fork.json').splitlines()

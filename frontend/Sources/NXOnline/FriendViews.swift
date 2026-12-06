@@ -4,7 +4,6 @@ import NXLauncher
 import NXModel
 import NextendoKit
 
-/// A player's picture from Nextendo, on their profile colour with their initial until it loads, and their presence as a dot.
 struct FriendAvatar: View {
     let url: URL?
     let name: String
@@ -34,17 +33,14 @@ struct FriendAvatar: View {
 }
 
 extension NextendoPresenceFeed.Visibility {
-    /// The dot the player's own picture shows for the choice: none when they appear offline.
     var status: OnlinePresence.Status { self == .offline ? .offline : self == .online ? .online : .playing }
 }
 
 extension OnlinePresence.Status {
-    /// Playing in the success colour, online in the info colour.
     var tone: Color { self == .playing ? DS.Color.statusSuccess : DS.Color.statusInfo }
 }
 
 extension Color {
-    /// A profile colour as Nextendo gives it, #RRGGBB.
     init?(profileHex hex: String?) {
         guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
         self.init(red: Double(value >> 16 & 0xff) / 255, green: Double(value >> 8 & 0xff) / 255, blue: Double(value & 0xff) / 255)
@@ -52,7 +48,6 @@ extension Color {
 }
 
 extension Localizer {
-    /// What a player is doing, in a row's secondary line.
     func presence(_ presence: OnlinePresence) -> String {
         switch presence.status {
         case .offline: return t("nextendo.friends.offline")
@@ -64,7 +59,6 @@ extension Localizer {
         }
     }
 
-    /// How long a game was played and when last, in a row's secondary line.
     func played(_ game: PlayedGame) -> String {
         let locale = Locale(identifier: lang.locales.first ?? lang.code)
         var calendar = Calendar.current
@@ -79,14 +73,11 @@ extension Localizer {
     }
 }
 
-/// A player's row in the friends sheet, laid out as a card row: the name and caption on one line each, cut when the row is
-/// short of room, and a friend code (`code`) always whole, as a code read off in two parts is no code.
 struct PlayerRow<Trailing: View>: View {
     let name: String
     let detail: String
     var code = false
     var open: Bool?
-    /// Set for the player's own row: the name is a button that edits it.
     var rename: (() -> Void)?
     @ViewBuilder let trailing: () -> Trailing
 

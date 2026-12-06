@@ -8,7 +8,6 @@ import AppKit
 import UIKit
 #endif
 
-/// PKCE (RFC 7636) for a public client.
 public struct NextendoPKCE: Sendable {
     public let verifier: String
     public let challenge: String
@@ -19,7 +18,7 @@ public struct NextendoPKCE: Sendable {
     }
 
     public static func randomVerifier() -> String {
-        var random = SystemRandomNumberGenerator()   // the system's cryptographically secure generator
+        var random = SystemRandomNumberGenerator()
         return base64url(Data((0..<48).map { _ in UInt8.random(in: .min ... .max, using: &random) }))
     }
 
@@ -28,7 +27,6 @@ public struct NextendoPKCE: Sendable {
     }
 }
 
-/// The callback a loopback redirect brings: `GET /callback?code=…&state=…` (RFC 8252, section 7.3).
 struct LoopbackCallback: Equatable {
     var code: String?
     var state: String?
@@ -49,7 +47,6 @@ struct LoopbackCallback: Equatable {
     }
 }
 
-/// One sign-in: a listener on a free loopback port receives the redirect while the system's web sign-in sheet shows Nextendo's page.
 @MainActor
 final class NextendoSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var listener: NWListener?
@@ -133,7 +130,6 @@ final class NextendoSignIn: NSObject, ASWebAuthenticationPresentationContextProv
                 let body = Data(page.utf8)
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
-                // another request to the port (a second tab, a scanner) is not the answer: the sign-in keeps waiting for it
                 guard let callback, callback.state == self.expectedState else { return }
                 if let code = callback.code {
                     self.finish(.success(code))

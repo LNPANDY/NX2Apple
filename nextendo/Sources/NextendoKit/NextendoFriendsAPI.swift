@@ -1,6 +1,5 @@
 import Foundation
 
-/// What a player can do with another one in the friend list.
 public enum NextendoFriendAction: String, CaseIterable, Sendable {
     case accept, decline, remove, block, unblock
 
@@ -15,9 +14,7 @@ public enum NextendoFriendAction: String, CaseIterable, Sendable {
     }
 }
 
-/// The account routes of the friends features, each with a website access token (NextendoSession.authorized).
 extension NextendoAPI {
-    /// The signed-in player, with their presence.
     public func me(access: String) async throws -> OnlinePlayer {
         let j = try await call(.me, method: "GET", bearer: access)
         guard let account = j.object("account"), var me = OnlinePlayer(account) else { throw NextendoError.badResponse }
@@ -36,7 +33,6 @@ extension NextendoAPI {
         try await call(.blocked, method: "GET", bearer: access).list("blocked").compactMap(OnlinePlayer.init)
     }
 
-    /// Asks the owner of `friendCode` to be friends (NextendoError.http 404: no such code, 400: the player's own, 409: a list is full).
     public func sendRequest(friendCode: String, access: String) async throws {
         _ = try await call(.friends, json: ["friend_code": friendCode], bearer: access)
     }
@@ -49,7 +45,6 @@ extension NextendoAPI {
         _ = try await call(.favorite, json: ["pid": pid, "favorite": favorite], bearer: access)
     }
 
-    /// The play history of a friend, or the player's own when `pid` is nil.
     public func history(of pid: Int?, access: String) async throws -> [PlayedGame] {
         let j = if let pid {
             try await call(.friendHistory, method: "GET", query: [URLQueryItem(name: "pid", value: String(pid))], bearer: access)
@@ -59,13 +54,11 @@ extension NextendoAPI {
         return j.list("history").compactMap(PlayedGame.init)
     }
 
-    /// Shows the player's friends what they are doing (presence scope). Nextendo forgets it after 90 seconds.
     public func publish(_ presence: OnlinePresence, access: String) async throws {
         _ = try await call(.presence, json: ["status": presence.status.rawValue, "app_id": presence.titleID,
                                              "app_detail": String(presence.detail.prefix(64)), "platform": "emulator"], bearer: access)
     }
 
-    /// A player's picture. It needs no token.
     public func avatarURL(pid: Int) -> URL {
         var address = URLComponents(url: url(.avatar), resolvingAgainstBaseURL: false)!
         address.queryItems = [URLQueryItem(name: "pid", value: String(pid))]

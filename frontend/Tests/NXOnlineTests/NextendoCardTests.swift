@@ -5,7 +5,6 @@ import XCTest
 import NextendoKit
 
 @MainActor final class NextendoCardTests: XCTestCase {
-    /// Every notice is a sentence of the language files in every language, with its value in it.
     func testEveryNoticeHasItsText() {
         let notices: [NextendoNotice] = [.noClientID, .signedOut, .cancelled, .listener, .expired, .scope, .network, .http("500 boom"),
                                          .refused("access_denied"), .notAllowed(.unverified), .notAllowed(.discordUnlinked),

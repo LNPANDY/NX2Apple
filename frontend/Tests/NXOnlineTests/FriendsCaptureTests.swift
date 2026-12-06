@@ -7,8 +7,6 @@ import AppKit
 @testable import NXOnline
 import NextendoKit
 
-/// The friends sheet and the online card on fixture players, drawn the way the state gallery draws its scenes. Every language draws.
-/// `NX_ONLINE_CAPTURE_DIR=<dir> swift test --package-path frontend --filter FriendsCaptureTests` writes one PNG per view and language.
 @MainActor final class FriendsCaptureTests: XCTestCase {
     static let sheetSize = CGSize(width: 640, height: 720)
     static let cardSize = CGSize(width: 760, height: 420)
@@ -40,11 +38,8 @@ import NextendoKit
         }
     }
 
-    // MARK: Fixtures
-
     static let games = [OnlineGame(titleID: "0400C3F00006E000", name: "Mario Kart World"), OnlineGame(titleID: "0100000000010000", name: "Super Mario Odyssey")]
 
-    /// The card on the settings page's background, as the launcher shows it.
     struct CardPage<Content: View>: View {
         @ViewBuilder let content: Content
         var body: some View {
@@ -52,8 +47,6 @@ import NextendoKit
                 .background(DS.Color.background).launcherAppearance()
         }
     }
-
-    // MARK: Drawing
 
     private final class Window: NSWindow {
         init(size: NSSize) {

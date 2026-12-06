@@ -1,9 +1,6 @@
 import Foundation
 import BurrowKit
 
-/// Friends on the fork's own network: no account and no server. The player is a key made on the device the first time, friends
-/// are added by an invite link (or its QR code) and talk to each other directly. A request to a player who is offline also waits in
-/// their mailbox on the DHT. The lists are this device's own, kept in the app's folder.
 @MainActor
 public final class P2PFriends: ObservableObject {
     public static let shared = P2PFriends()
@@ -13,11 +10,9 @@ public final class P2PFriends: ObservableObject {
     @Published public private(set) var list = FriendList()
     @Published public private(set) var blocked: [OnlinePlayer] = []
     @Published public var notice: NextendoNotice?
-    /// The room this player hosts or joined (P2PRooms.swift).
     @Published public internal(set) var room: OnlineRoom?
     var current: BurrowRoom?
     var roomKeeper: Task<Void, Never>?
-    /// What was shared last, shared again without the room once the room closes.
     var lastShared: OnlinePresence?
 
     private let folder: URL
@@ -37,7 +32,6 @@ public final class P2PFriends: ObservableObject {
         self.defaults = defaults
     }
 
-    /// The player's name as friends see it: the one they chose, else a friendly one made up for them, never the device's account name.
     public var name: String {
         get { defaults.string(forKey: "p2p.name") ?? suggestedName }
         set {
@@ -49,10 +43,8 @@ public final class P2PFriends: ObservableObject {
         }
     }
 
-    /// True until the player keeps or changes the suggested name: the friends screen asks first.
     public var needsName: Bool { defaults.string(forKey: "p2p.name") == nil }
 
-    /// A made-up name to start with, the same until the player chooses.
     public var suggestedName: String {
         if let kept = defaults.string(forKey: "p2p.suggestion") { return kept }
         let made = "\(Self.adjectives.randomElement()!) \(Self.animals.randomElement()!)"
@@ -63,7 +55,6 @@ public final class P2PFriends: ObservableObject {
     private static let adjectives = ["Sunny", "Lucky", "Brave", "Cosy", "Swift", "Merry", "Clever", "Gentle", "Bouncy", "Sleepy", "Jolly", "Mighty"]
     private static let animals = ["Otter", "Panda", "Fox", "Koala", "Penguin", "Owl", "Rabbit", "Turtle", "Squid", "Hedgehog", "Dolphin", "Lynx"]
 
-    /// Makes or reads the player's key, starts the node, reads the mailbox and listens to friends. Again only after a failure.
     public func reload() async {
         if starting == nil { starting = Task { await start() } }
         await starting?.value
@@ -77,7 +68,6 @@ public final class P2PFriends: ObservableObject {
         if read { save() }
     }
 
-    /// Sends a friend request to the player an invite link names. True when it went out or waits in their mailbox.
     public func sendRequest(invite link: String) async -> Bool {
         guard let id = invitePlayer(link: link) else { notice = .notAnInvite; return false }
         guard id != player?.id() else { notice = .ownFriendCode; return false }
@@ -122,7 +112,6 @@ public final class P2PFriends: ObservableObject {
         save()
     }
 
-    /// Tells the friends who are online what the player is doing.
     public func share(_ presence: OnlinePresence) async {
         lastShared = presence
         guard let node else { return }
@@ -137,7 +126,6 @@ public final class P2PFriends: ObservableObject {
         }
     }
 
-    /// The host of a room of `titleID` that has `passphrase`, nil when there is none.
     public func findRoom(_ titleID: UInt64, passphrase: String) async -> String? {
         await reload()
         return await records?.findRoom(titleId: titleID, passphrase: passphrase)
@@ -148,8 +136,6 @@ public final class P2PFriends: ObservableObject {
         guard let records, let player else { return }
         do { try await records.openRoom(titleId: titleID, passphrase: passphrase, host: player) } catch { notice = .unreachable }
     }
-
-    // MARK: Starting
 
     private func start() async {
         do {
@@ -186,8 +172,6 @@ public final class P2PFriends: ObservableObject {
         NextendoKeychainTokenStore(service: "\(Bundle.main.bundleIdentifier ?? "NextendoKit").p2p")
         #endif
     }
-
-    // MARK: Messages
 
     @discardableResult
     private func deliver(_ message: Message, letter: Letter, to id: String) async -> Bool {
@@ -242,8 +226,6 @@ public final class P2PFriends: ObservableObject {
         save()
     }
 
-    /// Deletes this device's key, the friend list and the chosen name. The next use of the online features makes a new identity.
-    /// What was published on the DHT expires by itself within hours, as nothing republishes it.
     public func forget() async {
         leaveRoom()
         await starting?.value
@@ -268,8 +250,6 @@ public final class P2PFriends: ObservableObject {
         notice = nil
     }
 
-    // MARK: Lists
-
     private func save() {
         stored.write(to: file)
         refresh()
@@ -293,7 +273,6 @@ public final class P2PFriends: ObservableObject {
     }
 }
 
-/// What a letter in the mailbox says: the messages that matter when the other player was offline.
 enum Letter: Codable {
     case request(name: String)
     case accept(name: String)
@@ -315,7 +294,6 @@ extension P2PFriends {
     }
 }
 
-/// The lists as the device keeps them, by player key.
 struct Stored: Codable {
     struct Friend: Codable {
         var name: String
@@ -327,7 +305,6 @@ struct Stored: Codable {
     var requests: [String: Friend] = [:]
     var sent: [String: Friend] = [:]
     var blocked: [String: Friend] = [:]
-    /// The newest letter read from each player, so a saved copy published again is not read twice.
     var letters: [String: UInt64] = [:]
 
     init() {}

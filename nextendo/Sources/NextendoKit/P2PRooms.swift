@@ -1,15 +1,11 @@
 import Foundation
 import BurrowKit
 
-/// A room on the fork's own network: a game played over local wireless with players on the internet (fork/p2p.md). The host opens
-/// it and shares a link. The others paste the link and play. The game itself starts as usual and finds the room as its local wireless.
 public struct OnlineRoom: Equatable, Sendable {
     public var titleID: String
     public var code: String
     public var hosting: Bool
-    /// The other players connected right now.
     public var players: Int
-    /// The other players in the room, the host first: a guest sees the host and the other guests.
     public var members: [RoomMember] = []
 
     public init(titleID: String, code: String, hosting: Bool, players: Int, members: [RoomMember] = []) {
@@ -20,10 +16,8 @@ public struct OnlineRoom: Equatable, Sendable {
         self.members = members
     }
 
-    /// What the host shares: the game and the code in one link.
     public var link: String { "nx2a-online://room/\(titleID.uppercased())/\(code)" }
 
-    /// The game and the code of a room link. A bare code reads too when `titleID` says which game.
     public static func read(_ text: String, titleID: String? = nil) -> (titleID: String, code: String)? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "nx2a-online://room/"
@@ -36,7 +30,6 @@ public struct OnlineRoom: Equatable, Sendable {
         return (titleID.uppercased(), code)
     }
 
-    /// Twelve letters and digits a person can read out without mixing them up, in groups of four.
     static func makeCode() -> String {
         let alphabet = Array("23456789ABCDEFGHJKMNPQRSTVWXYZ")
         let letters = (0..<12).map { _ in alphabet.randomElement()! }
@@ -50,12 +43,10 @@ public struct OnlineRoom: Equatable, Sendable {
     }
 }
 
-/// Someone in a room, as its roster says.
 public struct RoomMember: Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
     public var host: Bool
-    /// False while their link is down: the room keeps their place for a minute and they come back by themselves.
     public var connected: Bool
 
     public init(id: String, name: String, host: Bool, connected: Bool) {
@@ -65,7 +56,6 @@ public struct RoomMember: Equatable, Sendable, Identifiable {
         self.connected = connected
     }
 
-    /// As the friends lists show players.
     public var player: OnlinePlayer {
         OnlinePlayer(key: .p2p(id), username: name, friendCode: (try? playerFriendCode(id: id)) ?? "",
                      presence: connected ? OnlinePresence(status: .online) : .offline)
@@ -73,8 +63,6 @@ public struct RoomMember: Equatable, Sendable, Identifiable {
 }
 
 extension P2PFriends {
-    /// Opens a room for the game: other players join with `room.link`, and friends see it on the player's row while their game
-    /// shows. False when the network cannot be reached.
     @discardableResult
     public func hostRoom(titleID: String, game: String = "") async -> Bool {
         leaveRoom()
@@ -98,7 +86,6 @@ extension P2PFriends {
         }
     }
 
-    /// Joins the room a link names, or the room of `titleID` with a bare code.
     @discardableResult
     public func joinRoom(_ text: String, titleID: String? = nil) async -> Bool {
         guard let read = OnlineRoom.read(text, titleID: titleID), let title = UInt64(read.titleID, radix: 16) else {
@@ -131,13 +118,11 @@ extension P2PFriends {
         if hosted, let lastShared { Task { await share(lastShared) } }
     }
 
-    /// The game's environment while a room of it is open: its local wireless plays in the room.
     public func roomEnvironment(titleID: String) -> [String: String]? {
         guard let room, let current, room.titleID == titleID.uppercased() else { return nil }
         return current.engineEnv()
     }
 
-    /// Keeps the room: who is in it every second, the host's record fresh on the DHT, and the end of a room its host closed.
     private func settle(_ opened: BurrowRoom, _ room: OnlineRoom, refresh: @escaping @Sendable () async -> Void) {
         current = opened
         self.room = room

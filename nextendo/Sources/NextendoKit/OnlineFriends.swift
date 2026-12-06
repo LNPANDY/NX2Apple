@@ -2,16 +2,12 @@ import Combine
 import Foundation
 import BurrowKit
 
-/// The friends pages' one view of the player's friends: those of the fork's own network, always there, and a Nextendo server's
-/// while the player is signed in to one. Each action goes to the network the player belongs to.
 @MainActor
 public final class OnlineFriends: ObservableObject {
     public static let shared = OnlineFriends()
 
     @Published public private(set) var me: OnlinePlayer?
-    /// The invite link that adds the player as a friend on the fork's own network.
     @Published public private(set) var invite = ""
-    /// The player on the Nextendo server while signed in.
     @Published public private(set) var nextendoMe: OnlinePlayer?
     @Published public private(set) var list = FriendList()
     @Published public private(set) var blocked: [OnlinePlayer] = []
@@ -35,7 +31,6 @@ public final class OnlineFriends: ObservableObject {
         gather()
     }
 
-    /// Friends as they are, for the design gallery and the captures: it never asks anyone.
     public init(showing me: OnlinePlayer, invite: String, list: FriendList, blocked: [OnlinePlayer] = [],
                 played: [PlayedGame] = [], histories: [PlayerKey: [PlayedGame]] = [:]) {
         p2p = P2PFriends(secrets: NextendoStores.none, defaults: UserDefaults(suiteName: "nextendo.preview") ?? .standard)
@@ -64,7 +59,6 @@ public final class OnlineFriends: ObservableObject {
         _ = await (own, server)
     }
 
-    /// Adds a friend by invite link on the fork's network, or by friend code on the Nextendo server while signed in.
     public func sendRequest(_ address: String) async -> Bool {
         guard live else { return false }
         if invitePlayer(link: address) != nil || !nextendo.session.signedIn {
@@ -89,7 +83,6 @@ public final class OnlineFriends: ObservableObject {
         }
     }
 
-    /// A Nextendo friend's play history: the fork's network keeps none.
     public func loadHistory(of player: OnlinePlayer) async {
         guard live, player.key.nextendo != nil else { return }
         await nextendo.loadHistory(of: player)
