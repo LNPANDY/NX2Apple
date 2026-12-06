@@ -12,7 +12,7 @@ python3 fork/rewrite.py check    # fails when a file still has upstream's text o
 python3 fork/rewrite.py version  # the fork's version
 ```
 
-A change to one of these values is a change to `fork/fork.json` or to a rule, followed by `apply`. Before a change to the strings (`fork/l10n`), the rules, the patch queue or `p2p/` goes in, run `fork/precheck.sh`: the checks that run on Linux in seconds (rules, the fork's tests, the shell's string catalogs, the Qt front end's key tests, dashes and semicolons in strings, words left in English, the patch queue, the p2p crate's tests), which the macOS jobs would otherwise fail on much later. Never edit the rewritten lines by hand, the next sync would put the rule's text back. `python3 -m unittest discover -s fork/tests` tests the rules and the sync.
+A change to one of these values is a change to `fork/fork.json` or to a rule, followed by `apply`. Before a change to the strings (`fork/l10n`), the rules, the patch queue goes in, run `fork/precheck.sh`: the checks that run on Linux in seconds (rules, the fork's tests, the shell's string catalogs, the Qt front end's key tests, dashes and semicolons in strings, words left in English, the patch queue, the p2p crate's tests), which the macOS jobs would otherwise fail on much later. Never edit the rewritten lines by hand, the next sync would put the rule's text back. `python3 -m unittest discover -s fork/tests` tests the rules and the sync.
 
 ## The daily sync
 
@@ -39,7 +39,7 @@ The app's bundle identifier is `io.github.lumysia.nx2apple-online` and the zip h
 
 ## Online play
 
-The fork's own layer, internet play and friends with no account or server of ours, is described in [p2p.md](p2p.md). Nextendo Network stays for the games that need an official-style game server.
+The fork's own layer, internet play and friends with no account or server of ours, is described in [p2p.md](p2p.md). Friends, rooms and the connections under them are [Burrow](https://github.com/Lumysia/burrow), a library of its own: `fork/burrow.sh` fetches it into `burrow/` at the tag and commit `fork/fork.json` pins (`burrow`), checks that the tag still names that commit, and builds it. A change to Burrow is made there and released as a tag, then the pin moves here. Nextendo Network stays for the games that need an official-style game server.
 
 The online part is one patch in the engine queue, `patches/9000-nextendo-online.patch`, and the sign-in in the launcher and the iPhone shell. The client ID of the fork's Nextendo application comes from the repository variable `NEXTENDO_CLIENT_ID` when CI builds the app.
 

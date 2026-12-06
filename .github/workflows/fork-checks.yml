@@ -1,5 +1,5 @@
 # The fork's own checks on every pull request and on the daily sync's merge: the rules in fork/rewrite.py are applied, the fork's tools,
-# NextendoKit and the p2p library pass their tests, and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
+# NextendoKit passes its tests (Burrow, the library under it, tests itself in Lumysia/burrow), and the iPhone shell passes its tests on a Simulator (AGENTS.md, "iOS review gate": tests.yml runs
 # the shell package on the Mac only).
 name: Fork checks
 
@@ -85,49 +85,6 @@ jobs:
       - run: python3 fork/rewrite.py check
       - run: python3 -m unittest discover -s fork/tests
 
-  p2p:
-    name: Play without an account (p2p, cargo test)
-    if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: p2p
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            p2p/target
-          key: p2p-${{ hashFiles('p2p/Cargo.lock') }}
-      - run: cargo test --locked
-
-  p2p-apple:
-    name: The p2p library on Apple platforms (P2PKit, swift test)
-    needs: stack
-    if: needs.stack.outputs.is_tip == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            p2p/target
-          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
-      - run: p2p/apple.sh
-        env:
-          P2P_PROFILE: ci
-      - run: swift test --package-path p2p/apple
-
   nextendo:
     name: NextendoKit and the online views (swift test)
     needs: stack
@@ -144,12 +101,12 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            p2p/target
-          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
-      - name: The p2p library (p2p/apple.sh)
+            burrow/target
+          key: burrow-ci-${{ runner.os }}-${{ hashFiles('fork/fork.json') }}
+      - name: Burrow (fork/burrow.sh)
         env:
-          P2P_PROFILE: ci
-        run: p2p/apple.sh
+          BURROW_PROFILE: ci
+        run: fork/burrow.sh
       - run: swift test --package-path nextendo
       - name: The online views in every language (NXOnlineTests, with their captures)
         if: github.event_name != 'workflow_dispatch' || inputs.captures
@@ -179,12 +136,12 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            p2p/target
-          key: p2p-ci-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
-      - name: The p2p library (p2p/apple.sh)
+            burrow/target
+          key: burrow-ci-${{ runner.os }}-${{ hashFiles('fork/fork.json') }}
+      - name: Burrow (fork/burrow.sh)
         env:
-          P2P_PROFILE: ci
-        run: p2p/apple.sh
+          BURROW_PROFILE: ci
+        run: fork/burrow.sh
       - name: Engine (the shell's contract tests read it)
         run: python3 tools/engine.py sync
       - name: A Simulator

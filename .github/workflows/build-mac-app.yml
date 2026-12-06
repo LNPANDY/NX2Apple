@@ -326,16 +326,16 @@ jobs:
           NEXTENDO_CLIENT_ID: ${{ vars.NEXTENDO_CLIENT_ID }}
         run: python3 fork/client_id.py
 
-      - name: The p2p library's cache
+      - name: Burrow's cache
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
-            p2p/target
-          key: p2p-release-${{ runner.os }}-${{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}
-      - name: The p2p library (p2p/apple.sh)
-        run: p2p/apple.sh
+            burrow/target
+          key: burrow-release-${{ runner.os }}-${{ hashFiles('fork/fork.json') }}
+      - name: Burrow (fork/burrow.sh)
+        run: fork/burrow.sh
 
       # swift build -c release with the SDK on the link, then a check that the executable records that SDK and not its deployment
       # target: an app that records SDK 13.0 runs as one built with the macOS 13 SDK (no window from the Dock, #962).
@@ -371,7 +371,7 @@ jobs:
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"
-          mkdir -p "$APP/Contents/Frameworks" && ditto .build/release/NXP2PFFI.framework "$APP/Contents/Frameworks/NXP2PFFI.framework" && install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/NSPortBuilder"
+          mkdir -p "$APP/Contents/Frameworks" && ditto .build/release/BurrowFFI.framework "$APP/Contents/Frameworks/BurrowFFI.framework" && install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/NSPortBuilder"
           # Assets.car and AppIcon.icns come from the icon job (AppIcon.icon compiled by actool). Info.plist names both
           # (CFBundleIconName for macOS 26 and later, CFBundleIconFile for 13 to 25).
           cp "$RUNNER_TEMP/app-icon/Assets.car" "$RUNNER_TEMP/app-icon/AppIcon.icns" "$APP/Contents/Resources/"
@@ -401,7 +401,7 @@ jobs:
           tools/sign_engine_tree.sh "$APP/Contents/Resources/engine" "$RUNNER_TEMP/engine-tree"
           # The iPhone shell's Swift package: build_shell.sh links it by DM_SHELL_PACKAGE and the launcher passes this folder (the engine has
           # none since #214). The step runs in frontend/, the package is one level up. No .build or .swiftpm.
-          rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/" && rsync -a --exclude .build --exclude .swiftpm ../p2p/apple/ "$APP/Contents/Resources/p2p/apple/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"
+          rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/" && rsync -a --exclude .build --exclude .swiftpm ../burrow/apple/ "$APP/Contents/Resources/burrow/apple/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"
           # The launcher's texts, one JSON file per language (#388): L10n reads Contents/Resources/l10n, not SwiftPM resources (this step builds the bundle by hand).
           rsync -a l10n/ "$APP/Contents/Resources/l10n/"
           V="${{ steps.ver.outputs.version }}"

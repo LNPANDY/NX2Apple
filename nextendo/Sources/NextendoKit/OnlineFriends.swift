@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import P2PKit
+import BurrowKit
 
 /// The friends pages' one view of the player's friends: those of the fork's own network, always there, and a Nextendo server's
 /// while the player is signed in to one. Each action goes to the network the player belongs to.

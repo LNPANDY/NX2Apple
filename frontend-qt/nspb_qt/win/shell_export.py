@@ -948,7 +948,7 @@ def _stage_and_pack_shell_ipa(
         staged_app.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(tpl, staged_app, symlinks=True)
         for fw in (staged_app / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come below
-            if fw.name != 'NXP2PFFI.framework':
+            if fw.name != 'BurrowFFI.framework':
                 shutil.rmtree(fw, ignore_errors=True)
 
         _prepare_fonts(staged_app, repo_p, py_exe)
@@ -978,8 +978,8 @@ def _stage_and_pack_shell_ipa(
         pack_py = repo_p / 'dm' / 'ios' / 'tools' / 'pack_ipa.py'
         maps: list[str] = []
         executables = [f'Payload/{APP_NAME}/{SCHEME}']
-        if (staged_app / 'Frameworks' / 'NXP2PFFI.framework' / 'NXP2PFFI').is_file():
-            executables.append(f'Payload/{APP_NAME}/Frameworks/NXP2PFFI.framework/NXP2PFFI')
+        if (staged_app / 'Frameworks' / 'BurrowFFI.framework' / 'BurrowFFI').is_file():
+            executables.append(f'Payload/{APP_NAME}/Frameworks/BurrowFFI.framework/BurrowFFI')
         for fw_path in effective_fw_paths:
             fw_name = fw_path.name
             fw_exe = fw_path.stem

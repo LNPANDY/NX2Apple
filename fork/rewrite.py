@@ -239,20 +239,20 @@ TESTS_NAMING_THE_REPOSITORY = [
 ]
 ZIP_STEP = 'ditto -c -k --keepParent "$APP" NX2Apple-macOS-arm64.zip'
 # The p2p library's build keeps its dependencies in a cache (never on a tag, as upstream's other caches). Tests build the quick ci profile.
-P2P_CACHE = ('      - name: The p2p library\'s cache\n'
+P2P_CACHE = ('      - name: Burrow\'s cache\n'
              '{cond}'
              '        uses: actions/cache@v5\n'
              '        with:\n'
              '          path: |\n'
              '            ~/.cargo/registry\n'
-             '            p2p/target\n'
-             "          key: p2p-{profile}-${{{{ runner.os }}}}-${{{{ hashFiles('p2p/Cargo.lock', 'p2p/Cargo.toml') }}}}\n")
+             '            burrow/target\n'
+             "          key: burrow-{profile}-${{{{ runner.os }}}}-${{{{ hashFiles('fork/fork.json') }}}}\n")
 P2P_STEP = (P2P_CACHE.format(profile='release', cond="        if: ${{ !startsWith(github.ref, 'refs/tags/') }}\n")
-            + '      - name: The p2p library (p2p/apple.sh)\n        run: p2p/apple.sh\n')
+            + '      - name: Burrow (fork/burrow.sh)\n        run: fork/burrow.sh\n')
 P2P_STEP_CI = (P2P_CACHE.format(profile='ci', cond='')
-               + '      - name: The p2p library (p2p/apple.sh)\n        env:\n          P2P_PROFILE: ci\n        run: p2p/apple.sh\n')
+               + '      - name: Burrow (fork/burrow.sh)\n        env:\n          BURROW_PROFILE: ci\n        run: fork/burrow.sh\n')
 # The launcher links the p2p library's framework: it goes into the bundle, where the executable looks for it.
-P2P_FRAMEWORK = ('          mkdir -p "{app}/Contents/Frameworks" && ditto {build}/release/NXP2PFFI.framework "{app}/Contents/Frameworks/NXP2PFFI.framework"'
+P2P_FRAMEWORK = ('          mkdir -p "{app}/Contents/Frameworks" && ditto {build}/release/BurrowFFI.framework "{app}/Contents/Frameworks/BurrowFFI.framework"'
                  ' && install_name_tool -add_rpath @executable_path/../Frameworks "{app}/Contents/MacOS/NSPortBuilder"\n')
 SYNC_PUSH_SKIP = "    if: github.actor != 'nx2apple-online-sync[bot]' || github.ref != 'refs/heads/main'\n"
 QUESTIONS = """  - name: Questions and ideas
@@ -278,6 +278,7 @@ ALSO_UPSTREAM = """  - type: dropdown
       required: true
 """
 AGENTS_FIRST = '\n\n- **Install the git hooks first.**'
+AGENTS_QUICK = "- **The fork's quick checks.** Before a change to `fork/l10n`, `fork/rewrite.py` or `patches/` goes into a PR, run `fork/precheck.sh` (Linux, seconds). A string nothing uses, a semicolon or a word left in English fails the macOS jobs much later otherwise. The friends and rooms library is Burrow (Lumysia/burrow), which `fork/burrow.sh` fetches into `burrow/` at the tag `fork/fork.json` pins and builds: change it there, then move the pin.\n"
 AGENTS_FORK = ('- **This repository is a fork.** It is {repo}, NX2Apple ({upstream}) with online play. Read [fork/README.md](fork/README.md) '
                'first. A change to a line of a file upstream owns is a rule in `fork/rewrite.py`, never a hand edit. The `Fork sync` workflow '
                'merges upstream every day and pushes `main` itself: "never push main" below is for people and agents, not for it.\n')
@@ -318,7 +319,7 @@ def rules(fork):
         r('.github/workflows/build-mac-app.yml', 'notes="NX2Apple $GITHUB_REF_NAME"', f'notes="{app} $GITHUB_REF_NAME"'),
         r('frontend-ios/Sources/ShellDemo/HostDemo.swift', f'"{github}/releases"', f'"{ours}/releases"'),
         # the Windows launcher (frontend-qt, build-qt.yml): ours by name and update source, and the iPhone app it packs is the fork's
-        # shell, whose p2p library (Frameworks/NXP2PFFI.framework) the template and the export keep
+        # shell, whose p2p library (Frameworks/BurrowFFI.framework) the template and the export keep
         r('frontend-qt/nspb_qt/app_update.py', f"'https://api.github.com/repos/{upstream}/releases/latest'", f"'https://api.github.com/repos/{repo}/releases/latest'"),
         r('frontend-qt/nspb_qt/app_update.py', f"'{github}/releases/latest'", f"'{ours}/releases'"),
         r('frontend-qt/nspb_qt/model.py', f"REPO_URL = '{github}.git'", f"REPO_URL = '{ours}.git'"),
@@ -330,23 +331,23 @@ def rules(fork):
         Copy('frontend-qt/nspb_qt/assets/app_icon.ico', 'fork/icon/windows/app_icon.ico'),
         r('tools/build_shell_template.py', "        shutil.rmtree(built / 'Frameworks', ignore_errors=True)\n",
           "        for fw in (built / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come at export\n"
-          "            if fw.name != 'NXP2PFFI.framework':\n"
+          "            if fw.name != 'BurrowFFI.framework':\n"
           "                shutil.rmtree(fw, ignore_errors=True)\n"),
         r('frontend-qt/nspb_qt/win/shell_export.py', "        shutil.rmtree(staged_app / 'Frameworks', ignore_errors=True)\n",
           "        for fw in (staged_app / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come below\n"
-          "            if fw.name != 'NXP2PFFI.framework':\n"
+          "            if fw.name != 'BurrowFFI.framework':\n"
           "                shutil.rmtree(fw, ignore_errors=True)\n"),
         r('frontend-qt/nspb_qt/win/shell_export.py', "        executables = [f'Payload/{APP_NAME}/{SCHEME}']\n",
           "        executables = [f'Payload/{APP_NAME}/{SCHEME}']\n"
-          "        if (staged_app / 'Frameworks' / 'NXP2PFFI.framework' / 'NXP2PFFI').is_file():\n"
-          "            executables.append(f'Payload/{APP_NAME}/Frameworks/NXP2PFFI.framework/NXP2PFFI')\n"),
+          "        if (staged_app / 'Frameworks' / 'BurrowFFI.framework' / 'BurrowFFI').is_file():\n"
+          "            executables.append(f'Payload/{APP_NAME}/Frameworks/BurrowFFI.framework/BurrowFFI')\n"),
         r('.github/workflows/build-qt.yml', "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n",
           "          command -v xcodegen || brew install xcodegen\n          python3 tools/engine.py -q sync\n"
-          "          p2p/apple.sh   # the fork's shell links the p2p library\n"
-          "          test -d p2p/apple/NXP2PFFI.xcframework/ios-arm64\n"),
+          "          fork/burrow.sh   # the fork's shell links the p2p library\n"
+          "          test -d burrow/apple/BurrowFFI.xcframework/ios-arm64\n"),
         r('.github/workflows/build-qt.yml', "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n",
           "          du -sh \"$RUNNER_TEMP/shell_template/DmShell.app\"\n"
-          "          test -f \"$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/NXP2PFFI.framework/NXP2PFFI\"\n"),
+          "          test -f \"$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/BurrowFFI.framework/BurrowFFI\"\n"),
         # a release candidate is a draft until fork-sync.yml has seen everything green, as build-mac-app.yml's
         r('.github/workflows/build-qt.yml', '              gh release create "$TAG" --prerelease --latest=false --verify-tag \\\n'
           '                --title "NX2Apple $ver release candidate $rc" \\\n                --notes "Release candidate $rc of NX2Apple $ver."\n',
@@ -407,6 +408,8 @@ def rules(fork):
           for form, first in (('launcher.yml', 'kind'), ('build_problem.yml', 'step'))],
         *[r(path, github, ours, every=True) for path in TESTS_NAMING_THE_REPOSITORY],
         r('AGENTS.md', AGENTS_FIRST, '\n\n' + AGENTS_FORK.format(repo=repo, upstream=upstream) + AGENTS_FIRST.lstrip('\n')),
+        r('AGENTS.md', '- **Language and text.** Everything is in English', AGENTS_QUICK + '- **Language and text.** Everything is in English'),
+        r('.gitignore', '/engine/\n', '/engine/\n/burrow/\n'),   # Burrow, fetched by fork/burrow.sh
         # online play: NextendoKit in both apps, the Mac launcher's card and Play, the iPhone shell's sections and launch
         r('frontend/Package.swift', '    platforms: [.macOS(.v13)],\n', '    platforms: [.macOS(.v13)],\n    dependencies: [.package(path: "../nextendo")],\n'),
         # the fork's views are the target NXOnline (frontend/Sources/NXOnline), between NXLauncher and NX2Apple
@@ -447,20 +450,20 @@ def rules(fork):
           'cp .build/release/NX2Apple "$APP/Contents/MacOS/NSPortBuilder"\n' + P2P_FRAMEWORK.format(app='$APP', build='.build')),
         r('tools/try-local', 'cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"\n',
           'cp frontend/.build/release/NX2Apple "$app/Contents/MacOS/NSPortBuilder"\n' + P2P_FRAMEWORK.format(app='$app', build='frontend/.build').lstrip()),
-        r('tools/try-local', '\nfrontend/tools/build_launcher.sh\n', '\np2p/apple.sh\nfrontend/tools/build_launcher.sh\n'),
+        r('tools/try-local', '\nfrontend/tools/build_launcher.sh\n', '\nfork/burrow.sh\nfrontend/tools/build_launcher.sh\n'),
         r('.github/workflows/tests.yml', "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n",
           "      - name: Engine (tools/engine.py sync, issue #214; the launcher's tests read engine/)\n        run: python3 tools/engine.py sync\n" + P2P_STEP_CI),
         r('.github/workflows/tests.yml', '      - name: iOS shell package (frontend-ios, swift test)\n',
           P2P_CACHE.format(profile='ci', cond="        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n")
-          + "      - name: The p2p library (p2p/apple.sh)\n        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n        working-directory: .\n"
-          "        env:\n          P2P_PROFILE: ci\n        run: p2p/apple.sh\n"
+          + "      - name: Burrow (fork/burrow.sh)\n        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}\n        working-directory: .\n"
+          "        env:\n          BURROW_PROFILE: ci\n        run: fork/burrow.sh\n"
           '      - name: iOS shell package (frontend-ios, swift test)\n'),
         r('.github/workflows/build-mac-app.yml', 'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"',
           'rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm ../nextendo/ "$APP/Contents/Resources/nextendo/"'
-          ' && rsync -a --exclude .build --exclude .swiftpm ../p2p/apple/ "$APP/Contents/Resources/p2p/apple/"'),
+          ' && rsync -a --exclude .build --exclude .swiftpm ../burrow/apple/ "$APP/Contents/Resources/burrow/apple/"'),
         r('tools/try-local', 'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/"',
           'rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/" && rsync -a --exclude .build --exclude .swiftpm nextendo/ "$app/Contents/Resources/nextendo/"'
-          ' && rsync -a --exclude .build --exclude .swiftpm p2p/apple/ "$app/Contents/Resources/p2p/apple/"'),
+          ' && rsync -a --exclude .build --exclude .swiftpm burrow/apple/ "$app/Contents/Resources/burrow/apple/"'),
         r('frontend-ios/Package.swift', '    ],\n    targets: [\n', '    ],\n    dependencies: [.package(path: "../nextendo")],\n    targets: [\n'),
         r('frontend-ios/Package.swift', '.target(name: "ShellUI", resources:', '.target(name: "ShellUI", dependencies: [.product(name: "NextendoKit", package: "nextendo")], resources:'),
         r('frontend-ios/Package.swift', '.target(name: "ShellHost", dependencies: ["ShellUI", "ShellControllers"],',
@@ -481,8 +484,8 @@ def rules(fork):
         r('.github/workflows/tests.yml', '    name: Stack (is this the tip?)\n', '    name: Stack (is this the tip?)\n' + SYNC_PUSH_SKIP),
         r('.github/workflows/build-mac-app.yml', '    name: Stack (tip, packaging)\n', '    name: Stack (tip, packaging)\n' + SYNC_PUSH_SKIP),
         # a change to NextendoKit alone runs the Mac launcher's and the engine jobs, which build it
-        r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|p2p/|\.github/workflows/tests"),
-        r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|p2p/|"),
+        r('.github/workflows/tests.yml', r"|\.upstream-ref$|frontend-ios/|\.github/workflows/tests", r"|\.upstream-ref$|frontend-ios/|nextendo/|fork/fork\.json|\.github/workflows/tests"),
+        r('.github/workflows/tests.yml', "grep -Eq '^(frontend/|frontend-ios/Shell/|", "grep -Eq '^(frontend/|frontend-ios/Shell/|nextendo/|fork/fork\\.json|"),
         # a release candidate is a draft until fork-sync.yml has seen its tests and its build green, then it publishes it
         r('.github/workflows/build-mac-app.yml', 'gh release create "$GITHUB_REF_NAME" --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"',
           'gh release create "$GITHUB_REF_NAME" --draft --prerelease --latest=false --verify-tag --title "NX2Apple Online $VERSION release candidate $RC"'),

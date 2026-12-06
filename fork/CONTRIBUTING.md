@@ -16,7 +16,7 @@ Pull requests are welcome. Keep one change per pull request and say why it is ne
 
 - Read [fork/README.md](fork/README.md) first. A change to a file NX2Apple owns is a rule in `fork/rewrite.py`, never a hand edit, or the next sync puts NX2Apple's text back.
 - Texts of the fork's own go in `fork/l10n/`, for every language the app speaks, then `python3 fork/rewrite.py apply`.
-- Before you push a change to the texts, the rules, the patch queue or `p2p/`, run `fork/precheck.sh`. It takes seconds on Linux or a Mac and catches what the macOS jobs would fail on much later.
+- Before you push a change to the texts, the rules or the patch queue, run `fork/precheck.sh`. It takes seconds on Linux or a Mac and catches what the macOS jobs would fail on much later.
 - Install the git hooks once with `git config core.hooksPath .githooks`, and do not skip them.
 
 Agents and other tools: follow [AGENTS.md](AGENTS.md) as well.

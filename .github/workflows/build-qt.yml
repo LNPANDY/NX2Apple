@@ -36,11 +36,11 @@ jobs:
           set -euo pipefail
           command -v xcodegen || brew install xcodegen
           python3 tools/engine.py -q sync
-          p2p/apple.sh   # the fork's shell links the p2p library
-          test -d p2p/apple/NXP2PFFI.xcframework/ios-arm64
+          fork/burrow.sh   # the fork's shell links the p2p library
+          test -d burrow/apple/BurrowFFI.xcframework/ios-arm64
           python3 tools/build_shell_template.py --out "$RUNNER_TEMP/shell_template/DmShell.app"
           du -sh "$RUNNER_TEMP/shell_template/DmShell.app"
-          test -f "$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/NXP2PFFI.framework/NXP2PFFI"
+          test -f "$RUNNER_TEMP/shell_template/DmShell.app/Frameworks/BurrowFFI.framework/BurrowFFI"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

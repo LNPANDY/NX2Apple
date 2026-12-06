@@ -131,7 +131,7 @@ def build_template(out_app: Path, engine: Path | None = None) -> Path:
         # LC_CODE_SIGNATURE so Windows `macho_sign.sign` can stamp the entitlements in place.
         shutil.rmtree(built / '_CodeSignature', ignore_errors=True)
         for fw in (built / 'Frameworks').glob('*'):   # NX2Apple Online: the p2p library stays, the games come at export
-            if fw.name != 'NXP2PFFI.framework':
+            if fw.name != 'BurrowFFI.framework':
                 shutil.rmtree(fw, ignore_errors=True)
         (built / 'embedded.mobileprovision').unlink(missing_ok=True)
 

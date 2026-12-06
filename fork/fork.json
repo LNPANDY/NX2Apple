@@ -24,5 +24,10 @@
     "build-qt.yml",
     "release-notes.yml",
     "pr-scope.yml"
-  ]
+  ],
+  "burrow": {
+    "repo": "Lumysia/burrow",
+    "tag": "v0.1.0",
+    "commit": "fbad9fec3e491ba58313666dc95ce2939ebe3c29"
+  }
 }

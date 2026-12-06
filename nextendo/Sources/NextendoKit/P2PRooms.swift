@@ -1,5 +1,5 @@
 import Foundation
-import P2PKit
+import BurrowKit
 
 /// A room on the fork's own network: a game played over local wireless with players on the internet (fork/p2p.md). The host opens
 /// it and shares a link. The others paste the link and play. The game itself starts as usual and finds the room as its local wireless.
@@ -81,7 +81,7 @@ extension P2PFriends {
         await reload()
         guard let node, let records, let player, let title = UInt64(titleID, radix: 16) else { notice = .unreachable; return false }
         do {
-            let opened = try await P2pRoom.host(node: node, name: name)
+            let opened = try await BurrowRoom.host(node: node, name: name)
             let code = OnlineRoom.makeCode()
             try await records.openRoom(titleId: title, passphrase: code, host: player)
             settle(opened, OnlineRoom(titleID: titleID.uppercased(), code: code, hosting: true, players: 0)) {
@@ -111,7 +111,7 @@ extension P2PFriends {
         guard let node, let records else { notice = .unreachable; return false }
         guard let host = await records.findRoom(titleId: title, passphrase: code) else { notice = .noRoom; return false }
         do {
-            let joined = try await P2pRoom.join(node: node, host: host, name: name)
+            let joined = try await BurrowRoom.join(node: node, host: host, name: name)
             settle(joined, OnlineRoom(titleID: titleID, code: code, hosting: false, players: 1)) {}
             notice = nil
             return true
@@ -138,7 +138,7 @@ extension P2PFriends {
     }
 
     /// Keeps the room: who is in it every second, the host's record fresh on the DHT, and the end of a room its host closed.
-    private func settle(_ opened: P2pRoom, _ room: OnlineRoom, refresh: @escaping @Sendable () async -> Void) {
+    private func settle(_ opened: BurrowRoom, _ room: OnlineRoom, refresh: @escaping @Sendable () async -> Void) {
         current = opened
         self.room = room
         roomKeeper = Task { [weak self] in

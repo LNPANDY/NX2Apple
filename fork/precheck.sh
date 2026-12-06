@@ -1,7 +1,7 @@
 #!/bin/bash
 # The fork's quick checks, which run on Linux in seconds: run them before a change to the strings, the rules, the patch queue or
-# the p2p crate goes in. They catch what the macOS jobs would fail on late (unused keys, a semicolon, a word left in English).
-# Usage: fork/precheck.sh (from anywhere in the checkout). Compares with origin/main for the patch queue and the p2p crate.
+# Burrow's pin goes in. They catch what the macOS jobs would fail on late (unused keys, a semicolon, a word left in English).
+# Usage: fork/precheck.sh (from anywhere in the checkout). Compares with origin/main for the patch queue.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 fail=0
@@ -38,8 +38,5 @@ EOF
 
 if ! git diff --quiet origin/main -- patches .upstream-ref 2>/dev/null; then
   step "patch queue" python3 tools/engine.py check
-fi
-if ! git diff --quiet origin/main -- p2p 2>/dev/null; then
-  step "p2p cargo test" bash -c 'cd p2p && cargo test -q 2>&1 | grep -E "test result|FAILED|error" ; exit ${PIPESTATUS[0]}'
 fi
 [ "$fail" = 0 ] && echo "precheck: ok" || { echo "precheck: FAILED"; exit 1; }

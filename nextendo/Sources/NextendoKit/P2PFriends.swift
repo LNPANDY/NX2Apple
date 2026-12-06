@@ -1,5 +1,5 @@
 import Foundation
-import P2PKit
+import BurrowKit
 
 /// Friends on the fork's own network: no account and no server. The player is a key made on the device the first time, friends
 /// are added by an invite link (or its QR code) and talk to each other directly. A request to a player who is offline also waits in
@@ -15,7 +15,7 @@ public final class P2PFriends: ObservableObject {
     @Published public var notice: NextendoNotice?
     /// The room this player hosts or joined (P2PRooms.swift).
     @Published public internal(set) var room: OnlineRoom?
-    var current: P2pRoom?
+    var current: BurrowRoom?
     var roomKeeper: Task<Void, Never>?
     /// What was shared last, shared again without the room once the room closes.
     var lastShared: OnlinePresence?
@@ -23,9 +23,9 @@ public final class P2PFriends: ObservableObject {
     private let folder: URL
     private let secrets: NextendoTokenStore
     private let defaults: UserDefaults
-    var player: P2pPlayer?
-    var node: P2pNode?
-    var records: P2pRecords?
+    var player: BurrowPlayer?
+    var node: BurrowNode?
+    var records: BurrowRecords?
     private var stored = Stored()
     private var presences: [String: OnlinePresence] = [:]
     private var inbox: Task<Void, Never>?
@@ -153,8 +153,8 @@ public final class P2PFriends: ObservableObject {
 
     private func start() async {
         do {
-            let player = try secrets.load().flatMap { Data(base64Encoded: $0) }.map { try P2pPlayer.fromSecret(secret: $0) } ?? {
-                let made = P2pPlayer.generate()
+            let player = try secrets.load().flatMap { Data(base64Encoded: $0) }.map { try BurrowPlayer.fromSecret(secret: $0) } ?? {
+                let made = BurrowPlayer.generate()
                 secrets.save(made.secret().base64EncodedString())
                 return made
             }()
@@ -162,9 +162,9 @@ public final class P2PFriends: ObservableObject {
             invite = player.invite()
             stored = Stored.read(from: file)
             refresh()
-            let node = try await P2pNode.start(player: player, relays: P2PRelays.load(in: folder))
+            let node = try await BurrowNode.start(player: player, relays: P2PRelays.load(in: folder))
             self.node = node
-            records = try await P2pRecords.start()
+            records = try await BurrowRecords.start()
             inbox = Task { [weak self] in
                 while let message = await node.nextMessage() {
                     self?.receive(message.message, from: message.from)
