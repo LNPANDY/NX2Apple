@@ -985,6 +985,160 @@ def repair_tbd_stubs(
 
 _TBD_REPAIRED = False
 
+
+def _is_windows() -> bool:
+    return os.name == 'nt'
+
+
+def _is_spaceless_ascii(path: os.PathLike | str) -> bool:
+    s = os.fspath(path)
+    return bool(s) and s.isascii() and ' ' not in s
+
+
+def _win_short_path_dir(path: Path) -> Path | None:
+    """Return the Windows 8.3 short path when it is an existing space-free ASCII directory."""
+    raw = os.fspath(path)
+    path_cls = type(path)
+    try:
+        import ctypes
+
+        windll = getattr(ctypes, 'windll', None)
+        if windll is None:
+            return None
+        kernel32 = windll.kernel32
+        buf_len = kernel32.GetShortPathNameW(raw, None, 0)
+        if buf_len <= 0:
+            return None
+        buf = ctypes.create_unicode_buffer(buf_len)
+        got = kernel32.GetShortPathNameW(raw, buf, buf_len)
+        if 0 < got < buf_len and buf.value:
+            cand = path_cls(buf.value)
+            if _is_spaceless_ascii(cand) and cand.is_dir():
+                return cand
+    except (AttributeError, OSError, ValueError):
+        pass
+    return None
+
+
+def _sdk_junction_name(sdk: Path) -> str:
+    """Build a deterministic space-free ASCII folder name ending in `.sdk`."""
+    target_real = os.path.normcase(os.path.realpath(os.fspath(sdk)))
+    digest = hashlib.sha256(target_real.encode('utf-8', 'surrogateescape')).hexdigest()[:12]
+    raw_name = sdk.name
+    stem = raw_name[:-4] if raw_name.lower().endswith('.sdk') else raw_name
+    safe_stem = re.sub(r'[^A-Za-z0-9._-]+', '_', stem).strip('._-') or 'iPhoneOS'
+    safe_stem = safe_stem[:40]
+    return f'{digest}-{safe_stem}.sdk'
+
+
+def _spaceless_sdk_link_bases(path_cls: type[Path] = Path) -> list[Path]:
+    """Candidate persistent parent folders for space-free ASCII SDK junctions on Windows."""
+    raw_bases: list[str] = [tempfile.gettempdir()]
+    if _is_windows() or 'PUBLIC' in os.environ:
+        pub = os.environ.get('PUBLIC', r'C:\Users\Public' if _is_windows() else '')
+        if pub:
+            sep = '\\' if ('\\' in pub or (len(pub) >= 2 and pub[1] == ':')) else '/'
+            raw_bases.append(pub.rstrip('\\/') + sep + 'Temp')
+        prog_data = os.environ.get('ProgramData', '')
+        if prog_data:
+            raw_bases.append(prog_data)
+        if os.sep == '\\':
+            raw_bases += [r'C:\Windows\Temp', r'C:\Temp']
+
+    seen: set[str] = set()
+    out: list[Path] = []
+    for base in raw_bases:
+        if not base:
+            continue
+        if os.sep == '/' and not base.startswith('/'):
+            continue
+        cand = path_cls(base)
+        if not _is_spaceless_ascii(cand):
+            short_base = _win_short_path_dir(cand)
+            if short_base is None:
+                continue
+            cand = short_base
+        key = os.path.normcase(os.fspath(cand))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cand / 'nspb-sdk-links')
+    return out
+
+
+def _junction_points_to(link: Path, target_real: str) -> bool:
+    try:
+        if not link.is_dir():
+            return False
+        return os.path.normcase(os.path.realpath(os.fspath(link))) == target_real
+    except OSError:
+        return False
+
+
+def _remove_junction_only(link: Path) -> bool:
+    """Remove a directory junction or symlink entry without ever recursing into its target."""
+    for fn in (os.rmdir, os.unlink):
+        try:
+            fn(link)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            continue
+    return not os.path.lexists(link)
+
+
+def spaceless_sdk_path(sdk: Path) -> Path:
+    """Return a space-free pure-ASCII path to `sdk` on Windows, falling back safely to `sdk`.
+
+    Windows installs the SDK under `%LOCALAPPDATA%\\NS Port Builder\\sdks\\iPhoneOS*.sdk`, which
+    always contains spaces and may also include non-ASCII username segments. Upstream scripts
+    passing `xcrun --show-sdk-path` into `metal.exe`, `clang.exe`, or `ld64.lld` can break on
+    those characters. Prefer a zero-side-effect 8.3 short path first, then a persistent NTFS
+    directory junction under a space-free ASCII folder, and fall back to `sdk` if neither works.
+    """
+    sdk = sdk if isinstance(sdk, Path) else Path(sdk)
+    if _is_spaceless_ascii(sdk) or not _is_windows():
+        return sdk
+
+    short = _win_short_path_dir(sdk)
+    if short is not None:
+        return short
+
+    path_cls = type(sdk)
+    target_real = os.path.normcase(os.path.realpath(os.fspath(sdk)))
+    link_name = _sdk_junction_name(sdk)
+    for links_dir in _spaceless_sdk_link_bases(path_cls):
+        if not _is_spaceless_ascii(links_dir):
+            continue
+        try:
+            os.makedirs(links_dir, exist_ok=True)
+        except OSError:
+            continue
+        link = links_dir / link_name
+        if not _is_spaceless_ascii(link):
+            continue
+        for _attempt in range(2):
+            if os.path.lexists(link):
+                if _junction_points_to(link, target_real):
+                    return link
+                if not _remove_junction_only(link):
+                    break
+            try:
+                subprocess.run(
+                    ['cmd', '/c', 'mklink', '/J', str(link), str(sdk)],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    **no_window(),
+                )
+            except (OSError, subprocess.SubprocessError):
+                break
+            if _junction_points_to(link, target_real):
+                return link
+    return sdk
+
+
 def ios_sdk() -> Path | None:
     """The `iPhoneOS<ver>.sdk` folder: a directory with `SDKSettings.json` and stub libraries.
 
@@ -1000,7 +1154,7 @@ def ios_sdk() -> Path | None:
                     repair_tbd_stubs(p)
                 except OSError:
                     pass
-            return p
+            return spaceless_sdk_path(p)
     return None
 
 
