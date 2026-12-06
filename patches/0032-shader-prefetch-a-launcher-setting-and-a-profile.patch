@@ -58,7 +58,7 @@ Issue: LNPANDY/NX2Apple#665
  9 files changed, 34 insertions(+), 3 deletions(-)
 
 diff --git a/dm/games/01005CA01580E000/game.tsv b/dm/games/01005CA01580E000/game.tsv
-index c8c221b..40a5027 100644
+index c8c221bc..40a50270 100644
 --- a/dm/games/01005CA01580E000/game.tsv
 +++ b/dm/games/01005CA01580E000/game.tsv
 @@ -38,6 +38,12 @@ shader_note	Persona 5 Royal shaders
@@ -75,10 +75,10 @@ index c8c221b..40a5027 100644
  # The rewritten modules require 76 MB, more than the default 64 MB deducted from the pool.
  mem_used	0x4c00000
 diff --git a/dm/games/README.md b/dm/games/README.md
-index 681d9a6..c1d1da3 100644
+index 4d2d39ad..2121d7d2 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
-@@ -515,6 +515,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+@@ -545,6 +545,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
  | `present_snap` | `on` / `off` (the default): present snapshots by default (`nvn_mtl.m` `mtl_snap_on`, a ring of 2 host textures): each present is copied and the game's swapchain texture is free at once, so the GPU does not idle between frames ([Present snapshots](../../docs/reference/frame-rate.md#present-snapshots-the-games-swapchain-texture-free-at-once)). A setting the game was tested with: the iOS launcher's **Frame buffering** defaults to it, and `DM_PRESENT_SNAP` / `Documents/env.txt` override it. Breath of the Wild sets it on |
  | `pso_mtl4` | `on` / `off` (the default): on iOS, render pipelines through MTL4Compiler by default, with the pipeline archive, the prepare step, the hybrid pipelines and the prebuild (on by default on the Mac; `DM_PSO_MTL4=1` / `0` overrides). A setting the game was tested with on an iPhone. It also gives the app the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) (`build_ipa.sh` builds it for `DM_PSO_DEFAULT_GPU` / `--default-gpu`, else the `pso_gpu` key's list when present, else `g18p`, unless `DM_PSO_GPUS` / `--gpu` says otherwise). An iOS build carries the pulling libraries (`_bp`) whatever this key says, since the launcher's Metal 4 pipelines toggle can turn the path on. Profiles with `pso_mtl4 off` get no archive unless a build override selects one. Breath of the Wild sets it on |
  | `pso_gpu` | Optional, whitespace-separated GPU architectures: the ones the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) is made for when the profile also sets `pso_mtl4 on`. The bases are made per GPU family and each family's archive costs its own `metal-tt` run, so a profile names exactly the devices it serves. 1-4 tokens, each a GPU name such as `g18p` with or without the `applegpu_` prefix (for example `g18p applegpu_g19p`); `none` is not a value. Without this key, `pso_mtl4 on` keeps the A19 / A19 Pro default `g18p`; `pso_mtl4 off` gets no archive. `DM_PSO_GPUS` / `--gpu` overrides the archive selection unconditionally, and `DM_PSO_DEFAULT_GPU` / `--default-gpu` overrides this key when `pso_mtl4` is `on`; this key does not enable Metal 4 pipelines |
@@ -87,7 +87,7 @@ index 681d9a6..c1d1da3 100644
  | `fps_max` | `60` (the default) or `120`: the highest rate `fps_target` and the player's **Frame rate** take. `120` only for a game with an engine limit the host writes and whose speed was measured at 120 against 60 over the same inputs: the target then follows the frames that fit, 120 or 60 ([120 fps follows the frame step](../../docs/reference/frame-rate.md#120-fps-follows-the-frame-step)). |
  | `fps_hold` | `on` (the default): with `fps_target`, three late frames in a row raise the hold above the cap's vsyncs (30 or 20 fps) when the last 30 frames also fall short of the cap on average, and steady frames that fit try the lower hold again. `off`: frames are never held longer than the cap's vsyncs; each is shown as soon as it is ready. For a game whose updates do not wait for the presents and step by the cap whatever the hold (Age of Calamity): there the hold only paces the screen. `DM_FPS_HOLD=on` / `off` overrides it, also from `Documents/env.txt` Paper Mario: The Thousand-Year Door sets it off too: its frame waits for three render worker threads, and holding frames left them idle, so a frame cost more the longer the hold (the hold stuck at 3 vsyncs, 20 fps, on a loaded Mac; 32–58 fps without holds) |
 diff --git a/dm/games/game.py b/dm/games/game.py
-index 3aaa21d..0446d3f 100644
+index 3f3851fd..f23cb9d6 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
 @@ -237,6 +237,8 @@ def header_one(g):
@@ -99,7 +99,7 @@ index 3aaa21d..0446d3f 100644
      cp = g.get('core_preempt', 'off')   # same-core preemption approximation (hle_thread.c): on / off
      if cp not in ('on', 'off'): sys.exit(f'{g.id}: core_preempt must be on or off: {cp}')
      aba = g.get('alloc_big_align', 'off')   # nn::mem::StandardAllocator::Allocate aligns blocks of 64 KB or more to 64 KB (hle_os.c; Vanillaware's memory pool storage): on / off
-@@ -317,6 +319,7 @@ def header_one(g):
+@@ -328,6 +330,7 @@ def header_one(g):
           f'#define DM_GAME_UE_FPS_CVAR {q(ufc)}',
           f'#define DM_GAME_PRESENT_SNAP {int(ps == "on")}',
           f'#define DM_GAME_PSO_MTL4 {int(p4 == "on")}',
@@ -108,10 +108,10 @@ index 3aaa21d..0446d3f 100644
           f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
           f'#define DM_GAME_OPMODE {int(om == "console")}',
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index e5250d0..8e17f63 100644
+index 88b572d5..9cbf40a6 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -55,5 +55,6 @@ DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines
+@@ -57,5 +57,6 @@ DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
  DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
  DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
@@ -119,10 +119,10 @@ index e5250d0..8e17f63 100644
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index b191141..d9c7c8c 100644
+index ee86330a..21e18fe6 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -176,6 +176,7 @@ enum Symbols {
+@@ -178,6 +178,7 @@ enum Symbols {
          "DM_PSO_MTL4": "bolt",
          "DM_PSO_PREBUILD": "hammer",
          "DM_PSO_WARM_MAX": "flame",
@@ -131,7 +131,7 @@ index b191141..d9c7c8c 100644
          "DM_FPS_HOLD": "timer",
          "DM_METAL_HUD": "chart.xyaxis.line",
 diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
-index f1d5347..129ce47 100644
+index f1d53479..129ce470 100644
 --- a/dm/ios/Sources/player_env.h
 +++ b/dm/ios/Sources/player_env.h
 @@ -4,8 +4,9 @@
@@ -146,10 +146,10 @@ index f1d5347..129ce47 100644
      for(unsigned i=0;i<sizeof prefixes/sizeof *prefixes;i++)
          if(!strncmp(key,prefixes[i],strlen(prefixes[i])))return 1;
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index be0594e..03067dd 100644
+index b0a7d47a..c89e3477 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
-@@ -115,6 +115,8 @@ SWITCH_BINDING = [
+@@ -113,6 +113,8 @@ SWITCH_BINDING = [
       'why': 'the replay could find such draws itself, at the cost of a pass split each'}),
      ('present_snap', '', {'what': 'present snapshots', 'now': 'game', 'goal': 'host', 'purpose': 'rendering', 'why': f'a setting the game was tested with: {DEFAULT_SOON}'}),
      ('pso_mtl4', '', {'what': 'MTL4Compiler pipelines on iOS', 'now': 'game', 'goal': 'host', 'purpose': 'rendering', 'why': f'a setting the game was tested with on an iPhone: {DEFAULT_SOON}'}),
@@ -159,7 +159,7 @@ index be0594e..03067dd 100644
       'why': "the output size is the host's, but the stubs that follow it (projections, layout panes, screen copies) are this build's code"}),
      ('game_env', 'DOTNET_GCRegionRange=', {'what': ".NET's garbage-collector region range", 'now': 'game', 'goal': 'game', 'purpose': 'address space', 'why': "measured for the game's regions"}),
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 2c37af9..e1a1c4d 100644
+index 762cb8ad..ff225b92 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -16,7 +16,7 @@ settings = importlib.util.module_from_spec(spec)
@@ -187,19 +187,19 @@ index 2c37af9..e1a1c4d 100644
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
 diff --git a/docs/settings.md b/docs/settings.md
-index ccf8909..ddfba11 100644
+index 73e64bff..5f4a82a3 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
 @@ -5,7 +5,7 @@ The screen before the game starts shows the settings the game supports. A settin
  - [Tested defaults](#tested-defaults)
  - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
- - [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Controllers in the background](#controllers-in-the-background)
+ - [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
 -- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
 +- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
- - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode)
+ - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode), [Pause when the game window loses focus](#pause-when-the-game-window-loses-focus)
  - [In-game menu](#in-game-menu)
  - [TV](#tv)
-@@ -258,6 +258,14 @@ The app turns the game's graphics commands into Metal commands on a thread of it
+@@ -262,6 +262,14 @@ The app turns the game's graphics commands into Metal commands on a thread of it
  
  - **When to change it:** leave it on unless a game misbehaves with it; turning it off is a diagnostic step.
  

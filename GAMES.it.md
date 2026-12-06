@@ -2,7 +2,7 @@ Follows [GAMES.md](GAMES.md) as of v1.5.4
 
 # Giochi
 
-Tutti i giochi per i quali questo fork dispone di un profilo, con il relativo pacchetto di aggiornamento NSP richiesto da ciascuno. La pagina principale per i giocatori è [README.it.md](README.it.md), mentre [dm/games/README.md](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/README.md) (in inglese) elenca gli stessi titoli con le note tecniche dell'engine per ciascuno di essi. Questa pagina raccoglie l'elenco completo e la galleria, così da mantenere il README principale snello. Indice ricercabile: [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
+Tutti i giochi per i quali questo fork dispone di un profilo, con il relativo pacchetto di aggiornamento NSP richiesto da ciascuno. La pagina principale per i giocatori è [README.it.md](README.it.md), mentre [dm/games/README.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/README.md) (in inglese) elenca gli stessi titoli con le note tecniche dell'engine per ciascuno di essi. Questa pagina raccoglie l'elenco completo e la galleria, così da mantenere il README principale snello. Indice ricercabile: [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
 ## Galleria
 
@@ -11,248 +11,248 @@ Link testuali ai profili e brevi note (frame rate, limitazioni). Gli screenshot 
 <!-- gallery: kept by hand -->
 <table>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/040074A01BF12000/README.md">Donkey Kong Bananza</a></b><br>Switch 2, solo Mac, da un dump</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400380020056000/README.md">Splatoon Raiders</a></b><br>Switch 2, solo Mac, da un dump</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/04007EF01F8AE000/README.md">Fire Emblem Fortune's Weave</a></b><br>Switch 2, Mac e iPhone (60 fps), da un dump, fino a 120 fps</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/040074A01BF12000/README.md">Donkey Kong Bananza</a></b><br>Switch 2, solo Mac, da un dump</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400380020056000/README.md">Splatoon Raiders</a></b><br>Switch 2, solo Mac, da un dump</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/04007EF01F8AE000/README.md">Fire Emblem Fortune's Weave</a></b><br>Switch 2, Mac e iPhone (60 fps), da un dump, fino a 120 fps</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400A3A01EE4C000/README.md">Pokémon Pokopia</a></b><br>Switch 2, solo Mac, da un dump</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/04003F40232DE000/README.md">Hyrule Warriors: Age of Imprisonment</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400C3F00006E000/README.md">Mario Kart World</a></b><br>Switch 2, solo Mac, da un dump</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400A3A01EE4C000/README.md">Pokémon Pokopia</a></b><br>Switch 2, solo Mac, da un dump</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/04003F40232DE000/README.md">Hyrule Warriors: Age of Imprisonment</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400C3F00006E000/README.md">Mario Kart World</a></b><br>Switch 2, solo Mac, da un dump</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400D4201C6EA000/README.md">Mario Tennis Fever</a></b><br>Switch 2, solo Mac, da un dump</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400245021D2C000/README.md">Yoshi and the Mysterious Book</a></b><br>Switch 2, solo Mac</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400486024DEC000/README.md">The Legend of Zelda: Ocarina of Time</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400D4201C6EA000/README.md">Mario Tennis Fever</a></b><br>Switch 2, solo Mac, da un dump</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400245021D2C000/README.md">Yoshi and the Mysterious Book</a></b><br>Switch 2, solo Mac</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400486024DEC000/README.md">The Legend of Zelda: Ocarina of Time</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100152000022000/README.md">Mario Kart 8 Deluxe</a></b><br>senza teste dei Mii</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100B99019412000/README.md">Mario vs. Donkey Kong</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100ECD018EBE000/README.md">Paper Mario: The Thousand-Year Door</a></b><br>60 fps con 1.0.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100152000022000/README.md">Mario Kart 8 Deluxe</a></b><br>senza teste dei Mii</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100B99019412000/README.md">Mario vs. Donkey Kong</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100ECD018EBE000/README.md">Paper Mario: The Thousand-Year Door</a></b><br>60 fps con 1.0.1</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010028600EBDA000/README.md">Super Mario 3D World + Bowser's Fury</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010015100B514000/README.md">Super Mario Bros. Wonder</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010049900F546000/README.md">Super Mario 3D All-Stars</a></b><br>Super Mario 64 e Sunshine, mentre Galaxy è ARM a 32 bit non eseguibile su Apple Silicon</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010028600EBDA000/README.md">Super Mario 3D World + Bowser's Fury</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010015100B514000/README.md">Super Mario Bros. Wonder</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010049900F546000/README.md">Super Mario 3D All-Stars</a></b><br>Super Mario 64 e Sunshine, mentre Galaxy è ARM a 32 bit non eseguibile su Apple Silicon</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010099C022B96000/README.md">Super Mario Galaxy</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100FD8022DAA000/README.md">Super Mario Galaxy 2</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100000000010000/README.md">Super Mario Odyssey</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010099C022B96000/README.md">Super Mario Galaxy</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100FD8022DAA000/README.md">Super Mario Galaxy 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100000000010000/README.md">Super Mario Odyssey</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007EF00011E000/README.md">The Legend of Zelda: Breath of the Wild</a></b><br>60 fps con 1.9.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006BB00C6F0000/README.md">The Legend of Zelda: Link's Awakening</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100F2C0115B6000/README.md">The Legend of Zelda: Tears of the Kingdom</a></b><br>60 fps con 1.4.3</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007EF00011E000/README.md">The Legend of Zelda: Breath of the Wild</a></b><br>60 fps con 1.9.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006BB00C6F0000/README.md">The Legend of Zelda: Link's Awakening</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100F2C0115B6000/README.md">The Legend of Zelda: Tears of the Kingdom</a></b><br>60 fps con 1.4.3</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01003FC01670C000/README.md">13 Sentinels: Aegis Rim</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A83022A22000/README.md">Absolum</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010005501E68C000/README.md">Ace Attorney Investigations Collection</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01003FC01670C000/README.md">13 Sentinels: Aegis Rim</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A83022A22000/README.md">Absolum</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010005501E68C000/README.md">Ace Attorney Investigations Collection</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100300012F2A000/README.md">Advance Wars 1+2: Re-Boot Camp</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010089B00D09C000/README.md">AI: THE SOMNIUM FILES</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100713016CCC000/README.md">AI: THE SOMNIUM FILES - nirvanA Initiative</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100300012F2A000/README.md">Advance Wars 1+2: Re-Boot Camp</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010089B00D09C000/README.md">AI: THE SOMNIUM FILES</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100713016CCC000/README.md">AI: THE SOMNIUM FILES - nirvanA Initiative</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006F8002326000/README.md">Animal Crossing: New Horizons</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010020D01AD24000/README.md">ANIMAL WELL</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007300020FA000/README.md">ASTRAL CHAIN</a></b><br>obiettivo 60 fps con 1.0.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006F8002326000/README.md">Animal Crossing: New Horizons</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010020D01AD24000/README.md">ANIMAL WELL</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007300020FA000/README.md">ASTRAL CHAIN</a></b><br>obiettivo 60 fps con 1.0.1</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100CD801CE5E000/README.md">Balatro</a></b><br>giocabile tramite touch</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010086A022444000/README.md">BALL x PIT</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010076F0049A2000/README.md">Bayonetta</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100CD801CE5E000/README.md">Balatro</a></b><br>giocabile tramite touch</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010086A022444000/README.md">BALL x PIT</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010076F0049A2000/README.md">Bayonetta</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007960049A0000/README.md">Bayonetta 2</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01004A4010FEA000/README.md">Bayonetta 3</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100620012D6E000/README.md">Big Brain Academy: Brain vs. Brain</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007960049A0000/README.md">Bayonetta 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01004A4010FEA000/README.md">Bayonetta 3</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100620012D6E000/README.md">Big Brain Academy: Brain vs. Brain</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100F5D01DA3A000/README.md">Brain Memory Training Academy</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01009BF0072D4000/README.md">Captain Toad: Treasure Tracker</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100BF00112C0000/README.md">Catherine: Full Body</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100F5D01DA3A000/README.md">Brain Memory Training Academy</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01009BF0072D4000/README.md">Captain Toad: Treasure Tracker</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100BF00112C0000/README.md">Catherine: Full Body</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01002B30028F6000/README.md">Celeste</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A5C00D162000/README.md">Cuphead</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01004AB00A260000/README.md">DARK SOULS: REMASTERED</a></b><br>60 fps con 1.0.3</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01002B30028F6000/README.md">Celeste</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A5C00D162000/README.md">Cuphead</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01004AB00A260000/README.md">DARK SOULS: REMASTERED</a></b><br>60 fps con 1.0.3</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010014E00DB56000/README.md">Digimon Story Cyber Sleuth: Complete Edition</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100C1F0051B6000/README.md">Donkey Kong Country: Tropical Freeze</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A9D01C446000/README.md">DRAGON QUEST VII Reimagined</a></b><br>60 fps con 1.2.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010014E00DB56000/README.md">Digimon Story Cyber Sleuth: Complete Edition</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100C1F0051B6000/README.md">Donkey Kong Country: Tropical Freeze</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A9D01C446000/README.md">DRAGON QUEST VII Reimagined</a></b><br>60 fps con 1.2.0</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006C300E9F0000/README.md">DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition</a></b><br>60 fps con 1.0.4</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100606026F12000/README.md">FINAL FANTASY RESONANCE</a></b><br>60 fps con 1.0.1</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010038B015560000/README.md">FINAL FANTASY TACTICS - The Ivalice Chronicles</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006C300E9F0000/README.md">DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition</a></b><br>60 fps con 1.0.4</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100606026F12000/README.md">FINAL FANTASY RESONANCE</a></b><br>60 fps con 1.0.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010038B015560000/README.md">FINAL FANTASY TACTICS - The Ivalice Chronicles</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A6301214E000/README.md">Fire Emblem Engage</a></b><br>60 fps con 2.0.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010055D009F78000/README.md">Fire Emblem: Three Houses</a></b><br>60 fps con 1.2.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010029B018432000/README.md">Ghost Trick: Phantom Detective</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A6301214E000/README.md">Fire Emblem Engage</a></b><br>60 fps con 2.0.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010055D009F78000/README.md">Fire Emblem: Three Houses</a></b><br>60 fps con 1.2.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010029B018432000/README.md">Ghost Trick: Phantom Detective</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010036E00FB20000/README.md">The Great Ace Attorney Chronicles</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100535012974000/README.md">Hades</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A00019DE0000/README.md">Hades II</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010036E00FB20000/README.md">The Great Ace Attorney Chronicles</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100535012974000/README.md">Hades</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A00019DE0000/README.md">Hades II</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010013C00E930000/README.md">Hollow Knight: Silksong</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01002B00111A2000/README.md">Hyrule Warriors: Age of Calamity</a></b><br>60 fps con 1.3.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01004D300C5AE000/README.md">Kirby and the Forgotten Land</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010013C00E930000/README.md">Hollow Knight: Silksong</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01002B00111A2000/README.md">Hyrule Warriors: Age of Calamity</a></b><br>60 fps con 1.3.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01004D300C5AE000/README.md">Kirby and the Forgotten Land</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100DCA0064A6000/README.md">Luigi's Mansion 3</a></b><br>60 fps con 1.4.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010093801237C000/README.md">Metroid Dread</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100B04011742000/README.md">Monster Hunter Rise</a></b><br>60 fps con 16.0.2</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100DCA0064A6000/README.md">Luigi's Mansion 3</a></b><br>60 fps con 1.4.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010093801237C000/README.md">Metroid Dread</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100B04011742000/README.md">Monster Hunter Rise</a></b><br>60 fps con 16.0.2</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010051701FB46000/README.md">Monster Train 2</a></b><br>60 fps con 1.1.1</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010057D006492000/README.md">OCTOPATH TRAVELER</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01005270232F2000/README.md">Octopath Traveler 0</a></b><br>60 fps con 1.0.5</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010051701FB46000/README.md">Monster Train 2</a></b><br>60 fps con 1.1.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010057D006492000/README.md">OCTOPATH TRAVELER</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01005270232F2000/README.md">Octopath Traveler 0</a></b><br>60 fps con 1.0.5</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A3501946E000/README.md">Octopath Traveler II</a></b><br>60 fps con 1.1.1</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100E44016C22000/README.md">Patrick's Parabox</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01005CA01580E000/README.md">Persona 5 Royal</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A3501946E000/README.md">Octopath Traveler II</a></b><br>60 fps con 1.1.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100E44016C22000/README.md">Patrick's Parabox</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01005CA01580E000/README.md">Persona 5 Royal</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100B7C00933A000/README.md">Pikmin 4</a></b><br>60 fps, fino a 120 sul Mac</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100000011D90000/README.md">Pokémon Brilliant Diamond</a></b><br>60 fps con 1.3.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100F43008C44000/README.md">Pokémon Legends: Z-A</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100B7C00933A000/README.md">Pikmin 4</a></b><br>60 fps, fino a 120 sul Mac</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100000011D90000/README.md">Pokémon Brilliant Diamond</a></b><br>60 fps con 1.3.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100F43008C44000/README.md">Pokémon Legends: Z-A</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A3D008C5C000/README.md">Pokémon Scarlet</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008F6008C5E000/README.md">Pokémon Violet</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100ABF008968000/README.md">Pokémon Sword</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A3D008C5C000/README.md">Pokémon Scarlet</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008F6008C5E000/README.md">Pokémon Violet</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100ABF008968000/README.md">Pokémon Sword</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008DB008C2C000/README.md">Pokémon Shield</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007BB017812000/README.md">Portal</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010020400E1C2000/README.md">Raging Loop</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008DB008C2C000/README.md">Pokémon Shield</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007BB017812000/README.md">Portal</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010020400E1C2000/README.md">Raging Loop</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100D9F01D474000/README.md">Rhythm Heaven Groove</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100C2A01A730000/README.md">ROMANCE OF THE THREE KINGDOMS 8 REMAKE</a></b><br>solo controller</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008C0016544000/README.md">Sea of Stars</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100D9F01D474000/README.md">Rhythm Heaven Groove</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100C2A01A730000/README.md">ROMANCE OF THE THREE KINGDOMS 8 REMAKE</a></b><br>solo controller</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008C0016544000/README.md">Sea of Stars</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010069C01AB82000/README.md">SHIN MEGAMI TENSEI V: Vengeance</a></b><br>60 fps con 1.0.3</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100E65002BB8000/README.md">Stardew Valley</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008BC024FDE000/README.md">STEINS;GATE RE:BOOT</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010069C01AB82000/README.md">SHIN MEGAMI TENSEI V: Vengeance</a></b><br>60 fps con 1.0.3</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100E65002BB8000/README.md">Stardew Valley</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008BC024FDE000/README.md">STEINS;GATE RE:BOOT</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006A800016E000/README.md">Super Smash Bros. Ultimate</a></b><br>offline</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100346017304000/README.md">Taiko Risshiden V DX</a></b><br>giapponese · giocabile tramite touch</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010069401ADB8000/README.md">Unicorn Overlord</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006A800016E000/README.md">Super Smash Bros. Ultimate</a></b><br>offline</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100346017304000/README.md">Taiko Risshiden V DX</a></b><br>giapponese · giocabile tramite touch</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010069401ADB8000/README.md">Unicorn Overlord</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006000040C2000/README.md">Yoshi's Crafted World</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010056B015FE8000/README.md">NieR:Automata The End of YoRHa Edition</a></b><br>60 fps con 1.0.3</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008CF01BAAC000/README.md">The Legend of Zelda: Echoes of Wisdom</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006000040C2000/README.md">Yoshi's Crafted World</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010056B015FE8000/README.md">NieR:Automata The End of YoRHa Edition</a></b><br>60 fps con 1.0.3</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008CF01BAAC000/README.md">The Legend of Zelda: Echoes of Wisdom</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01009D901BC56000/README.md">Donkey Kong Country Returns HD</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100317013770000/README.md">Mario + Rabbids Sparks of Hope</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100E95004038000/README.md">Xenoblade Chronicles 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01009D901BC56000/README.md">Donkey Kong Country Returns HD</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100317013770000/README.md">Mario + Rabbids Sparks of Hope</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100E95004038000/README.md">Xenoblade Chronicles 2</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010074F013262000/README.md">Xenoblade Chronicles 3</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100CE4010AAC000/README.md">FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010032E00E6E2000/README.md">Return of the Obra Dinn</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010074F013262000/README.md">Xenoblade Chronicles 3</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100CE4010AAC000/README.md">FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010032E00E6E2000/README.md">Return of the Obra Dinn</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010040801A4C8000/README.md">Blasphemous 2</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100D5B026844000/README.md">Silver Pines</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100698009C6E000/README.md">Blasphemous</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010040801A4C8000/README.md">Blasphemous 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100D5B026844000/README.md">Silver Pines</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100698009C6E000/README.md">Blasphemous</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100BC300CB48000/README.md">FINAL FANTASY X/X-2 HD Remaster</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010067300059A000/README.md">Mario + Rabbids Kingdom Battle</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010062B01525C000/README.md">Persona 4 Golden</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100BC300CB48000/README.md">FINAL FANTASY X/X-2 HD Remaster</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010067300059A000/README.md">Mario + Rabbids Kingdom Battle</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010062B01525C000/README.md">Persona 4 Golden</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100FF500E34A000/README.md">Xenoblade Chronicles: Definitive Edition</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01001F5010DFA000/README.md">Pokémon Legends: Arceus</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100965017338000/README.md">Super Mario Party Jamboree</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100FF500E34A000/README.md">Xenoblade Chronicles: Definitive Edition</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01001F5010DFA000/README.md">Pokémon Legends: Arceus</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100965017338000/README.md">Super Mario Party Jamboree</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01002E7016C46000/README.md">Cult of the Lamb</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A3900C3E2000/README.md">Paper Mario: The Origami King</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100ACD0163D0000/README.md">Batman: Arkham Knight</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01002E7016C46000/README.md">Cult of the Lamb</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A3900C3E2000/README.md">Paper Mario: The Origami King</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100ACD0163D0000/README.md">Batman: Arkham Knight</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010038600B27E000/README.md">Bastion</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01002CD00A51C000/README.md">Baba Is You</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010089C01E9CA000/README.md">SteamWorld Heist II</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010038600B27E000/README.md">Bastion</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01002CD00A51C000/README.md">Baba Is You</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010089C01E9CA000/README.md">SteamWorld Heist II</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010016100A186000/README.md">SteamWorld Heist: Ultimate Edition</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010014C011146000/README.md">Subnautica: Below Zero</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100CA9002322000/README.md">SteamWorld Dig 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010016100A186000/README.md">SteamWorld Heist: Ultimate Edition</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010014C011146000/README.md">Subnautica: Below Zero</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100CA9002322000/README.md">SteamWorld Dig 2</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100EC9010258000/README.md">Streets of Rage 4</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006FE013472000/README.md">Mario Party Superstars</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100429011144000/README.md">Subnautica</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100EC9010258000/README.md">Streets of Rage 4</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006FE013472000/README.md">Mario Party Superstars</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100429011144000/README.md">Subnautica</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01009320084A4000/README.md">SteamWorld Dig</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010092B0091D0000/README.md">Team Sonic Racing</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100217023F6C000/README.md">Well Dweller</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01009320084A4000/README.md">SteamWorld Dig</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010092B0091D0000/README.md">Team Sonic Racing</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100217023F6C000/README.md">Well Dweller</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010029B0118E8000/README.md">Need for Speed: Hot Pursuit Remastered</a></b><br>60 fps con 1.0.3</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100C49025D3E000/README.md">EA SPORTS FC 27</a></b><br>60 fps con 1.8d.310c</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100ABD01785C000/README.md">Portal 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010029B0118E8000/README.md">Need for Speed: Hot Pursuit Remastered</a></b><br>60 fps con 1.0.3</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100C49025D3E000/README.md">EA SPORTS FC 27</a></b><br>60 fps con 1.8d.310c</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100ABD01785C000/README.md">Portal 2</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010031F019294000/README.md">Super Monkey Ball Banana Rumble</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100199023B2E000/README.md">Atelier Ryza: Ever Darkness &amp; the Secret Hideout DX</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01003E601E324000/README.md">DRAGON QUEST III HD-2D Remake</a></b><br>60 fps con 1.1.2</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010031F019294000/README.md">Super Monkey Ball Banana Rumble</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100199023B2E000/README.md">Atelier Ryza: Ever Darkness &amp; the Secret Hideout DX</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01003E601E324000/README.md">DRAGON QUEST III HD-2D Remake</a></b><br>60 fps con 1.1.2</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100AE00096EA000/README.md">Hyrule Warriors: Definitive Edition</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010012101468C000/README.md">Metroid Prime Remastered</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100D7C01F254000/README.md">DRAGON QUEST I &amp; II HD-2D Remake</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100AE00096EA000/README.md">Hyrule Warriors: Definitive Edition</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010012101468C000/README.md">Metroid Prime Remastered</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100D7C01F254000/README.md">DRAGON QUEST I &amp; II HD-2D Remake</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100646009FBE000/README.md">Dead Cells</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100633007D48000/README.md">Hollow Knight</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100CC80140F8000/README.md">TRIANGLE STRATEGY</a></b><br>60 fps con 1.1.1</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100646009FBE000/README.md">Dead Cells</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100633007D48000/README.md">Hollow Knight</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100CC80140F8000/README.md">TRIANGLE STRATEGY</a></b><br>60 fps con 1.1.1</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100BA4026E94000/README.md">Castlevania: Belmont's Curse</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010063301BD50000/README.md">SUPER ROBOT WARS Y</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100BC0018138000/README.md">Super Mario RPG</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100BA4026E94000/README.md">Castlevania: Belmont's Curse</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010063301BD50000/README.md">SUPER ROBOT WARS Y</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100BC0018138000/README.md">Super Mario RPG</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01002DA013484000/README.md">The Legend of Zelda: Skyward Sword HD</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007A3009184000/README.md">Princess Peach: Showtime!</a></b><br>60 fps con 1.0.0</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01007E3006DDA000/README.md">Kirby Star Allies</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01002DA013484000/README.md">The Legend of Zelda: Skyward Sword HD</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007A3009184000/README.md">Princess Peach: Showtime!</a></b><br>60 fps con 1.0.0</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01007E3006DDA000/README.md">Kirby Star Allies</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010097F018538000/README.md">DAVE THE DIVER</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01006D0017F7A000/README.md">Mario &amp; Luigi: Brothership</a></b><br>fino a 120 fps</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010042000A986000/README.md">DRAGON QUEST BUILDERS 2</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010097F018538000/README.md">DAVE THE DIVER</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01006D0017F7A000/README.md">Mario &amp; Luigi: Brothership</a></b><br>fino a 120 fps</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010042000A986000/README.md">DRAGON QUEST BUILDERS 2</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0400E88025B1A000/README.md">Star Fox</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/040077201BE50000/README.md">Kirby Air Riders</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100276009872000/README.md">ŌKAMI HD</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0400E88025B1A000/README.md">Star Fox</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/040077201BE50000/README.md">Kirby Air Riders</a></b><br>Switch 2, solo Mac, da un NUP</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100276009872000/README.md">ŌKAMI HD</a></b></small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100A7C01B792000/README.md">Minecraft Dungeons II</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008F701C074000/README.md">Sonic Superstars</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/010035F022078000/README.md">DRAGON BALL: Sparking! ZERO</a></b><br>60 fps, fino a 120 sul Mac</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100A7C01B792000/README.md">Minecraft Dungeons II</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008F701C074000/README.md">Sonic Superstars</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/010035F022078000/README.md">DRAGON BALL: Sparking! ZERO</a></b><br>60 fps, fino a 120 sul Mac</small></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/0100ED7012DB2000/README.md">ROMANCE OF THE THREE KINGDOMS XIV</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/games/01008D9022462000/README.md">The Rogue Prince of Persia</a></b><br>60 fps, fino a 120 sul Mac</small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/0100ED7012DB2000/README.md">ROMANCE OF THE THREE KINGDOMS XIV</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/games/01008D9022462000/README.md">The Rogue Prince of Persia</a></b><br>60 fps, fino a 120 sul Mac</small></td>
 <td></td>
 </tr>
 </table>

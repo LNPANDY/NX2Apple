@@ -9,17 +9,16 @@ Re-signal the AudioOut auto-clear SystemEvent in au_released whenever additional
 Upstream-Status: forwarded seedds/nxnative#3760
 Reason: Re-signal AudioOut release event while additional released buffers remain to prevent permanent single-buffer underrun lock after stalls
 Issue: https://github.com/seedds/nxnative/pull/3760
-
 ---
  dm/host/hle_audio.c     |  5 +++++
  dm/host/tests/t_audio.c | 34 +++++++++++++++++++++++++++++++++-
  2 files changed, 38 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index c30db46..cd3bb31 100644
+index 487d6324..01f51567 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
-@@ -1267,16 +1267,21 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
+@@ -1273,16 +1273,21 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
  }
  static aout_buf *au_released(aout *a) {
      aout_buf *b = NULL;
@@ -42,7 +41,7 @@ index c30db46..cd3bb31 100644
  }
  HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a played buffer; NULL if none", aout_buf *, h_au_Released, void *g) {
 diff --git a/dm/host/tests/t_audio.c b/dm/host/tests/t_audio.c
-index aec8486..2162996 100644
+index aec8486a..21629961 100644
 --- a/dm/host/tests/t_audio.c
 +++ b/dm/host/tests/t_audio.c
 @@ -633,9 +633,41 @@ static int test_concurrent_close_and_stop_all(void) {

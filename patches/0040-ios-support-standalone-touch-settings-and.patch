@@ -30,10 +30,10 @@ Issue: LNPANDY/NX2Apple#1110
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 3e293e8..3161a97 100644
+index eb3f2944..aaa121a5 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -38,6 +38,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
+@@ -39,6 +39,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
  DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
  DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
  DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
@@ -42,7 +42,7 @@ index 3e293e8..3161a97 100644
  DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
  DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
  DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
-@@ -50,7 +52,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+@@ -52,7 +54,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
  DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
@@ -52,7 +52,7 @@ index 3e293e8..3161a97 100644
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index bf70550..1b9ed02 100644
+index bf70550e..1b9ed02d 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -2,6 +2,7 @@
@@ -111,7 +111,7 @@ index bf70550..1b9ed02 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 27c4323..6261fff 100644
+index 27c43234..6261fff8 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
@@ -326,7 +326,7 @@ index 27c4323..6261fff 100644
 +}
 diff --git a/dm/ios/Sources/GameMenuCheats.swift b/dm/ios/Sources/GameMenuCheats.swift
 new file mode 100644
-index 0000000..2589022
+index 00000000..25890221
 --- /dev/null
 +++ b/dm/ios/Sources/GameMenuCheats.swift
 @@ -0,0 +1,1165 @@
@@ -1496,10 +1496,10 @@ index 0000000..2589022
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 5d9dfbc..db97c47 100644
+index 080a7e64..b4082967 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -161,6 +161,8 @@ enum Symbols {
+@@ -162,6 +162,8 @@ enum Symbols {
          "DM_ROTATION": "rotate.right",
          "DM_SHOW_FPS": "gauge.with.dots.needle.67percent",
          "DM_TOUCH_HAPTICS": "hand.tap",
@@ -1509,7 +1509,7 @@ index 5d9dfbc..db97c47 100644
          "DM_SCREEN_ASPECT": "aspectratio",
          "DM_RUMBLE": "water.waves",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 089517c..1085e3a 100644
+index 089517c2..1085e3ab 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -330,6 +330,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
@@ -1626,7 +1626,7 @@ index 089517c..1085e3a 100644
 +    [host presentViewController:panel animated:YES completion:nil];
 +}
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 04d6b9f..2340cf2 100644
+index 04d6b9f9..2340cf25 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
 @@ -156,6 +156,7 @@ targets:
@@ -1638,7 +1638,7 @@ index 04d6b9f..2340cf2 100644
        - path: Sources/CloudSaves.m
        - path: Sources/DataBookmark.m
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index 9d0d779..d50cd72 100644
+index 9d0d779c..d50cd72e 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -38,4 +38,23 @@ int dm_opmode(void);
@@ -1666,7 +1666,7 @@ index 9d0d779..d50cd72 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 5abc0f4..5dbfb97 100644
+index 5abc0f47..5dbfb978 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -1691,7 +1691,7 @@ index 5abc0f4..5dbfb97 100644
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsCheats.m b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 new file mode 100644
-index 0000000..82f9fe4
+index 00000000..82f9fe4d
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 @@ -0,0 +1,128 @@
@@ -1824,7 +1824,7 @@ index 0000000..82f9fe4
 +    duo_harness_register_clear_hook(duo_harness_cheats_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index bd861e3..e548f0b 100644
+index bd861e3e..e548f0b5 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 @@ -1,29 +1,280 @@
@@ -2116,14 +2116,14 @@ index bd861e3..e548f0b 100644
  }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 new file mode 100644
-index 0000000..dfa426e
+index 00000000..dfa426e7
 --- /dev/null
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 @@ -0,0 +1,2 @@
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 3ed84b7..0d070d4 100644
+index 3ed84b72..0d070d41 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -2452,6 +2452,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
@@ -2156,7 +2156,7 @@ index 3ed84b7..0d070d4 100644
          // 5. Explicit 1.43 and 0 stay unchanged in portrait and keep the standard 4:3 frame below the Dynamic Island.
          setenv("DM_SCREEN_ASPECT", "1.43", 1);
 diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
-index 1e6d48c..4099655 100644
+index 1e6d48c9..40996554 100644
 --- a/dm/ios/tests/duo/project.yml
 +++ b/dm/ios/tests/duo/project.yml
 @@ -11,6 +11,7 @@ targets:
@@ -2176,7 +2176,7 @@ index 1e6d48c..4099655 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 795cd83..a800715 100644
+index 610ac726..20905ed8 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -212,6 +212,13 @@ class LauncherSettingsTests(unittest.TestCase):
@@ -2238,17 +2238,17 @@ index 795cd83..a800715 100644
      def test_malformed_platform_defaults_are_rejected(self):
          for default in ('1|', '|0', '1|0|1'):
 diff --git a/docs/settings.md b/docs/settings.md
-index 6cf4972..2377be7 100644
+index fce4c75c..6d980f12 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
 @@ -4,7 +4,7 @@ The screen before the game starts shows the settings the game supports. A settin
  
  - [Tested defaults](#tested-defaults)
  - [Game](#game): [Frame rate](#frame-rate), [Frame generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [TV resolution](#tv-resolution), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Custom viewport](#custom-viewport), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
--- [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Controllers in the background](#controllers-in-the-background)
-+- [Controls](#controls): [Touch feedback](#touch-feedback), [Touch controls size and left stick](#touch-controls-size-and-left-stick), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Controllers in the background](#controllers-in-the-background)
+-- [Controls](#controls): [Touch feedback](#touch-feedback), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
++- [Controls](#controls): [Touch feedback](#touch-feedback), [Touch controls size and left stick](#touch-controls-size-and-left-stick), [Menu button](#menu-button), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join), [Keyboard mode](#keyboard-mode), [Controllers in the background](#controllers-in-the-background)
  - [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Shader prefetch](#shader-prefetch), [Downsample HDR textures](#downsample-hdr-textures), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
- - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode)
+ - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode), [Pause when the game window loses focus](#pause-when-the-game-window-loses-focus)
  - [In-game menu](#in-game-menu)
 @@ -120,7 +120,7 @@ Turn it on under **Advanced settings** on the start screen or in the in-game gea
  
@@ -2270,7 +2270,7 @@ index 6cf4972..2377be7 100644
  ### Menu button
  
  iPhone and iPad. Controls the gear that opens the [in-game menu](#in-game-menu). **Dimmed** (default) dims the gear to 25% opacity after three idle seconds; touching the gear restores full opacity, which stays while its menu is open or while you drag it. **Auto-hide** fades the gear completely out after three idle seconds (ideal when playing with a controller): touch the screen anywhere to bring it back without opening the menu, then tap it. **Off** hides the gear completely and gives its touch area back to the game or controls. The setting is only on the start screen so you cannot lock yourself out during play; to change it, fully close the app and use **Menu button** in **Controls** on the start screen. **Reset to tested defaults** also returns a moved gear to the top centre when you tap **Play**.
-@@ -372,10 +376,12 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
+@@ -383,10 +387,12 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
  | Custom viewport (iPhone and iPad) | `DM_VIEWPORT_CUSTOM` | `1` enables the custom landscape viewport settings, `0` centered Fit (default) |
  | Picture size | `DM_VIEWPORT_SCALE` | `0.60` to `1.00` of Fit, default `1.00` |
  | Picture position | `DM_VIEWPORT_X`, `DM_VIEWPORT_Y` | `-1.00` to `1.00` of the travel from center to the edge on each axis, default `0` |

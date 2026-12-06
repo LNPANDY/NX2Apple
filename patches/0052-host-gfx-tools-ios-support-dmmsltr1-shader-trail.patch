@@ -38,7 +38,7 @@ Issue: none
  create mode 100644 dm/tools/tests/test_msl_trailer.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index ad4dcab..43c9f4d 100644
+index 458a0a36..e9493e7d 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -26,6 +26,7 @@
@@ -57,7 +57,7 @@ index ad4dcab..43c9f4d 100644
  
  int mtl_fps_target(void);
  int mtl_link_active(void); int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // nvn_mtl.m
-@@ -323,16 +325,18 @@ static int sh_read_row(char *line, shinfo *s) {
+@@ -348,16 +350,18 @@ static int sh_read_row(char *line, shinfo *s) {
  }
  static void sh_load(void) {
      const char *d = getenv("DM_MSL_DIR"); char p[1024];
@@ -81,7 +81,7 @@ index ad4dcab..43c9f4d 100644
      }
      while (fgets(line, sizeof line, f)) {
          if (!sh_chomp(line) || line[0] == '#') continue;
-@@ -340,10 +344,18 @@ static void sh_load(void) {
+@@ -365,10 +369,18 @@ static void sh_load(void) {
          if (g_nsh == cap) { cap = cap ? cap * 2 : 1024; g_sh = realloc(g_sh, cap * sizeof *g_sh); }
          g_sh[g_nsh++] = s;
      }
@@ -105,7 +105,7 @@ index ad4dcab..43c9f4d 100644
  static const shinfo *sh_find(const char *key, int frag) { shinfo k; memcpy(k.key, key, 16); k.frag = frag; return g_nsh ? bsearch(&k, g_sh, g_nsh, sizeof *g_sh, sh_cmp) : NULL; }
  
 diff --git a/dm/gfx/gl/hle_gl_teardown.inc b/dm/gfx/gl/hle_gl_teardown.inc
-index f606390..f4c9499 100644
+index f6063900..f4c9499e 100644
 --- a/dm/gfx/gl/hle_gl_teardown.inc
 +++ b/dm/gfx/gl/hle_gl_teardown.inc
 @@ -2,7 +2,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
@@ -127,7 +127,7 @@ index f606390..f4c9499 100644
      g_ev = nil; g_q = nil; g_dev = nil;
 diff --git a/dm/gfx/msl_mount.h b/dm/gfx/msl_mount.h
 new file mode 100644
-index 0000000..6b0291b
+index 00000000..6b0291b4
 --- /dev/null
 +++ b/dm/gfx/msl_mount.h
 @@ -0,0 +1,85 @@
@@ -218,7 +218,7 @@ index 0000000..6b0291b
 +#endif
 diff --git a/dm/gfx/nvn/msl_mount.c b/dm/gfx/nvn/msl_mount.c
 new file mode 100644
-index 0000000..4167f1c
+index 00000000..4167f1cd
 --- /dev/null
 +++ b/dm/gfx/nvn/msl_mount.c
 @@ -0,0 +1,260 @@
@@ -484,7 +484,7 @@ index 0000000..4167f1c
 +}
 diff --git a/dm/gfx/nvn/nvn_msl_trailer.inc b/dm/gfx/nvn/nvn_msl_trailer.inc
 new file mode 100644
-index 0000000..3112663
+index 00000000..3112663a
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_msl_trailer.inc
 @@ -0,0 +1,42 @@
@@ -531,10 +531,10 @@ index 0000000..3112663
 +    return rel && dm_msl_trailer_has(rel.UTF8String);
 +}
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index bd73011..7140e00 100644
+index 25c38f55..4e62a4aa 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -51,6 +51,8 @@
+@@ -52,6 +52,8 @@
  #include "nvn_timestamp.h"
  #include "nvn_pso_ds.h"
  #include "msl_image.h"
@@ -543,7 +543,7 @@ index bd73011..7140e00 100644
  #include "../../host/programs_tsv.h"
  #include "dmsh_chain.h"   // DMSH_CHAIN: the translation chain version of the B shader library expected by this source tree, one for every game (beside this file, tools/dmsh_chain.py --header)
  #include "game_profile.h"   // game profile constants (profile id, the profile's switches)
-@@ -9357,12 +9359,16 @@ static void msl_image_reset(void) {
+@@ -9785,12 +9787,16 @@ static void msl_image_reset(void) {
      NSData *d = [NSData dataWithContentsOfFile:path];
      if (d) return d;
      romfs_img *m; const img_ent *x = msl_image_file(path, &m);
@@ -562,7 +562,7 @@ index bd73011..7140e00 100644
  }
  static NSString *exe_rel(const char *rel) {
      char buf[4096]; uint32_t n = sizeof buf;
-@@ -9495,11 +9501,11 @@ static void shmap_read(void) {
+@@ -9923,11 +9929,11 @@ static void shmap_read(void) {
      g_shmap_path = path;
      const char *m = getenv("DM_MSL_DIR");
      // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
@@ -576,7 +576,7 @@ index bd73011..7140e00 100644
      }
      shmap_load_tables(path, g_msl_dir, @(dm_profile()->id), 0, &g_c1_full_valid, &g_c1_full, &g_cb_ext);
      // Multi-program applications (DM_PROGRAMS): a program that mounts another program's RomFS by index (e.g. ROMANCE OF THE THREE KINGDOMS 8 REMAKE program 1 mounting program 0)
-@@ -9812,7 +9818,9 @@ static int lib_copy_mode(void) {
+@@ -10240,7 +10246,9 @@ static int lib_copy_mode(void) {
                  return lib_from_slice(g_msl_slot_data[slot], sl->base + x->a, (size_t)x->a, (size_t)x->b, err);
              if (msl_image_map(img, x, &f)) return lib_from_map(f, err);
          }
@@ -587,7 +587,7 @@ index bd73011..7140e00 100644
          if (live) {
              fd = open(live.fileSystemRepresentation, O_RDONLY);
              if (fd < 0) {
-@@ -9830,7 +9838,7 @@ static int lib_copy_mode(void) {
+@@ -10258,7 +10266,7 @@ static int lib_copy_mode(void) {
                  }
              }
          }
@@ -596,7 +596,7 @@ index bd73011..7140e00 100644
      }
      if (fd < 0 || fstat(fd, &st) || st.st_size <= 0) { if (fd >= 0) close(fd); if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"cannot open %@", path]}]; return nil; }
      size_t len = (size_t)st.st_size; void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
-@@ -15542,8 +15550,8 @@ static int pre_later_take(PreLater *l, int wait) {
+@@ -16390,8 +16398,8 @@ static int pre_later_take(PreLater *l, int wait) {
  // their bases cannot be made yet, so the stamp names one such file (pre_device_stamp) and a later start builds them once it is there. g_pre_nolib_file: the first one seen in this
  // run, a name in the library, under g_pre_fail_lock
  static _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
@@ -607,7 +607,7 @@ index bd73011..7140e00 100644
  // 1 (and the file noted) when the library lacks <key><suffix>
  static int pre_lib_absent(NSString *key, NSString *suffix) {
      NSString *name = [key stringByAppendingString:suffix];
-@@ -30882,5 +30890,6 @@ void mem_census(const char *why) { @autoreleasepool {
+@@ -32040,5 +32048,6 @@ void mem_census(const char *why) { @autoreleasepool {
  } }
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
@@ -615,10 +615,10 @@ index bd73011..7140e00 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 9943815..dfc275d 100644
+index 9cdbaf72..9d415360 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -322,11 +322,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -329,11 +329,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_mdx_runs = g_mdx_splits = g_mdx_draws = g_mdx_fast = g_mdx_pre = 0; g_mdx_wr = ~0ull; g_mdx_range = NULL; g_mdx_stop = NULL; g_mdx_epoch = 0;
  
      msl_image_reset();
@@ -633,7 +633,7 @@ index 9943815..dfc275d 100644
      g_pso_user_seen = nil; g_progpf_seen = nil; g_hy_kick_set = nil;
      g_pre_known = nil; g_pre_fails = nil; g_pre_nolib_file = nil; g_pre_nolib = 0;
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index 53de44f..4d6a582 100644
+index f029ef3c..5f8002c9 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
 @@ -160,6 +160,95 @@ int main(void) { @autoreleasepool {
@@ -733,7 +733,7 @@ index 53de44f..4d6a582 100644
      NSString *dl_root = [dir stringByAppendingPathComponent:@"docs"];
      NSString *dl_save = [dl_root stringByAppendingPathComponent:@"save"];
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
-index 5b3105a..8233454 100644
+index 7ecd9d60..8d3877a9 100644
 --- a/dm/gfx/vk/hle_vk.m
 +++ b/dm/gfx/vk/hle_vk.m
 @@ -25,9 +25,11 @@
@@ -748,7 +748,7 @@ index 5b3105a..8233454 100644
  #include "hle_vk_teardown_decl.inc"
  
  int mtl_fps_target(void);   // nvn_mtl.m: 60, or 30 when the frame rate is halved
-@@ -281,15 +283,27 @@ static void sh_read_table(FILE *f) {
+@@ -311,15 +313,27 @@ static void sh_read_table(FILE *f) {
  }
  static void sh_load(void) {
      const char *d = getenv("DM_MSL_DIR"); char p[1024];
@@ -785,10 +785,10 @@ index 5b3105a..8233454 100644
  static const shinfo *sh_find(const char *key) { shinfo k; memcpy(k.key, key, 16); return g_nsh ? bsearch(&k, g_sh, g_nsh, sizeof *g_sh, sh_cmp) : NULL; }
  
 diff --git a/dm/gfx/vk/hle_vk_teardown.inc b/dm/gfx/vk/hle_vk_teardown.inc
-index bf45c56..9872c0a 100644
+index afca2c02..d8a01ac6 100644
 --- a/dm/gfx/vk/hle_vk_teardown.inc
 +++ b/dm/gfx/vk/hle_vk_teardown.inc
-@@ -72,7 +72,7 @@ static void vk_set_free_cb(const void *value, void *context) {
+@@ -74,7 +74,7 @@ static void vk_set_free_cb(const void *value, void *context) {
  }
  
  void dm_vk_teardown(void) { @autoreleasepool {
@@ -797,7 +797,7 @@ index bf45c56..9872c0a 100644
      dm_vk_drain();
  
      pthread_mutex_lock(&g_sets_mu);
-@@ -115,6 +115,7 @@ void dm_vk_teardown(void) { @autoreleasepool {
+@@ -118,6 +118,7 @@ void dm_vk_teardown(void) { @autoreleasepool {
      g_vk_ticket_wait = vk_ticket_wait_default; g_vk_sleep_ns = vk_sleep_default;
      g_vk_link_active = mtl_link_active; g_vk_link_wait_tick = mtl_link_wait_tick;
      g_lib = nil;
@@ -806,7 +806,7 @@ index bf45c56..9872c0a 100644
      for (int i = 0; i < 256; i++) { g_dss_cache[i].dss = nil; g_dss_cache[i].used = 0; g_dss_cache[i].k = (dss_key_t){0}; }
      g_dss_off = nil;
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 1b16ba1..4371aa1 100644
+index 1b16ba11..4371aa11 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
 @@ -106,6 +106,7 @@ __attribute__((weak)) void dm_codec_video_teardown_post(void) {}
@@ -826,7 +826,7 @@ index 1b16ba1..4371aa1 100644
      dm_account_teardown();
      dm_stack_alloc_teardown();
 diff --git a/dm/host/romfs_identity.h b/dm/host/romfs_identity.h
-index d18a066..e6c7b31 100644
+index d18a0664..e6c7b31c 100644
 --- a/dm/host/romfs_identity.h
 +++ b/dm/host/romfs_identity.h
 @@ -5,6 +5,7 @@
@@ -866,7 +866,7 @@ index d18a066..e6c7b31 100644
  static void romfs_id_field(char *dst, size_t cap, const char *v, size_t n) {
      if (n >= cap) n = cap - 1;
 diff --git a/dm/host/romfs_image.h b/dm/host/romfs_image.h
-index 687b41c..8c9853e 100644
+index 687b41cf..8c9853eb 100644
 --- a/dm/host/romfs_image.h
 +++ b/dm/host/romfs_image.h
 @@ -2,6 +2,7 @@
@@ -1026,7 +1026,7 @@ index 687b41c..8c9853e 100644
      }
  }
 diff --git a/dm/host/tests/t_fs.c b/dm/host/tests/t_fs.c
-index 8665909..245d44a 100644
+index 43a85797..6a2fa343 100644
 --- a/dm/host/tests/t_fs.c
 +++ b/dm/host/tests/t_fs.c
 @@ -563,6 +563,82 @@ int main(void) {
@@ -1113,7 +1113,7 @@ index 8665909..245d44a 100644
      snprintf(save, sizeof save, "%s/save", root); snprintf(work, sizeof work, "%s.work", save);
      mkdir(save, 0755); snprintf(p, sizeof p, "%s/a", save); put(p, "old");
 diff --git a/dm/ios/tests/test_framework_build.py b/dm/ios/tests/test_framework_build.py
-index bb599e5..57606d0 100644
+index bb599e54..57606d09 100644
 --- a/dm/ios/tests/test_framework_build.py
 +++ b/dm/ios/tests/test_framework_build.py
 @@ -107,15 +107,36 @@ class ManifestTests(unittest.TestCase):
@@ -1166,7 +1166,7 @@ index bb599e5..57606d0 100644
  
  class FrameworkPackagingTests(unittest.TestCase):
 diff --git a/dm/ios/tests/test_romfs_startup.py b/dm/ios/tests/test_romfs_startup.py
-index 4792b5e..54671a3 100644
+index 4792b5ef..54671a30 100644
 --- a/dm/ios/tests/test_romfs_startup.py
 +++ b/dm/ios/tests/test_romfs_startup.py
 @@ -157,6 +157,38 @@ class Startup(unittest.TestCase):
@@ -1209,10 +1209,10 @@ index 4792b5e..54671a3 100644
          """Slim builds carry no add-on content: games/<id>/aoc (the layout hle_fs.c aoc_dir reads) must reach DM_AOC_DIR, before aoc_locate takes Documents/aoc or <App>/aoc, and never over an explicit value."""
          main = (REPO / 'dm/ios/Sources/main.m').read_text()
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index a97940e..3bcd6d8 100755
+index 2c4c4730..afbb18e6 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -268,9 +268,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
+@@ -274,9 +274,11 @@ if [ "${FRAMEWORK:-0}" = 1 ]; then
    fi
    NRO_TABLE=$PATCHED/nro.tsv; [ -f "$NRO_TABLE" ] || NRO_TABLE=   # the NRO modules gen_embed.py packs: nro_count in the manifest
    FW_LOADER=FR; [ -z "$FRAMEWORK_ONLY" ] || FW_LOADER=FH
@@ -1226,7 +1226,7 @@ index a97940e..3bcd6d8 100755
      --header Gen/framework/objc_namespace.h --exports Gen/framework/exported_symbols.txt \
      "$DM/host" "$DM/gfx" "$DM/ios/Sources" "$DM/ios/framework") || die "framework ObjC namespace"
 diff --git a/dm/ios/tools/gen_manifest.py b/dm/ios/tools/gen_manifest.py
-index 963156f..4f03f2a 100644
+index 963156fd..4f03f2a5 100644
 --- a/dm/ios/tools/gen_manifest.py
 +++ b/dm/ios/tools/gen_manifest.py
 @@ -28,6 +28,8 @@ SHADER_MAP = 'dm/shader_map.tsv'  # inside the framework: main.m points DM_NVN_S
@@ -1270,7 +1270,7 @@ index 963156f..4f03f2a 100644
      args = ap.parse_args(argv)
      data = manifest(args)
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 0cf1bb3..4842260 100644
+index 0cf1bb39..48422602 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -24,20 +24,72 @@ from typing import TYPE_CHECKING
@@ -1364,7 +1364,7 @@ index 0cf1bb3..4842260 100644
          _fd_ranges[self.fd] = (self.start, self.length)
      def readable(self): return True
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 59ced1b..19b35bc 100755
+index 2fbc3fcc..7ea0b371 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -14,12 +14,26 @@
@@ -1395,7 +1395,7 @@ index 59ced1b..19b35bc 100755
  GUEST_NAME = 'org.d2rmobile.guest-name'
  # Files a dump tool leaves in every folder of the game's tree, which are not game files: an FTP dump keeps the server's listing as .listing (as the NUP spec's §6.3 says a producer
  # may). Packed, a game that lists a folder sees one more entry: Nintendo Switch Sports Resort cuts each name at its first '.', loaded "Parameter/<folder>/" with an empty name, got
-@@ -228,15 +242,117 @@ def _clean(text):   # one token of the identity line: no spaces, no newlines
+@@ -251,15 +265,117 @@ def _clean(text):   # one token of the identity line: no spaces, no newlines
      return ''.join(c if c.isalnum() or c in '._-+' else '_' for c in str(text)) or '-'
  
  
@@ -1516,7 +1516,7 @@ index 59ced1b..19b35bc 100755
          h, rest = _FNV_OFFSET, b''
          f.seek(ioff)
          def mix(h, data):
-@@ -253,7 +369,416 @@ def identity(img, title='', version='', build=''):
+@@ -276,7 +392,416 @@ def identity(img, title='', version='', build=''):
              rest = chunk[len(chunk) - keep:]; chunk = chunk[:len(chunk) - keep]
              if not left and len(chunk) % 8: chunk += b'\0' * (8 - len(chunk) % 8)
              h = mix(h, chunk)
@@ -1934,7 +1934,7 @@ index 59ced1b..19b35bc 100755
  
  
  def parse_identity(text):   # {field: value} of an identity line; size is an int
-@@ -269,15 +794,49 @@ def same_identity(a, b):   # two lines name the same image when size and index a
+@@ -292,15 +817,49 @@ def same_identity(a, b):   # two lines name the same image when size and index a
      return (x['size'], x['index']) == (y['size'], y['index'])
  
  
@@ -1990,7 +1990,7 @@ index 59ced1b..19b35bc 100755
 +        sys.exit(f'[RED] {e}')
 diff --git a/dm/tools/tests/test_msl_trailer.py b/dm/tools/tests/test_msl_trailer.py
 new file mode 100644
-index 0000000..716a797
+index 00000000..716a7971
 --- /dev/null
 +++ b/dm/tools/tests/test_msl_trailer.py
 @@ -0,0 +1,491 @@

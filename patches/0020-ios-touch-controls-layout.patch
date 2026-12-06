@@ -29,7 +29,7 @@ Issue: LNPANDY/NX2Apple#347
  create mode 100644 dm/tools/tests/test_botw_screen_shape.py
 
 diff --git a/dm/games/01006F8002326000/patches.py b/dm/games/01006F8002326000/patches.py
-index 9a3f629..8584e5e 100644
+index 9a3f6290..8584e5e9 100644
 --- a/dm/games/01006F8002326000/patches.py
 +++ b/dm/games/01006F8002326000/patches.py
 @@ -4,8 +4,9 @@
@@ -144,7 +144,7 @@ index 9a3f629..8584e5e 100644
          start = here(); emit(orig)
          emit(ADRP(16, here(), STATE))
 diff --git a/dm/games/01007EF00011E000/patches.py b/dm/games/01007EF00011E000/patches.py
-index ba5f041..fb129da 100644
+index ba5f0418..fb129da7 100644
 --- a/dm/games/01007EF00011E000/patches.py
 +++ b/dm/games/01007EF00011E000/patches.py
 @@ -439,9 +439,11 @@ def render_step(ctx):
@@ -207,7 +207,7 @@ index ba5f041..fb129da 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index a225af7..584b780 100644
+index a225af78..584b7802 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -600,6 +600,8 @@ static void install_fps_state(module_t *m) {
@@ -263,7 +263,7 @@ index a225af7..584b780 100644
      }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
 diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
-index 5c5fa68..309275f 100644
+index 5c5fa685..309275fb 100644
 --- a/dm/host/tests/t_nro.c
 +++ b/dm/host/tests/t_nro.c
 @@ -7,7 +7,8 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
@@ -342,7 +342,7 @@ index 5c5fa68..309275f 100644
      rtld_manual_lookup();
      FILE *manifest = tmpfile(); assert(manifest);
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 12a7611..f8ad7d5 100644
+index 12a76116..f8ad7d53 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -9,9 +9,12 @@
@@ -824,7 +824,7 @@ index 12a7611..f8ad7d5 100644
  - (void)refresh {   // pressed state → fill, sticks → knob position
      uint64_t all = _faceBits | _dpadBits | _btnBits;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index 7284ce3..f2070e4 100644
+index 7284ce36..f2070e4f 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -5,7 +5,11 @@
@@ -919,7 +919,7 @@ index 7284ce3..f2070e4 100644
  void dm_gamepad_reset(void);
 diff --git a/dm/ios/Sources/DmPadGeometry.h b/dm/ios/Sources/DmPadGeometry.h
 new file mode 100644
-index 0000000..d2efd77
+index 00000000..d2efd777
 --- /dev/null
 +++ b/dm/ios/Sources/DmPadGeometry.h
 @@ -0,0 +1,457 @@
@@ -1381,7 +1381,7 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 3e10d2b..5b637c4 100644
+index 3e10d2b4..5b637c43 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -102,6 +102,7 @@ - (void)updateConstraints {
@@ -1519,7 +1519,7 @@ index 3e10d2b..5b637c4 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 7950ac2..f3a0cfd 100644
+index 7950ac21..f3a0cfd4 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -290,6 +290,7 @@ - (void)tearDown {
@@ -1773,7 +1773,7 @@ index 7950ac2..f3a0cfd 100644
  @end
 diff --git a/dm/ios/tests/pad_geometry/UIKit/UIKit.h b/dm/ios/tests/pad_geometry/UIKit/UIKit.h
 new file mode 100644
-index 0000000..e638d5a
+index 00000000..e638d5a6
 --- /dev/null
 +++ b/dm/ios/tests/pad_geometry/UIKit/UIKit.h
 @@ -0,0 +1,20 @@
@@ -1799,7 +1799,7 @@ index 0000000..e638d5a
 +@class UIView;
 diff --git a/dm/ios/tests/pad_geometry/pad_geometry_check.m b/dm/ios/tests/pad_geometry/pad_geometry_check.m
 new file mode 100644
-index 0000000..18936c1
+index 00000000..18936c1d
 --- /dev/null
 +++ b/dm/ios/tests/pad_geometry/pad_geometry_check.m
 @@ -0,0 +1,387 @@
@@ -2192,7 +2192,7 @@ index 0000000..18936c1
 +}
 diff --git a/dm/ios/tests/test_pad_geometry.py b/dm/ios/tests/test_pad_geometry.py
 new file mode 100644
-index 0000000..44d0344
+index 00000000..44d03443
 --- /dev/null
 +++ b/dm/ios/tests/test_pad_geometry.py
 @@ -0,0 +1,37 @@
@@ -2235,7 +2235,7 @@ index 0000000..44d0344
 +    unittest.main()
 diff --git a/dm/tools/tests/test_botw_screen_shape.py b/dm/tools/tests/test_botw_screen_shape.py
 new file mode 100644
-index 0000000..6d6025e
+index 00000000..6d6025e4
 --- /dev/null
 +++ b/dm/tools/tests/test_botw_screen_shape.py
 @@ -0,0 +1,241 @@

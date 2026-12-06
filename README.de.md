@@ -127,12 +127,12 @@ deine eigenen Spiele zwischenspeichert.
 Die **Startoptionen** (pro Spiel, bleiben bei Neubauten erhalten) legen die Bildrate, den Konsolenmodus (angedockt
 oder Handheld), die Render-Skalierung und das Upscaling, die Spielsprache, die Steuerung und mehr fest. Was
 jede Option bewirkt, steht in
-[docs/settings.md](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/settings.md). Ein Controller steuert den Launcher ebenso wie die Spiele.
+[docs/settings.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/settings.md). Ein Controller steuert den Launcher ebenso wie die Spiele.
 
 **Auf dem iPhone** zeigt die App dieselben Einstellungen, bevor das Spiel startet. Tippe auf **Spielen**.
 Die Touch-Steuerung gibt es in einem 2D- und einem 3D-Layout (tippe auf den Button oben in der Mitte), und ein
 verbundener Controller (Xbox, PlayStation, Switch Pro, MFi) ersetzt sie.
-[docs/playing.md](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/playing.md) behandelt Touch,
+[docs/playing.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/playing.md) behandelt Touch,
 Vibration und Bewegung. Kurze Ruckler, wenn eine Szene zum ersten Mal erscheint, sind normal: Die App
 kompiliert die Grafik dafür einmal und merkt sie sich. Die Daten des Spiels (`romfs.img`) können auf einer
 externen Festplatte liegen, die die Dateien-App auswählt.
@@ -198,7 +198,7 @@ mit 60 fps verifiziert. Details stehen in [GAMES.md](GAMES.md#switch-2-games).
 ## Einschränkungen
 
 - **Nur die Spiele mit einem Profil.** Ein Titel außerhalb der Liste braucht eigene Bring-up-Arbeit. Der
-  Einstieg ist [docs/agents](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/agents/README.md), der Leitfaden von upstream für einen weiteren Switch-Titel.
+  Einstieg ist [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md), der Leitfaden von upstream für einen weiteren Switch-Titel.
 - **Große Spiele stoßen auf dem iPhone an ein Speicherlimit.** Ohne das Entitlement Increased Memory Limit
   gibt iOS der App etwa 3,4 GB, was für Tears of the Kingdom nicht reicht. Die App fordert es an, und
   AltStore Classic 2.2+, Impactor und Xcode mit einem Personal Team behalten es. SideStore mit einer
@@ -221,7 +221,7 @@ mit 60 fps verifiziert. Details stehen in [GAMES.md](GAMES.md#switch-2-games).
   [patches/README.md](patches/README.md) erklärt das, und `python3 tools/engine.py status` listet auf, was
   mitgetragen wird. Ein täglicher Job verschiebt den Pin und öffnet einen Pull Request, oder ein Issue, das den Patch
   nennt, der nicht mehr passt. Die Links zu den Dokumenten der Engine in dieser README zeigen auf nxnative am festgelegten Commit.
-- **Ein anderes Switch-Spiel:** [docs/agents](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/docs/agents/README.md) (Extraktion, Binärübersicht, Bring-up).
+- **Ein anderes Switch-Spiel:** [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md) (Extraktion, Binärübersicht, Bring-up).
 - **Versionsverlauf:** [CHANGELOG.md](CHANGELOG.md).
 
 ## Danksagung
@@ -249,7 +249,7 @@ Die gesamte Arbeit an der Engine stammt von anderen. Dieses Repository ergänzt 
 - **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**: SPIR-V zu Metal Shading Language.
 - **yuzu**, **deko3d**, **libvpx**, **stb_vorbis**, **libdeflate**: in der Danksagungsliste von upstream steht, was jedes beiträgt.
 
-`dm/third_party` enthält andere Projekte mit ihren Lizenzen ([Liste](https://github.com/seedds/nxnative/blob/9b1d34a8098a98a9b09bb2c32255b730ff62be77/dm/third_party/README.md)).
+`dm/third_party` enthält andere Projekte mit ihren Lizenzen ([Liste](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/third_party/README.md)).
 
 ## Rechtliches
 

@@ -15,7 +15,7 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1777
  4 files changed, 156 insertions(+), 8 deletions(-)
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index 68e9a47..a3b4577 100755
+index 68e9a477..a3b45770 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -2481,11 +2481,18 @@ def save_seed(
@@ -40,7 +40,7 @@ index 68e9a47..a3b4577 100755
  
          for tname in ('c1_full.tsv', 'cb_extent.tsv', 'shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'geo_pairs.tsv'):
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 78c06cf..92f51ed 100644
+index 78c06cfa..92f51ed5 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -525,6 +525,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env
@@ -135,7 +135,7 @@ index 78c06cf..92f51ed 100644
      _nsp.PROG.end('seeded, reused (from build seed)')
      return g, pkey
 diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
-index 7f0c60b..33b0607 100644
+index 7f0c60ba..33b0607b 100644
 --- a/dm/tools/tests/test_build_seed_profile_version.py
 +++ b/dm/tools/tests/test_build_seed_profile_version.py
 @@ -890,6 +890,8 @@ class BuildSeedProfileVersionTests(unittest.TestCase):
@@ -157,7 +157,7 @@ index 7f0c60b..33b0607 100644
      def test_from_seed_shader_map_mismatch_against_committed_repo_map_triggers_resplit(self):
          nsp = _load_nsp_script()
 diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
-index b858262..e7907d7 100644
+index b8582625..e7907d7d 100644
 --- a/dm/tools/tests/test_build_seed_rc2_regressions.py
 +++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
 @@ -764,6 +764,112 @@ class BuildSeedRc2RegressionTests(unittest.TestCase):

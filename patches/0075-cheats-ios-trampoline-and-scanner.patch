@@ -24,18 +24,18 @@ Issue: none
  dm/tools/tests/test_cheat_bake.py  |  728 ++++++++++
  dm/tools/tests/test_cheat_fetch.py |  311 +++++
  dm/tools/tests/test_ipa_tables.py  |   28 +
- scripts/build_ipa_from_nsp.py      |  101 +-
- 15 files changed, 5047 insertions(+), 36 deletions(-)
+ scripts/build_ipa_from_nsp.py      |  103 +-
+ 15 files changed, 5048 insertions(+), 37 deletions(-)
  create mode 100644 dm/tools/cheat_bake.py
  create mode 100755 dm/tools/cheat_fetch.py
  create mode 100644 dm/tools/tests/test_cheat_bake.py
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 85650a5..529b00b 100644
+index cccfcb7a..124648db 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -115,6 +115,7 @@ typedef struct {
+@@ -132,6 +132,7 @@ typedef struct {
      uint64_t unity_qs_ptr;     // Unity's QualitySettings (main's offset of the global pointer); the current level's vSyncCount, an int32, is at
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
@@ -43,7 +43,7 @@ index 85650a5..529b00b 100644
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-@@ -317,6 +318,33 @@ const char *dm_cheats_skipped_name(int i);
+@@ -336,6 +337,33 @@ const char *dm_cheats_skipped_name(int i);
  const char *dm_cheats_skipped_why(int i);
  int dm_cheats_nsources(void);         // anchored sources (*.cheats.toml) in the cheats folder
  const char *dm_cheats_source(int i);
@@ -78,7 +78,7 @@ index 85650a5..529b00b 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 0e52fa7..75ad906 100644
+index 0e52fa74..75ad9065 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
 @@ -131,3 +131,29 @@ void dm_web_failed(const char *why);
@@ -112,7 +112,7 @@ index 0e52fa7..75ad906 100644
 +int dm_cheat_scan_append_cheat(const char *name, uint8_t region, uint64_t offset, int type, uint64_t value_raw);
 +void dm_cheat_scan_reset(void);
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 2d0d56d..b5dd660 100644
+index 2d0d56d8..b5dd6608 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -70,6 +70,7 @@
@@ -1137,7 +1137,7 @@ index 2d0d56d..b5dd660 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index dc2295f..07b3255 100644
+index dc2295fe..07b3255b 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -799,28 +799,19 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
@@ -1175,7 +1175,7 @@ index dc2295f..07b3255 100644
  // GetNpadStates(out, n, id): newest first, n entries: the current state repeated with consecutive sampling numbers. The host keeps no history, but on hardware the
  // 16-entry history is always full, and games read all of it whatever count comes back: Super Mario Odyssey (main+0x93fc20) polls every controller slot each frame, which advances
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 12242da..4be6bf6 100644
+index 12242da9..4be6bf61 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -523,6 +523,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1202,7 +1202,7 @@ index 12242da..4be6bf6 100644
          uint64_t off = m->fps_startup_interval ? m->fps_startup_interval : m->liquid_render_period;
          uint64_t patch = m->patch_off < 0 ? (m->back_off ? m->back_off : m->image_size) : (uint64_t)m->patch_off;
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index 4866afa..7244a1d 100644
+index 4866afa2..7244a1dc 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
 @@ -58,7 +58,7 @@ const char *dm_module_dir(void) { return moddir; }
@@ -1448,7 +1448,7 @@ index 4866afa..7244a1d 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 156cb92..fc1ffe3 100644
+index 3fd02d1e..3acdaab2 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -2298,6 +2298,42 @@ static void t_joy_single_detach_clears_latch(void) {
@@ -1494,7 +1494,7 @@ index 156cb92..fc1ffe3 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2447,6 +2483,7 @@ int main(void) {
+@@ -2458,6 +2494,7 @@ int main(void) {
      t_hid_teardown_joy_state();
      t_joy_hold_type();
      t_joy_single_detach_clears_latch();
@@ -1503,10 +1503,10 @@ index 156cb92..fc1ffe3 100644
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index c43a214..a9d2ca5 100755
+index 6bbc892f..d770c9ff 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -182,6 +182,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
+@@ -184,6 +184,8 @@ echo "OTHER_LDFLAGS = \$(inherited) \$(DM_FRAMEWORKS) $F" >> Gen/dm.xcconfig
  # One program's tables into TD: the rewriter's, the shader tables and the launcher's settings
  program_tables() {
  cp "$PATCHED"/*.fixups.tsv "$PATCHED"/*.gates.tsv "$PATCHED"/*.cuts.tsv "$PATCHED"/*.obs.tsv $TD/ || die "copy rewriter tables"
@@ -1514,10 +1514,10 @@ index c43a214..a9d2ca5 100755
 +if [ -f "$PATCHED/cheat_trampolines.tsv" ]; then cp "$PATCHED/cheat_trampolines.tsv" $TD/ || die "copy cheat_trampolines.tsv"; fi   # optional offline-baked iOS cheat trampolines and metadata
  for f in "$PATCHED"/*.exefs.tsv; do [ -f "$f" ] && cp "$f" $TD/; done   # ExeFS code patches baked into the modules (patch_nso.py), present only when mods were baked in
  if [ -f "$PATCHED/nro.tsv" ]; then cp "$PATCHED/nro.tsv" $TD/ || die "copy the NRO table"; fi   # the NRO modules the game loads with nn::ro (hle_ro.c), embedded by gen_embed.py
- if [ "$GFXAPI" = vulkan ] || [ "$GFXAPI" = gl ]; then
+ if [ "$GFXAPI" = nvn ]; then
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
-index 0000000..4193cb5
+index 00000000..4193cb58
 --- /dev/null
 +++ b/dm/tools/cheat_bake.py
 @@ -0,0 +1,2050 @@
@@ -3573,7 +3573,7 @@ index 0000000..4193cb5
 +    return start
 diff --git a/dm/tools/cheat_fetch.py b/dm/tools/cheat_fetch.py
 new file mode 100755
-index 0000000..5b9dd85
+index 00000000..5b9dd85f
 --- /dev/null
 +++ b/dm/tools/cheat_fetch.py
 @@ -0,0 +1,553 @@
@@ -4131,7 +4131,7 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index b753978..50a30f6 100644
+index d3b99675..77d6796c 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -24,7 +24,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
@@ -4212,7 +4212,7 @@ index b753978..50a30f6 100644
  
  # ---- Unreal console variables in main (dm/tools/ue_cvar.py finds them by their registered names, without a build ID) ----
  # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
-@@ -2019,6 +2048,52 @@ for g in spin_regions: spin_emit(g)
+@@ -2027,6 +2056,52 @@ for g in spin_regions: spin_emit(g)
  if os.environ.get('DM_SPIN_LIST'):
      for T, bes, n in spin_sites: print(f'{NAME} spin wait {T:#x} ({n} instructions), back-edges ' + ' '.join(f'{b:#x}' for b in bes))
  
@@ -4265,7 +4265,7 @@ index b753978..50a30f6 100644
  os.makedirs(outdir, exist_ok=True)
  P = lambda ext: os.path.join(outdir, f'{NAME}.{ext}')
  patch = patch_front
-@@ -2030,7 +2105,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
+@@ -2038,7 +2113,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
          os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
      assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
      if TWO:
@@ -4274,7 +4274,7 @@ index b753978..50a30f6 100644
          IMAGE_SIZE = BACK_OFF + BACK_LEN
          patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
      open(P('patched.bin'), 'wb').write(IMG + bytearray(FILE_IMAGE_LEN - len(IMG)) + patch)
-@@ -2062,7 +2137,7 @@ def movie_native_color_keys():
+@@ -2070,7 +2145,7 @@ def movie_native_color_keys():
      return RO_OFF <= target < DATA_OFF and IMG[target:target + len(key)] == key
  
  with open(os.path.join(outdir, 'build_src.sha256'), 'w') as f:   # the same for every module: the rewriter and every patch file, by path from dm/tools
@@ -4283,7 +4283,7 @@ index b753978..50a30f6 100644
  if EXEFS_BAKED:
      with open(P('exefs.tsv'), 'w') as f:
          f.write(f'# {NAME} {MOD.build_id.hex()[:32]}: ExeFS code patches baked in by patch_nso.py (exefs_patch.py): fnv64 of the file, its name, its path\n')
-@@ -2071,10 +2146,12 @@ elif os.path.exists(P('exefs.tsv')):
+@@ -2079,10 +2154,12 @@ elif os.path.exists(P('exefs.tsv')):
      os.unlink(P('exefs.tsv'))
  with open(P('fixups.tsv'), 'w') as f:
      f.write(f'# PATCH_OFF\t{PATCH_OFF:#x}\n# KEY_PAGE_OFF\t{KEY_PAGE_OFF:#x}\n# KEY_PAGE_SIZE\t0x4000\n# TEXT_END\t{TEXT_END:#x}\n# RO_OFF\t{RO_OFF:#x}\n# DATA_OFF\t{DATA_OFF:#x}\n')
@@ -4298,7 +4298,7 @@ index b753978..50a30f6 100644
      if FPS_TARGET_PTR is not None: f.write(f'# FPS_TARGET_PTR\t{FPS_TARGET_PTR:#x}\n# FPS_TARGET_FIELD\t{FPS_TARGET_FIELD:#x}\n')   # a target frame rate the game steps by (fps_target.py)
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
 new file mode 100644
-index 0000000..803e54a
+index 00000000..803e54a4
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_bake.py
 @@ -0,0 +1,728 @@
@@ -5032,7 +5032,7 @@ index 0000000..803e54a
 +    unittest.main()
 diff --git a/dm/tools/tests/test_cheat_fetch.py b/dm/tools/tests/test_cheat_fetch.py
 new file mode 100644
-index 0000000..90d1f41
+index 00000000..90d1f419
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_fetch.py
 @@ -0,0 +1,311 @@
@@ -5348,10 +5348,10 @@ index 0000000..90d1f41
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index c26c039..1fe3708 100644
+index d1dc3a97..85d5ac8d 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
-@@ -96,5 +96,33 @@ class IpaTables(unittest.TestCase):
+@@ -103,5 +103,33 @@ class IpaTables(unittest.TestCase):
          self.assertNotEqual(check('# chain b-0123456789ab inputs aaaaaaaaaaaa0\n'), 0)
          self.assertNotEqual(check('# chain b-0123456789ab inputs bbbbbbbbbbbb\n'), 0)
  
@@ -5386,10 +5386,10 @@ index c26c039..1fe3708 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index eadd15a..e8430dd 100755
+index e0f32109..05e1cd77 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2313,12 +2313,78 @@ def provisional_modules(g, exe_dir, nros):
+@@ -2401,12 +2401,78 @@ def provisional_modules(g, exe_dir, nros):
      return set_keys(g, {'modules': (' '.join(mods), f'the NROs the game loads at run time import from {why}, which main does not')} if add else {}, 'After the NRO collection', edit=row)
  
  
@@ -5469,15 +5469,17 @@ index eadd15a..e8430dd 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2331,16 +2397,22 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2419,14 +2485,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      src = {m: exe_dir / m for m in mods} | nros
      names = list(src)
      kf = out.with_name(out.name + '.key')
+-    # the repository profile's build rows decide which builds the rewriter treats as the game's own (SDK-wide function patches skip those), so they are inputs too
+-    try: own = [l for l in (repo / 'dm/games' / Path(env.get('DM_GAME') or '-').name / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith('build\t')]
 +    resolved_cheat = None
 +    if 'main' in src and (cheat_file or cheat_dir):
 +        resolved_cheat = cheat_bake.resolve_cheat_file(build_id(src['main']), cheat_file, cheat_dir, title_id or getattr(g, 'id', None))
-     # the repository profile's build rows decide which builds the rewriter treats as the game's own (SDK-wide function patches skip those), and its snowdrop_pools the sizes of those cuts, so they are inputs too
-     try: own = [l for l in (repo / 'dm/games' / Path(env.get('DM_GAME') or '-').name / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith(('build\t', 'snowdrop_pools\t'))]
++    # the repository profile's build rows decide which builds the rewriter treats as the game's own (SDK-wide function patches skip those), and its snowdrop_pools the sizes of those cuts, so they are inputs too
++    try: own = [l for l in (repo / 'dm/games' / Path(env.get('DM_GAME') or '-').name / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.startswith(('build\t', 'snowdrop_pools\t'))]
      except OSError: own = []
      exefs_files, exefs_entries = exefs_patch.folder_fingerprint_inputs(env.get('DM_EXEFS_PATCHES'))
 -    key = fingerprint(('files', [repo / 'dm/tools' / f for f in ('patch_nso.py', 'exefs_patch.py', 'jump_solver.py', 'nso.py', 'mod_layout.py', 'nso_code.py', 'nso_asm.py', 'nso_syms.py', 'nso_match.py', 'ue_cvar.py', 'ue_malloc.py', 'ue_region.py', 'ue_ring.py', 'snowdrop_pools.py', 'loader_census.py', 'fps_target.py', 'monolith_fps.py', 'ue_fixed_rate.py', 'unity_fps.py', 'unity_bucket.py')] + patch_files(repo, exe_dir, mods, env.get('DM_GAME')) + list(src.values()) + ([manifest] if manifest.is_file() else [])), names, capstone.__version__,
@@ -5491,12 +5493,9 @@ index eadd15a..e8430dd 100755
 +        if 'main' in src:
 +            _stage_bundled_cheats(out, build_id(src['main']), resolved_cheat, cheat_dir)
          PROG.end(f'{", ".join(mods)}{f" and {len(nros)} NROs" if nros else ""}, reused (inputs unchanged)')
--        return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional)
-+        return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, **_cheat_kw)
+         return g
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
-     if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
-     PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
-@@ -2350,7 +2422,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2438,7 +2510,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
      try:
          proc_group.run_parallel(
              names, cores,
@@ -5505,18 +5504,17 @@ index eadd15a..e8430dd 100755
              lambda m: logs / f'rewrite_{m}.log',
              env=rewrite_env, tool='patch_nso.py',
              on_done=lambda done: PROG.set(done=done),
-@@ -2367,14 +2439,16 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
+@@ -2455,6 +2527,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False):
          PROG.end(ok=False)
          raise BuildError(f'patch_nso.py finished without expected outputs: {", ".join(missing)}')
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
 +    if 'main' in src:
 +        _stage_bundled_cheats(out, build_id(src['main']), resolved_cheat, cheat_dir)
      PROG.end(', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''))
--    return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional)
-+    return capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, **_cheat_kw)
+     return g
  
- 
- NRO_CAPTURE_SECS = 120   # Mario Tennis Fever's boot stub decodes its 24.7 MB NRO in under a second, with a cold file cache far less than this
+@@ -2469,13 +2543,14 @@ def capture_shmap(g, rd):   # a readable shader map for a build-time Mac host bo
+     return p
  
  
 -def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
@@ -5524,17 +5522,23 @@ index eadd15a..e8430dd 100755
      """An NRO its NRR registers and no file holds (nro_collect.py's missing.tsv): the game decodes it at run time, so boot the rewritten modules with DM_NRO_CAPTURE (dm/host/hle_ro.c), which writes the image
      of the first LoadModule the host has no rewritten copy of, by its SHA-256, and ends the run. That image joins the collected NROs, kept for the next build as they are, and the rewrite runs again with it.
      Mario Tennis Fever: main is a boot stub, and the game's code is one NRO in main's data segment. Returns the profile"""
-@@ -2410,7 +2484,8 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
-     missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
-     rmtree(cap); rmtree(rd)
-     PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
--    return rewrite(py, repo, exe_dir, out, env, logs, g, provisional)
+     missing = nro_dir / 'missing.tsv'
+     work = out.parent
+     cap, rd, log = nro_dir / 'capture.partial', work / 'tmp/nro_run', logs / 'nro_capture.log'
 +    _cheat_kw = {'cheat_file': cheat_file, 'cheat_dir': cheat_dir, 'title_id': title_id} if (cheat_file or cheat_dir) else {}
-+    return rewrite(py, repo, exe_dir, out, env, logs, g, provisional, **_cheat_kw)
+     noted = set()
+     while True:
+         if not missing.is_file(): return g
+@@ -2508,7 +2583,7 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional):
+         missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
+         rmtree(cap); rmtree(rd)
+         PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
+-        g = rewrite(py, repo, exe_dir, out, env, logs, g, provisional)
++        g = rewrite(py, repo, exe_dir, out, env, logs, g, provisional, **_cheat_kw)
  
  
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -4292,6 +4367,10 @@ def parse_args(argv):
+@@ -4408,6 +4483,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5545,7 +5549,7 @@ index eadd15a..e8430dd 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -4916,7 +4995,9 @@ def _run_build_pipeline(
+@@ -5042,7 +5121,9 @@ def _run_build_pipeline(
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
  
      patched = work / f'patched_{pkg_ver}'
@@ -5553,6 +5557,15 @@ index eadd15a..e8430dd 100755
 +    _eff_cheat_dir = _maybe_fetch_cheats(args, app, game / 'ExeFS', work)
 +    _cheat_kw = {'cheat_file': getattr(args, 'cheat_file', None), 'cheat_dir': _eff_cheat_dir, 'title_id': f'{app:016X}'} if (getattr(args, 'cheat_file', None) or _eff_cheat_dir) else {}
 +    g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional, **_cheat_kw)
+     chain_header(py, repo, env, logs)   # before any host is built
+     if provisional or derived:   # (provisional) the heap check runs before any host boot (NRO capture, region check, shaders); both checks only change keys the host is built with, not the rewrite
+         provisional_prep(py, repo, env, logs, g)
+@@ -5053,7 +5134,7 @@ def _run_build_pipeline(
+     _has_rom = Path(str(rfs.source(game))).exists()
+     nro_dir = patched.with_name('nro_' + patched.name.removeprefix('patched_'))
+     if _has_rom or from_seed_arg is None:
+-        g = capture_nro(py, repo, game / 'ExeFS', patched, nro_dir, env, logs, g, provisional)
++        g = capture_nro(py, repo, game / 'ExeFS', patched, nro_dir, env, logs, g, provisional, **_cheat_kw)
      ios_variant = prepare_acnh_ios_variant(work, pkg_ver, game, patched, speedfix, env) if speedfix is not None else None
      if nd := captured_nros(patched): env = dict(env, DM_NRO_DIR=str(nd))
-     chain_header(py, repo, env, logs)   # before any host is built
+     if _has_rom and (provisional or derived) and HEAP_CHECK and not args.no_heap_check and pg.has_va(game / 'ExeFS') and not region_checked(g, patched, mac) and apple_silicon():   # where its address regions reach (a derived build too: the registered builds' cuts do not reach it)
