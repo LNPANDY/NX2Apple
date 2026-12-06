@@ -8,7 +8,7 @@ import AppKit
 import NextendoKit
 
 @MainActor final class FriendsCaptureTests: XCTestCase {
-    static let pageSize = CGSize(width: 1000, height: 1600)
+    static let pageSize = CGSize(width: 1000, height: 2200)
     static let cardSize = CGSize(width: 760, height: 420)
     static let panelSize = CGSize(width: 420, height: 400)
 
@@ -20,7 +20,8 @@ import NextendoKit
             let loc = Localizer(lang)
             let friends = OnlineFriends.sample()
             let sheet = try XCTUnwrap(Self.png(FriendsPage(games: Self.games, friends: friends, presence: NextendoPresenceFeed(session: friends.nextendo.session),
-                                                           session: friends.nextendo.session),
+                                                           session: friends.nextendo.session)
+                                                   .background(DS.Color.background).launcherAppearance(),
                                                loc: loc, size: Self.pageSize), lang.code)
             XCTAssertGreaterThan(sheet.count, 10_000, "the Friends tab draws in \(lang.code)")
             let card = try XCTUnwrap(Self.png(CardPage { OnlineSettingsPointer(friends: friends) }, loc: loc, size: Self.cardSize), lang.code)

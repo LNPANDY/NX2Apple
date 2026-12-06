@@ -239,7 +239,8 @@ struct ThisDeviceCard: View {
         var parts: [String] = []
         if device.this { parts.append(loc.t("friends.devices.this")) }
         if device.keeper { parts.append(loc.t("friends.devices.keeper")) }
-        parts.append(Date(timeIntervalSince1970: TimeInterval(device.added)).formatted(date: .abbreviated, time: .omitted))
+        let locale = Locale(identifier: loc.lang.locales.first ?? loc.lang.code)
+        parts.append(Date(timeIntervalSince1970: TimeInterval(device.added)).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale)))
         return parts.joined(separator: " · ")
     }
 
