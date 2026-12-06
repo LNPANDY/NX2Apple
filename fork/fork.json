@@ -13,6 +13,9 @@
     "9000-nextendo-online.patch",
     "9001-virtual-lan.patch"
   ],
+  "skipped_releases": [
+    "v1.5.3"
+  ],
   "workflows": [
     "fork-sync.yml",
     "fork-checks.yml",
