@@ -32,7 +32,7 @@ Serve a tutti lo stesso gioco, nella stessa versione. La stanza mostra chi c’�
 
 ## Amici
 
-Gli amici hanno una scheda tutta loro. Crea lì il tuo giocatore con un clic, con un nome inventato e un animale che puoi cambiare con una foto, poi aggiungi un amico con il link d’invito che ti manda. Vedi quando i tuoi amici giocano e puoi entrare nella loro stanza direttamente dall’elenco. Il tuo giocatore è una chiave creata sul tuo dispositivo, quindi non c’è niente a cui iscriversi. Collega gli altri tuoi dispositivi con un codice breve e conserva la chiave di recupero che ti viene mostrata una sola volta, nel caso perdessi tutti i dispositivi.
+Gli amici hanno una scheda tutta loro. Crea lì il tuo giocatore con un clic, poi aggiungi un amico con il link d’invito che ti manda. Vedi chi sta giocando e puoi entrare nella loro stanza direttamente dall’elenco. Il tuo giocatore è una chiave creata sul tuo dispositivo, quindi non c’è niente a cui iscriversi. Collega gli altri tuoi dispositivi con un codice breve e conserva la chiave di recupero di 24 parole che ti viene mostrata una sola volta, nel caso perdessi tutti i dispositivi.
 
 ## Giochi con server online
 
@@ -40,19 +40,21 @@ Alcuni giochi chiedono un vero servizio online invece del gioco in locale. Per q
 
 ## Cosa passa per i computer di altri
 
-- **Trovarsi**: stanze e amici sono pubblicati come record firmati sulla DHT Mainline, la rete pubblica che usa BitTorrent.
-- **Relay**: quando due dispositivi non riescono a collegarsi direttamente, la connessione passa da un relay. Di base è il relay pubblico gratuito di n0. Puoi indicare un relay tuo, o nessuno, in `online-server.json` ([come](fork/README.md#another-server)).
-- Le connessioni sono cifrate end-to-end: un relay non vede mai a cosa giochi né cosa dici.
+Non c’è nessun nostro server. I dispositivi si trovano sulla rete locale e tramite servizi pubblici gestiti da altri, e ogni connessione è cifrata end-to-end.
+
+- **Trovarsi**: i tuoi dispositivi pubblicano record di indirizzo cifrati, che possono leggere solo i tuoi amici o chi ha il tuo link d’invito, sulla DHT Mainline (la rete pubblica che usa BitTorrent) e su quattro relay Nostr pubblici. Questi vedono il tuo indirizzo IP, ma non chi sei né chi sono i tuoi amici. Sulla stessa rete Wi-Fi i dispositivi si trovano anche direttamente, con nomi che cambiano ogni giorno.
+- **Relay**: quando due dispositivi non riescono a collegarsi direttamente, la connessione passa da un relay. Di base è il relay pubblico gratuito di n0. Un relay vede il tuo indirizzo IP e quanto invii, ma mai a cosa giochi né cosa dici. Puoi indicare un relay tuo, o nessuno, in `online-server.json` ([come](fork/README.md#another-server)).
+- **Proxy**: l’app non fa passare nulla di tutto questo da un proxy. Una VPN lo copre come qualsiasi altro traffico.
 - Nextendo Network si usa solo per i giochi con cui vi accedi.
 
 ## Riconoscimenti
 
 - [NX2Apple](https://github.com/LNPANDY/NX2Apple) di LNPANDY e dei suoi collaboratori: l’app su cui si basa questa. Quali giochi funzionano bene è nell’[elenco di compatibilità di NX2Apple](https://lnpandy.github.io/NX2Apple/).
 - [nxnative](https://github.com/seedds/nxnative) di seedds, che esegue i giochi in modo nativo, e tutto ciò su cui poggia.
-- [iroh](https://github.com/n0-computer/iroh) di n0: le connessioni tra i giocatori.
+- [Burrow](https://github.com/Lumysia/burrow): i giocatori, gli amici, le stanze e le connessioni tra loro, su [iroh](https://github.com/n0-computer/iroh) di n0.
 - Il lavoro online su cui si basa: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) di MJC626, seedds/nxnative#3257 di cyril94440 e [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) di RobiiAragon.
 
-Come questo repository segue NX2Apple è spiegato in [fork/README.md](fork/README.md) (in inglese).
+Come questo repository segue NX2Apple è spiegato in [fork/README.md](fork/README.md), e come funziona il gioco online in [fork/p2p.md](fork/p2p.md) (entrambi in inglese).
 
 ## Licenza e note legali
 

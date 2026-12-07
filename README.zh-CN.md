@@ -32,7 +32,7 @@ NX2Apple Online 把你拥有的 Switch 游戏构建成 Mac、iPhone 和 iPad 上
 
 ## 好友
 
-好友有自己的标签页。在那里一键创建你的玩家，配一个随手起的名字和一只动物，动物可以换成照片，然后用朋友发给你的邀请链接加好友。朋友在玩的时候你能看到，也可以直接从列表加入他们的房间。你的玩家是在你设备上生成的一把密钥，所以什么都不用注册。用一个短代码关联你的其他设备，并保存好只显示一次的恢复密钥，以防所有设备都丢了。
+好友有自己的标签页。在那里一键创建你的玩家，然后用朋友发给你的邀请链接加好友。你能看到谁在玩，也可以直接从列表加入他们的房间。你的玩家是在你设备上生成的一把密钥，所以什么都不用注册。用一个短代码关联你的其他设备，并保存好只显示一次的恢复密钥（24 个单词），以防所有设备都丢了。
 
 ## 需要联机服务器的游戏
 
@@ -40,19 +40,21 @@ NX2Apple Online 把你拥有的 Switch 游戏构建成 Mac、iPhone 和 iPad 上
 
 ## 哪些东西会经过别人的电脑
 
-- **互相找到**：房间和好友以签名记录的形式发布在 Mainline DHT 上，也就是 BitTorrent 使用的那个公共网络。
-- **中继**：两台设备无法直连时，连接会经过中继。默认是 n0 免费的公共中继。你可以在 `online-server.json` 里换成自己的中继，或者完全不用中继（[方法](fork/README.md#another-server)）。
-- 连接是端到端加密的，中继看不到你在玩什么、说什么。
+我们没有自己的服务器。设备通过本地网络和由别人运营的公共服务互相找到对方，所有连接都是端到端加密的。
+
+- **互相找到**：你的设备会把加密的地址记录发布到 Mainline DHT（BitTorrent 使用的公共网络）和四个公共 Nostr 中继上，只有你的好友，或拿到你邀请链接的人才能读取。这些服务能看到你的 IP 地址，但看不出你是谁，也看不出你的好友是谁。在同一个 Wi-Fi 下，设备之间还会直接互相发现，用的名字每天都会变。
+- **中继**：两台设备无法直连时，连接会经过中继。默认是 n0 免费的公共中继。中继会看到你的 IP 地址和你发送的数据量，但看不到你在玩什么、说什么。你可以在 `online-server.json` 里换成自己的中继，或者完全不用中继（[方法](fork/README.md#another-server)）。
+- **代理**：App 不会让这些流量经过任何代理。如果你开着 VPN，这些流量和其他流量一样会走 VPN。
 - Nextendo Network 只用于你登录了它的那些游戏。
 
 ## 致谢
 
 - LNPANDY 和贡献者们的 [NX2Apple](https://github.com/LNPANDY/NX2Apple)：本 App 的基础。哪些游戏运行得好，请看 [NX2Apple 的兼容列表](https://lnpandy.github.io/NX2Apple/zh/)。
 - seedds 的 [nxnative](https://github.com/seedds/nxnative)，让游戏原生运行，以及它所依赖的一切。
-- n0 的 [iroh](https://github.com/n0-computer/iroh)：玩家之间的连接。
+- [Burrow](https://github.com/Lumysia/burrow)：玩家、好友、房间，以及它们之间的连接，建立在 n0 的 [iroh](https://github.com/n0-computer/iroh) 之上。
 - 本项目联机部分参考的前人工作：MJC626 的 [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online)、cyril94440 的 seedds/nxnative#3257，以及 RobiiAragon 的 [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio)。
 
-本仓库如何跟进 NX2Apple，见 [fork/README.md](fork/README.md)（英文）。
+本仓库如何跟进 NX2Apple，见 [fork/README.md](fork/README.md)，联机如何运作，见 [fork/p2p.md](fork/p2p.md)（均为英文）。
 
 ## 许可与法律
 

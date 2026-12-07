@@ -32,7 +32,7 @@ Todos precisam do mesmo jogo, na mesma versão. A sala mostra quem está nela, e
 
 ## Amigos
 
-Os amigos têm uma aba própria. Crie seu jogador ali com um clique, com um nome inventado e um animal que você pode trocar por uma foto, e depois adicione um amigo com o link de convite que ele mandar. Você vê quando seus amigos estão jogando e pode entrar na sala deles direto da lista. Seu jogador é uma chave criada no seu aparelho, então não há cadastro nenhum. Vincule seus outros aparelhos com um código curto e guarde a chave de recuperação que aparece só uma vez, para o caso de perder todos os aparelhos.
+Os amigos têm uma aba própria. Crie seu jogador ali com um clique e depois adicione um amigo com o link de convite que ele mandar. Você vê quem está jogando e pode entrar na sala deles direto da lista. Seu jogador é uma chave criada no seu aparelho, então não há cadastro nenhum. Vincule seus outros aparelhos com um código curto e guarde a chave de recuperação de 24 palavras que aparece só uma vez, para o caso de perder todos os aparelhos.
 
 ## Jogos com servidores online
 
@@ -40,19 +40,21 @@ Alguns jogos pedem um serviço online de verdade em vez do jogo local. Para eles
 
 ## O que passa pelos computadores de outras pessoas
 
-- **Encontrar uns aos outros**: salas e amigos são publicados como registros assinados na DHT Mainline, a rede pública que o BitTorrent usa.
-- **Relays**: quando dois aparelhos não conseguem se conectar diretamente, a conexão passa por um relay. Por padrão é o relay público e gratuito da n0. Você pode indicar o seu próprio relay, ou nenhum, no `online-server.json` ([como](fork/README.md#another-server)).
-- As conexões têm criptografia de ponta a ponta: um relay nunca vê o que você joga nem o que diz.
+Não há nenhum servidor nosso. Os aparelhos se encontram na rede local e por meio de serviços públicos mantidos por outras pessoas, e toda conexão tem criptografia de ponta a ponta.
+
+- **Encontrar uns aos outros**: seus aparelhos publicam registros de endereço criptografados, que só seus amigos ou quem tem o seu link de convite conseguem ler, na DHT Mainline (a rede pública que o BitTorrent usa) e em quatro relays Nostr públicos. Esses veem o seu endereço IP, mas não quem você é nem quem são seus amigos. No mesmo Wi-Fi, os aparelhos também se encontram diretamente, com nomes que mudam todo dia.
+- **Relays**: quando dois aparelhos não conseguem se conectar diretamente, a conexão passa por um relay. Por padrão é o relay público e gratuito da n0. Um relay vê o seu endereço IP e quanto você envia, mas nunca o que você joga nem o que diz. Você pode indicar o seu próprio relay, ou nenhum, no `online-server.json` ([como](fork/README.md#another-server)).
+- **Proxies**: o app não envia nada disso por um proxy. Uma VPN cobre isso como qualquer outro tráfego.
 - O Nextendo Network só é usado nos jogos em que você entra com ele.
 
 ## Créditos
 
 - [NX2Apple](https://github.com/LNPANDY/NX2Apple), de LNPANDY e colaboradores: o app em que este se baseia. Quais jogos rodam bem está na [lista de compatibilidade do NX2Apple](https://lnpandy.github.io/NX2Apple/).
 - [nxnative](https://github.com/seedds/nxnative), de seedds, que roda os jogos de forma nativa, e tudo em que ele se apoia.
-- [iroh](https://github.com/n0-computer/iroh), da n0: as conexões entre os jogadores.
+- [Burrow](https://github.com/Lumysia/burrow): jogadores, amigos, salas e as conexões entre eles, sobre o [iroh](https://github.com/n0-computer/iroh), da n0.
 - O trabalho online em que este se apoia: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) de MJC626, seedds/nxnative#3257 de cyril94440 e [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) de RobiiAragon.
 
-Como este repositório acompanha o NX2Apple está em [fork/README.md](fork/README.md) (em inglês).
+Como este repositório acompanha o NX2Apple está em [fork/README.md](fork/README.md), e como o jogo online funciona está em [fork/p2p.md](fork/p2p.md) (ambos em inglês).
 
 ## Licença e aviso legal
 

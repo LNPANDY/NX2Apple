@@ -32,7 +32,7 @@ Apple 실리콘 Mac이나 Windows PC, 그리고 직접 만든 게임 덤프와 �
 
 ## 친구
 
-친구에게는 전용 탭이 있습니다. 거기서 한 번의 클릭으로 지어낸 이름과 동물 아이콘을 가진 내 플레이어를 만듭니다. 동물은 사진으로 바꿀 수 있습니다. 그다음 친구가 보낸 초대 링크로 친구를 추가합니다. 친구가 플레이 중인지 보이고, 목록에서 바로 친구의 방에 들어갈 수 있습니다. 내 플레이어는 기기에서 만든 키이므로 가입할 것이 없습니다. 다른 기기는 짧은 코드로 연결하고, 한 번만 보여 주는 복구 키는 모든 기기를 잃어버릴 때를 대비해 보관하세요.
+친구에게는 전용 탭이 있습니다. 거기서 한 번의 클릭으로 내 플레이어를 만듭니다. 그다음 친구가 보낸 초대 링크로 친구를 추가합니다. 누가 플레이 중인지 보이고, 목록에서 바로 그 사람의 방에 들어갈 수 있습니다. 내 플레이어는 기기에서 만든 키이므로 가입할 것이 없습니다. 다른 기기는 짧은 코드로 연결하고, 한 번만 보여 주는 24단어 복구 키는 모든 기기를 잃어버릴 때를 대비해 보관하세요.
 
 ## 온라인 서버가 필요한 게임
 
@@ -40,19 +40,21 @@ Apple 실리콘 Mac이나 Windows PC, 그리고 직접 만든 게임 덤프와 �
 
 ## 다른 사람의 컴퓨터를 거치는 것
 
-- **서로 찾기**: 방과 친구 정보는 서명된 레코드로 Mainline DHT(BitTorrent가 쓰는 공개 네트워크)에 게시됩니다.
-- **릴레이**: 두 기기가 직접 연결되지 못하면 연결이 릴레이를 거칩니다. 기본값은 n0의 무료 공개 릴레이입니다. `online-server.json`에서 직접 운영하는 릴레이를 지정하거나 릴레이를 아예 쓰지 않도록 할 수 있습니다([방법](fork/README.md#another-server)).
-- 연결은 종단 간 암호화되므로, 릴레이는 내가 무엇을 플레이하고 무슨 말을 하는지 볼 수 없습니다.
+저희 서버는 없습니다. 기기들은 로컬 네트워크와 다른 사람들이 운영하는 공개 서비스를 통해 서로를 찾고, 모든 연결은 종단 간 암호화됩니다.
+
+- **서로 찾기**: 내 기기는 친구나 내 초대 링크를 가진 사람만 읽을 수 있는 암호화된 주소 레코드를 Mainline DHT(BitTorrent가 쓰는 공개 네트워크)와 공개 Nostr 릴레이 네 곳에 게시합니다. 이들은 내 IP 주소는 볼 수 있지만 내가 누구인지, 내 친구가 누구인지는 알 수 없습니다. 같은 Wi-Fi에서는 기기끼리 매일 바뀌는 이름으로 서로를 직접 찾기도 합니다.
+- **릴레이**: 두 기기가 직접 연결되지 못하면 연결이 릴레이를 거칩니다. 기본값은 n0의 무료 공개 릴레이입니다. 릴레이는 내 IP 주소와 보내는 데이터의 양은 볼 수 있지만, 무엇을 플레이하고 무슨 말을 하는지는 볼 수 없습니다. `online-server.json`에서 직접 운영하는 릴레이를 지정하거나 릴레이를 아예 쓰지 않도록 할 수 있습니다([방법](fork/README.md#another-server)).
+- **프록시**: 앱은 이 중 어떤 것도 프록시로 보내지 않습니다. VPN을 쓰면 다른 트래픽과 마찬가지로 이것도 VPN을 거칩니다.
 - Nextendo Network는 로그인한 게임에서만 쓰입니다.
 
 ## 크레딧
 
 - LNPANDY와 기여자들의 [NX2Apple](https://github.com/LNPANDY/NX2Apple): 이 앱의 바탕입니다. 어떤 게임이 잘 돌아가는지는 [NX2Apple 호환성 목록](https://lnpandy.github.io/NX2Apple/)에서 볼 수 있습니다.
 - seedds의 [nxnative](https://github.com/seedds/nxnative): 게임을 네이티브로 실행하는 부분과 그 바탕이 된 모든 것.
-- n0의 [iroh](https://github.com/n0-computer/iroh): 플레이어 사이의 연결.
+- [Burrow](https://github.com/Lumysia/burrow): 플레이어, 친구, 방, 그리고 그 사이의 연결. n0의 [iroh](https://github.com/n0-computer/iroh) 위에서 동작합니다.
 - 온라인 기능의 바탕이 된 작업: MJC626의 [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online), cyril94440의 seedds/nxnative#3257, RobiiAragon의 [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio).
 
-이 저장소가 NX2Apple을 어떻게 따라가는지는 [fork/README.md](fork/README.md)(영어)에 있습니다.
+이 저장소가 NX2Apple을 어떻게 따라가는지는 [fork/README.md](fork/README.md)에, 온라인 플레이가 어떻게 동작하는지는 [fork/p2p.md](fork/p2p.md)에 있습니다(둘 다 영어).
 
 ## 라이선스와 법적 고지
 

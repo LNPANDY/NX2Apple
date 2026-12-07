@@ -32,7 +32,7 @@ Everyone needs the same game, at the same version. The room shows who is in it, 
 
 ## Friends
 
-Friends have their own tab. Create your player there in one click, with a made-up name and an animal you can change for a photo, then add a friend with the invite link they send you. You see when friends are playing, and you can join their room straight from the list. Your player is a key made on your device, so there is nothing to sign up for. Link your other devices with a short code, and keep the recovery key you are shown once in case every device is lost.
+Friends have their own tab. Create your player there in one click, add a friend with the invite link they send you, and see who is playing and join their room from the list. Your player is a key made on your device, so there is nothing to sign up for. Link your other devices with a short code, and keep the 24-word recovery key you are shown once in case every device is lost.
 
 ## Games with online servers
 
@@ -40,19 +40,21 @@ Some games want a real online service rather than local play. For those you can 
 
 ## What goes through other people's computers
 
-- **Finding each other**: rooms and friends are published as signed records on the Mainline DHT, the public network BitTorrent uses.
-- **Relays**: when two devices cannot connect directly, the connection goes through a relay. By default that is n0's free public relay. You can name your own relay, or none at all, in `online-server.json` ([how](fork/README.md#another-server)).
-- Connections are end-to-end encrypted, so a relay never sees what you play or say.
+There is no server of ours. Devices find each other on the local network and through public services run by others, and every connection is end to end encrypted.
+
+- **Finding each other**: your devices publish sealed address records, readable only by your friends or someone holding your invite, on the Mainline DHT (the public network BitTorrent uses) and on four public Nostr relays. Those see your IP address but not who you are or who your friends are. On the same Wi-Fi, devices also find each other directly, under names that change every day.
+- **Relays**: when two devices cannot connect directly, the connection goes through a relay, by default n0's free public one. A relay sees your IP address and how much you send, never what you play or say. You can name your own relay, or none at all, in `online-server.json` ([how](fork/README.md#another-server)).
+- **Proxies**: the app sends none of this through a proxy. A VPN covers it like any other traffic.
 - Nextendo Network is only used for the games you sign in to it with.
 
 ## Credits
 
 - [NX2Apple](https://github.com/LNPANDY/NX2Apple) by LNPANDY and its contributors: the app this one is built on. Which games run well is on [NX2Apple's compatibility list](https://lnpandy.github.io/NX2Apple/).
 - [nxnative](https://github.com/seedds/nxnative) by seedds, which runs the games natively, and everything it builds on.
-- [iroh](https://github.com/n0-computer/iroh) by n0: the connections between players.
+- [Burrow](https://github.com/Lumysia/burrow): players, friends, rooms and the connections between them, on [iroh](https://github.com/n0-computer/iroh) by n0.
 - The online work this builds on: [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) by MJC626, seedds/nxnative#3257 by cyril94440, and [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) by RobiiAragon.
 
-How this repository follows NX2Apple is in [fork/README.md](fork/README.md).
+How this repository follows NX2Apple is in [fork/README.md](fork/README.md), and how online play works in [fork/p2p.md](fork/p2p.md).
 
 ## Licence and legal
 

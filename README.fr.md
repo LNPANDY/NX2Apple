@@ -32,7 +32,7 @@ Tout le monde doit avoir le même jeu, dans la même version. Le salon montre qu
 
 ## Amis
 
-Les amis ont leur propre onglet. Créez-y votre joueur en un clic, avec un nom inventé et un animal que vous pouvez remplacer par une photo, puis ajoutez un ami avec le lien d’invitation qu’il vous envoie. Vous voyez quand vos amis jouent et pouvez rejoindre leur salon directement depuis la liste. Votre joueur est une clé créée sur votre appareil, donc il n’y a rien à quoi s’inscrire. Associez vos autres appareils avec un code court, et gardez la clé de récupération qui ne s’affiche qu’une fois, au cas où vous perdriez tous vos appareils.
+Les amis ont leur propre onglet. Créez-y votre joueur en un clic, puis ajoutez un ami avec le lien d’invitation qu’il vous envoie. Vous voyez qui joue et pouvez rejoindre leur salon directement depuis la liste. Votre joueur est une clé créée sur votre appareil, donc il n’y a rien à quoi s’inscrire. Associez vos autres appareils avec un code court, et gardez la clé de récupération de 24 mots qui ne s’affiche qu’une fois, au cas où vous perdriez tous vos appareils.
 
 ## Jeux avec serveurs en ligne
 
@@ -40,19 +40,21 @@ Certains jeux demandent un vrai service en ligne plutôt que le jeu en local. Po
 
 ## Ce qui passe par les ordinateurs d’autres personnes
 
-- **Se trouver** : les salons et les amis sont publiés sous forme d’enregistrements signés sur la DHT Mainline, le réseau public qu’utilise BitTorrent.
-- **Relais** : quand deux appareils ne peuvent pas se connecter directement, la connexion passe par un relais. Par défaut, c’est le relais public gratuit de n0. Vous pouvez indiquer votre propre relais, ou aucun, dans `online-server.json` ([comment](fork/README.md#another-server)).
-- Les connexions sont chiffrées de bout en bout : un relais ne voit jamais à quoi vous jouez ni ce que vous dites.
+Nous n’avons aucun serveur. Les appareils se trouvent sur le réseau local et grâce à des services publics gérés par d’autres, et chaque connexion est chiffrée de bout en bout.
+
+- **Se trouver** : vos appareils publient des enregistrements d’adresse chiffrés, lisibles seulement par vos amis ou par quelqu’un qui a votre lien d’invitation, sur la DHT Mainline (le réseau public qu’utilise BitTorrent) et sur quatre relais Nostr publics. Ceux-ci voient votre adresse IP, mais pas qui vous êtes ni qui sont vos amis. Sur le même Wi-Fi, les appareils se trouvent aussi directement, sous des noms qui changent chaque jour.
+- **Relais** : quand deux appareils ne peuvent pas se connecter directement, la connexion passe par un relais. Par défaut, c’est le relais public gratuit de n0. Un relais voit votre adresse IP et la quantité de données que vous envoyez, mais jamais à quoi vous jouez ni ce que vous dites. Vous pouvez indiquer votre propre relais, ou aucun, dans `online-server.json` ([comment](fork/README.md#another-server)).
+- **Proxys** : l’app n’envoie rien de tout cela par un proxy. Un VPN les couvre comme n’importe quel autre trafic.
 - Nextendo Network ne sert qu’aux jeux pour lesquels vous vous y connectez.
 
 ## Remerciements
 
 - [NX2Apple](https://github.com/LNPANDY/NX2Apple) de LNPANDY et ses contributeurs : l’app sur laquelle celle-ci est construite. Les jeux qui tournent bien sont sur [la liste de compatibilité de NX2Apple](https://lnpandy.github.io/NX2Apple/).
 - [nxnative](https://github.com/seedds/nxnative) de seedds, qui fait tourner les jeux nativement, et tout ce sur quoi il repose.
-- [iroh](https://github.com/n0-computer/iroh) de n0 : les connexions entre joueurs.
+- [Burrow](https://github.com/Lumysia/burrow) : les joueurs, les amis, les salons et les connexions entre eux, sur [iroh](https://github.com/n0-computer/iroh) de n0.
 - Les travaux en ligne sur lesquels ce projet s’appuie : [nxnative-nextendo-online](https://github.com/MJC626/nxnative-nextendo-online) de MJC626, seedds/nxnative#3257 de cyril94440 et [NX Port Studio](https://github.com/RobiiAragon/NX-Port-Studio) de RobiiAragon.
 
-La façon dont ce dépôt suit NX2Apple est décrite dans [fork/README.md](fork/README.md) (en anglais).
+La façon dont ce dépôt suit NX2Apple est décrite dans [fork/README.md](fork/README.md), et le fonctionnement du jeu en ligne dans [fork/p2p.md](fork/p2p.md) (tous deux en anglais).
 
 ## Licence et mentions légales
 
