@@ -1,6 +1,5 @@
 file	symbol	category	reason
-dm/gfx/gl/hle_gl.m	E	pending_teardown	cached render encoder pipeline and depth-stencil state not yet cleared in hle_gl_teardown.inc
-dm/gfx/gl/hle_gl.m	g_cb_samplers	pending_teardown	NSMutableSet of MTLSamplerState not yet cleared in hle_gl_teardown.inc
+dm/gfx/gl/hle_gl.m	E	helper_reset	reset to unset sentinels by enc_reset() called from dm_gl_teardown
 dm/gfx/gl/hle_gl.m	g_clr_ck	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/gl/hle_gl.m	g_cur_once	process_lifetime	process-lifetime once token, TLS key, or __dm_keep state
 dm/gfx/gl/hle_gl.m	g_dev_mu	lock	process-wide synchronization primitive kept initialized across game switches
@@ -14,7 +13,6 @@ dm/gfx/gl/hle_gl.m	g_dl_n	process_lifetime	diagnostic counter, monotonic sequenc
 dm/gfx/gl/hle_gl.m	g_dl_spanned	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/gl/hle_gl.m	g_dl_vend	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/gl/hle_gl.m	g_done	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/gl/hle_gl.m	g_egl	pending_teardown	EGL init and surface state struct not yet reset in hle_gl_teardown.inc
 dm/gfx/gl/hle_gl.m	g_enc	helper_reset	ended and cleared by pass_end() called from dm_gl_teardown
 dm/gfx/gl/hle_gl.m	g_ffa	readonly	static fixed-function attribute table never mutated at runtime
 dm/gfx/gl/hle_gl.m	g_log	readonly	environment or profile configuration cache initialized once per process
@@ -67,7 +65,6 @@ dm/gfx/nvn/hle_nvn.c	g_lf	readonly	environment or profile configuration cache in
 dm/gfx/nvn/hle_nvn.c	g_log	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/hle_nvn.c	g_nsem	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_nvn_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_nvp_count	pending_teardown	atomic mirror of g_nvp not yet reset to 0 alongside g_nvp in hle_nvn_teardown.inc
 dm/gfx/nvn/hle_nvn.c	g_pres_exp	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_pres_exp_last	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_pres_iv	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -86,12 +83,9 @@ dm/gfx/nvn/hle_nvn.c	g_sub_mu	lock	process-wide synchronization primitive kept i
 dm/gfx/nvn/hle_nvn.c	g_sub_wall_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_sync_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_tn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_tsv	pending_teardown	open profiling FILE handle not yet closed in hle_nvn_teardown.inc
 dm/gfx/nvn/hle_nvn.c	g_tw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_unimpl_seen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_variable_due	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_vp_backing	pending_teardown	virtual pool backing range table paired with g_vp_backing_n not yet cleared in hle_nvn_teardown.inc
-dm/gfx/nvn/hle_nvn.c	g_vp_backing_n	pending_teardown	virtual pool backing count not yet reset in hle_nvn_teardown.inc
 dm/gfx/nvn/hle_nvn.c	g_vp_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_kept	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_released	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -100,8 +94,7 @@ dm/gfx/nvn/hle_nvn.c	g_vp_waits	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/hle_nvn.c	g_vrr_fps	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vrr_ms_ring	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	t_rw_span	process_lifetime	thread-local scratch state scoped to active worker or call stack
-dm/gfx/nvn/nvn_mtl.m	R	pending_teardown	cached Metal render state struct not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	S	pending_teardown	cached NVN graphics pipeline state struct not yet reset in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	S	helper_reset	reset to NVN default draw state by state_reset() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	census_flags_key	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_ab_bw0	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ab_bw1	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -208,8 +201,6 @@ dm/gfx/nvn/nvn_mtl.m	g_bz_gpu	process_lifetime	diagnostic counter, monotonic seq
 dm/gfx/nvn/nvn_mtl.m	g_bz_last	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bz_pass	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bz_sgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_c0_dim_buf	pending_teardown	cached MTLBuffer pointer for c0 dimensions not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_c0_dim_off	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_c1_alloc_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_c1_bank_off	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_c1_count	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -226,9 +217,6 @@ dm/gfx/nvn/nvn_mtl.m	g_cb_miss_n	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_cb_miss_over	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_cbgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_cbs_failures	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_cbs_fly	pending_teardown	in-flight constant-buffer list pointers not yet drained or cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_cbs_fly_i	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_cbs_mu	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_cbs_serial	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_cbsize_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_cgws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -315,11 +303,9 @@ dm/gfx/nvn/nvn_mtl.m	g_el_draws	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_el_h	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_el_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_el_w	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_enc_dss	pending_teardown	holds ObjC, Metal, CoreFoundation, dispatch, FILE, or nvn_hmap state not yet cleared in teardown
 dm/gfx/nvn/nvn_mtl.m	g_enc_geo_nocolor	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_enc_has_vis	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_enc_mode	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_enc_pso	pending_teardown	holds ObjC, Metal, CoreFoundation, dispatch, FILE, or nvn_hmap state not yet cleared in teardown
 dm/gfx/nvn/nvn_mtl.m	g_enc_vis	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ep_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_exec_cur	readonly	environment or profile configuration cache initialized once per process
@@ -337,19 +323,14 @@ dm/gfx/nvn/nvn_mtl.m	g_fb_early_key	process_lifetime	diagnostic counter, monoton
 dm/gfx/nvn/nvn_mtl.m	g_fb_early_miss	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_early_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_early_seq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_fb_el	pending_teardown	framebuffer tile layout cache entries not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_fb_learn_seq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_noearly	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_fb_pool_table	pending_teardown	framebuffer pool table cache not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_fb_tdesc	pending_teardown	Metal tile pipeline descriptor object not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_fb_tile_draws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_tile_wait	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_tiled_bar	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_tiled_mode	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_fb_tlmap	pending_teardown	Metal tile layout map object not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_fb_tp_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_fbc_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_fbsc	pending_teardown	framebuffer shader cache struct not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_feedback_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fend	process_lifetime	diagnostic GPU frame-end timing ring buffer
@@ -368,7 +349,6 @@ dm/gfx/nvn/nvn_mtl.m	g_fn_plain	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_fn_wait_ms	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fn_waits	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fsm	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_fsm_map	pending_teardown	array of MTLLogicalToPhysicalColorAttachmentMap not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_fsm_moved	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fsm_npass	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fsm_ntaken	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -378,17 +358,17 @@ dm/gfx/nvn/nvn_mtl.m	g_game_barrier	process_lifetime	diagnostic counter, monoton
 dm/gfx/nvn/nvn_mtl.m	g_geo_bind	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_geo_mark	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_geo_omit_colors	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gk	pending_teardown	gatekeeper worker pthread handle not yet joined or reset in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_gk	process_lifetime	macOS-only TARGET_OS_OSX GPU clock keeper state stopped via mtl_warm_stop() gpu_keep_quit() with detached worker
 dm/gfx/nvn/nvn_mtl.m	g_gk_busy	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gk_cv	lock	process-wide synchronization primitive kept initialized across game switches
-dm/gfx/nvn/nvn_mtl.m	g_gk_done	pending_teardown	gatekeeper dispatch semaphore not yet released in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_gk_done	process_lifetime	macOS-only TARGET_OS_OSX semaphore signaled by detached gpu_keep_main() on exit, unsafe to nil after 200 ms quit timeout
 dm/gfx/nvn/nvn_mtl.m	g_gk_idle_cv	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_gk_joined	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gk_mu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/gfx/nvn/nvn_mtl.m	g_gk_on	pending_teardown	gatekeeper active state flag not yet reset in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_gk_on	process_lifetime	macOS-only TARGET_OS_OSX GPU clock keeper enabled flag initialized once in mtl_init_once()
 dm/gfx/nvn/nvn_mtl.m	g_gk_present_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gk_started	pending_teardown	gatekeeper thread started flag not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_gk_stop	pending_teardown	gatekeeper stop flag not yet reset in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_gk_started	process_lifetime	macOS-only TARGET_OS_OSX once-started guard for detached gpu_keep_main() thread with atexit(gpu_keep_quit)
+dm/gfx/nvn/nvn_mtl.m	g_gk_stop	process_lifetime	macOS-only TARGET_OS_OSX stop flag set by gpu_keep_quit() and read by detached gpu_keep_main() thread
 dm/gfx/nvn/nvn_mtl.m	g_gmem_behind	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_older	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -431,11 +411,7 @@ dm/gfx/nvn/nvn_mtl.m	g_gws_mu	lock	process-wide synchronization primitive kept i
 dm/gfx/nvn/nvn_mtl.m	g_gws_new	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hdr_test_peak	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_htab_next	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_hw_cap	pending_teardown	capacity for g_hw_sub array not yet reset in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_hw_overflow_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_hw_sub	pending_teardown	heap array of hardware submission records not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_hw_sub_hi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_hw_sub_lo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hw_virtual_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hwr	process_lifetime	fixed-size hardware write range ring buffer gated by fence comparison
 dm/gfx/nvn/nvn_mtl.m	g_hy_draws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -447,8 +423,6 @@ dm/gfx/nvn/nvn_mtl.m	g_hy_ns	process_lifetime	diagnostic counter, monotonic sequ
 dm/gfx/nvn/nvn_mtl.m	g_image_heap_owner_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_imfit_npend	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_imfit_pend	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ind_fly	pending_teardown	in-flight indirect buffer entries not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_ind_fly_i	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ir	helper_reset	reset by ir_clear() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_ir_live	helper_reset	reset by ir_clear() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_ir_node_n	helper_reset	reset by ir_clear() called from teardown
@@ -475,7 +449,6 @@ dm/gfx/nvn/nvn_mtl.m	g_ks_pass_natt	process_lifetime	diagnostic counter, monoton
 dm/gfx/nvn/nvn_mtl.m	g_ks_seq	helper_reset	reset by ks_reset() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_ks_src	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ks_watch	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_l3_gpu_leaks	pending_teardown	NSMutableArray retaining leak records not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_last_commit_error	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_last_end_relaxed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_layer_shape	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -542,19 +515,14 @@ dm/gfx/nvn/nvn_mtl.m	g_msl_slot_data	helper_reset	reset by msl_image_reset() cal
 dm/gfx/nvn/nvn_mtl.m	g_msl_slots	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ndrw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ngws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_nhw_sub	pending_teardown	count for g_hw_sub array not yet reset in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_nhwr	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nlc	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_npend	pending_teardown	count for g_pend_lo/hi pending dirty arrays not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_npnode	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nrest	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nrtm	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ns_read	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nsbw_w	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nsd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_nshotq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nubd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_nupd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nvn_deswz_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nvs	helper_reset	reset by vis_clear() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_order_vbar	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -562,7 +530,6 @@ dm/gfx/nvn/nvn_mtl.m	g_origin_ll	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_pair_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pair_probes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_partial_upload_on	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_pass	pending_teardown	active render pass attachment pointers not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_pass_full_rw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pass_late_res	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pass_mesh_table	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -575,23 +542,12 @@ dm/gfx/nvn/nvn_mtl.m	g_pb_built	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_pb_legacy	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pb_reused	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pb_spec	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pbase_arch	pending_teardown	nvn_hmap of archived pipeline bases not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_pc_rep	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pc_rep_tp	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pd_a0	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_pd_a1	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_pd_every	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_pend_cap	pending_teardown	capacity for g_pend_lo/hi pending dirty arrays not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_pend_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pend_head	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pend_hgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pend_hi	pending_teardown	heap array of pending dirty range highs not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_pend_kind	pending_teardown	heap array of pending dirty kinds not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_pend_lo	pending_teardown	heap array of pending dirty range lows not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_pend_lv	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pend_node	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pend_over	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pend_upd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pf_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_pf_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pf_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -615,7 +571,6 @@ dm/gfx/nvn/nvn_mtl.m	g_pkg_miss_reports	process_lifetime	diagnostic counter, mon
 dm/gfx/nvn/nvn_mtl.m	g_pkg_reuploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_uploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_plast	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_plog	pending_teardown	heap-backed pool snapshot log arrays not yet freed in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_pm_on_until	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_probe_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_skipped_since_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -623,11 +578,8 @@ dm/gfx/nvn/nvn_mtl.m	g_pm_split_draws	process_lifetime	diagnostic counter, monot
 dm/gfx/nvn/nvn_mtl.m	g_pm_split_skipped	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_tu_probe_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_tu_probe_frame	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pnode_cap	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pool_adds	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pool_build	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pool_fallback_buf	pending_teardown	strong MTLBuffer fallback not yet released in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_pool_fallback_ready	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pool_gen_rep	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pool_gone_between	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pool_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -639,9 +591,7 @@ dm/gfx/nvn/nvn_mtl.m	g_pool_walk	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_post_mu	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_pp_admit	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pp_done_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pp_easy	pending_teardown	nvn_hmap of easy PSO keys not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_pp_kicked	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pp_looked	pending_teardown	nvn_hmap of looked-up pipeline bases not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_pp_stolen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pp_submit_mark	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pp_taken	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -690,14 +640,12 @@ dm/gfx/nvn/nvn_mtl.m	g_rc_dirty	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_rc_gpu_dirty	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rc_gpu_epoch	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rc_gpu_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_rc_page_cap	pending_teardown	capacity for g_rc_page_order not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_rc_page_n	pending_teardown	count for g_rc_page_order not yet reset in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_rc_page_order	pending_teardown	heap array of report page order not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_rc_pages	pending_teardown	nvn_hmap of report pages not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_rc_reports	pending_teardown	nvn_hmap of report records not yet cleared in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_rc_page_cap	helper_reset	reset to 0 by rc_forget() called from dm_gfx_teardown
+dm/gfx/nvn/nvn_mtl.m	g_rc_page_n	helper_reset	reset to 0 by rc_forget() called from dm_gfx_teardown
+dm/gfx/nvn/nvn_mtl.m	g_rc_page_order	helper_reset	freed and nulled by rc_forget() called from dm_gfx_teardown
+dm/gfx/nvn/nvn_mtl.m	g_rc_pages	helper_reset	cleared by rc_forget() called from dm_gfx_teardown
+dm/gfx/nvn/nvn_mtl.m	g_rc_reports	helper_reset	cleared and freed by rc_forget() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	g_rc_skip	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_read_ev	pending_teardown	MTLSharedEvent for readback sync not yet released in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_read_v	pending_teardown	readback event sequence value paired with g_read_ev not yet reset in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_red_once	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_reg_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_reg_log	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -734,11 +682,9 @@ dm/gfx/nvn/nvn_mtl.m	g_sampled_pkg_ids	process_lifetime	diagnostic counter, mono
 dm/gfx/nvn/nvn_mtl.m	g_sampled_pkg_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_samples_fb_left	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sbuf_epoch	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_sbuf_maps	pending_teardown	storage buffer mapping cache array not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_sbw_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sbw_whi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sbw_wlo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_sclk	pending_teardown	heap seg_clk pointer not yet released in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_screen_shape	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sd_dead_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -762,9 +708,6 @@ dm/gfx/nvn/nvn_mtl.m	g_ser_synced	process_lifetime	diagnostic counter, monotonic
 dm/gfx/nvn/nvn_mtl.m	g_ser_want	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_setrt_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sh_lists_lock	lock	process-wide synchronization primitive kept initialized across game switches
-dm/gfx/nvn/nvn_mtl.m	g_shlib	pending_teardown	holds ObjC, Metal, CoreFoundation, dispatch, FILE, or nvn_hmap state not yet cleared in teardown
-dm/gfx/nvn/nvn_mtl.m	g_shotq	pending_teardown	queued screenshot capture entries not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_sib_libs	pending_teardown	holds ObjC, Metal, CoreFoundation, dispatch, FILE, or nvn_hmap state not yet cleared in teardown
 dm/gfx/nvn/nvn_mtl.m	g_skip_fs_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_slow_commit_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sm_amp_lock	lock	process-wide synchronization primitive kept initialized across game switches
@@ -836,7 +779,6 @@ dm/gfx/nvn/nvn_mtl.m	g_stat_pool_replayed	process_lifetime	diagnostic counter, m
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_schg	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_take_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_why	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_state_inited	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_cmt	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_open	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_pool	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -853,26 +795,14 @@ dm/gfx/nvn/nvn_mtl.m	g_tb2_copy_bytes	process_lifetime	diagnostic counter, monot
 dm/gfx/nvn/nvn_mtl.m	g_tb2_fail	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tb2_gone	helper_reset	released and zeroed by tb2_gone_clear() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	g_tb2_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_tb2_stage	pending_teardown	cached unsafe_unretained MTLTexture staging entries not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_tbs_cache	pending_teardown	cached unsafe_unretained MTLTexture copy entries not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_tbs_copies	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_tbs_off	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_done	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_frame	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_td_h	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_layers	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_lcount	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_lframe	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_td_list	pending_teardown	NSMutableArray of texture dump entries not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_td_path	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_td_w	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_meta_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_mis_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_mis_shown	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_zeroed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_ser	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_tf_enc	pending_teardown	MTL4RenderCommandEncoder pointer for transform feedback not yet cleared in nvn_teardown.inc
+dm/gfx/nvn/nvn_mtl.m	g_tf_enc	helper_reset	cleared to nil by tf_teardown() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	g_treg_ep	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_treg_ser_lk	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_treg_sub_transient_any	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -924,7 +854,6 @@ dm/gfx/nvn/nvn_mtl.m	g_ubd_ver	process_lifetime	diagnostic counter, monotonic se
 dm/gfx/nvn/nvn_mtl.m	g_ubd_wide	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubo_sgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubp_c	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubp_idx	pending_teardown	heap lookup index array for pending ranges not yet freed in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_ubp_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubp_on	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubp_ready	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -944,7 +873,6 @@ dm/gfx/nvn/nvn_mtl.m	g_ubq_nfree	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_ubq_pool	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubq_slabs_live	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubq_slabs_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubs	pending_teardown	uniform buffer slice cache holding MTLBuffer pointers not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_ubs_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_direct	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -953,15 +881,8 @@ dm/gfx/nvn/nvn_mtl.m	g_ubs_reused	process_lifetime	diagnostic counter, monotonic
 dm/gfx/nvn/nvn_mtl.m	g_ubs_size	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_sub	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_sub_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubwp	pending_teardown	heap-allocated uniform buffer write-protect page table not yet freed in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_ubwp_all	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubwp_cap	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubwp_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubwp_nwide	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubwp_wide	process_lifetime	fixed-size wide write-protect range array gated by g_ubwp_nwide
 dm/gfx/nvn/nvn_mtl.m	g_udc	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_udc_saved_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_um	pending_teardown	heap um_ent table pointer not yet freed in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_unb	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_unb_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_unb_rt	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -975,7 +896,6 @@ dm/gfx/nvn/nvn_mtl.m	g_up_lost_gen	process_lifetime	diagnostic counter, monotoni
 dm/gfx/nvn/nvn_mtl.m	g_up_lost_lk	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_up_lost_n	helper_reset	reset by up_flush() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_up_lost_redo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_up_old	pending_teardown	NSHashTable of retired upload buffers not yet cleared in nvn_teardown.inc
 dm/gfx/nvn/nvn_mtl.m	g_up_over_used	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_up_pblock_off	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_up_pending	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -988,7 +908,6 @@ dm/gfx/nvn/nvn_mtl.m	g_up_swaps	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_up_total_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_up_wcv	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_up_wmu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/gfx/nvn/nvn_mtl.m	g_upd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_upload_gpu_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_upload_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vattr_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -1024,16 +943,9 @@ dm/gfx/nvn/nvn_mtl.m	g_vis_n	process_lifetime	diagnostic counter, monotonic sequ
 dm/gfx/nvn/nvn_mtl.m	g_vis_need	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vis_on	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vis_unseen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk	pending_teardown	nvn_hmap cache not yet cleared in nvn_teardown.inc
-dm/gfx/nvn/nvn_mtl.m	g_vk_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vk_dropped	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk_hi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk_list	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk_lo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vk_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vk_reused	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vk_swept	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vk_why	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vrr_active_fps	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vs_loaded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -1108,12 +1020,8 @@ dm/host/hle_audio.c	g_route	process_lifetime	diagnostic counter, monotonic seque
 dm/host/hle_audio.c	g_route_device	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_audio.c	g_route_moved	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_audio.c	g_route_mu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/host/hle_audren.c	g_ad_in	pending_teardown	audio input event binding table not yet cleared on teardown
-dm/host/hle_audren.c	g_ad_in_legacy_binding	pending_teardown	legacy audio input binding handle not yet reset on teardown
-dm/host/hle_audren.c	g_ad_in_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_audren.c	g_ar_pause_cv	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_audren.c	g_ar_pause_mu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/host/hle_audren.c	g_dev_vol	pending_teardown	per-game audio device volume not yet reset to 1.0f on teardown
 dm/host/hle_audren.c	g_hdr21	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_audren.c	g_hdr6	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_audren.c	g_render_mu	lock	process-wide synchronization primitive kept initialized across game switches
@@ -1124,15 +1032,11 @@ dm/host/hle_audren.c	g_sink5	process_lifetime	diagnostic counter, monotonic sequ
 dm/host/hle_audren.c	g_sink_id	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_audren.c	t_ar	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/host/hle_audren.c	t_in_open	process_lifetime	thread-local scratch state scoped to active worker or call stack
-dm/host/hle_svc.c	g_cdshare	pending_teardown	capacity for g_dshare table not yet reset in hle_svc_teardown.inc
-dm/host/hle_svc.c	g_dshare	pending_teardown	heap-allocated device-shared range table not yet freed in hle_svc_teardown.inc
-dm/host/hle_svc.c	g_dshare_mu	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_svc.c	g_gf_chunk	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_svc.c	g_gf_dir	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_svc.c	g_gf_min_free	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_svc.c	g_gf_punch	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_svc.c	g_map	helper_reset	fixed-size guest mapping table logically emptied by g_nmap = 0 in dm_guest_memory_release
-dm/host/hle_svc.c	g_ndshare	pending_teardown	count for g_dshare table not yet reset in hle_svc_teardown.inc
 dm/host/hle_svc.c	g_nrgn	helper_reset	reset to 0 by region_table_clear() called from dm_guest_memory_release
 dm/host/hle_svc.c	g_rgn	helper_reset	freed and cleared by region_table_clear() called from dm_guest_memory_release
 dm/host/hle_svc.c	g_rgn_cap	helper_reset	reset to 0 by region_table_clear() called from dm_guest_memory_release
@@ -1164,13 +1068,7 @@ dm/host/hle_thread.c	g_wseq	process_lifetime	diagnostic counter, monotonic seque
 dm/host/hle_thread.c	g_yield_clock	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	t_nwdef	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/host/hle_thread.c	t_wdef	process_lifetime	thread-local scratch state scoped to active worker or call stack
-dm/host/loader.c	g_fstep_variable	pending_teardown	per-game variable frame-step flag not yet reset alongside g_fstep_t120 in loader_teardown.inc
-dm/host/loader.c	g_game_image	pending_teardown	current game Mach-O header pointer not yet reset to DM_HOST_IMAGE in loader_teardown.inc
-dm/host/loader.c	g_jit_mod	pending_teardown	JIT module descriptor table paired with g_njit_mod not yet cleared in loader_teardown.inc
 dm/host/loader.c	g_modules_mu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/host/loader.c	g_njit_mod	pending_teardown	JIT module table count not yet reset in loader_teardown.inc
-dm/host/loader.c	g_nrefused	pending_teardown	count for g_refused NRO list not yet reset in loader_teardown.inc
-dm/host/loader.c	g_refused	pending_teardown	per-game refused NRO hash list not yet cleared in loader_teardown.inc
 dm/host/loader.c	g_screen_portrait_narrow	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/loader.c	g_symchk_bad	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/loader.c	g_symchk_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
