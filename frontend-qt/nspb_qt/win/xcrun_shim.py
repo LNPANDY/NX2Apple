@@ -77,22 +77,35 @@ def metal_args(sdk: str, args: list[str]) -> list[str]:
 
     The important one is the target: the Windows `metal.exe` has no implicit OS, so a compile
     without `-target` produces AIR for the host and `metallib` then refuses to link it.
+    `-isysroot <sdk>` is stripped because Windows `metal.exe` bundles its own Metal headers and
+    splits space-bearing sysroot paths (e.g. `NS Port Builder\\sdks\\...`) inside its frontend.
     """
     out: list[str] = []
     has_target = False
-    for a in args:
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == '-isysroot' and i + 1 < len(args):
+            i += 2
+            continue
+        if a.startswith('-isysroot') and len(a) > len('-isysroot'):
+            i += 1
+            continue
         if a.startswith('-mios-version-min='):
             out += ['-target', f'air64-apple-ios{a.split("=", 1)[1]}']
             has_target = True
+            i += 1
             continue
         if a.startswith(('-mmacosx-version-min=', '-mmacos-version-min=')):
             out += ['-target', f'air64-apple-macos{a.split("=", 1)[1]}']
             has_target = True
+            i += 1
             continue
         if a in ('-target', '--target') or a.startswith(('-target=', '--target=')):
             has_target = True
         out.append(a)
-    if not has_target and not any(a in ('--version', '-v', '--help', '-version') for a in args):
+        i += 1
+    if not has_target and not any(a in ('--version', '-v', '--help', '-version') for a in out):
         tgt = (f'air64-apple-ios{tc.setting("metal_ios_target", METAL_IOS_TARGET)}'
                if sdk.startswith('iphone')
                else f'air64-apple-macos{tc.setting("metal_macos_target", METAL_MACOS_TARGET)}')
@@ -440,4 +453,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
+    os.environ['NSPB_SHIM_OFF'] = '1'
     raise SystemExit(main())

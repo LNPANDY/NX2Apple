@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import NXCore
 
 /// The desktop launcher's side of the Controllers sheet. Only the player-mode setting is real: it reads and writes
 /// `ControlLayout.padMerge`, which Play passes to games as DM_PAD_MERGE. Controller discovery, Identify, assignment and
@@ -12,9 +13,12 @@ import Combine
     init(layout: ControlLayout) {
         self.layout = layout
         state.padMerge = layout.padMerge
+        state.keyboardPlayerMode = layout.keyboardPlayerMode
         layout.$padMerge.sink { [weak self] merged in self?.state.padMerge = merged }.store(in: &cancellables)
+        layout.$keyboardPlayerMode.sink { [weak self] mode in self?.state.keyboardPlayerMode = mode }.store(in: &cancellables)
     }
     func setPadMerge(_ enabled: Bool) { layout.padMerge = enabled }
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode) { layout.keyboardPlayerMode = mode }
     func openControllers() { state.openControllers() }
     func back() { if !state.sheets.isEmpty { state.back() } }   // the desktop has no console mode to leave
     func dismissToast() { state.toast = nil }

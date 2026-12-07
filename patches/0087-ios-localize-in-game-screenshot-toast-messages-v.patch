@@ -13,16 +13,15 @@ with English defaults when unset.
 
 Reason: Localize iOS in-game screenshot toast notifications across 10 languages via DM_SCREENSHOT_TEXT
 Issue: LNPANDY/NX2Apple#1770
-
 ---
  dm/ios/Sources/front_ios.m | 23 ++++++++++++++++++-----
  1 file changed, 18 insertions(+), 5 deletions(-)
 
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 5e29af5..29e0061 100644
+index 64738a78..94a6720c 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -717,6 +717,19 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
+@@ -783,6 +783,19 @@ int front_message(const char *title, const char *text) {
  // Saves directly to the Photos library (add-only permission requested on first use), falling back to DM_ALBUM_DIR (Documents/album/, visible in Files) if Photos is unavailable or denied.
  static UIView *g_shot_toast;
  static uint64_t g_shot_seq;
@@ -42,7 +41,7 @@ index 5e29af5..29e0061 100644
  static NSString *shot_fallback_dir(void) {
      const char *env = getenv("DM_ALBUM_DIR");
      if (env && *env) return @(env);
-@@ -788,7 +801,7 @@ static void shot_finish_fallback(NSString *tmp, const char *why, int is_error) {
+@@ -854,7 +867,7 @@ static void shot_finish_fallback(NSString *tmp, const char *why, int is_error) {
      NSString *saved = shot_save_fallback(tmp);
      if (saved) LOG("%sfront end: screenshot saved to Files (%s): %s", is_error ? "[RED] " : "", why, saved.fileSystemRepresentation);
      else LOG("[RED] front end: screenshot not saved (%s; fallback write failed)", why);
@@ -51,7 +50,7 @@ index 5e29af5..29e0061 100644
  }
  static void shot_import_photos(CGImageRef img) {
      size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
-@@ -801,7 +814,7 @@ static void shot_import_photos(CGImageRef img) {
+@@ -867,7 +880,7 @@ static void shot_import_photos(CGImageRef img) {
      if (!wrote) {
          unlink(tmp.fileSystemRepresentation);
          LOG("[RED] front end: screenshot PNG encode failed (%zux%zu)", w, h);
@@ -60,7 +59,7 @@ index 5e29af5..29e0061 100644
          return;
      }
      // Guard against TCC SIGABRT in custom front ends or harnesses that omit NSPhotoLibraryAddUsageDescription
-@@ -821,7 +834,7 @@ static void shot_import_photos(CGImageRef img) {
+@@ -887,7 +900,7 @@ static void shot_import_photos(CGImageRef img) {
              if (success) {
                  unlink(tmp.fileSystemRepresentation);
                  LOG("front end: screenshot saved to Photos (%zux%zu)", w, h);
@@ -69,7 +68,7 @@ index 5e29af5..29e0061 100644
              } else {
                  shot_finish_fallback(tmp, error.localizedDescription.UTF8String ?: "Photos import failed", 1);
              }
-@@ -835,7 +848,7 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
+@@ -901,7 +914,7 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
      uint64_t seq = (uint64_t)(uintptr_t)ctx;
      if (!cgimage) {
          dispatch_async(dispatch_get_main_queue(), ^{
@@ -78,7 +77,7 @@ index 5e29af5..29e0061 100644
          });
          return;
      }
-@@ -849,7 +862,7 @@ void front_screenshot_take(void) {
+@@ -915,7 +928,7 @@ void front_screenshot_take(void) {
      if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ front_screenshot_take(); }); return; }
      if (!g_root || !g_layer || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
      uint64_t seq = ++g_shot_seq;

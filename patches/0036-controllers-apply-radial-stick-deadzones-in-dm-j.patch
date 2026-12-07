@@ -17,7 +17,7 @@ Issue: none
  4 files changed, 191 insertions(+), 10 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 8d32471..dc2295f 100644
+index 8d324713..dc2295fe 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -477,7 +477,9 @@ void dm_joy_attach(int p, uint32_t sides) {
@@ -105,7 +105,7 @@ index 8d32471..dc2295f 100644
      memset(g_touch_hist, 0, sizeof g_touch_hist);
      g_touch_kept = g_touch_newest = g_touch_points = 0;
 diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
-index b3a2dee..bedb78a 100644
+index b3a2deef..bedb78ad 100644
 --- a/dm/host/input_preferences_mac.h
 +++ b/dm/host/input_preferences_mac.h
 @@ -5,7 +5,7 @@
@@ -118,7 +118,7 @@ index b3a2dee..bedb78a 100644
  static BOOL input_preferences_enabled(void) {
      const char *off=getenv("DM_SAVED_CHOICES"); return !off || strcmp(off,"0");
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index f5edd54..db203cb 100644
+index f5edd549..db203cbc 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -25,6 +25,8 @@ static CFArrayRef test_hid_elements(IOHIDDeviceRef device,CFDictionaryRef match,
@@ -210,7 +210,7 @@ index f5edd54..db203cb 100644
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 9beed7c..156cb92 100644
+index 6f39f788..3fd02d1e 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -2199,6 +2199,105 @@ static void t_hid_teardown_joy_state(void) {
@@ -319,7 +319,7 @@ index 9beed7c..156cb92 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2346,6 +2445,8 @@ int main(void) {
+@@ -2357,6 +2456,8 @@ int main(void) {
      t_bind_gap();
      t_applet_input();
      t_hid_teardown_joy_state();

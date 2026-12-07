@@ -22,13 +22,17 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 FORK_PATCHES = 'dm/fork_patches.txt'
 FORK_ENV_SWITCHES = 'patches/fork_env_switches.tsv'
+FORK_SETTINGS_DOC = 'patches/fork_settings.md'
+FORK_SETTINGS_BEGIN = '<!-- NX2APPLE_FORK_SETTINGS_BEGIN -->'
+FORK_SETTINGS_END = '<!-- NX2APPLE_FORK_SETTINGS_END -->'
 # Generated files inside the engine: upstream's tests require each to equal what its tool writes from the tree
 # (test_docs.py, test_env_switches.py), and the tree differs from upstream's once the series is in, so a patch cannot carry them
-# (they would conflict on every bump). sync runs the tools on the patched tree and commits the result; export and check keep
-# patches away from these paths.
+# (they would conflict on every bump). sync runs the tools on the patched tree, appends patches/fork_settings.md to
+# docs/settings.md, and commits the result. export and check keep patches away from these paths.
 GENERATED = (('docs/agents/game-patches.md', 'dm/tools/docs_patches.py'),
              ('docs/agents/symptoms.md', 'dm/tools/docs_symptoms.py'),
-             ('docs/env_switches.tsv', 'dm/tools/env_switches.py'))
+             ('docs/env_switches.tsv', 'dm/tools/env_switches.py'),
+             ('docs/settings.md', None))
 # What git exports to a hook (GIT_DIR in a worktree) and what points git at a repository. Every git command here names its repository
 # with cwd, so none of these may reach it: they would send the command to the repository that runs the hook.
 REPO_ENV = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
@@ -228,6 +232,26 @@ def merge_env_switches(root, eng):
                 continue
             rows[line.split('\t', 1)[0]] = line
     eng_tsv.write_text(head + ''.join(rows[k] + '\n' for k in sorted(rows)), encoding='utf-8')
+
+
+def merge_settings_doc(root, eng):
+    """Idempotently append `patches/fork_settings.md` to `engine/docs/settings.md` inside explicit markers."""
+    fork_md = Path(root) / FORK_SETTINGS_DOC
+    eng_md = Path(eng) / 'docs/settings.md'
+    if not fork_md.is_file() or not eng_md.is_file():
+        return
+    base = eng_md.read_text(encoding='utf-8').replace('\r\n', '\n')
+    block_re = re.compile(
+        r'\n*' + re.escape(FORK_SETTINGS_BEGIN) + r'.*?' + re.escape(FORK_SETTINGS_END) + r'\n*',
+        re.DOTALL,
+    )
+    base = block_re.sub('\n', base).rstrip('\n')
+    extra = fork_md.read_text(encoding='utf-8').replace('\r\n', '\n').strip('\n')
+    if not extra:
+        eng_md.write_text(base + '\n', encoding='utf-8')
+        return
+    merged = f'{base}\n\n{FORK_SETTINGS_BEGIN}\n{extra}\n{FORK_SETTINGS_END}\n'
+    eng_md.write_text(merged, encoding='utf-8')
 
 
 # ---- subcommands ----

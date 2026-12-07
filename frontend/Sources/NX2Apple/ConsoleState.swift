@@ -260,6 +260,7 @@ struct ConsoleState {
     var controllers: [ConsoleController] = []
     var isPreview = false
     var padMerge = false
+    var keyboardPlayerMode: KeyboardPlayerMode = .shared
     var padLayout = ConsolePadLayout()
     /// The button whose choices the mapping sheet shows, nil for the list of buttons.
     var mappingRow: String?
@@ -517,6 +518,7 @@ struct ConsoleState {
     func disconnect(controllerID: String)
     func requestAssignment(controllerID: String)
     func setPadMerge(_ enabled: Bool)
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode)
     func dismissToast()
     func requestPlayer(_ player: Int)
     func assignPlayer(controllerID: String, player: Int)
@@ -620,6 +622,7 @@ extension ConsoleDriver {
     func launchWithMacEngine(_ gameID: String, upstream: EngineUpstreamKind) {}
     func resume(_ gameID: String) {}
     func quitPausedGame() {}
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode) {}
 }
 
 /// Shared choice/range/toggle stepping for mouse, d-pad and keyboard. No settings store is touched.
