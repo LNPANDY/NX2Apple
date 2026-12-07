@@ -21,32 +21,12 @@ package struct PlayerPicker: View {
     package var body: some View {
         if Self.isVisible(profileCount: players.profiles.count) {
             let name = players.displayName(players.active)
-            Menu {
-                ForEach(players.profiles) { profile in
-                    Button {
-                        players.select(profile.id)
-                    } label: {
-                        if profile.id == players.activeID { Label(players.displayName(profile), systemImage: "checkmark") }
-                        else { Text(players.displayName(profile)) }
-                    }
-                }
-            } label: {
-                if compact { chip { icon } } else {
-                    ViewThatFits(in: .horizontal) {
-                        chip { HStack(spacing: 7) {
-                                icon; Text(name).font(.manrope(13.5, .semibold)).lineLimit(1).truncationMode(.tail)
-                                // a pop-up: it shows the player in use, so the up and down chevron (Apple HIG)
-                                Image(systemName: LauncherDropdownKind.popUp.indicator).font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(DS.Color.symbolDefault).accessibilityHidden(true)
-                            }
-                            .frame(maxWidth: Self.maxWidth, alignment: .leading) }
-                        chip { icon }
-                    }
-                }
+            let options = players.profiles.map { (value: $0.id, label: players.displayName($0)) }
+            LauncherDropdown(options: options, selection: players.activeID, label: loc.t("players.group"), choose: players.select) { open in
+                face(name: name, open: open)
+                    .launcherHover()
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help(String(format: loc.t("players.current"), name))
-            .accessibilityLabel(String(format: loc.t("players.current"), name))
             .padTarget("top.player", scope: "main", activate: { step(1) }, adjust: step)
             .padding(.trailing, 12)
         }
@@ -57,12 +37,39 @@ package struct PlayerPicker: View {
         players.select(players.profiles[(index + by + players.profiles.count) % players.profiles.count].id)
     }
 
+    private func face(name: String, open: Bool) -> some View {
+        Group {
+            if compact {
+                chip(open: open, square: true) { icon }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    chip(open: open) {
+                        HStack(spacing: 7) {
+                            icon
+                            Text(name).font(.manrope(13.5, .semibold)).lineLimit(1).truncationMode(.tail)
+                            // a pop-up: it shows the player in use, so the up and down chevron (Apple HIG)
+                            Image(systemName: LauncherDropdownKind.popUp.indicator).font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(DS.Color.symbolDefault).accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: Self.maxWidth, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    chip(open: open, square: true) { icon }
+                }
+            }
+        }
+        .foregroundStyle(LauncherPalette.text)
+    }
+
     private var icon: some View { Image(systemName: "person.crop.circle").font(.system(size: 15, weight: .medium)) }
 
-    private func chip<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func chip<Content: View>(open: Bool, square: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         content()
-            .padding(.horizontal, 12).frame(height: LauncherControl.height)
-            .launcherGlass(in: DSPill())
+            .padding(.horizontal, square ? 0 : 12)
+            .frame(width: square ? LauncherControl.height : nil, height: LauncherControl.height)
+            .launcherGlass(in: DSPill(), fallback: open ? LauncherPalette.secondaryPressed : nil,
+                           border: open ? LauncherPalette.dropdownOpenBorder : nil)
+            .overlay { if open && LauncherGlass.live { DSPill().strokeBorder(LauncherPalette.dropdownOpenBorder) } }
             .contentShape(Capsule())
     }
 }
