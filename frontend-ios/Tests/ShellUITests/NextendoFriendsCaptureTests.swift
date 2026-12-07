@@ -54,6 +54,36 @@ import XCTest
         }
     }
 
+    func testPlayerSetupDrawsOnAPhone() throws {
+        let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        let devices = P2PFriends.sampleDevices()
+        let scenes: [(String, AnyView)] = [
+            ("setup", AnyView(Form { PlayerSetupSection(p2p: .sampleSetup()) })),
+            ("link-words", AnyView(Form { PlayerSetupSection(p2p: .sampleLinking(words: true)) })),
+            ("devices", AnyView(Form {
+                RecoveryPhraseSection(p2p: devices, phrase: devices.recoveryPhrase ?? "")
+                DevicesSection(p2p: devices)
+            })),
+        ]
+        for (scene, view) in scenes {
+            let host = UIHostingController(rootView: view)
+            let window = UIWindow(frame: CGRect(origin: .zero, size: CGSize(width: 402, height: 874)))
+            window.rootViewController = host
+            window.isHidden = false
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            host.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in window.layer.render(in: context.cgContext) }
+            window.isHidden = true
+            XCTAssertGreaterThan(Self.colors(in: image), 2, "player \(scene) draws")
+            let png = try XCTUnwrap(image.pngData())
+            if let folder {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try png.write(to: folder.appendingPathComponent("player-iphone-\(scene)-\(language).png"))
+            }
+        }
+    }
+
     private struct NextendoGameSectionPreview: View {
         let p2p: P2PFriends
         var body: some View {

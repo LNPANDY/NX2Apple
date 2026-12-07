@@ -150,14 +150,17 @@ jobs:
         run: |
           xcodebuild test -scheme ShellUI-Package -destination "id=${{ steps.sim.outputs.id }}" -derivedDataPath "$RUNNER_TEMP/dd-package" -quiet \
             -only-testing:ShellUITests -resultBundlePath "$RUNNER_TEMP/results/ShellUI.xcresult"
-      - name: The friends screen in Chinese
+      - name: The friends screen in every other language
         if: github.event_name != 'workflow_dispatch' || inputs.captures
         working-directory: frontend-ios
         env:
           TEST_RUNNER_NX_ONLINE_CAPTURE_DIR: ${{ runner.temp }}/captures
         run: |
-          xcodebuild test -scheme ShellUI-Package -destination "id=${{ steps.sim.outputs.id }}" -derivedDataPath "$RUNNER_TEMP/dd-package" -quiet \
-            -testLanguage zh-Hans -testRegion CN -only-testing:ShellUITests/NextendoFriendsCaptureTests -resultBundlePath "$RUNNER_TEMP/results/ShellUI-zh.xcresult"
+          for lang in zh-Hans:CN de:DE es:ES fr:FR it:IT ja:JP ko:KR pt-BR:BR sv:SE; do
+            xcodebuild test -scheme ShellUI-Package -destination "id=${{ steps.sim.outputs.id }}" -derivedDataPath "$RUNNER_TEMP/dd-package" -quiet \
+              -testLanguage "${lang%%:*}" -testRegion "${lang##*:}" -only-testing:ShellUITests/NextendoFriendsCaptureTests \
+              -resultBundlePath "$RUNNER_TEMP/results/ShellUI-${lang%%:*}.xcresult"
+          done
       - name: ShellDemo and its tests build for the Simulator
         run: |
           xcodebuild build-for-testing -project frontend-ios/Demo/ShellDemo.xcodeproj -scheme ShellDemo -destination "id=${{ steps.sim.outputs.id }}" \

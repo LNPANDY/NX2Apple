@@ -6098,13 +6098,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aparecer desconectado"
+            "value": "Invisible"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paraître hors ligne"
+            "value": "Invisible"
           }
         },
         "it": {
@@ -6122,7 +6122,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오프라인으로 표시"
+            "value": "오프라인"
           }
         },
         "pt-BR": {
@@ -6134,7 +6134,7 @@
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visa som offline"
+            "value": "Osynlig"
           }
         },
         "zh-Hans": {
@@ -27428,13 +27428,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊んでいるゲーム"
+            "value": "プレイ中"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플레이 중인 게임"
+            "value": "플레이 중"
           }
         },
         "pt-BR": {
@@ -27526,7 +27526,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Name (optional)"
+            "value": "Name (freiwillig)"
           }
         },
         "en": {
@@ -30808,7 +30808,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En ligne seulement"
+            "value": "En ligne"
           }
         },
         "it": {

@@ -410,6 +410,8 @@ def rules(fork):
           '                if destination == .friends { FriendsTabBadge() }\n            }\n'),
         r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '            ForEach([LauncherPage.library, .builds], id: \\.self) { destination in\n',
           '            ForEach([LauncherPage.library, .builds, .friends], id: \\.self) { destination in\n'),
+        r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '                navigationTabs(compact: true, tabInset: 14)\n            }\n',
+          '                navigationTabs(compact: true, tabInset: 14)\n                navigationTabs(compact: true, tabInset: 5)\n            }\n'),
         r('frontend/Sources/NX2Apple/LauncherView+Header.swift', '        .background(TitlebarDoubleClick())   // an empty part of the bar acts as the title bar does\n',
           '        .background(TitlebarDoubleClick())   // an empty part of the bar acts as the title bar does\n'
           '        .onReceive(NotificationCenter.default.publisher(for: .openFriendsTab)) { _ in page = .friends }\n'),
@@ -442,6 +444,23 @@ def rules(fork):
         r('frontend/Tests/NX2AppleTests/LibraryRefreshTests.swift', '        pad.show(default: "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.rescan")\n',
           '        pad.show(default: "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "tab.friends")\n'
           '        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.rescan")\n'),
+        r('frontend/Tests/NX2AppleTests/BuildNavigationTests.swift', '                let builds = try XCTUnwrap(targets.first { $0.id == "tab.builds" })\n',
+          '                let builds = try XCTUnwrap(targets.first { $0.id == "tab.friends" })\n'),
+        r('frontend/Tests/NX2AppleTests/LibraryTests.swift', '        for id in ["tab.library", "tab.builds", "top.settings"] {\n',
+          '        for id in ["tab.library", "tab.builds", "tab.friends", "top.settings"] {\n'),
+        r('frontend/Tests/NX2AppleTests/LibraryTests.swift', '        XCTAssertEqual(pad.focused, "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.update")\n',
+          '        XCTAssertEqual(pad.focused, "tab.builds")\n        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "tab.friends")\n'
+          '        pad.horizontal(1)\n        XCTAssertEqual(pad.focused, "top.update")\n'),
+        r('frontend/Sources/NX2Apple/DesignGallery/GalleryCoverage.swift', '         ["RootView", "ConsoleInLanguage", "ConsoleDemoView"]),\n    ]\n',
+          '         ["RootView", "ConsoleInLanguage", "ConsoleDemoView"]),\n'
+          '        ("NX2Apple Online\'s Friends tab: NXOnline\'s own captures draw it in every language.", ["LauncherPage.friends"]),\n    ]\n'),
+        r('frontend/Sources/NX2Apple/DesignGallery/COVERAGE.md', '## States: 285 of 285 in a scene\n', '## States: 285 of 286 in a scene\n'),
+        r('frontend/Sources/NX2Apple/DesignGallery/COVERAGE.md', '| `LauncherPage.builds` | `buildsIdle` |\n',
+          '| `LauncherPage.builds` | `buildsIdle` |\n'
+          '| `LauncherPage.friends` | Reason: NX2Apple Online\'s Friends tab: NXOnline\'s own captures draw it in every language. |\n'),
+        r('frontend/Sources/NX2Apple/DesignGallery/COVERAGE.md', '`RootView`, `ConsoleInLanguage`, `ConsoleDemoView`\n',
+          '`RootView`, `ConsoleInLanguage`, `ConsoleDemoView`\n'
+          '- NX2Apple Online\'s Friends tab: NXOnline\'s own captures draw it in every language. `LauncherPage.friends`\n'),
         r('frontend/Sources/NX2Apple/LauncherView+HeroAction.swift', 'import NXLauncher\n', 'import NXLauncher\nimport NXOnline\n'),
         r('frontend/ARCHITECTURE.md', '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n',
           '| `NXLauncher` | views | `NXModel`, `NXCore`, SwiftUI, AppKit |\n'

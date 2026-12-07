@@ -53,6 +53,7 @@ extension LauncherView {
                 navigationTabs(tabInset: 18)
                 navigationTabs(tabInset: 8)
                 navigationTabs(compact: true, tabInset: 14)
+                navigationTabs(compact: true, tabInset: 5)
             }
             LauncherGlassGroup(spacing: 8) {
             HStack(spacing: 8) {

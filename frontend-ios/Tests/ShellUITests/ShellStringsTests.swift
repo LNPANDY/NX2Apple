@@ -30,7 +30,6 @@ import Testing
         "Original": ["de", "sv", "fr"],                               // launch.opt: original texture quality, a word in each
         "Controller": ["de", "it"],
         "Cheats": ["de"],
-        "Name (optional)": ["de"],
         "Handheld": ["de"],
         "Interface": ["fr"],
         "Layout": ["sv"],

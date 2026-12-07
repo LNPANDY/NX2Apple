@@ -44,7 +44,7 @@ import NextendoKit
         NSApplication.shared.setActivationPolicy(.accessory)
         let folder = ProcessInfo.processInfo.environment["NX_ONLINE_CAPTURE_DIR"].map(URL.init(fileURLWithPath:))
         if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        for lang in Lang.all where ["en", "zh"].contains(lang.code) {
+        for lang in Lang.all {
             let loc = Localizer(lang)
             let devices = P2PFriends.sampleDevices()
             let scenes: [(String, AnyView)] = [

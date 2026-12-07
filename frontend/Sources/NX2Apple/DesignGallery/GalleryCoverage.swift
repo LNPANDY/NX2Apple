@@ -315,6 +315,7 @@ enum GalleryCoverage {
         ("A context menu: macOS draws its items as a menu.", ["LibraryCardContextMenuContent"]),
         ("The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw.",
          ["RootView", "ConsoleInLanguage", "ConsoleDemoView"]),
+        ("NX2Apple Online's Friends tab: NXOnline's own captures draw it in every language.", ["LauncherPage.friends"]),
     ]
 
     /// The reason for `item`, nil when none is given.

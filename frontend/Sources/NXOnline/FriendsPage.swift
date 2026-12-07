@@ -109,7 +109,7 @@ package struct FriendsPage: View {
                                   selection: presence.visibility.rawValue) { value in
                     presence.visibility = NextendoPresenceFeed.Visibility(rawValue: value) ?? .playing
                 }
-                .frame(width: 330)
+                .frame(width: 360)
                 .padTarget("friends.status", scope: "main") { cycleVisibility() }
             }
         }

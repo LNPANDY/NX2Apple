@@ -330,12 +330,13 @@ popover and alert, every notice and every case of the state enums the views swit
 | `hero.switch2` | `librarySwitch2` |
 | `library.skippedBanner` | `libraryNoticeWarning` |
 
-## States: 285 of 285 in a scene
+## States: 285 of 286 in a scene
 
 | State | Scenes |
 |---|---|
 | `LauncherPage.library` | `libraryGames` |
 | `LauncherPage.builds` | `buildsIdle` |
+| `LauncherPage.friends` | Reason: NX2Apple Online's Friends tab: NXOnline's own captures draw it in every language. |
 | `LauncherPage.settings` | `settings` |
 | `SettingsCategory.general` | `settings` |
 | `SettingsCategory.library` | `settingsLibrary` |
@@ -626,3 +627,4 @@ popover and alert, every notice and every case of the state enums the views swit
 - A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. `OnboardingKeysContent.swift .popover VStack`, `LibraryArtworkState.swift .popover Text`, `LauncherInfoHelp.swift .popover VStack`, `LauncherDropdown.swift .popover LauncherDropdownList`, `EngineSwitcherCard.swift .popover EngineDropdownPanel`, `LauncherView.swift .alert Text`, `CheatsView.swift .alert Text`, `Popped`
 - A context menu: macOS draws its items as a menu. `LibraryCardContextMenuContent`
 - The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. `RootView`, `ConsoleInLanguage`, `ConsoleDemoView`
+- NX2Apple Online's Friends tab: NXOnline's own captures draw it in every language. `LauncherPage.friends`
