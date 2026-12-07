@@ -12,18 +12,18 @@ Issue: none
 ---
  dm/host/controllers_mac.h         |   5 +
  dm/host/controllers_mac.m         |  54 ++++-
- dm/host/front_mac.m               | 352 +++++++++++++++++++++++++++---
- dm/host/home_quit.h               | 163 ++++++++++++--
+ dm/host/front_mac.m               | 364 +++++++++++++++++++++++++++---
+ dm/host/home_quit.h               | 163 +++++++++++--
  dm/host/home_quit_mac.h           |  63 ++++++
  dm/host/tests/t_controllers_mac.m |  19 +-
- dm/host/tests/t_home_quit.c       | 148 ++++++++++++-
+ dm/host/tests/t_home_quit.c       | 148 +++++++++++-
  dm/host/tests/t_home_quit_mac.m   |  43 +++-
  docs/frontends.md                 |   4 +-
  docs/playing.md                   |   2 +-
- 10 files changed, 805 insertions(+), 48 deletions(-)
+ 10 files changed, 815 insertions(+), 50 deletions(-)
 
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
-index 80525f1..96a8148 100644
+index 0969647a..cb507293 100644
 --- a/dm/host/controllers_mac.h
 +++ b/dm/host/controllers_mac.h
 @@ -15,6 +15,11 @@ void front_controllers_miniaturized(int active);
@@ -39,7 +39,7 @@ index 80525f1..96a8148 100644
  
  // Called on the main thread when mapped input reaches the game.
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index e84e7fe..2c1583e 100644
+index 924ec045..dad22e05 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -19,6 +19,7 @@
@@ -50,7 +50,7 @@ index e84e7fe..2c1583e 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -370,6 +371,42 @@ static void controller_reset_motion(DMController *d) {
+@@ -371,6 +372,42 @@ static void controller_reset_motion(DMController *d) {
      }
      return holder;
  }
@@ -93,15 +93,15 @@ index e84e7fe..2c1583e 100644
  static void controller_update_focus(void) {
      int was_focused=g_focus, listening=controller_listening();
      g_focus=listening && !g_quit_prompt && !g_applet;
-@@ -457,6 +494,7 @@ static void controller_connect(DMController *d) {
+@@ -458,6 +495,7 @@ static void controller_connect(DMController *d) {
      fprintf(stderr, "controller '%s': player %d\n", d.name.UTF8String, g_merge ? 1 : d->slot + 1);
      controller_panel_refresh();
      front_cp_poll();   // a controller joined while the controller applet's prompt is up
 +    controller_notify_count();
  }
  static void controller_disconnect(DMController *d) {
-     if (d->slot < 0) return;
-@@ -475,6 +513,7 @@ static void controller_disconnect(DMController *d) {
+     if (d->slot < 0) { pad_slot_free(&g_slots, (__bridge const void *)d); return; }
+@@ -476,6 +514,7 @@ static void controller_disconnect(DMController *d) {
      controller_panel_refresh();
      front_cp_poll();   // one controller fewer to wait for, or one player fewer, while the controller applet's prompt is up
      if(controller_listening()) front_home_poll();
@@ -109,7 +109,7 @@ index e84e7fe..2c1583e 100644
  }
  // Generic HID uses the same registry, slot table and shared button map as GC
  // and Triton. Its decoder keeps physical state through focus changes.
-@@ -530,6 +569,7 @@ static void hidpad_detach(hid_pad *hid) {
+@@ -531,6 +570,7 @@ static void hidpad_detach(hid_pad *hid) {
      DMController *d=controller_for_hid(hid); if(!d) return;
      controller_disconnect(d); d->generic=NULL; [g_devices removeObject:d];
      controller_panel_refresh();
@@ -117,7 +117,7 @@ index e84e7fe..2c1583e 100644
  }
  // Xbox One pads over USB that macOS has no driver for (pad_gip_mac.h): a player from its connection, as a GameController controller (a GIP device is a pad, unlike a
  // raw HID device's GamePad collection), or at its first button press with DM_PAD_PRESS_TO_JOIN. Its Xbox button is Home (front_controllers_quit_buttons)
-@@ -549,14 +589,16 @@ static void gippad_attach(gip_pad *gip) {
+@@ -550,14 +590,16 @@ static void gippad_attach(gip_pad *gip) {
      DMController *d=[DMController new]; d->gip=gip;
      d.name=@(gip->name); d.model=[@"USB / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -135,7 +135,7 @@ index e84e7fe..2c1583e 100644
  }
  static int32_t controller_axis(float v) { return (int32_t)(fmaxf(-1, fminf(1, v)) * DM_STICK_MAX); }
  // Switch 2 controllers over Bluetooth LE (pad_switch2_apple.h): the shared registry owns the slot, the mapping and the focus gate, as for the HID and split Joy-Con pads.
-@@ -587,16 +629,18 @@ static void s2pad_read(s2_pad *pad) {
+@@ -588,16 +630,18 @@ static void s2pad_read(s2_pad *pad) {
      DMController *d=[DMController new]; d->s2=pad;
      d.name=@(pad->name); d.model=[@"Nintendo / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -156,7 +156,7 @@ index e84e7fe..2c1583e 100644
  }
  // Original Joy-Cons (pad_jc1_mac.h): the shared registry owns the slot, the mapping and the focus gate. A pad is one Joy-Con or a left and a right one, and a player from its first
  // button press (as a raw HID pad, with or without DM_PAD_PRESS_TO_JOIN). The transport sends the npad states and the motion to the game itself (dm_joy_set, dm_motion_set_joy,
-@@ -626,10 +670,12 @@ static void jc1pad_attach(jc1_pad *pad) {
+@@ -627,10 +671,12 @@ static void jc1pad_attach(jc1_pad *pad) {
      controller_load_map(d); [g_devices addObject:d];
      if(!g_merge) { fprintf(stderr,"controller '%s' (HID) connected: press a button to play\n",pad->name); front_cp_poll(); }
      jc1pad_read(pad);
@@ -169,7 +169,7 @@ index e84e7fe..2c1583e 100644
  }
  static void jc1_models_changed(void) { controllers_changed(nil); }
  // GameController's controllers of Joy-Cons read from HID stay unread here, with Home and Capture away from macOS
-@@ -742,6 +788,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
+@@ -743,6 +789,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
      }
      controller_pro_changed();
      controller_panel_refresh();
@@ -177,7 +177,7 @@ index e84e7fe..2c1583e 100644
  }
  static void controllers_changed(GCController *gone) {
      // Native notifications can precede the manager's asynchronous HID callback.
-@@ -898,6 +945,7 @@ static void steam_close(DMSteamHID *hid) {
+@@ -899,6 +946,7 @@ static void steam_close(DMSteamHID *hid) {
          IOHIDDeviceRegisterInputReportCallback(hid->device,d->report,sizeof d->report,NULL,NULL);
          IOHIDDeviceUnscheduleFromRunLoop(hid->device,CFRunLoopGetMain(),kCFRunLoopCommonModes);
          controller_disconnect(d); [g_devices removeObject:d]; hid.raw=nil;
@@ -186,7 +186,7 @@ index e84e7fe..2c1583e 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 8196b7b..d53fa60 100644
+index ddc3f82b..2b7d19c9 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -198,18 +198,20 @@ index 8196b7b..d53fa60 100644
  // Cheats (hle_cheats.c): the Cheats menu's rows toggle, reload (⌘R) and open the cheats folder; its first item "Show Cheats
  // Window" (⌘⇧C, or DM_CHEATS_WINDOW=1 at launch) opens a Cheats panel beside the game: sections, search, the master switch,
  // safe mode, values, details and the import of cheat files (see the code below).
-@@ -384,8 +384,10 @@ static int fn_shortcut(NSEvent *e) {
+@@ -394,8 +394,11 @@ static int fn_shortcut(NSEvent *e) {
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
  int front_cp_poll(void);
 +static int dc_handle_key(unsigned short keyCode, int down);
  static void on_key(NSEvent *e, int down) {
-     if (!g_in.kbd_on) return;
+-    if (!g_in.kbd_on || kbd_hid_active()) return;
++    if (!g_in.kbd_on) return;
 +    if (dc_handle_key(e.keyCode, down)) return;
++    if (kbd_hid_active()) return;
      unsigned short c = e.keyCode;
      if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
-         if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; front_cp_poll(); }
-@@ -435,19 +437,36 @@ static void input_modal_end(void) {
+         if (down && g_cp.phase == CP_OPEN) {
+@@ -461,19 +464,36 @@ static void input_modal_end(void) {
  }
  // Quit with the Home button (home_quit.h, LNPANDY/NX2Apple#336): held for 2 s it opens the prompt (home_quit_mac.h) over the game's view, A quits through the same path as ⌘Q
  // (NSApp terminate, so the save writer and the other exit handlers run as there), B or Home closes it. While the prompt is open the game is told it lost the focus, as the
@@ -252,7 +254,7 @@ index 8196b7b..d53fa60 100644
  }
  // The Home button setting for apps (macOS 27), once, when the first controller is there (GameController reads it only while one is connected): "system" in the log
  // explains a hold that does nothing, since the system keeps Home whatever the host asks. A front end reads the setting itself (GCControllerHomeButtonSettingsManager)
-@@ -471,58 +490,339 @@ static void hq_fade(NSView *v, int in) {
+@@ -497,58 +517,339 @@ static void hq_fade(NSView *v, int in) {
      [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) { ctx.duration = 0.18; v.animator.alphaValue = in ? 1 : 0; }
                          completionHandler:^{ if (!in) [v removeFromSuperview]; }];
  }
@@ -603,40 +605,86 @@ index 8196b7b..d53fa60 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are GameController's buttonA and buttonB on any controller, as the Home prompt's (a raw HID pad's A and B,
-@@ -1805,7 +2105,9 @@ void front_run(void (*guest)(void)) {
+@@ -1751,14 +2052,18 @@ void front_run(void (*guest)(void)) {
+         }
+         // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
+         // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
+-        g_focus_keep = front_mac_keep_focus(getenv("DM_FOCUS_KEEP"), getenv("DM_KEYS"), getenv("DM_CTL"),
+-                                            front_mac_pad_background(getenv("DM_PAD_BACKGROUND")));
+-        if (g_focus_keep) LOG("front end: keeping guest focus while the game window is up");
++        int strict_focus_keep = front_mac_keep_focus(getenv("DM_FOCUS_KEEP"), getenv("DM_KEYS"), getenv("DM_CTL"),
++                                                     front_mac_pad_background(getenv("DM_PAD_BACKGROUND")));
+         DmGameView *v = [[DmGameView alloc] initWithFrame:r];
+         win.contentView = v;
+-        v.pauseOnFocusLoss = front_mac_pause_on_focus_loss(getenv("DM_PAUSE_ON_FOCUS_LOSS"), g_focus_keep) != 0;
++        v.pauseOnFocusLoss = front_mac_pause_on_focus_loss(getenv("DM_PAUSE_ON_FOCUS_LOSS"), strict_focus_keep) != 0;
++        // DM_FOCUS_KEEP (on by default when Pause When Unfocused is off; =0 turns it off): keep guest focus so games like
++        // Tears of the Kingdom and Ocarina of Time do not freeze when clicking another app.
++        g_focus_keep = strict_focus_keep || (!v.pauseOnFocusLoss && (!getenv("DM_FOCUS_KEEP") || atoi(getenv("DM_FOCUS_KEEP"))));
++        if (g_focus_keep) LOG("front end: keeping guest focus while the game window is up");
+         __block int hold = FRONT_MAC_WINDOW_RUNNING;
+         void (^sync_hold)(BOOL, BOOL, BOOL) = ^(BOOL pause_on_focus_loss, BOOL key, BOOL minimized) {
++            if (g_bg || g_dc.paused) return;
+             int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box);
+             if (next == hold) return;
+             int old = hold;
+@@ -1855,7 +2160,7 @@ void front_run(void (*guest)(void)) {
+         [[bar addItemWithTitle:@"Window" action:nil keyEquivalent:@""] setSubmenu:wm];
+         [wm addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+         NSMenuItem *pause_item = [wm addItemWithTitle:@"Pause When Unfocused"
+-                                               action:g_focus_keep ? nil : @selector(togglePauseOnFocusLoss:) keyEquivalent:@""];
++                                               action:strict_focus_keep ? nil : @selector(togglePauseOnFocusLoss:) keyEquivalent:@""];
+         pause_item.target = v;
+         pause_item.state = v.pauseOnFocusLoss ? NSControlStateValueOn : NSControlStateValueOff;
+         {   // HDR (DmHdrMenu above): ⌃⌘H is free (⌘H hides the app, ⌥⌘H the others, ⌃⌘F is full screen)
+@@ -1934,8 +2239,10 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
 +        bg_start();
          front_controllers_start();
+         kbd_player_start();
 +        front_controllers_set_count_cb(dc_count_changed);
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -1830,14 +2132,14 @@ void front_run(void (*guest)(void)) {
-         [nc addObserverForName:NSWindowWillExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; dm_fstep_settle(); }];
-         [nc addObserverForName:NSWindowDidEnterFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); g_layer.contentsScale = win.backingScaleFactor; layer_opaque_sync(win.screen, 1); screen_match_apply(); g_fullscreen = 1; g_fs_starting = 0; dm_fstep_settle(); }];   // the switch first: front_screen_settling holds the link until it settles
-         [nc addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; g_fullscreen = 0; screen_refresh(win.screen); g_layer.contentsScale = win.backingScaleFactor; layer_opaque_sync(win.screen, 0); screen_match_apply(); dm_fstep_settle(); }];
--        // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
--        // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
--        g_focus_keep = front_mac_keep_focus(getenv("DM_FOCUS_KEEP"), getenv("DM_KEYS"), getenv("DM_CTL"), g_in.pad_bg);
-+        // DM_FOCUS_KEEP (on by default, =0 turns it off): the game stays in focus while its window is up, whichever app is active. Tears of the Kingdom and Ocarina of Time
-+        // stop presenting out of focus, so clicking into another app read as a hang (no frame and no sound after the last focus change)
-+        g_focus_keep = !getenv("DM_FOCUS_KEEP") || atoi(getenv("DM_FOCUS_KEEP"));
-         if (g_focus_keep) LOG("front end: keeping guest focus while the game window is up");
--        [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0); input_sync(0, win.miniaturized, g_text_box); if (!win.miniaturized && !g_text_box && !g_focus_keep) dm_focus_set(2); }];
--        [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (!g_text_box) display_awake(1); input_sync(1, win.miniaturized, g_text_box); dm_focus_set(1); }];
--        [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0); input_sync(win.isKeyWindow, 1, g_text_box); dm_focus_set(3); dm_audio_suspend(1); dm_gfx_suspend(1); }];
--        [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(g_focus_keep ? 1 : 2); input_sync(win.isKeyWindow, 0, g_text_box); }];
-+        [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0); input_sync(0, win.miniaturized || g_bg != 0, g_text_box); if (!win.miniaturized && !g_text_box && !g_focus_keep && !g_bg && !g_dc.paused) dm_focus_set(2); }];
-+        [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_bg) return; if (!g_text_box) display_awake(1); input_sync(1, win.miniaturized, g_text_box); if (!g_dc.paused) dm_focus_set(1); }];   // paused in the background (bg_enter): bg_resume takes it back
-+        [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0); input_sync(win.isKeyWindow, 1, g_text_box); dm_focus_set(3); if (!g_dc_suspended && !g_bg) { dm_audio_suspend(1); dm_gfx_suspend(1); } }];
-+        [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_dc.paused || g_bg) return; dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(g_focus_keep ? 1 : 2); input_sync(win.isKeyWindow, 0, g_text_box); }];
-         display_awake(win.isKeyWindow);   // the window may have become key (makeKeyAndOrderFront above) before these observers were installed
-         input_sync(win.isKeyWindow, win.miniaturized, g_text_box);
-         // Guest thread: 64 MiB stack (the Switch main thread stack is specified by npdm; the host gives plenty)
+@@ -1963,16 +2270,17 @@ void front_run(void (*guest)(void)) {
+         [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+             (void)n;
+             hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
+-            input_sync(0, win.miniaturized, g_text_box);
+-            if (!win.miniaturized && !g_text_box && !g_focus_keep) dm_focus_set(2);
++            input_sync(0, win.miniaturized || g_bg != 0, g_text_box);
++            if (!win.miniaturized && !g_text_box && !g_focus_keep && !g_bg && !g_dc.paused) dm_focus_set(2);
+             sync_hold(v.pauseOnFocusLoss, NO, win.miniaturized);
+         }];
+         [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+             (void)n;
++            if (g_bg) return;   // paused in the background (bg_enter): bg_resume takes it back
+             if (!g_text_box) display_awake(1);
+             input_sync(1, win.miniaturized, g_text_box);
+             sync_hold(v.pauseOnFocusLoss, YES, win.miniaturized);
+-            if (!win.miniaturized) dm_focus_set(1);
++            if (!win.miniaturized && !g_dc.paused) dm_focus_set(1);
+         }];
+         [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+             (void)n;
+@@ -1983,11 +2291,13 @@ void front_run(void (*guest)(void)) {
+         }];
+         [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
+             (void)n;
++            if (g_dc.paused || g_bg) return;
+             sync_hold(v.pauseOnFocusLoss, win.isKeyWindow, NO);
+             dm_focus_set(g_focus_keep || win.isKeyWindow ? 1 : 2);
+             input_sync(win.isKeyWindow, 0, g_text_box);
+         }];
+         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
++            if (g_bg || g_dc.paused) return;
+             if (v.pauseOnFocusLoss && !win.isKeyWindow && !g_text_box && !g_focus_keep) dm_focus_set(win.miniaturized ? 3 : 2);
+             sync_hold(v.pauseOnFocusLoss, win.isKeyWindow, win.miniaturized);
+         });
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index ddab115..e7b8eba 100644
+index ddab1156..e7b8eba1 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -7,13 +7,22 @@
@@ -856,7 +904,7 @@ index ddab115..e7b8eba 100644
      const char *s = text;
      for (int k = 0; s && k < i; k++) { s = strchr(s, '\n'); if (s) s++; }
 diff --git a/dm/host/home_quit_mac.h b/dm/host/home_quit_mac.h
-index ffc3ab5..d071406 100644
+index ffc3ab57..d0714066 100644
 --- a/dm/host/home_quit_mac.h
 +++ b/dm/host/home_quit_mac.h
 @@ -97,6 +97,69 @@ static NSView *hq_prompt_view(NSRect bounds, NSString *title, NSString *note, NS
@@ -930,7 +978,7 @@ index ffc3ab5..d071406 100644
  static NSView *hq_hold_view(NSRect bounds, NSString *label, CAShapeLayer **ring_out) {
      CGFloat k = hq_scale(bounds.size), d = 26 * k, line = 3.5 * k;
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index a07e6a2..3189192 100644
+index a07e6a26..3189192c 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -751,6 +751,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
@@ -968,7 +1016,7 @@ index a07e6a2..3189192 100644
  }
  static void test_generic_hid_routing(void) {
 diff --git a/dm/host/tests/t_home_quit.c b/dm/host/tests/t_home_quit.c
-index ff11b7d..b904d9b 100644
+index ff11b7d9..b904d9bb 100644
 --- a/dm/host/tests/t_home_quit.c
 +++ b/dm/host/tests/t_home_quit.c
 @@ -1,5 +1,6 @@
@@ -1142,7 +1190,7 @@ index ff11b7d..b904d9b 100644
      CHECK(!strcmp(small, "Abc"), "a long line is cut to the buffer");
  
 diff --git a/dm/host/tests/t_home_quit_mac.m b/dm/host/tests/t_home_quit_mac.m
-index 0b716c4..0aa2164 100644
+index 0b716c4e..0aa2164d 100644
 --- a/dm/host/tests/t_home_quit_mac.m
 +++ b/dm/host/tests/t_home_quit_mac.m
 @@ -1,5 +1,6 @@
@@ -1208,7 +1256,7 @@ index 0b716c4..0aa2164 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index ec3742c..29ea6c2 100644
+index 5c40cf61..94303c0e 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -60,7 +60,9 @@ A built app carries the settings its game supports, as the iPhone app's settings
@@ -1223,12 +1271,12 @@ index ec3742c..29ea6c2 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index a30121f..e27d5c6 100644
+index bddaad92..46b10d48 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
-@@ -71,7 +71,7 @@ On the Mac, if a single Switch Pro-compatible controller has a thumbstick that s
+@@ -73,7 +73,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett
  
- With [Press a button to join](settings.md#press-a-button-to-join) on in the settings (`DM_PAD_PRESS_TO_JOIN=1` in `env.txt`), on the Mac and on iOS, a controller becomes a player only when one of its buttons is pressed, as the lowest player free: the players choose their order and how many play, over Bluetooth or USB, identical pads included, and a controller connected while the game runs joins at its first press. The log says `press a button to play`, then `a button pressed: player N`. The press that joins also reaches the game. When a game asks for more players than it sees, a prompt over the game says how many are wanted and joined and waits for the others: a controller that presses a button (or connects, with the setting off) joins, A finishes once enough are in, and B or Escape closes it, as on a Switch.
+ On the Mac, **Controls › Reassign Players** (⌘⇧P, disabled under `DM_PAD_MERGE=1`) frees every controller's player slot (and any Separate or Per-keyboard slot) during play — even when **Press a button to join** is off — so controllers and separated keyboards join again in the order you press their buttons for the rest of the session.
  
 -To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game. Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off.
 +To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game. Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off. A short press of Home opens the Home menu over the paused game: up and down choose, A selects, B or Home goes back to the game. It has Resume and Quit (which asks first), and Back to console mode when the game was started from a launcher's console mode, which pauses the game in the background and shows the launcher. `DM_HOME_MENU=0` in `env.txt` turns the menu off.

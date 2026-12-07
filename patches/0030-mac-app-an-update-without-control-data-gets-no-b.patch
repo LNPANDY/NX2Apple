@@ -34,10 +34,10 @@ Issue: LNPANDY/NX2Apple#953
  6 files changed, 65 insertions(+), 12 deletions(-)
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 8f51c5b..ee57751 100755
+index 5b2e2ddb..ca04ce19 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -154,6 +154,9 @@ def info_plist(a, minos, icon):
+@@ -155,6 +155,9 @@ def info_plist(a, minos, icon):
           'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)
           'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMSaveSyncChoice': 1,
           'DMForkPatches': fork_patches(), 'DMControllerMappings': 1}
@@ -47,7 +47,7 @@ index 8f51c5b..ee57751 100755
      if icon: p['CFBundleIconFile'] = 'AppIcon'
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
-@@ -665,7 +668,9 @@ def parse(argv):
+@@ -681,7 +684,9 @@ def parse(argv):
      endpoint = HERE.parent / 'services/prewarm-inbox/endpoint.txt'
      ap.add_argument('--prewarm-upload-url', default=os.environ.get('DM_PREWARM_UPLOAD_URL',
                      endpoint.read_text(encoding='utf-8').strip() if endpoint.is_file() else None))
@@ -59,10 +59,10 @@ index 8f51c5b..ee57751 100755
      ap.add_argument('--control', help='the game\'s control data (control.nacp): its title in each language goes into Info.plist as DMTitleNames')
      ap.add_argument('--sign', default='-', help='codesign identity (default: - = ad-hoc)')
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index e4767c0..711b30e 100644
+index ec70e1db..2db690ff 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -840,7 +840,7 @@ class App(unittest.TestCase):
+@@ -867,7 +867,7 @@ class App(unittest.TestCase):
          cls.app = t / 'Game - Test.app'
          cls.args = pack_app.parse([str(cls.app), '--host', str(t / 'dmhost'), '--patched', str(t / 'patched'), '--romfs', str(t / 'romfs'), '--msl', str(t / 'cache/b-0123456789ab'),
                                     '--tables', str(t / 'profile'), '--font', str(t / 'font'), '--aoc', str(t / 'aoc'), '--pso', str(t / 'pso'), '--env-file', str(t / 'env.txt'), '--settings', str(t / 'launcher.json'), '--title-id', TID.lower(),
@@ -71,7 +71,7 @@ index e4767c0..711b30e 100644
                                     '--category', 'public.app-category.games', '--control', str(t / 'control.nacp')])
          # Bundle variants share the launcher sources. Keep the linker output so each pack can still sign its own copy.
          build_launcher = pack_app.build_launcher
-@@ -912,11 +912,20 @@ class App(unittest.TestCase):
+@@ -939,11 +939,20 @@ class App(unittest.TestCase):
              a.out = str(self.tmp / 'Own.app'); a.tables = self.args.tables; pack_app.pack(a)
              self.assertEqual((self.tmp / 'Own.app/Contents/Resources/dm/pso_pairs.tsv').read_text(), 'other-vertex\tother-pixel\n')
  
@@ -93,7 +93,7 @@ index e4767c0..711b30e 100644
          self.assertNotIn('DMSettings', p)   # launcher.json is the single source of truth; no duplicate Info.plist rules
          self.assertRegex(p['DMCommit'], r'^[0-9a-f]{12}(\+dirty)?$')   # the packing checkout (scripts/bug_report.py, the host's start line)
 diff --git a/dm/tools/tests/test_nsp_nup.py b/dm/tools/tests/test_nsp_nup.py
-index 65693a5..879a8ed 100644
+index 65693a5d..879a8edb 100644
 --- a/dm/tools/tests/test_nsp_nup.py
 +++ b/dm/tools/tests/test_nsp_nup.py
 @@ -687,6 +687,23 @@ class Pack(Base):
@@ -121,10 +121,10 @@ index 65693a5..879a8ed 100644
          self.assertIn('CONTROL=str(control)', (REPO / 'scripts/build_ipa_from_nsp.py').read_text(encoding='utf-8'))
          script = (REPO / 'dm/ios/tools/build_ipa.sh').read_text(encoding='utf-8')
 diff --git a/docs/development.md b/docs/development.md
-index e406613..ea3218f 100644
+index 9a3b0f81..1d90c2e6 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -625,7 +625,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
+@@ -630,7 +630,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
  
  ```
  <game name>.app/Contents/
@@ -134,7 +134,7 @@ index e406613..ea3218f 100644
    MacOS/dmhost               the Mac host built for the profile
    Resources/romfs.img        the packed version's RomFS image (a link into PlugIns/GameData.bundle, below)
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 518ea6d..ec3742c 100644
+index 936ac72a..5c40cf61 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -56,7 +56,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
@@ -147,10 +147,10 @@ index 518ea6d..ec3742c 100644
  A Mac app shows its own settings window before the game, drawn from its `launcher.json` and keeping its choices in the same store ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). It shows a variable the launch environment or an `env.txt` sets as fixed. A front end that draws the settings itself starts the app with `DM_LAUNCHER=0` in its environment (or `--no-launcher` on its command line) to skip the window. The saved choices still apply, so a front end that writes them gets the same game as the window would. With `DM_PREFLIGHT` set in its environment the app exits at once, before it reads anything, rolls its log or touches the saves: a front end opens a new build that way (through LaunchServices, `NSWorkspace.openApplication`), so macOS runs its first-start check of the bundle then, not when the player starts the game. The check scans every file of an ad hoc signed app and takes minutes with a RomFS of several GB, and macOS remembers it until the app changes.
  
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 85cefd1..5459d6b 100755
+index 34f76adb..20a1c4ca 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -1419,6 +1419,25 @@ def frame_step_builds(path, table='FRAME_STEP'):   # the keys of a table of a pa
+@@ -1470,6 +1470,25 @@ def frame_step_builds(path, table='FRAME_STEP'):   # the keys of a table of a pa
      return set()
  
  
@@ -176,7 +176,7 @@ index 85cefd1..5459d6b 100755
  def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_label=''):
      """The game's profile for a version it was not brought up on (the folder has no update, another update, files of other builds, or a registered build under another title ID: app),
      in pdir (outside the repository, where a provisional profile goes): its keys as they are, with this version's build row, package and shader versions, and app's title ID and
-@@ -1434,9 +1453,7 @@ def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_la
+@@ -1485,9 +1504,7 @@ def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_la
      # The display version: the package's control data, else the one the profile registers for this main build. A NUP update or a dump carries no control data, and the game asks
      # the host for the version by its main's build ID (hle_sdk16.c GetDisplayVersion, the build rows): a row with ? is what the game then shows (Super Mario Bros. Wonder 1.2.1
      # from an update-only NUP: "Ver. ?" on its title screen, though the profile registers that build as 1.2.1). An unregistered NUP build can use its own numeric label.
@@ -187,8 +187,8 @@ index 85cefd1..5459d6b 100755
      add = pg.main_modules(d / 'ExeFS', mods) if not shader_only and (d / 'ExeFS/main').exists() else {}   # a module's slot can change between versions: what main imports and the profile's list leaves out (Absolum 1.2.1's movie module). The host loads what the row names
      mods = sorted({*mods, *add}, key=pg.load_order) if add else mods
      row = T.join(['build', ver, disp] + [f'{m}={build_id(d / "ExeFS" / m)}' for m in mods if (d / 'ExeFS' / m).exists()])
-@@ -4037,12 +4054,13 @@ def extracted_app_name(requested, configured, game, base, profile_name=''):
-     return requested or configured or nacp.name(game / 'control.nacp') or nacp.name(base / 'control.nacp') or profile_name
+@@ -4151,12 +4168,13 @@ def mac_shader_library(repo, msl, gfx):
+     return msl / {'vulkan': 'vk', 'gl': 'gl'}[gfx]
  
  
 -def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None):
@@ -200,19 +200,19 @@ index 85cefd1..5459d6b 100755
 -    (other_programs), which go in beside the first's as one app. control: the control.nacp that lists the game's languages (languages_control), by default the packed version's"""
 +    (other_programs), which go in beside the first's as one app. control: the control.nacp that lists the game's languages (languages_control), by default the packed version's
 +    package: the packed version (v458752), which the app carries beside its display version (version, empty when the packed update has none: app_display_version)"""
-     lib = msl / (f'b-{chain_of(repo)}' if gfx == 'nvn' else 'vk' if gfx == 'vulkan' else 'gl')
+     lib = mac_shader_library(repo, msl, gfx)
      pso = mac_pso(py, repo, work, lib, g, gpus, env, logs, host=host if prebake else None) if gfx == 'nvn' and g.table('shader_pairs.tsv').is_file() else None   # a stage of its own, before the app's
      PROG.stage('Mac app', step='starting')
-@@ -4053,7 +4071,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
-     cmd = [py, repo / 'dm/mac/pack_app.py', out, '--host', host, '--patched', patched, '--romfs', romfs or rfs.source(game), '--msl', lib, '--tables', g.table('shader_map.tsv').parent,
-            '--font', font, '--title-id', f'{app:016X}', '--name', name, '--bundle-id', bundle_id, '--lang', lang, '--sign', sign or '-']
+@@ -4169,7 +4187,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+            '--font', font, '--title-id', f'{app:016X}', '--name', name, '--bundle-id', bundle_id, '--lang', lang, '--sign', sign or '-',
+            '--key', work / 'app' / f'{Path(out).name}.key']   # the reuse record in the build folder, not beside the app: the apps' folder holds only apps
      split_pairs = work / 'shader/pso_pairs.tsv'   # the split's copy of pso_pairs.tsv, for a profile without the table (as mac_run's DM_PSO_PAIRS)
 -    for opt, v in (('--version', version), ('--category', g.get('app_category')), ('--marker', g.get('romfs_marker')), ('--aoc', aoc), ('--icon', icon),
 +    for opt, v in (('--version', version), ('--package-version', package), ('--category', g.get('app_category')), ('--marker', g.get('romfs_marker')), ('--aoc', aoc), ('--icon', icon),
                     ('--pso', pso), ('--pso-pairs', split_pairs if gfx == 'nvn' and not g.table('pso_pairs.tsv').is_file() and split_pairs.is_file() else None),
                     ('--env-file', Path(os.path.expanduser(env_file)).resolve() if env_file else None), ('--settings', settings), ('--runtime-python', runtime_python),
                     ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None)),
-@@ -4596,7 +4614,11 @@ def _main(args, cleanup):
+@@ -4722,7 +4740,11 @@ def _main(args, cleanup):
      if prepare_xcode:
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
@@ -222,10 +222,10 @@ index 85cefd1..5459d6b 100755
 +        app_version = app_display_version(g, game, base, True) or nacp.bundle_version(g.builds().get(pkg_ver, {}).get('display', '')) or nup_label
 +    else:
 +        app_version = app_version_of(game, None if nup else base, g, pkg_ver, nup_label, nup_base=fam['base'] if nup else None)
-     if mac_pack and not (args.out or OUT_IPA): out_ipa = work.parent / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
+     if mac_pack and not out_file: out_ipa = out_home / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
      kept = False
      if mac_pack and getattr(args, 'in_programs', None) is None and not user_icon and not spare_icon and not any((d / 'icon.jpg').exists() for d in (game, base)) and out_ipa and Path(out_ipa).is_dir():
-@@ -4714,7 +4736,7 @@ def _main(args, cleanup):
+@@ -4845,7 +4867,7 @@ def _main(args, cleanup):
          host, font = mac_host(py, repo, work, env, logs, g)
          if not icon: say(f'no game icon: the {"NUP" if nup else "existing build" if existing else "dump"} carries none; the app\'s icon will be blank; --icon / ICON or --fallback-icon / FALLBACK_ICON gives it one' if (dump or existing) else '[RED] no game icon in the extraction (an older extraction did not save it: delete extract/ and run again); the app\'s icon will be blank')
          mac_app(py, repo, out_ipa, app, work, game, patched, host, font, ios, aoc, gfx, lang, g, app_name, app_version, bundle_id, icon, args.mac_sign or MAC_SIGN, env, logs, env_file,

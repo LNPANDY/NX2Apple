@@ -146,19 +146,25 @@ package enum SeedAOCFinder {
             appendAOC(OneGameIPA.separateRomfsDirectory(forIPA: OneGameIPA.path(folder: outDir, titleID: tid)) + "/aoc")
         }
 
+        func appendMacAppAOC(_ appPath: String) {
+            guard !appPath.isEmpty else { return }
+            appendAOC(appPath + "/Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc")
+            appendAOC(appPath + "/Contents/Resources/aoc")
+        }
+
         if let macAppPath, !macAppPath.isEmpty {
-            appendAOC(macAppPath + "/Contents/Resources/aoc")
+            appendMacAppAOC(macAppPath)
         }
         if !outDir.isEmpty {
             if let gameName, !gameName.isEmpty {
                 let safe = RomFSArchive.sanitizeGameName(gameName, fallback: tid)
-                appendAOC(outDir + "/" + safe + ".app/Contents/Resources/aoc")
-                appendAOC(outDir + "/" + gameName + ".app/Contents/Resources/aoc")
+                appendMacAppAOC(outDir + "/" + safe + ".app")
+                appendMacAppAOC(outDir + "/" + gameName + ".app")
             }
-            appendAOC(outDir + "/" + tid + ".app/Contents/Resources/aoc")
+            appendMacAppAOC(outDir + "/" + tid + ".app")
             if let entries = try? fm.contentsOfDirectory(atPath: outDir) {
                 for entry in entries.sorted() where entry.hasSuffix(".app") {
-                    appendAOC(outDir + "/" + entry + "/Contents/Resources/aoc")
+                    appendMacAppAOC(outDir + "/" + entry)
                 }
             }
         }

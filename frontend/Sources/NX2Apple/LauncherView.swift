@@ -223,6 +223,7 @@ struct LauncherView: View {
         .onChange(of: gamepad.connected) { _ in offerConsolePrompt() }
         .onChange(of: padFocus.scope) { _ in offerConsolePrompt() }
         .onChange(of: consoleDriver.state.padMerge) { merged in if injectedDriver { controls.padMerge = merged } }
+        .onChange(of: consoleDriver.state.keyboardPlayerMode) { mode in if injectedDriver { controls.keyboardPlayerMode = mode } }
         .onChange(of: consolePrompt) { open in
             padFocus.scope = open ? "console.entry" : currentPadScope
             if open { padFocus.focused = "console.entry.enter" }
@@ -283,7 +284,7 @@ struct LauncherView: View {
                               if let game = library.games.first(where: { $0.titleID == titleID }), game.isReady, !launching { primaryAction(game) }
                           }, queuePlayEnabled: !launching, editingBuildResult: $editingBuildResult, onOpenSettings: { settingsCategory = .tools; page = .settings },
                           onChooseLibraryFolder: chooseLibraryFolder, onOpenControls: { controlsOpen = true }, onOpenControllers: { controllerSheet = true }, onRunSetup: onRunSetup, controlChanges: controls.changeCount,
-                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, settingsCategory: $settingsCategory)
+                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), keyboardMode: Binding(get: { controls.keyboardPlayerMode }, set: { controls.keyboardPlayerMode = $0; if injectedDriver { consoleDriver.setKeyboardPlayerMode($0) } }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, settingsCategory: $settingsCategory)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

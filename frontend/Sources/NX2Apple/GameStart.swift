@@ -21,10 +21,16 @@ enum GameStart {
         let overrides = game.launchEnvironment(settings).merging(game.controllerLaunchOverrides) { _, manual in manual }
         let savingEnabled = game.controllerSavingEnabled(environment: overrides)
         let mappings = SavedChoices.appReadsControllerMappings(app: game.appPath) ? game.controllerPreferences() : nil
-        // nxkit's host reads no DM_ROMFS_OVERLAY: an app it built starts without the mods
-        let mods = NxkitLaunch.isNxkit(app: game.appPath) ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
-        var environment = game.startEnvironment(controls: controls.environment, settings: settings, mods: mods,
-                                                store: SavedChoices(app: game.appPath, titleID: game.titleID),
+        // nxkit's host reads no DM_ROMFS_OVERLAY or DM_KBD_PLAYER: an app it built starts without the mods or Mac keyboard player mode
+        let isNxkit = NxkitLaunch.isNxkit(app: game.appPath)
+        let mods = isNxkit ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
+        let store = SavedChoices(app: game.appPath, titleID: game.titleID)
+        var controlEnv = controls.environment
+        if isNxkit || controls.padMerge || Self.hasExplicitKeyboardPlayerChoice(store: store, game: game) {
+            controlEnv.removeValue(forKey: "DM_KBD_PLAYER")
+        }
+        var environment = game.startEnvironment(controls: controlEnv, settings: settings, mods: mods,
+                                                store: store,
                                                 appReadsStore: SavedChoices.appReadsStore(app: game.appPath),
                                                 controllerStore: mappings, savingEnabled: savingEnabled)
         if fullscreen, settings.contains(where: { $0.env == "DM_FULLSCREEN" }) { environment["DM_FULLSCREEN"] = "1" }
@@ -80,6 +86,19 @@ enum GameStart {
             }
         }
         return environment
+    }
+
+    /// Whether the game explicitly saved its own non-default `DM_KBD_PLAYER` choice (which takes precedence over the launcher global mode).
+    static func hasExplicitKeyboardPlayerChoice(store: SavedChoices, game: LibraryGame) -> Bool {
+        if let saved = (store.raw("DM_KBD_PLAYER") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !saved.isEmpty, saved != KeyboardPlayerMode.shared.rawValue {
+            return true
+        }
+        if let manual = game.launchOptions["DM_KBD_PLAYER"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !manual.isEmpty {
+            return true
+        }
+        return false
     }
 
     /// The display the game's window should open on: the launcher window's screen (front_mac.m DM_SCREEN reads this NSScreenNumber).

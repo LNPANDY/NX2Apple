@@ -159,7 +159,7 @@ def stack_queue_problems(chain):
     tip_series = series_lines(tip_tree['patches/series'][1]) if has_tip_series else []
     if tip_series is None: return ['patches/series'], f'could not read patches/series at stack tip {tip[:12]}.'
     tip_upstream = tip_tree.get('.upstream-ref')
-    allowed_meta = {'patches/series', 'patches/README.md', 'patches/fork_env_switches.tsv'}
+    allowed_meta = {'patches/series', 'patches/README.md', 'patches/fork_env_switches.tsv', 'patches/fork_settings.md'}
     for sha in chain[:-1]:
         lower_tree = queue_tree(sha)
         if lower_tree is None: return [], f'could not inspect commit {sha[:12]}.'

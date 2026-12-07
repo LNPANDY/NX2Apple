@@ -23,7 +23,7 @@ Issue: LNPANDY/NX2Apple#123
  6 files changed, 16 insertions(+), 2 deletions(-)
 
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index ee0aa07..257d811 100644
+index ee0aa073..257d8115 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -303,6 +303,9 @@ static int boot_env(void) {
@@ -37,7 +37,7 @@ index ee0aa07..257d811 100644
      dm_session_events_init(doc.fileSystemRepresentation, NULL, 1);   // before program_env so a missing variant or RomFS writes boot_failed
      if (!switches_ok) { dm_session_events_end_boot_failed(); return 0; }
 diff --git a/dm/ios/project.yml b/dm/ios/project.yml
-index 2029a7d..f66357a 100644
+index 2029a7d2..f66357a3 100644
 --- a/dm/ios/project.yml
 +++ b/dm/ios/project.yml
 @@ -50,6 +50,7 @@ targets:
@@ -49,7 +49,7 @@ index 2029a7d..f66357a 100644
          GCSupportsControllerUserInteraction: true   # Physical controllers (GameController)
          NSBluetoothAlwaysUsageDescription: "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one."   # pad_switch2_apple.m (DM_SW2); without it the transport stays off
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 3c87205..277d92f 100755
+index 9afc42ea..45e63c14 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -57,6 +57,7 @@ VNACP=${CONTROL:-$VNACP}   # from here on, the file that lists the game's langua
@@ -61,7 +61,7 @@ index 3c87205..277d92f 100755
    IOS=${DM_XCODE_PROJECT_DIR:-$W/xcode}
    mkdir -p "$IOS" || die "mkdir $IOS"
 diff --git a/dm/ios/tools/build_smoke.py b/dm/ios/tools/build_smoke.py
-index 08f4ba7..811e9f8 100644
+index 08f4ba7e..811e9f8d 100644
 --- a/dm/ios/tools/build_smoke.py
 +++ b/dm/ios/tools/build_smoke.py
 @@ -56,7 +56,7 @@ def main():
@@ -74,7 +74,7 @@ index 08f4ba7..811e9f8 100644
      def run(*command, capture=False):
          return subprocess.run([str(c) for c in command], cwd=project, env=env,
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 9cf96a1..2f9cda9 100644
+index 9cf96a19..2f9cda9b 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -234,6 +234,7 @@ int main(int argc, char **argv) {
@@ -94,10 +94,10 @@ index 9cf96a1..2f9cda9 100644
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index ce80f97..2466a7e 100755
+index a135d117..b8fefd46 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -136,6 +136,12 @@ def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .ic
+@@ -137,6 +137,12 @@ def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .ic
          run(['iconutil', '-c', 'icns', s, '-o', out])
  
  
@@ -110,7 +110,7 @@ index ce80f97..2466a7e 100755
  def info_plist(a, minos, icon):
      # LSSupportsGameMode off: macOS's Game Mode holds the GPU at its lowest clock while it is busy (docs/reference/frame-rate.md, macOS Game Mode holds the GPU at its lowest clock)
      p = {'CFBundleName': a.name, 'CFBundleDisplayName': a.name, 'CFBundleIdentifier': a.bundle_id or f'org.nxnative.{a.title_id.lower()}',
-@@ -144,7 +150,8 @@ def info_plist(a, minos, icon):
+@@ -145,7 +151,8 @@ def info_plist(a, minos, icon):
           'NSBluetoothAlwaysUsageDescription': 'Connect Switch 2 Joy-Con and Pro Controllers over Bluetooth.',
           'NSLocalNetworkUsageDescription': 'Finds other players on this Wi-Fi for local play.',
           'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)

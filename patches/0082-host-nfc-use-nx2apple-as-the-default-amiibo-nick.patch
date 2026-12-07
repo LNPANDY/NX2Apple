@@ -13,10 +13,10 @@ Issue: none
  2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index fb01eaa..f2fb352 100644
+index 25a47238..5d5d1cf5 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
-@@ -398,7 +398,7 @@ static void nfp_today(uint8_t *out) {
+@@ -399,7 +399,7 @@ static void nfp_today(uint8_t *out) {
      uint16_t y = (uint16_t)(tm.tm_year + 1900); memcpy(out, &y, 2); out[2] = (uint8_t)(tm.tm_mon + 1); out[3] = (uint8_t)tm.tm_mday;
  }
  static void nfp_register_info(uint8_t *out) {
@@ -25,7 +25,7 @@ index fb01eaa..f2fb352 100644
  }
  
  HLE_FORCE("_ZN2nn3nfp10InitializeEv", "amiibo library init; the host has one NFC device, which finds the amiibo file the player scans", void, h_nfp_Init, void) {
-@@ -455,11 +455,21 @@ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeENS0_11MountTarge
+@@ -456,11 +456,21 @@ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeENS0_11MountTarge
  // Breath of the Wild (SDK 20) attaches the tag events and polls them: bound here, signalled when a scanned amiibo is found or taken away (unbound, the SDK's code reads a null pointer at sdk+0x3f2a78)
  HLE_FORCE("_ZN2nn3nfp19AttachActivateEventEPNS_2os15SystemEventTypeERKNS0_12DeviceHandleE", "tag placed event: signalled when a scanned amiibo is found", Result, h_nfp_AttachAct, void *ev, const NfpDeviceHandle *h) { (void)h;
      hle_bind_system_event(ev, 0); uint64_t b = hle_system_event_binding(ev);
@@ -50,7 +50,7 @@ index fb01eaa..f2fb352 100644
  HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeE", "mount the scanned amiibo (two arguments)", Result, h_nfp_Mount2, const NfpDeviceHandle *h, int model) { (void)h; (void)model; return nfp_mount(); }
  HLE_FORCE("_ZN2nn3nfp7UnmountERKNS0_12DeviceHandleE", "unmount the amiibo: it stays on the reader, unflushed area writes are dropped", Result, h_nfp_Unmount, const NfpDeviceHandle *h) { (void)h;
 diff --git a/dm/host/tests/t_nfc.c b/dm/host/tests/t_nfc.c
-index 994141e..7e22d02 100644
+index 7b67225b..91d0d7be 100644
 --- a/dm/host/tests/t_nfc.c
 +++ b/dm/host/tests/t_nfc.c
 @@ -147,7 +147,7 @@ int main(void) {
@@ -62,7 +62,7 @@ index 994141e..7e22d02 100644
          CHECK(open_area(&h, 0x1019C800) == NFP_RES_AREA_NOT_CREATED, "a fresh amiibo has no application area");
          uint8_t info[0x48] = {0}, data[4] = {1, 2, 3, 4}; uint32_t id = 0x1019C800; uint64_t size = 4, huge = (1ull << 32) | 4ull; const void *dp = data;
          memcpy(info, &id, 4); memcpy(info + 8, &dp, 8); memcpy(info + 0x10, &huge, 8);
-@@ -185,7 +185,35 @@ int main(void) {
+@@ -191,7 +191,35 @@ int main(void) {
          CHECK(device_state(&h) == NFP_STATE_INIT && !dm_amiibo_name(name, sizeof name), "finalize clears device state and active tag");
          nfp_init(); atomic_store(&signal_count, 0);
          CHECK(dm_amiibo_scan(path) == 1 && start(&h) == RES_OK && atomic_load(&signal_count) == 0, "finalize cleared old event bindings so later scans do not signal them");

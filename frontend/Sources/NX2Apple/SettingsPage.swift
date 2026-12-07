@@ -24,6 +24,8 @@ struct SettingsPage: View {
     var onRunSetup: (() -> Void)?   // the guided first-run setup, again (nil where there is none)
     var controlChanges = 0
     var padMerge: Binding<Bool> = .constant(false)   // "All controllers are player 1" (ControlLayout.padMerge)
+    var keyboardMode: Binding<KeyboardPlayerMode> = .constant(.shared)   // Global DM_KBD_PLAYER mode (ControlLayout.keyboardPlayerMode)
+    var inputMonitoringGrantedOverride: Bool? = nil   // Gallery / test override; nil reads InputMonitoringSettings.granted
     var buildFiles: BuildFilesStore? = nil   // Tools: BuildFilesCard (#232)
     var buildingID: UUID? = nil   // the game a build runs for: its build files cannot be removed
     var onBuildFileDetails: (UUID) -> Void = { _ in }   // Details…: the game's Free space sheet, part by part
@@ -35,6 +37,7 @@ struct SettingsPage: View {
     @AppStorage(ReturnAfterPlay.defaultsKey) private var returnAfterPlay = true   // ReturnAfterPlay.swift
     @AppStorage(MacPreflight.defaultsKey) private var preflightAfterBuild = true   // MacPreflight.swift (#1005)
     @State private var pendingScrollID: String?
+    @State private var inputMonitoringGranted = InputMonitoringSettings.granted
     @EnvironmentObject var loc: Localizer
 
     var body: some View {
@@ -58,6 +61,9 @@ struct SettingsPage: View {
         }
         .environment(\.launcherSettingsLayout, true)
         .environment(\.launcherSectionTitleFont, DS.Font.headline)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if inputMonitoringGrantedOverride == nil { inputMonitoringGranted = InputMonitoringSettings.granted }
+        }
     }
 
     private func move(_ by: Int) {
@@ -93,8 +99,11 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var controls: some View {
-        ControlsCard(controlChanges: controlChanges, padMerge: padMerge, consolePrompt: $consolePromptOn,
-                     startInConsole: $startInConsole, onOpenControls: onOpenControls, onOpenControllers: onOpenControllers,
+        ControlsCard(controlChanges: controlChanges, padMerge: padMerge, keyboardMode: keyboardMode,
+                     inputMonitoringGranted: inputMonitoringGrantedOverride ?? inputMonitoringGranted,
+                     consolePrompt: $consolePromptOn, startInConsole: $startInConsole,
+                     onOpenControls: onOpenControls, onOpenControllers: onOpenControllers,
+                     onOpenInputMonitoring: { InputMonitoringSettings.open() },
                      onOpenHomeSettings: HomeButtonSettings.available ? { HomeButtonSettings.open() } : nil)   // HomeButtonSettings.swift (#336)
         if let sticks { StickDeadzoneCard(store: sticks) }
     }

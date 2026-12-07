@@ -103,9 +103,11 @@ import NXModel
         if pads == nil { self.devicePads = true }
         if observeSystem { _ = JoyConBattery.shared }   // start the HID reader with the console
         state.padMerge = controls.padMerge
+        state.keyboardPlayerMode = controls.keyboardPlayerMode
         library.objectWillChange.sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
         self.sessions.$sessions.dropFirst().sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)
         controls.$padMerge.sink { [weak self] merged in self?.state.padMerge = merged }.store(in: &cancellables)
+        controls.$keyboardPlayerMode.sink { [weak self] mode in self?.state.keyboardPlayerMode = mode }.store(in: &cancellables)
         // A @Published sink runs before the value is stored: the layout is read on the next turn of the run loop.
         controls.$pad.combineLatest(controls.$padMode).dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.refreshPadLayout() } }.store(in: &cancellables)
@@ -527,6 +529,7 @@ import NXModel
         showToast(String(format: t("console.assignedTo"), pad.name, player), kind: "controller")
     }
     func setPadMerge(_ enabled: Bool) { controls.padMerge = enabled }
+    func setKeyboardPlayerMode(_ mode: KeyboardPlayerMode) { controls.keyboardPlayerMode = mode }
 
     /// What this controller can do for Identify. The player lights have no capability flag in GameController, so any gamepad counts.
     static func identifyActions(_ c: GCController) -> [IdentifyPlan.Action] {

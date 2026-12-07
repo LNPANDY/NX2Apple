@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Sun, 6 Dec 2026 14:57:20 +0800
+Subject: [PATCH] host/uemalloc: keep a dedicated delayed-free ring for tiny
+ allocations
+
+Add a dedicated per-thread TINY_FREED_RING (512 slots for blocks <= 64 bytes, at most 32 KiB per thread) so tiny freed handles are not evicted by larger small-block frees, matching Switch FMallocBinned3 size-class caching.
+
+Upstream-Status: forwarded seedds/nxnative#3761
+Reason: Keep a dedicated per-thread delayed-free ring for tiny allocations <= 64 B so larger small-block frees do not evict them prematurely
+Issue: https://github.com/seedds/nxnative/pull/3761
+---
+ dm/host/hle_uemalloc.c         | 30 +++++++++++++++++++++++-------
+ dm/host/tests/t_ue_heap_span.c | 16 ++++++++++++++--
+ 2 files changed, 37 insertions(+), 9 deletions(-)
+
+diff --git a/dm/host/hle_uemalloc.c b/dm/host/hle_uemalloc.c
+index 89301ca7..59eecbd1 100644
+--- a/dm/host/hle_uemalloc.c
++++ b/dm/host/hle_uemalloc.c
+@@ -70,12 +70,19 @@ static void *alloc(size_t n, uint32_t a) {
+     if (p) used((int64_t)malloc_size(p));
+     return p;
+ }
+-// FMallocBinned3 leaves a freed small block untouched in a per-thread cache until it is reused, and games depend on it: TMap::Add(Key, *Found) grows the map, freeing the block Found
+-// points into, and only then copies from it (SHIN MEGAMI TENSEI V: Vengeance's battle tasks). A malloc zone clears a freed block at once, so each thread keeps its FREED_RING most recently
+-// freed small blocks intact (at most FREED_RING * FREED_MAX = 512 KiB per allocating thread), and really frees the displaced block. Other threads cannot evict a thread's just-freed block,
+-// and thread exit, Trim and TLS-cache teardown drain the thread's ring. Larger blocks go back at once, as Binned3's OS-backed allocations do
+-enum { FREED_RING = 16, FREED_MAX = 32 << 10 };
+-typedef struct { void *slots[FREED_RING]; uint32_t next; uint64_t epoch; } ue_freed_ring_t;
++// FMallocBinned3 leaves a freed small block untouched in a per-thread size-class cache until it is reused, and games depend on it: TMap::Add(Key, *Found) grows the map, freeing the block
++// Found points into, and only then copies from it (SHIN MEGAMI TENSEI V: Vengeance's battle tasks), and XSAPI/Xal in Grounded reads a 16-byte XTaskQueue handle after closing it across
++// hundreds of larger allocations. A malloc zone clears a freed block at once, so each thread keeps its FREED_RING most recently freed small blocks (up to 512 KiB) and a separate
++// TINY_FREED_RING for blocks <= TINY_FREED_MAX (up to 32 KiB per thread) intact, and really frees the displaced block. Other threads cannot evict a thread's just-freed block, and thread
++// exit, Trim and TLS-cache teardown drain both rings. Larger blocks go back at once, as Binned3's OS-backed allocations do
++enum { FREED_RING = 16, FREED_MAX = 32 << 10, TINY_FREED_RING = 512, TINY_FREED_MAX = 64 };
++typedef struct {
++    void *slots[FREED_RING];
++    uint32_t next;
++    void *tiny_slots[TINY_FREED_RING];
++    uint32_t tiny_next;
++    uint64_t epoch;
++} ue_freed_ring_t;
+ static _Atomic uint64_t g_ue_zone_epoch __attribute__((section("__DATA,__dm_keep")));
+ static pthread_mutex_t g_freed_mu __attribute__((section("__DATA,__dm_keep"))) = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_key_t g_freed_key __attribute__((section("__DATA,__dm_keep")));
+@@ -86,6 +93,7 @@ static void freed_ring_destroy(void *arg) {
+     pthread_mutex_lock(&g_freed_mu);
+     if (g_zone && r->epoch == atomic_load(&g_ue_zone_epoch)) {
+         for (unsigned i = 0; i < FREED_RING; i++) if (r->slots[i]) malloc_zone_free(g_zone, r->slots[i]);
++        for (unsigned i = 0; i < TINY_FREED_RING; i++) if (r->tiny_slots[i]) malloc_zone_free(g_zone, r->tiny_slots[i]);
+     }
+     pthread_mutex_unlock(&g_freed_mu);
+     free(r);
+@@ -114,7 +122,15 @@ static void release(void *p) {
+     if (!p) return;
+     size_t n = malloc_size(p);
+     used(-(int64_t)n);
+-    if (n <= FREED_MAX) {
++    if (n <= TINY_FREED_MAX) {
++        ue_freed_ring_t *r = freed_ring_get(true);
++        if (r) {
++            uint32_t i = r->tiny_next++ & (TINY_FREED_RING - 1);
++            void *old = r->tiny_slots[i];
++            r->tiny_slots[i] = p;
++            p = old;
++        }
++    } else if (n <= FREED_MAX) {
+         ue_freed_ring_t *r = freed_ring_get(true);
+         if (r) {
+             uint32_t i = r->next++ & (FREED_RING - 1);
+diff --git a/dm/host/tests/t_ue_heap_span.c b/dm/host/tests/t_ue_heap_span.c
+index c111142f..452b6b4e 100644
+--- a/dm/host/tests/t_ue_heap_span.c
++++ b/dm/host/tests/t_ue_heap_span.c
+@@ -60,7 +60,19 @@ static void test_freed_small_blocks(void) {
+     assert_filled(tiny, 8, 0x6d);
+     // The per-thread ring holds a bounded number of blocks: the oldest is really freed
+     for (unsigned i = 0; i < more; i++) m_Free(NULL, m_Malloc(NULL, 128, 0));
+-    assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() <= FREED_RING);
++    assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() <= FREED_RING + TINY_FREED_RING);
++    // Tiny blocks (<= 64 B) use a dedicated ring so larger small-block frees do not evict them prematurely
++    uint8_t *tiny_pinned = m_Malloc(NULL, 16, 0);
++    memset(tiny_pinned, 0x4d, 16);
++    m_Free(NULL, tiny_pinned);
++    for (unsigned i = 0; i < more; i++) {
++        uint8_t *tmp = m_Malloc(NULL, 128, 0);
++        memset(tmp, 0x11, 128);
++        m_Free(NULL, tmp);
++    }
++    assert_filled(tiny_pinned, 16, 0x4d);
++    for (unsigned i = 0; i < TINY_FREED_RING * 2; i++) m_Free(NULL, m_Malloc(NULL, 16, 0));
++    assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() <= FREED_RING + TINY_FREED_RING);
+     // A block over the limit is not kept
+     size_t before = blocks_in_zone();
+     m_Free(NULL, m_Malloc(NULL, limit + 4096, 0));
+@@ -73,7 +85,7 @@ static void test_freed_small_blocks(void) {
+     for (uintptr_t i = 0; i < 4; i++) assert(!pthread_create(&threads[i], NULL, free_small_blocks, (void *)i));
+     for (unsigned i = 0; i < 4; i++) assert(!pthread_join(threads[i], NULL));
+     assert_filled(pinned, kept, 0x9b);
+-    assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() <= FREED_RING);
++    assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() <= FREED_RING + TINY_FREED_RING);
+     // Trim drains the calling thread's ring back to the zone
+     m_Trim(NULL);
+     assert(!COUNTS_ZONE_BLOCKS || blocks_in_zone() == 0);

@@ -31873,6 +31873,70 @@
         }
       }
     },
+    "Pause when the game window loses focus": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Fokusverlust pausieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause when the game window loses focus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar al perder el foco"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause en arrière-plan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metti in pausa senza focus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非アクティブ時に一時停止"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "포커스 해제 시 일시 정지"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar ao perder o foco"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausa utan fokus"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失去焦点时暂停"
+          }
+        }
+      }
+    },
     "Per keyboard": {
       "localizations": {
         "de": {
@@ -40769,6 +40833,70 @@
         }
       }
     },
+    "Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsam: Alle Tastaturen und der erste Controller spielen als ein Spieler. Getrennt: Alle Tastaturen teilen sich einen eigenen Spielerplatz und treten beim ersten Drücken einer belegten Taste bei. Pro Tastatur: Jede physische Tastatur tritt beim ersten Drücken einer belegten Taste als eigener Spieler bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge über Tastaturen und Controller hinweg wählen. Pro Tastatur erfordert macOS-Eingabeüberwachung (wirksam nach einem Neustart des Spiels, bis zur Freigabe wird Getrennt verwendet)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido: Todos los teclados y el primer mando juegan como un solo jugador. Separado: Todos los teclados comparten un jugador aparte y se unen al pulsar la primera tecla asignada. Por teclado: Cada teclado físico se une como su propio jugador al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden entre teclados y mandos. Por teclado requiere Monitorización de entrada de macOS (se aplica al reiniciar la app y usa Separado hasta concederlo)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagé : Tous les claviers et la première manette jouent comme un seul joueur. Séparé : Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Par clavier : Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes. Par clavier nécessite Surveillance de l'entrée sous macOS (appliqué au prochain lancement, le mode Séparé est utilisé jusque-là)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condivisa: Tutte le tastiere e il primo controller giocano come un solo giocatore. Separata: Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Per tastiera: Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller. Per tastiera richiede Monitoraggio input di macOS (applicato dopo il riavvio dell'app e usa Separata finché non viene concesso)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有：すべてのキーボードと1台目のコントローラーが1人のプレイヤーとして操作します。個別：すべてのキーボードが1つの独立したプレイヤー枠を共有し、割り当てられたキーを最初に押した時点で参加します。キーボードごと：各物理キーボードが、割り当てられたキーを最初に押した時点でそれぞれ独立したプレイヤーとして参加します。「ボタンを押して参加」と組み合わせるとキーボードとコントローラーの参加順を選べます。キーボードごとにはmacOSの「入力監視」の許可が必要です（アプリの次回起動時に反映され、許可されるまでは「個別」で動作します）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공유: 모든 키보드와 첫 번째 컨트롤러가 한 플레이어로 플레이합니다. 개별: 모든 키보드가 하나의 별도 플레이어 슬롯을 공유하며 매핑된 키를 처음 누를 때 참가합니다. 키보드별: 각 물리 키보드가 매핑된 키를 처음 누를 때 개별 플레이어로 참가합니다. 버튼을 눌러 참가와 함께 사용하면 키보드와 컨트롤러의 참가 순서를 정할 수 있습니다. 키보드별 모드는 macOS 입력 모니터링 권한이 필요합니다(앱을 다시 시작한 후 적용되며 허용 전까지는 개별로 동작합니다)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhado: Todos os teclados e o primeiro controle jogam como um só jogador. Separado: Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Por teclado: Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles. Por teclado requer Monitoramento de Entrada do macOS (aplicado após reiniciar o app e usa Separado até ser concedido)."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delat: Alla tangentbord och den första handkontrollen spelar som en spelare. Separat: Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Per tangentbord: Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller. Per tangentbord kräver Inmatningsövervakning i macOS (tillämpas när appen startas om och använder Separat tills behörighet ges)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合用：所有键盘和第一只手柄共用一个席位。独立：所有键盘共占一个独立席位，按下映射按键时加入。多键盘：每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。多键盘需要 macOS「输入监控」权限（授权后重启游戏生效，生效前按「独立」运行）。"
+          }
+        }
+      }
+    },
     "Sharper ground and walls seen at an angle. 16x costs little on a Mac.": {
       "localizations": {
         "de": {
@@ -43133,6 +43261,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "拉伸会不裁切地铺满屏幕，但画面会按屏幕比例拉伸变形。"
+          }
+        }
+      }
+    },
+    "Suspends the game, graphics, and audio until its window is active again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert Spiel, Grafik und Ton, bis das Fenster wieder aktiv ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suspends the game, graphics, and audio until its window is active again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detiene el juego, los gráficos y el audio hasta que la ventana vuelva a estar activa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met en pause le jeu, les graphismes et l’audio jusqu’au retour de la fenêtre au premier plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sospende gioco, grafica e audio finché la finestra non torna attiva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウィンドウが再びアクティブになるまで、ゲーム・描画・音声を一時停止します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창이 다시 활성화될 때까지 게임, 그래픽 및 오디오를 일시 정지합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suspende o jogo, os gráficos e o áudio até que a janela volte a ficar ativa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar spelet, grafiken och ljudet tills fönstret blir aktivt igen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏窗口切到后台时暂停逻辑、画面与音频，切回前台后自动恢复。"
           }
         }
       }

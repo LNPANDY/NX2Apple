@@ -7,13 +7,12 @@ Subject: [PATCH] build-seed: preserve DLC aoc and harden shader_map split
 Upstream-Status: fork-only
 Reason: Preserve DLC aoc and has_aoc across fast refresh and harden shader_map split validation without static per-game tables
 Issue: https://github.com/LNPANDY/NX2Apple/issues/1818 https://github.com/LNPANDY/NX2Apple/issues/1820
-
 ---
  dm/tools/build_seed.py                      | 250 ++++++++--
- dm/tools/build_seed_hooks.py                | 159 ++++++-
- dm/tools/tests/test_build_seed_1818_1820.py | 477 ++++++++++++++++++++
+ dm/tools/build_seed_hooks.py                | 166 ++++++-
+ dm/tools/tests/test_build_seed_1818_1820.py | 506 ++++++++++++++++++++
  scripts/build_ipa_from_nsp.py               |  21 +-
- 4 files changed, 853 insertions(+), 54 deletions(-)
+ 4 files changed, 889 insertions(+), 54 deletions(-)
  create mode 100644 dm/tools/tests/test_build_seed_1818_1820.py
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
@@ -413,7 +412,7 @@ index a3b4577..dc54835 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 92f51ed..68b738c 100644
+index 31ba951..d0413fc 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -173,7 +173,17 @@ def _dedupe_paths(paths):
@@ -522,7 +521,7 @@ index 92f51ed..68b738c 100644
      _nsp.NSP_FOLDER = None
      prep = _nsp._prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env, mac_pack)
      app = prep['app']
-@@ -1005,11 +1038,72 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+@@ -1007,11 +1040,79 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
          resplit_unkeyed_seed_pkg = True
          _nsp.say(resplit_msg)
      nvn_gl = gfx == 'nvn' and bool(_nsp.capture_wanted(g, 'gl')) and Path(str(_nsp.rfs.source(game))).exists()
@@ -569,26 +568,33 @@ index 92f51ed..68b738c 100644
 +                if Path(cand_p).suffix == '.app' and Path(cand_p).is_dir():
 +                    app_cands.append(Path(cand_p))
 +            for app_cand in _nsp._dedupe_paths(app_cands):
-+                app_aoc = app_cand / 'Contents/Resources/aoc'
-+                if not app_aoc.is_dir() or app_aoc.is_symlink():
-+                    continue
-+                valid_app_imgs = _valid_aoc_images(app_aoc)
-+                if not valid_app_imgs:
-+                    continue
-+                if work_aoc.exists():
-+                    _nsp.rmtree(work_aoc)
-+                work_aoc.mkdir(parents=True, exist_ok=True)
-+                for src_img in valid_app_imgs:
-+                    _nsp._clone_or_link_file(src_img, work_aoc / src_img.name)
-+                dlc_roms = _valid_aoc_images(work_aoc)
++                for rel_aoc in (
++                    'Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc',
++                    'Contents/Resources/aoc',
++                ):
++                    app_aoc = app_cand / rel_aoc
++                    if not app_aoc.is_dir() or app_aoc.is_symlink():
++                        continue
++                    valid_app_imgs = _valid_aoc_images(app_aoc)
++                    if not valid_app_imgs:
++                        continue
++                    if work_aoc.exists():
++                        _nsp.rmtree(work_aoc)
++                    work_aoc.mkdir(parents=True, exist_ok=True)
++                    for src_img in valid_app_imgs:
++                        _nsp._clone_or_link_file(src_img, work_aoc / src_img.name)
++                    dlc_roms = _valid_aoc_images(work_aoc)
++                    if dlc_roms:
++                        aoc = work_aoc
++                        _nsp.say(f'reusing add-on content from {app_cand.name} ({len(dlc_roms)} DLC)')
++                        break
 +                if dlc_roms:
-+                    aoc = work_aoc
-+                    _nsp.say(f'reusing add-on content from {app_cand.name} ({len(dlc_roms)} DLC)')
 +                    break
 +
 +    if seed_meta.get('has_aoc') and not dlc_roms and not getattr(args, 'allow_missing_aoc', False):
 +        raise _nsp.BuildError(
-+            'build seed expects DLC (has_aoc=true), but no valid <index>.img was found in --aoc-dir, work/aoc, or existing .app/Contents/Resources/aoc. '
++            'build seed expects DLC (has_aoc=true), but no valid <index>.img was found in --aoc-dir, work/aoc, '
++            'or existing .app AddOnContent.bundle/Contents/Resources/aoc. '
 +            'Pass --aoc-dir with the DLC images, pass --allow-missing-aoc to build without DLC, or rebuild from game packages'
 +        )
  
@@ -598,7 +604,7 @@ index 92f51ed..68b738c 100644
          'user_icon': user_icon, 'spare_icon': spare_icon, 'gamemod': gamemod, 'lang_in': lang_in,
          'want_lang': want_lang, 'env': env, 'py': py, 'app': app, 'fam': {}, 'g': g, 'reg': reg,
          'provisional': provisional, 'shadowed': shadowed, 'derived': derived, 'pkg_ver': pkg_ver,
-@@ -1130,10 +1224,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
+@@ -1134,10 +1235,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
      return None
  
  
@@ -658,10 +664,10 @@ index 92f51ed..68b738c 100644
  def require_seed_jit(game):
 diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
 new file mode 100644
-index 0000000..872a3ec
+index 0000000..fac9717
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_1818_1820.py
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,506 @@
 +#!/usr/bin/env python3
 +"""Regression tests for #1818 (DLC aoc & has_aoc preservation) and #1820 (shader_map & seed table rules)."""
 +
@@ -842,6 +848,35 @@ index 0000000..872a3ec
 +        self.assertEqual([p.name for p in ctx2['dlc_roms']], ['2.img'])
 +        self.assertFalse((work_clone / 'aoc' / '0.img').exists())
 +        self.assertFalse((work_clone / 'aoc' / 'corrupt.img').exists())
++
++        # 2b. Real macOS .app layout: AddOnContent.bundle holds the real <index>.img files while
++        # Contents/Resources/aoc is a symlink to ../PlugIns/AddOnContent.bundle/Contents/Resources/aoc.
++        mac_bundle = self.root / 'RealMacGame.app'
++        plugin_aoc = mac_bundle / 'Contents' / 'PlugIns' / 'AddOnContent.bundle' / 'Contents' / 'Resources' / 'aoc'
++        self._make_romfs_img(plugin_aoc / '1.img', marker='dlc1.dat', payload=b'DLC1')
++        self._make_romfs_img(plugin_aoc / '5.img', marker='dlc5.dat', payload=b'DLC5')
++        res_dir = mac_bundle / 'Contents' / 'Resources'
++        res_dir.mkdir(parents=True, exist_ok=True)
++        os.symlink('../PlugIns/AddOnContent.bundle/Contents/Resources/aoc', res_dir / 'aoc')
++        work_mac_plugin = self.root / 'work_mac_plugin_clone'
++        args_mac_plugin = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(work_mac_plugin),
++            '--prefill-msl', str(mac_bundle),
++            '--romfs', 'separate',
++        ])
++        fs_arg2b, s_root2b, prefill2b = nsp._seed_hooks.validate_seed_args(args_mac_plugin, False)
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++        ):
++            ctx2b = nsp._seed_hooks.prepare_seed_context(
++                args_mac_plugin, fs_arg2b, s_root2b, prefill2b, REPO, 'ios', False, False, False, 'separate'
++            )
++        self.assertEqual(ctx2b['aoc'], (work_mac_plugin / 'aoc').resolve())
++        self.assertEqual([p.name for p in ctx2b['dlc_roms']], ['1.img', '5.img'])
 +
 +        # 3. has_aoc=True without any valid aoc -> raises BuildError unless --allow-missing-aoc
 +        work_missing = self.root / 'work_missing_aoc'
@@ -1140,10 +1175,10 @@ index 0000000..872a3ec
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 18d15fe..7f009a9 100755
+index 5f257a7..87c1551 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -4348,7 +4348,8 @@ def parse_args(argv):
+@@ -4464,7 +4464,8 @@ def parse_args(argv):
          epilog='example: python3 scripts/build_ipa_from_nsp.py ~/nsp/"Super Mario Bros Wonder" -k ~/keys/prod.keys')
      ap.add_argument('nsp_dir', nargs='?', help='folder holding one game\'s NSPs, its files as a dump (scripts/pack_dump.py lists the layout), an existing build folder with extract/v*/, or one NUP container (a .nup file; the file itself may be given) (default: the NSP_DIR setting, else asked)')
      ap.add_argument('-k', '--keys', help='path of prod.keys, not needed for a dump folder, NUP or existing build folder (default: the PROD_KEYS setting, else asked)')
@@ -1152,8 +1187,8 @@ index 18d15fe..7f009a9 100755
 +    ap.add_argument('--allow-missing-aoc', action='store_true', help='allow --from-seed fast refresh to continue without DLC when seed expects DLC (has_aoc)')
      ap.add_argument('--title-id', help='the game to pack when the folder holds several (a cartridge dump with two games): its title ID, 16 hex digits (default: the TITLE_ID setting)')
      ap.add_argument('-p', '--package', help='version packed into the IPA, e.g. v327680 / v0 (default: the newest in the folder)')
-     ap.add_argument('-o', '--out', help='output IPA, or app with --platform mac-app (default: <the profile\'s ipa>, or <game name>.app, in the NSP folder)')
-@@ -5054,7 +5055,7 @@ def _run_build_pipeline(
+     ap.add_argument('-o', '--out', help='output IPA, or app with --platform mac-app (default: <the profile\'s ipa>, or <game name>.app, in the NSP folder); an existing folder that is not an .app, or a path ending in /, puts that default name in that folder')
+@@ -5187,7 +5188,7 @@ def _run_build_pipeline(
      elif from_seed_arg is not None and not resplit_unkeyed_seed_pkg:
          g, ios = _seed_hooks.seed_nvn_shaders(args, py, repo, xlate, work, game, patched, sh, env, logs, gamemod, app, g, pkg_ver, provisional, derived, seed_dir, prefill_msl, mac, seen_shaders, prepare_xcode, nvn_gl, aoc)
      else:
@@ -1162,16 +1197,16 @@ index 18d15fe..7f009a9 100755
          # Decoder-backed archives (Trinity, PKZ, GFPAK, UE3, Frostbite, TT Games DAT, Anvil / Scimitar .forge, legacy Unreal paks):
          # the split decodes them with the packed version's own decoder (Oodle, LZ5), in the Mac host built for the profile.
          # Check DLC roots too when the program's own RomFS had none (The Ezio Collection's Brotherhood and Revelations keep their .forge files in DLC).
-@@ -5115,7 +5116,7 @@ def _run_build_pipeline(
+@@ -5248,7 +5249,7 @@ def _run_build_pipeline(
      if mac_pack:   # a Mac app: the other programs (so their profiles are finalized), then the combined Mac host, then the app
          if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
              rmtree(work / 'tmp')
 -            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, None, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs)
 +            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, None, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs, from_seed=from_seed_arg is not None)
-             return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'patched': patched, 'romfs': romfs, 'msl': ios / (f'b-{chain_of(repo)}' if gfx == 'nvn' else 'vk' if gfx == 'vulkan' else 'gl'), 'tables': g.table('shader_map.tsv').parent, 'html': game / 'html', 'gfx': gfx}
+             return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'patched': patched, 'romfs': romfs, 'msl': mac_shader_library(repo, ios, gfx), 'tables': g.table('shader_map.tsv').parent, 'html': game / 'html', 'gfx': gfx}
          programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
          g = finalize_provisional_programs(g, programs, provisional)
-@@ -5125,7 +5126,7 @@ def _run_build_pipeline(
+@@ -5258,7 +5259,7 @@ def _run_build_pipeline(
          mac_app(py, repo, out_ipa, app, work, game, patched, host, font, ios, aoc, gfx, lang, g, app_name, app_version, bundle_id, icon, args.mac_sign or MAC_SIGN, env, logs, env_file,
                  gpu_opt, programs, control, PREBAKE if args.prebake is None else args.prebake, runtime_python=runtime_python, romfs=romfs, package=pkg_ver)
          rmtree(work / 'tmp')
@@ -1180,16 +1215,16 @@ index 18d15fe..7f009a9 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -5135,7 +5136,7 @@ def _run_build_pipeline(
-         nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime else None
+@@ -5268,7 +5269,7 @@ def _run_build_pipeline(
+         nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime and gfx == 'nvn' else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
 -            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, None, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs)
 +            _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_name, app_version, bundle_id, lang, have_langs, gfx, repo, work, game, sh, aoc, jit, None, control, icon, fallback_romfs_id=seed_romfs_id, gl_fixed=bool(src.get('gl_fixed', (False, ''))[0]), romfs=romfs, from_seed=from_seed_arg is not None)
              return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'work': work, 'game': game, 'patched': patched, 'msl': ios, 'aoc': aoc, 'gfx': gfx, 'lang': lang,
-                     'env': dict(env), 'logs': logs, 'g': g, 'env_file': env_file, 'partial': seen_shaders, 'jit': jit, 'nvn_runtime': nvn_runtime, 'romfs': romfs}
+                     'env': dict(env), 'logs': logs, 'g': g, 'env_file': env_file, 'partial': seen_shaders and gfx == 'nvn', 'jit': jit, 'nvn_runtime': nvn_runtime, 'romfs': romfs}
          child_runs = {} if PROGRAM_INDEX else other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
-@@ -5152,7 +5153,7 @@ def _run_build_pipeline(
+@@ -5285,7 +5286,7 @@ def _run_build_pipeline(
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -1198,7 +1233,7 @@ index 18d15fe..7f009a9 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -5163,7 +5164,7 @@ def _run_build_pipeline(
+@@ -5296,7 +5297,7 @@ def _run_build_pipeline(
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1207,7 +1242,7 @@ index 18d15fe..7f009a9 100755
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
      programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5209,7 +5210,7 @@ def _run_build_pipeline(
+@@ -5342,7 +5343,7 @@ def _run_build_pipeline(
          PROG.end(fw.name)
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1216,7 +1251,7 @@ index 18d15fe..7f009a9 100755
          say(f'game framework: {fw}')
          say(f'game files: {romfs}' if has_local_romfs else 'game files: cached RomFS identity (no local extraction)')
          if seen_shaders: say('a partial iOS shader library: areas the playtest list does not cover draw incomplete. Build again without --seen-shaders for the whole shader map')
-@@ -5224,7 +5225,7 @@ def _run_build_pipeline(
+@@ -5357,7 +5358,7 @@ def _run_build_pipeline(
          PROG.end()
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1225,7 +1260,7 @@ index 18d15fe..7f009a9 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -5246,7 +5247,7 @@ def _run_build_pipeline(
+@@ -5379,7 +5380,7 @@ def _run_build_pipeline(
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
      if not seen_shaders:
