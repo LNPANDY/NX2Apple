@@ -124,21 +124,33 @@ jobs:
             gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::$workflow failed on the merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
           done
 
+      - name: Fresh sync token
+        id: fresh
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.NX2A_SYNC_APP_ID }}
+          private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
       - name: Land on main
         id: land
         if: github.ref == 'refs/heads/main'
         env:
           BRANCH: ${{ steps.tests.outputs.branch }}
+          TOKEN: ${{ steps.fresh.outputs.token }}
         run: |
+          origin="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          remote() { git -c http.https://github.com/.extraheader= "$@"; }
           if [ "${{ steps.merge.outputs.changed }}" = yes ]; then
             for _ in 1 2 3; do
-              git push origin HEAD:main && break
-              git fetch --no-tags origin main
+              remote push "$origin" HEAD:main && break
+              remote fetch --no-tags "$origin" main:refs/remotes/origin/main
               git merge --no-edit origin/main
             done
-            [ "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" ]
+            [ "$(git rev-parse HEAD)" = "$(remote ls-remote "$origin" refs/heads/main | cut -f1)" ]
           fi
-          [ -z "$BRANCH" ] || git push origin --delete "$BRANCH" || true
+          [ -z "$BRANCH" ] || remote push "$origin" --delete "$BRANCH" || true
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Workflows this fork runs
@@ -249,40 +261,35 @@ jobs:
           BUILDING: ${{ needs.sync.outputs.tag }}
         run: |
           sha=$(git rev-parse HEAD)
-          watch() {
-            for workflow in build-mac-app.yml build-qt.yml; do
-              id=""
-              for attempt in $(seq 60); do
-                id=$(gh run list --workflow "$workflow" --branch "$1" --json databaseId,event --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0].databaseId // empty')
-                [ -n "$id" ] && break
-                [ "$attempt" = 30 ] && gh workflow run "$workflow" --ref "$1" && echo "$workflow did not start on the push of $1: dispatched"
-                sleep 10
-              done
-              [ -n "$id" ] || { echo "::error::$workflow did not start on $1"; exit 1; }
-              echo "$1, $workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
-              gh run watch "$id" --exit-status --interval 60 > /dev/null || { echo "::error::$workflow failed on $1: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; exit 1; }
-            done
-            if [ "$(gh release view "$1" --json isDraft --jq .isDraft)" = true ]; then
-              gh release edit "$1" --draft=false --prerelease --latest=false
-            fi
-            echo "$1 is published"
-          }
-          build() {
-            git tag "$1" "$sha"
-            git push origin "refs/tags/$1"
-            watch "$1"
-          }
           if [ -n "$BUILDING" ]; then
-            watch "$BUILDING"
+            fork/watch-tag.sh "$BUILDING"
           else
             rc_here=$(git tag --points-at "$sha" | grep -E "^v${VERSION//./\\.}-rc[1-9][0-9]*$" | head -1 || true)
             if [ "$KIND" = rc ] || [ -z "$rc_here" ]; then
-              build "$(python3 fork/sync.py next-rc "$VERSION")"
+              tag=$(python3 fork/sync.py next-rc "$VERSION")
+              git tag "$tag" "$sha"
+              git push origin "refs/tags/$tag"
+              fork/watch-tag.sh "$tag"
             fi
           fi
-          if [ "$KIND" = final ]; then
-            build "v$VERSION"
-          fi
+      - name: Fresh sync token
+        id: fresh
+        if: needs.sync.outputs.kind == 'final'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.NX2A_SYNC_APP_ID }}
+          private-key: ${{ secrets.NX2A_SYNC_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Build the final
+        if: needs.sync.outputs.kind == 'final'
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
+          TOKEN: ${{ steps.fresh.outputs.token }}
+        run: |
+          git tag "v$VERSION" "$(git rev-parse HEAD)"
+          git -c http.https://github.com/.extraheader= push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/v$VERSION"
+          fork/watch-tag.sh "v$VERSION"
 
   discard:
     needs: sync
