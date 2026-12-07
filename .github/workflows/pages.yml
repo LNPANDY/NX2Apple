@@ -14,6 +14,9 @@ on:
       - '.upstream-ref'
       - 'frontend/Sources/NXModel/AppUpdateStore.swift'
       - '.github/scripts/build_pages.py'
+      - '.github/scripts/build_pages_10k.py'
+      - '.github/scripts/data/milestone_10k.json'
+      - '.github/scripts/tests/test_build_pages_10k.py'
       - '.github/workflows/pages.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -23,7 +26,10 @@ on:
       - '.upstream-ref'
       - 'frontend/Sources/NXModel/AppUpdateStore.swift'
       - '.github/scripts/build_pages.py'
+      - '.github/scripts/build_pages_10k.py'
+      - '.github/scripts/data/milestone_10k.json'
       - '.github/scripts/tests/test_build_pages.py'
+      - '.github/scripts/tests/test_build_pages_10k.py'
       - '.github/workflows/pages.yml'
   release:
     types: [published]
@@ -51,7 +57,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Run generator tests
-        run: python -m unittest discover -s .github/scripts/tests -p test_build_pages.py -v
+        run: python -m unittest discover -s .github/scripts/tests -p 'test_build_pages*.py' -v
       - name: Build static portal
         env:
           PAGES_CF_BEACON_TOKEN: ${{ vars.PAGES_CF_BEACON_TOKEN }}
@@ -68,7 +74,17 @@ jobs:
           import xml.etree.ElementTree as ET
 
           site = Path(os.environ['RUNNER_TEMP']) / 'pages-site'
-          for rel in ('index.html', 'zh/index.html', 'games.json', 'sitemap.xml', 'robots.txt', '.nojekyll'):
+          for rel in (
+              'index.html',
+              'zh/index.html',
+              'games.json',
+              '10k/index.html',
+              'zh/10k/index.html',
+              '10k/milestone.json',
+              'sitemap.xml',
+              'robots.txt',
+              '.nojekyll',
+          ):
               p = site / rel
               assert p.exists(), f'Missing generated file: {rel}'
               if rel != '.nojekyll':
@@ -80,7 +96,13 @@ jobs:
           data = json.loads((site / 'games.json').read_text(encoding='utf-8'))
           assert data['counts']['all'] > 0
           assert data['counts']['switch2'] > 0
-          print(f"Verified {data['counts']['all']} profiles ({data['counts']['switch2']} 0400 series)")
+          m10k = json.loads((site / '10k/milestone.json').read_text(encoding='utf-8'))
+          assert m10k['repo']['stars'] > 0
+          assert len(m10k['contributors']) > 0
+          print(
+              f"Verified {data['counts']['all']} profiles ({data['counts']['switch2']} 0400 series) "
+              f"and 10k milestone ({m10k['repo']['stars']} stars, {len(m10k['contributors'])} contributors)"
+          )
           PY
       - name: Upload Pages artifact
         if: ${{ github.event_name != 'pull_request' }}
