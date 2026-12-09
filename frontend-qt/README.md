@@ -55,8 +55,15 @@ the bundle's `fonts` folder (`build-qt.yml`). If the file is missing the system 
   recovery.
 - Build and fast refresh: runs the same script the SwiftUI app runs with per-stage progress bars and
   live log output (`--progress lines`), packs the RomFS archive (`romfs.img`), exports shared-app IPAs
-  or standalone `DmGame.framework` packages (`win/shell_export.py`), and persists `build-seeds` for
-  fast incremental refreshes (`refresh_flow.py`, `build_seed_cache.py`).
+  (with optional custom Bundle ID) or standalone `DmGame.framework` packages (`win/shell_export.py`),
+  and persists zstd-compressed `build-seeds` for fast incremental refreshes while preserving DLCs
+  (`refresh_flow.py`, `build_seed_cache.py`).
+- Cheats and virtual Amiibo (`nspb_qt/cheats.py`, `nspb_qt/amiibo.py`): online cheat fetching
+  (CheatSlips, ibnux, switch-cheats-db), ARM64 safety screening, `--cheat-dir` trampoline baking,
+  and a built-in virtual Amiibo manager (`N3evin/AmiiboAPI`) generating 540-byte NTAG215 `.bin` cards.
+- Full iOS in-game menu parity (`win/ios/Launcher.m`): Windows-built iOS packages include
+  `DM_SHELL_MENU` live settings toggling, grouped Cheats menus, the native Objective-C in-game Memory
+  Scanner (`CheatScanner`), and one-tap Amiibo scanning.
 - Windows Oodle emulated heap expansion: `nspb_qt/win/arm64_emu.py` grows the Unicorn heap in 64 MiB
   steps up to 2 GiB on demand so large shader chunks (such as Pokémon Violet) unpack cleanly.
 - Self-update (`nspb_qt/app_update.py`): checks `releases/latest` for `NX2Apple-windows-x64.zip`,
@@ -149,8 +156,8 @@ python -m nspb_qt.win.doctor
    (and `backports.zstd` before Python 3.14).
 2. **.NET SDK 10** — the app downloads it (the zip, not the installer: no administrator rights,
    about 287 MB), or get it from <https://dotnet.microsoft.com/download/dotnet/10.0> (SDK, x64).
-   `nx_extract` targets `net10.0`, so SDK 8 or 9 alone is not enough, and the dependency row says so
-   rather than failing halfway through a build.
+   Windows builds use it to run `dmsh_xlate.dll` (and S2Arm when selected), so SDK 8 or 9 alone is
+   not enough, and the dependency row says so rather than failing halfway through a build.
 3. **LLVM-MinGW 20261020** — the app's Dependencies panel downloads and verifies it, or:
 
    ```bat

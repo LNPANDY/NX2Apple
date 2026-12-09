@@ -143,8 +143,10 @@ app's launcher (`dm/mac/launcher.c`) sets `DM_ROOT` to, whatever the library fol
 - **iPhone / iPad.** For a game installed from here, **Copy to iPhone** replaces the app's `Documents/games/<title ID>/cheats`
   with this folder over the install's route (`devicectl device copy to`, as the Saves sheet does), without the Mac's
   safe-mode flag. The iOS app points `DM_CHEATS` at that folder (fork patch `ios-game-data-folder`), so copy again after a
-  change. The iPhone runs data cheats only. A cheat that writes into the game's code is turned off there with a line in the log,
-  because iOS does not allow changing the game's code. The sheet carries a note saying so for a game with an iOS build.
+  change. Data cheats run immediately on iPhone and iPad, while ARM64 code cheats are supported without JIT via
+  build-time trampoline baking (`--cheat-dir` / `dm/tools/cheat_bake.py` and `cheat_state_page`, ~10 s fast bake) after
+  pure-Python `unsafe_code` safety screening. The sheet also supports online cheat fetching (with diff, merge, and replace
+  previews) and reads baked trampoline metadata from both shared-shell frameworks and standalone `.ipa` archives.
 - **Mac.** Code cheats run in the Mac app. The host refuses a code write into a word the rewriter changed, listed in the
   app's `dm/main.changed.tsv`. Modules from an older rewriter have no such file. Then every code write is refused until the modules are rewritten.
 
