@@ -26,11 +26,11 @@
 
 #### 🆕 最近重点更新
 
-- **多构建引擎工作台与暗色液态玻璃界面**：在构建页顶部或设置中一键切换 `nxnative`、支持 Ed25519 验签自更新与主机模式内嵌叠加（`NXKIT_OVERLAY`）的 `nxkit (Beta)`，以及面向 5 款维护第一方大作 Mac 游玩的 `MacNativeGames`，全系采用统一 Dark Glass 界面与重制版双栏手柄主机模式
-- **iOS 游戏框架热加载、`.p12` 本机自签与瘦身共享壳**：所有游戏共用数十 MB 瘦身壳应用（`DMMSLTR1` 着色器尾块移入外置 `.img` 镜像，支持 `.nxpart` 前台自动合片），新增或更新游戏可直接热推送或导出 `DmGame.framework` 放入 `Documents/Frameworks`（侧载用户可在手机壳导入 `.p12` 证书自动完成本机签名），免重装壳 IPA，支持 **10 种界面语言**
-- **持久化构建种子与批量快刷**：`1.5` 构建自动留存 `build-seeds`，大多数后续引擎升级几分钟即可批量快刷，无需保留原始游戏包或 `_build` 目录，配套游戏专属更新版本角标（如 `1.5`）与三向缺失 `.img` 恢复。Windows 启动器（`NX2Apple-windows-x64.zip`）同步支持通用多游戏批量构建队列（`BuildQueue`）、最高 2 GiB 动态模拟堆与应用内自更新（`NX2Apple.exe`）
-- **快捷指令画中画引导、后台音频混音与手柄操控**：iPhone 与 iPad 内置 6 步添加到主屏幕向导（带画中画悬浮跟做卡片）与连手柄自动启动，支持与其他应用音频同时播放（`DM_AUDIO_MIX`）、`16:9` 交互式封面裁剪、可视化触控布局编辑器、蓝牙双 Joy-Con 横握拆分及单只横握方向映射，以及 Steam Controller（2026）
-- **261 款游戏配置，含 22 款 Switch 2 游戏**：在 Mac 或 Windows 启动器直接选择 Switch 2 游戏文件夹或 `.nup` 文件，无需 `prod.keys`，Mac、iOS 与 Windows 三端均支持任天堂商店横幅兜底
+- **多引擎工作台与暗色液态玻璃界面**：一键切换**通用引擎**（`nxnative`、支持 Ed25519 自更新与 `NXKIT_OVERLAY` 的 `nxkit (Beta)`）与**游戏特调引擎**（完整支持全部 12 款作品的 `MacNativeGames`、`Kid with Sword` 与 `No Lag Kart`），支持单游戏多引擎共存、按引擎存档隔离与统一 Dark Glass 界面
+- **零 JIT iOS 金手指、局内内存修改器与内置虚拟 Amiibo 库**：Mac、Windows 与 iOS 三端支持在线抓取公开金手指库、ARM64 旁路安全体检、约 10 秒 `--cheat-dir` 跳板快烘以及 iOS 局内实时内存搜索修改器（`u8` 至 `f32`）。Mac 与 Windows 内置虚拟 Amiibo 管理器，自动生成并同步 540 字节 NTAG215 `.bin` 卡片，支持 iOS 与 Mac 局内免弹窗一键刷卡
+- **多用户账号体系、跨端云存档与 3DS 风格活动日志**：Mac 与 iOS 双端集成多玩家切换（`DM_USER`）与按用户隔离的 `save_user<N>.dmsync` 云存档同步，支持 JKSV / Checkpoint 智能导入导出及跨端 3DS 风格游玩时长日历
+- **30→60 帧补帧、局域网联机、HDR 截图与瘦身热加载壳**：新增 MetalFX 光流补帧（`DM_FRAMEGEN`）、LDN 局域网联机（`DM_NETWORK`）、GPU BC 转 ASTC、竖框全面屏（`portrait-full`，越过灵动岛）与拉伸模式（`Stretch`）、iOS 局内 HDR 截图直存相册、`DmGame.framework` 热加载与 `.p12` 本机签名、导出共享壳自定义 Bundle ID，全面支持 **10 种界面语言**
+- **zstd 种子压缩、队列原地编辑与 503 款游戏配置（含 36 款 Switch 2）**：构建种子采用 zstd 流式压缩节省约 90% 空间且快刷自动保留 DLC，配套 Mac 队列原地编辑、Windows 多游戏批量构建队列（`BuildQueue`）与 2 GiB 动态模拟堆，目前已收录 **503 款游戏配置**，含 **36 款 Switch 2 游戏**（无需 `prod.keys`）
 
 所有版本见[更新日志](CHANGELOG.zh-CN.md)。
 
@@ -41,7 +41,7 @@
 ## 这是什么
 
 NX2Apple 用你自己导出的游戏文件，在你的 Mac 和 iPhone 上运行 Nintendo Switch 游戏。它不是模拟器：
-游戏自己的代码直接在 Apple 芯片上运行，由 Metal 负责绘制。一个 Mac App（启动器）点几下就完成构建
+游戏自己的代码直接在 Apple 芯片上运行，由 Metal 负责绘制。Mac 启动器（以及面向 iOS 构建的 Windows 启动器）点几下即可完成构建
 （解包、改写、翻译 shader、打包），然后把你的游戏放进游戏库，像 Switch 一样点 **Play** 启动。
 
 <img src="frontend/screenshots/launcher-library.webp" width="100%" alt="启动器：已构建游戏的游戏库，和一个正在进行的构建">
@@ -62,6 +62,7 @@ NX2Apple 用你自己导出的游戏文件，在你的 Mac 和 iPhone 上运行 
   也不替你查找任何东西。一份 `prod.keys` 能解你所有的 Switch 游戏。新导出的一份覆盖所有零售游戏。
   Switch 2 游戏（游戏文件夹或 `.nup` 文件）不需要 `prod.keys`。
 - 要装到 iPhone 或 iPad：iOS 或 iPadOS 26 或更新，以及较新的设备。更旧的设备未测试。
+- **可选 Windows 电脑（Windows 10/11 x64）**：可通过 `NX2Apple-windows-x64.zip` 无需 Mac 直接交叉编译构建 iOS IPA 与游戏框架（详见 [frontend-qt/README.md](frontend-qt/README.md#windows-build)）。
 
 App 自带构建工具和 Python，不需要装 Homebrew 和 Python。默认的 `nxnative` 引擎和原生引擎 `nxkit` 都不需要 .NET，只有 S2Arm 引擎需要，App 会一键帮它安装 .NET SDK。启动器的依赖页会逐项检查，能装的一键安装。
 
@@ -79,7 +80,7 @@ App 自带构建工具和 Python，不需要装 Homebrew 和 Python。默认的 
 
 在终端里手动构建见 [BUILDING.zh-CN.md](BUILDING.zh-CN.md)。
 
-**更新已构建的游戏。** 由 `1.5` 构建的游戏在本地留存构建种子，同步引擎改进时直接点**刷新**或**批量刷新**即可分钟级完成更新，无需保留原版 NSP/XCI 或 `_build` 目录。安装游戏本身的新版更新包 NSP 时仍走完整**重新构建**：在游戏库中选中游戏，保留已选的游戏本体，在「更新和附加内容」中选择新的更新包，并在原输出文件夹中构建。更新可能同时改动游戏代码和数据，启动器会构建新版本并尽量复用缓存。存档按游戏的标题 ID 保存在 `.app` 外的独立文件夹中，在同一游戏库中重新构建或刷新都会保留原有进度。
+**更新已构建的游戏。** 构建会在本地留存经 zstd 压缩的构建种子，同步引擎改进时直接点**刷新**或**批量刷新**即可分钟级完成更新并自动保留 DLC，无需保留原版 NSP/XCI 或 `_build` 目录，Mac 端还支持在队列中原地编辑待构建项。安装游戏本身的新版更新包 NSP 时仍走完整**重新构建**：在游戏库中选中游戏，保留已选的游戏本体，在「更新和附加内容」中选择新的更新包，并在原输出文件夹中构建。更新可能同时改动游戏代码和数据，启动器会构建新版本并尽量复用缓存。存档按游戏的标题 ID 保存在 `.app` 外的独立文件夹中，在同一游戏库中重新构建或刷新都会保留原有进度。
 
 ## iPhone 和 iPad 上的 App
 
@@ -88,11 +89,13 @@ App 自带构建工具和 Python，不需要装 Homebrew 和 Python。默认的 
 
 <img src="frontend/screenshots/ios-library-zh.webp" width="100%" alt="竖屏的 iPhone App：带大图的游戏库和两个游戏封面、一个游戏的设置、一个需要游戏数据的游戏">
 
-<img src="frontend/screenshots/ios-cover-flow-zh.webp" width="100%" alt="横屏的 iPhone App：Cover Flow 里有Hades II、Hades 和 Balatro的封面">
+<img src="frontend/screenshots/ios-cover-flow-zh.webp" width="100%" alt="横屏的 iPhone App：Cover Flow 浏览已构建游戏">
 
-- **从 Mac 添加游戏。** 用「iPhone / iPad」目标构建游戏，启动器会把它拷进 App。也可以直接导出独立的 `DmGame.framework` 放入「文件 > 我的 iPhone > NX2Apple > Frameworks」，无需重装共享壳 App（侧载用户可在手机端 App 的设置中导入 `.p12` 签名证书，让未签名框架在设备上自动完成本机签名）。重新签名和重装 App 都会保留游戏数据和存档。
+- **从 Mac 或 Windows 添加游戏。** 用「iPhone / iPad」目标构建游戏，启动器会把它拷进 App，导出共享壳时还支持自定义 Bundle ID。也可以直接导出独立的 `DmGame.framework` 放入「文件 > 我的 iPhone > NX2Apple > Frameworks」，无需重装共享壳 App（侧载用户可在手机端 App 的设置中导入 `.p12` 签名证书，让未签名框架在设备上自动完成本机签名）。重新签名和重装 App 都会保留游戏数据和存档。
 - **游玩。** 选一个游戏，点 **Play**。缺少游戏数据或需要更新 App 的游戏，会在它的卡片上说明并给出解决办法。
-- **每个游戏的设置。** 设置按钮（手柄上按 X）打开该游戏的启动选项。**重置**会把所有选择恢复为默认。
+- **每个游戏的设置。** 设置按钮（手柄上按 X）打开该游戏的启动选项，支持 30 转 60 帧补帧（`DM_FRAMEGEN`）、竖框全面屏（`portrait-full`）与拉伸模式（`Stretch`）及游戏内实时切换。**重置**会把所有选择恢复为默认。
+- **多玩家、云存档与活动日志。** 支持多用户账号切换（`DM_USER`）、通过 iCloud Drive 按用户同步 Mac 存档（`save_user<N>.dmsync`）、导入或导出 JKSV `.zip` 存档，以及查看 3DS 风格游玩活动日志。
+- **金手指与虚拟 Amiibo。** 支持在线抓取与零 JIT ARM64 金手指快烘、局内齿轮菜单开关金手指与实时内存搜索器，以及一键刷入已同步的虚拟 Amiibo `.bin` 卡片。
 - **主屏幕快捷指令与画中画引导。** 内置 6 步**添加到主屏幕**向导（附可选画中画悬浮跟做卡片），支持创建 `nx2apple://launch` 桌面图标以及连接手柄时自动启动。
 - **与其他音频同时播放。** 开启**与其他音频同时播放**（`DM_AUDIO_MIX`），游玩时可继续流畅播放音乐或播客。
 - **更换封面。** 通过**更换封面…**选取自定义图片，并用 `16:9` 交互式双指缩放拖拽裁剪器调整画面。
@@ -138,7 +141,7 @@ iPhone 上在「文件」App 里该 App 名字下：`save/` 和 `log.txt`（上�
 
 ## 游戏
 
-共有 261 个游戏 profile。部分游戏上游报告 iPhone 可玩，其余的 profile 还没在手机上试过。其中几款：
+共有 503 个游戏 profile。部分游戏上游报告 iPhone 可玩，其余的 profile 还没在手机上试过。其中几款：
 
 | 游戏 | 运行于 | 状态 |
 |---|---|---|
@@ -149,15 +152,10 @@ iPhone 上在「文件」App 里该 App 名字下：`save/` 和 `log.txt`（上�
 | 塞尔达传说：旷野之息 | iPhone | 上游报告可玩，1.9.0 可 60 fps |
 | 马力欧卡丁车 8 豪华版 | iPhone | 上游报告可玩 |
 
-**[GAMES.zh-CN.md](GAMES.zh-CN.md)**（带截图图库和每款的安装大小）
+**[GAMES.zh-CN.md](GAMES.zh-CN.md)**（带游戏配置索引和安装大小）
 有完整表格和每款游戏需要的更新包版本：更新包 NSP 的显示版本必须与 profile 一致，否则构建会提示。在线可搜索索引：[lnpandy.github.io/NX2Apple/zh](https://lnpandy.github.io/NX2Apple/zh/)。
 
-**Switch 2 游戏**已在引擎中支持，目前共有 22 款游戏拥有 profile：Donkey Kong Bananza、
-Splatoon Raiders、Fire Emblem Fortune's Weave、Pokémon Pokopia、Hyrule Warriors: Age of Imprisonment、
-Mario Kart World、Mario Tennis Fever、Star Fox、Yoshi and the Mysterious Book、The Legend of Zelda: Ocarina of Time、
-Kirby Air Riders、Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park、
-Orbitals、Fast Fusion、Resident Evil 4、Nintendo Switch 2 Welcome Tour、Nintendo Switch Sports Resort、
-Sonic Frontiers Definitive Edition、PRAGMATA、Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition、Xenoblade Chronicles 2 – Nintendo Switch 2 Edition 和 Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition。在构建页面选择游戏文件夹（`base/`、`updates/`、`dlc/`）或它的 `.nup` 文件即可，不需要 `prod.keys`。游戏库会把它们标为 **Switch 2**。除了 Donkey Kong Bananza 已在 Mac、iPhone 和 iPad 上验证之外，《The Legend of Zelda: Ocarina of Time》Switch 2 版已在 Mac 上完整通关至演职员表，《Fire Emblem Fortune's Weave》也已在 iPhone 上以 60 fps 验证运行。详情见 [GAMES.zh-CN.md](GAMES.zh-CN.md#switch-2-游戏)。
+**Switch 2 游戏**已在引擎中支持，目前共有 36 款游戏拥有 profile，包括 Donkey Kong Bananza、Cyberpunk 2077、ELDEN RING Tarnished Edition、Devil May Cry 5、Hollow Knight: Silksong – Nintendo Switch 2 Edition、Hogwarts Legacy (Switch 2)、Fire Emblem Fortune's Weave、Mario Kart World、The Legend of Zelda: Ocarina of Time、Pokémon Pokopia、Hyrule Warriors: Age of Imprisonment 等。在构建页面选择游戏文件夹（`base/`、`updates/`、`dlc/`）或它的 `.nup` 文件即可，不需要 `prod.keys`。游戏库会把它们标为 **Switch 2**。除了 Donkey Kong Bananza 已在 Mac、iPhone 和 iPad 上验证之外，《The Legend of Zelda: Ocarina of Time》Switch 2 版已在 Mac 上完整通关至演职员表，《Fire Emblem Fortune's Weave》也已在 iPhone 上以 60 fps 验证运行。完整列表见 [GAMES.zh-CN.md](GAMES.zh-CN.md#switch-2-游戏) 与 [lnpandy.github.io/NX2Apple/zh](https://lnpandy.github.io/NX2Apple/zh/)。
 
 ## 限制
 

@@ -26,11 +26,11 @@
 
 #### 🆕 Die wichtigsten Neuerungen
 
-- **Multi-Engine-Arbeitsbereich und Dark-Glass-Oberfläche**: Wechsle mit einem Klick zwischen `nxnative`, `nxkit (Beta)` (mit Ed25519-Selbstaktualisierung und In-App-Overlay im Konsolenmodus) und `MacNativeGames` für fünf gepflegte First-Party-Titel, vereint in einer einheitlichen Dark-Liquid-Glass-Oberfläche mit überarbeitetem zweispaltigem Controller-Konsolenmodus.
-- **iOS-Spiele ohne Neuinstallation hinzufügen und schlanke Shared-Shell**: Alle Spiele teilen sich eine nur wenige Dutzend MB große Shell-App (`DMMSLTR1`-Shader ausgelagert in `.img`, mit automatischer `.nxpart`-Zusammenführung im Vordergrund). Füge Spiele per Hot-Push hinzu oder lege `DmGame.framework` direkt in `Documents/Frameworks` ab (inklusive Import von `.p12`-Sideload-Zertifikaten für automatisches lokales Signieren auf dem Gerät), ohne die Shell-IPA neu zu installieren. Unterstützung für **10 Sprachen**.
-- **Persistente Build-Seeds und Stapel-Schnellaktualisierung**: Mit gespeicherten `build-seeds` lassen sich die meisten Upgrades in wenigen Minuten im Stapel aktualisieren, ganz ohne Original-Spieledateien oder `_build`-Ordner, inklusive Update-Versions-Badge (z. B. `1.5`) und Wiederherstellung fehlender `.img`-Dateien. Der Windows-Launcher (`NX2Apple-windows-x64.zip`) bietet eine Stapel-Warteschlange (`BuildQueue`), einen dynamischen Simulations-Heap bis 2 GiB und Selbstaktualisierung.
-- **Kurzbefehle-PiP-Assistent, Hintergrund-Audiomixing und Controller**: Integrierter 6-Schritte-Assistent für Home-Bildschirm-Kurzbefehle (mit Bild-in-Bild-Fenster) und Autostart beim Anschließen eines Controllers, gleichzeitige Wiedergabe mit anderem Ton (`DM_AUDIO_MIX`), `16:9`-Cover-Zuschnitt, eigene Touch-Layouts, Aufteilung eines Bluetooth-Joy-Con-Paars mit Ausrichtungs-Mapping für einzelne quer gehaltene Joy-Cons sowie Steam Controller (2026).
-- **261 Spieleprofile, davon 22 Switch-2-Spiele**: Wähle im Mac- oder Windows-Launcher direkt einen Switch-2-Spielordner oder eine `.nup`-Datei aus, ganz ohne `prod.keys`.
+- **Multi-Engine-Arbeitsbereich und Dark-Glass-Oberfläche**: Wechsle mit einem Klick zwischen **Allgemeinen Engines** (`nxnative`, `nxkit (Beta)` mit Ed25519-Selbstaktualisierung und `NXKIT_OVERLAY`) und **Spielspezifischen Engines** (`MacNativeGames` für alle 12 Titel, `Kid with Sword` und `No Lag Kart`) mit Koexistenz pro Spiel, getrennten Spielständen und einheitlicher Dark-Glass-Oberfläche.
+- **Zero-JIT-iOS-Cheats, In-Game-Speicherscanner und virtuelle Amiibo-Bibliothek**: Lade öffentliche Cheats online auf Mac, Windows und iOS mit ARM64-Sicherheitsprüfung, schnellem ~10-Sekunden-`--cheat-dir`-Baking und In-Game-Speicherscanner auf iOS (`u8` bis `f32`). Integrierte virtuelle Amiibo-Manager auf Mac und Windows erzeugen und synchronisieren 540-Byte-NTAG215-`.bin`-Karten für Ein-Tipp-Scans im Spiel.
+- **Mehrbenutzerkonten, Cloud-Spielstände und 3DS-Aktivitätslog**: Wechsle Spielerprofile (`DM_USER`) auf Mac und iOS mit nutzergetrennter `save_user<N>.dmsync`-Synchronisation, intelligentem JKSV-/Checkpoint-Import und -Export sowie Spielzeitkalendern auf Mac, iOS und iPadOS.
+- **Frame-Generation, LAN-Mehrspieler, HDR-Screenshots und schlanke Shared-Shell**: Neu dabei sind 30-auf-60-MetalFX-Frame-Generation (`DM_FRAMEGEN`), LDN-LAN-Netzwerk (`DM_NETWORK`), GPU-BC-zu-ASTC-Transkodierung, `portrait-full` (über die Dynamic Island hinaus) und `Stretch`, iOS-HDR-Screenshots in Fotos, Hot-Loading von `DmGame.framework` mit lokaler `.p12`-Signierung, anpassbare Shared-Shell-Bundle-IDs und **10 Sprachen**.
+- **Komprimierte Build-Seeds, Warteschlangen-Bearbeitung und 503 Spieleprofile (36 Switch 2)**: Zstd-komprimierte `build-seeds` sparen rund 90 % Speicherplatz bei Erhalt aller DLCs, ergänzt durch direkte Bearbeitung der Mac-Build-Warteschlange, Windows-`BuildQueue` mit bis zu 2 GiB emuliertem Oodle-Heap sowie **503 Spieleprofile**, davon **36 Switch-2-Spiele** (ohne `prod.keys`).
 
 Alle Versionen stehen im [Changelog](CHANGELOG.md).
 
@@ -65,7 +65,7 @@ Fork ergänzt den Launcher und eine kurze Liste von Patches und folgt nxnative j
 - Für ein iPhone oder iPad: iOS oder iPadOS 26 oder neuer und ein aktuelles Gerät. Ältere Geräte sind ungetestet.
 
 Die App bringt ihre eigenen Build-Werkzeuge und ihr eigenes Python mit, du brauchst also weder
-Homebrew noch eine Python-Installation. Weder `nxnative` noch `nxkit` benötigt .NET; nur die S2Arm-Engine
+Homebrew noch eine Python-Installation. Weder `nxnative` noch `nxkit` benötigt .NET, nur die S2Arm-Engine
 braucht es, und die App installiert ihr das .NET SDK mit einem Klick. Die Seite „Abhängigkeiten“ des
 Launchers prüft jede Voraussetzung und installiert, was sie kann, mit einem Klick.
 
@@ -101,7 +101,7 @@ gewählte Spiel oben steht. Auf der Seite liegend ist es ein Cover Flow. Ein iPa
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="Die iPhone-App im Hochformat: die Bibliothek mit einem Hero und zwei Spielcovern, die Einstellungen eines Spiels und ein Spiel, das seine Spieldaten braucht">
 
-<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="Die iPhone-App auf der Seite liegend: Cover Flow mit den Covern von Hades II, Hades und Balatro">
+<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="Die iPhone-App auf der Seite liegend: Cover Flow mit gebauten Spielen">
 
 - **Spiele vom Mac hinzufügen und Frameworks direkt laden.** Baue ein Spiel mit dem Ziel **iPhone / iPad**, und der Launcher kopiert es in die App. Alternativ kannst du `DmGame.framework` direkt in `Documents/Frameworks` ablegen und bei Bedarf ein `.p12`-Zertifikat in der App importieren, um Frameworks automatisch lokal auf dem Gerät zu signieren, ganz ohne Neuinstallation der Shell-IPA. Erneutes Signieren und Installieren behält deine Spieldaten und Spielstände bei.
 - **Spielen.** Wähle ein Spiel und tippe auf **Spielen**. Fehlen einem Spiel seine Daten oder braucht es eine
@@ -165,7 +165,7 @@ gehört zu [seedds/nxnative](https://github.com/seedds/nxnative/issues). Hänge 
 
 ## Spiele
 
-261 Spiele haben ein Profil. Einige gelten upstream auf einem iPhone als spielbar, und die meisten haben
+503 Spiele haben ein Profil. Einige gelten upstream auf einem iPhone als spielbar, und die meisten haben
 ein Profil, das noch nicht auf einem Handy ausprobiert wurde. Einige davon:
 
 | Spiel | Wo es läuft | Status |
@@ -177,23 +177,18 @@ ein Profil, das noch nicht auf einem Handy ausprobiert wurde. Einige davon:
 | The Legend of Zelda: Breath of the Wild | iPhone | Upstream als spielbar gemeldet, 60 fps mit 1.9.0 |
 | Mario Kart 8 Deluxe | iPhone | Upstream als spielbar gemeldet |
 
-**[GAMES.md](GAMES.md)** enthält die Screenshot-Galerie mit der Installationsgröße jedes Spiels und die
+**[GAMES.md](GAMES.md)** enthält den Profil-Index mit der Installationsgröße jedes Spiels und die
 vollständige Tabelle mit der Update-Version, die jedes Spiel braucht: Die angezeigte Version der Update-NSP
-muss zu der des Profils passen, sonst sagt dir das der Build.
+muss zu der des Profils passen, sonst sagt dir das der Build. Durchsuchbarer Index: [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
-**Switch-2-Spiele** sind neu in der Engine. 22 Titel haben bereits ein Profil: Donkey Kong Bananza,
-Splatoon Raiders, Fire Emblem Fortune's Weave, Pokémon Pokopia, Hyrule Warriors: Age of Imprisonment,
-Mario Kart World, Mario Tennis Fever, Star Fox, Yoshi and the Mysterious Book,
-The Legend of Zelda: Ocarina of Time, Kirby Air Riders,
-Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park, Orbitals, Fast Fusion,
-Resident Evil 4, Nintendo Switch 2 Welcome Tour, Nintendo Switch Sports Resort,
-Sonic Frontiers Definitive Edition, PRAGMATA, Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition,
-Xenoblade Chronicles 2 – Nintendo Switch 2 Edition und Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition. Wähle auf der Build-Seite den Spielordner
+**Switch-2-Spiele** werden in der Engine unterstützt. 36 Titel haben bereits ein Profil, darunter Donkey Kong Bananza,
+Cyberpunk 2077, ELDEN RING Tarnished Edition, Devil May Cry 5, Hollow Knight: Silksong – Nintendo Switch 2 Edition,
+Hogwarts Legacy (Switch 2), Fire Emblem Fortune's Weave, Mario Kart World, The Legend of Zelda: Ocarina of Time,
+Pokémon Pokopia, Hyrule Warriors: Age of Imprisonment und weitere. Wähle auf der Build-Seite den Spielordner
 (`base/`, `updates/`, `dlc/`) oder die `.nup`-Datei aus, ganz ohne `prod.keys`. Die Bibliothek markiert sie
-als **Switch 2**. Donkey Kong Bananza wurde über den Launcher auf Mac, iPhone und iPad verifiziert (ohne
-Probleme auf Mac und iPhone, nahezu ohne auf dem iPad), The Legend of Zelda: Ocarina of Time (Switch-2-Version)
+als **Switch 2**. Donkey Kong Bananza wurde über den Launcher auf Mac, iPhone und iPad verifiziert, The Legend of Zelda: Ocarina of Time (Switch-2-Version)
 wurde auf dem Mac komplett durchgespielt und verifiziert, und Fire Emblem Fortune's Weave wurde auf dem iPhone
-mit 60 fps verifiziert. Details stehen in [GAMES.md](GAMES.md#switch-2-games).
+mit 60 fps verifiziert. Die vollständige Liste steht in [GAMES.md](GAMES.md#switch-2-games) und [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
 ## Einschränkungen
 

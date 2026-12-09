@@ -26,11 +26,11 @@
 
 #### 🆕 Senaste nyheterna
 
-- **Arbetsyta med flera byggmotorer och Dark Glass-gränssnitt**: Växla med ett klick mellan `nxnative`, `nxkit (Beta)` (med Ed25519-signerad självuppdatering och inbäddad överlagring i konsolläge) samt `MacNativeGames` för fem underhållna förstapartstitlar, förenade i ett enhetligt Dark Liquid Glass-gränssnitt med omarbetat tvåspaltigt konsolläge för handkontroll.
-- **Lägg till iOS-spel utan ominstallation och slank delad skal-app**: Alla spel delar en skal-app på bara några tiotals MB (`DMMSLTR1`-shadrar flyttade till `.img`, med automatisk `.nxpart`-sammanslagning i förgrunden). Lägg till spel via snabböverföring eller genom att placera `DmGame.framework` direkt i `Documents/Frameworks` (med import av `.p12`-sidladdningscertifikat på enheten för automatisk lokal signering) utan att installera om skal-IPA:n. Stöd för **10 språk**.
-- **Beständiga byggfrön och snabb batchuppdatering**: Med sparade `build-seeds` uppdateras de flesta uppgraderingar i batch på några minuter utan att originalets spelfiler eller `_build`-mappen behöver sparas, med versionsbricka för uppdateringar (t.ex. `1.5`) och återställning av saknade `.img`-filer. Windows-launchern (`NX2Apple-windows-x64.zip`) lägger till batchbyggkö (`BuildQueue`), dynamisk simuleringsheap upp till 2 GiB och självuppdatering.
-- **Genvägar med bild-i-bild-guide, bakgrundsmixning av ljud och handkontroller**: Inbyggd 6-stegsguide för hemskärmsgenvägar (med flytande bild-i-bild-fönster) och autostart när en handkontroll ansluts, uppspelning samtidigt som annat ljud (`DM_AUDIO_MIX`), beskärning av omslag i `16:9`, anpassade pekkontrollayouter, uppdelning av ett Bluetooth-anslutet Joy-Con-par med riktningsmappning för enskilda sidledes Joy-Cons samt Steam Controller (2026).
-- **261 spelprofiler, varav 22 Switch 2-spel**: Välj en Switch 2-spelmapp eller en `.nup`-fil direkt i Mac- eller Windows-launchern, helt utan `prod.keys`.
+- **Arbetsyta med flera byggmotorer och Dark Glass-gränssnitt**: Växla med ett klick mellan **Allmänna motorer** (`nxnative`, `nxkit (Beta)` med Ed25519-signerad självuppdatering och `NXKIT_OVERLAY`) samt **Spelanpassade motorer** (`MacNativeGames` för alla 12 titlar, `Kid with Sword` och `No Lag Kart`) med samexistens per spel, isolerade sparfiler och ett enhetligt Dark Glass-gränssnitt.
+- **Zero-JIT iOS-fusk, minnesskanner i spelet och virtuellt Amiibo-bibliotek**: Hämta publika fusk online på Mac, Windows och iOS med ARM64-säkerhetskontroll, snabb ~10-sekunders `--cheat-dir`-bakning och en minnesskanner i iOS-spelet (`u8` till `f32`). Inbyggda virtuella Amiibo-hanterare på Mac och Windows skapar och synkar 540-byte NTAG215 `.bin`-kort för skanning med ett tryck i spelet.
+- **Flera användarkonton, molnsparfiler och 3DS-liknande aktivitetslogg**: Växla mellan spelare (`DM_USER`) på Mac och iOS med molnsynkning per användare (`save_user<N>.dmsync`), smart import/export för JKSV och Checkpoint samt speltidskalender på Mac, iOS och iPadOS.
+- **Bildgenerering, LAN-spel, HDR-skärmdumpar och slank delad skal-app**: Lägger till 30-till-60 MetalFX-bildgenerering (`DM_FRAMEGEN`), LDN-nätverk (`DM_NETWORK`), GPU BC-till-ASTC-omkodning, `portrait-full` (förbi Dynamic Island) och `Stretch`, HDR-skärmdumpar till Bilder, snabböverföring av `DmGame.framework` med lokal `.p12`-signering, anpassat Bundle ID vid export och **10 gränssnittsspråk**.
+- **Komprimerade byggfrön, köredigering och 503 spelprofiler (36 Switch 2)**: Zstd-komprimerade `build-seeds` sparar cirka 90 % lagring samtidigt som DLC bevaras, med redigering av byggkön på Mac, `BuildQueue` och upp till 2 GiB emulerad Oodle-heap på Windows samt **503 spelprofiler**, varav **36 Switch 2-spel** (utan `prod.keys`).
 
 Alla versioner finns i [ändringsloggen](CHANGELOG.md).
 
@@ -63,7 +63,7 @@ launchern och en kort lista med patchar och följer nxnative varje dag.
 - För en iPhone eller iPad: iOS eller iPadOS 26 eller senare och en ny enhet. Äldre enheter är otestade.
 
 Appen har egna byggverktyg och en egen Python, så du behöver varken Homebrew eller någon Python-installation.
-Varken `nxnative` eller `nxkit` kräver .NET; bara S2Arm-motorn gör det, och appen installerar .NET SDK åt den med ett klick. Launcherns sida för beroenden
+Varken `nxnative` eller `nxkit` kräver .NET, bara S2Arm-motorn gör det, och appen installerar .NET SDK åt den med ett klick. Launcherns sida för beroenden
 kontrollerar varje krav och installerar det den kan med ett klick.
 
 ## Installation
@@ -98,7 +98,7 @@ sidan är det en Cover Flow. En iPad visar ett rutnät.
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="iPhone-appen i stående läge: biblioteket med en hero och två spelomslag, ett spels inställningar och ett spel som behöver sin speldata">
 
-<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="iPhone-appen på sidan: Cover Flow med omslagen till Hades II, Hades och Balatro">
+<img src="frontend/screenshots/ios-cover-flow-en.webp" width="100%" alt="iPhone-appen på sidan: Cover Flow med byggda spel">
 
 - **Lägg till spel från Mac-datorn eller ladda ramverk direkt.** Bygg ett spel med målet **iPhone/iPad** så kopierar launchern in det i appen. Alternativt kan du lägga `DmGame.framework` direkt i `Documents/Frameworks` och importera ett `.p12`-certifikat i appen för automatisk lokal signering på enheten, helt utan att installera om skal-IPA:n. Att signera om och installera om appen behåller din speldata och dina sparfiler.
 - **Spela.** Välj ett spel och tryck på **Spela**. Saknar ett spel sin data, eller behöver det en nyare app,
@@ -159,7 +159,7 @@ Bifoga aldrig nycklar, spelfiler eller något som extraherats ur ett spel.
 
 ## Spel
 
-261 spel har en profil. Flera rapporteras som spelbara på en iPhone uppströms, och de flesta har en
+503 spel har en profil. Flera rapporteras som spelbara på en iPhone uppströms, och de flesta har en
 profil som ännu inte har prövats på en telefon. Några av dem:
 
 | Spel | Var det körs | Status |
@@ -171,22 +171,18 @@ profil som ännu inte har prövats på en telefon. Några av dem:
 | The Legend of Zelda: Breath of the Wild | iPhone | Rapporterat som spelbart uppströms, 60 fps med 1.9.0 |
 | Mario Kart 8 Deluxe | iPhone | Rapporterat som spelbart uppströms |
 
-**[GAMES.md](GAMES.md)** har skärmbildsgalleriet med varje spels installationsstorlek och den fullständiga
+**[GAMES.md](GAMES.md)** har profilindexet med varje spels installationsstorlek och den fullständiga
 tabellen med den uppdateringsversion som varje spel behöver: Uppdaterings-NSP:ns visade version måste
-stämma med profilens, annars säger bygget ifrån.
+stämma med profilens, annars säger bygget ifrån. Sökbart index: [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
-**Switch 2-spel** är nya i motorn. 22 titlar har redan en profil: Donkey Kong Bananza,
-Splatoon Raiders, Fire Emblem Fortune's Weave, Pokémon Pokopia, Hyrule Warriors: Age of Imprisonment,
-Mario Kart World, Mario Tennis Fever, Star Fox, Yoshi and the Mysterious Book,
-The Legend of Zelda: Ocarina of Time, Kirby Air Riders,
-Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park, Orbitals, Fast Fusion,
-Resident Evil 4, Nintendo Switch 2 Welcome Tour, Nintendo Switch Sports Resort,
-Sonic Frontiers Definitive Edition, PRAGMATA, Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition,
-Xenoblade Chronicles 2 – Nintendo Switch 2 Edition och Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition. Välj spelets mapp (`base/`, `updates/`, `dlc/`) eller dess
+**Switch 2-spel** stöds i motorn. 36 titlar har en profil, bland annat Donkey Kong Bananza,
+Cyberpunk 2077, ELDEN RING Tarnished Edition, Devil May Cry 5, Hollow Knight: Silksong – Nintendo Switch 2 Edition,
+Hogwarts Legacy (Switch 2), Fire Emblem Fortune's Weave, Mario Kart World, The Legend of Zelda: Ocarina of Time,
+Pokémon Pokopia, Hyrule Warriors: Age of Imprisonment med flera. Välj spelets mapp (`base/`, `updates/`, `dlc/`) eller dess
 `.nup`-fil på byggsidan, helt utan `prod.keys`. Biblioteket märker dem **Switch 2**. Donkey Kong Bananza
-har verifierats via launchern på Mac, iPhone och iPad (inga problem på Mac och iPhone och nästan inga på iPad),
+har verifierats via launchern på Mac, iPhone och iPad,
 The Legend of Zelda: Ocarina of Time (Switch 2-versionen) har spelats igenom och verifierats på Mac, och
-Fire Emblem Fortune's Weave har verifierats i 60 fps på iPhone. Detaljerna finns i [GAMES.md](GAMES.md#switch-2-games).
+Fire Emblem Fortune's Weave har verifierats i 60 fps på iPhone. Hela listan finns i [GAMES.md](GAMES.md#switch-2-games) och [lnpandy.github.io/NX2Apple](https://lnpandy.github.io/NX2Apple/).
 
 ## Begränsningar
 
