@@ -9,6 +9,10 @@ enum DataFolderFinding: Equatable, Sendable {
     case icloudPlaceholder
     /// Unjoined `.nxpart` split files were found outside `Documents/games/<titleID>`.
     case unjoinedSplitParts
+    /// A `romfs.img` was found, but its header, length or shader trailer is incomplete or damaged.
+    case incompleteOrCorruptImage
+    /// A valid `romfs.img` sits in this game's own `<titleID>` folder, but its identity does not match this build.
+    case versionMismatch
     /// Game data belonging to another game (`otherTitleOrID` when known, nil when unknown) was found.
     case wrongGame(otherTitleOrID: String?)
     /// Nothing recognizable was found in the folder.
@@ -22,6 +26,8 @@ enum DataFolderDiagnostics {
     private struct ScopedSignals {
         var sawICloudPlaceholder = false
         var sawSplitParts = false
+        var sawIncompleteOrCorrupt = false
+        var sawVersionMismatch = false
         var wrongGames: [String?] = []
     }
 
@@ -126,17 +132,20 @@ enum DataFolderDiagnostics {
                             if !relativePrefix.isEmpty, !isDirectOwnTitleFolder, nestedMatch == nil {
                                 nestedMatch = relativePrefix
                             }
+                        } else if imageIdentity == nil {
+                            if lower == "romfs.img" || dir.lastPathComponent.lowercased() != "aoc" {
+                                record({ $0.sawIncompleteOrCorrupt = true }, inOwnSubtree: inOwnSubtree)
+                            }
                         } else if let imageIdentity, dir.lastPathComponent.lowercased() != "aoc" {
                             let parentName = dir.lastPathComponent.uppercased()
-                            let hint: String?
                             if let knownTitle = knownIdentities[imageIdentity], !knownTitle.isEmpty {
-                                hint = knownTitle
-                            } else if isTitleID(parentName), parentName != targetID {
-                                hint = knownTitles[parentName] ?? parentName
+                                record({ $0.wrongGames.append(knownTitle) }, inOwnSubtree: inOwnSubtree)
+                            } else if parentName == targetID {
+                                record({ $0.sawVersionMismatch = true }, inOwnSubtree: inOwnSubtree)
                             } else {
-                                hint = nil
+                                let hint = (isTitleID(parentName) && parentName != targetID) ? (knownTitles[parentName] ?? parentName) : nil
+                                record({ $0.wrongGames.append(hint) }, inOwnSubtree: inOwnSubtree)
                             }
-                            record({ $0.wrongGames.append(hint) }, inOwnSubtree: inOwnSubtree)
                         }
                     }
                 }
@@ -160,6 +169,12 @@ enum DataFolderDiagnostics {
         }
         if chosen.sawSplitParts {
             return .unjoinedSplitParts
+        }
+        if chosen.sawIncompleteOrCorrupt {
+            return .incompleteOrCorruptImage
+        }
+        if chosen.sawVersionMismatch {
+            return .versionMismatch
         }
         if !chosen.wrongGames.isEmpty {
             return .wrongGame(otherTitleOrID: uniqueWrongGameLabel(chosen.wrongGames))
@@ -210,6 +225,10 @@ enum DataFolderDiagnostics {
             return hostText("Game data for \(gameTitle) in “\(shownFolder)” has not been downloaded from iCloud Drive yet. Download it in Files first, then try again.")
         case .unjoinedSplitParts:
             return hostText("“\(shownFolder)” holds unjoined .nxpart split files. External folders cannot read split parts directly. Copy them to games/\(gameID) in this app's folder in Files to join automatically, or use a whole romfs.img.")
+        case .incompleteOrCorruptImage:
+            return hostText("The romfs.img for \(gameTitle) in “\(shownFolder)” is incomplete or damaged. Copy or rebuild the game data again.")
+        case .versionMismatch:
+            return hostText("The romfs.img for \(gameTitle) in “\(shownFolder)” does not match this build's version. Copy the matching game data or refresh the game.")
         case .wrongGame(let other):
             if let other, !other.isEmpty {
                 return hostText("That folder holds game data for \(other), not \(gameTitle).")

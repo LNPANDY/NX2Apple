@@ -255,6 +255,41 @@ private final class JoinGate: @unchecked Sendable {
         #expect(modelB.notice?.contains("not Orbit Fixture") == true)
     }
 
+    @Test func detectsIncompleteOrCorruptRomfsImageInsteadOfWrongGame() async throws {
+        let box = try Sandbox()
+        try installRealIdentityManifest(in: box)
+
+        let damagedDir = box.root.appendingPathComponent("Drive/\(Fixtures.orbit)", isDirectory: true)
+        try box.write("DMROMFS1truncated", to: damagedDir.appendingPathComponent("romfs.img"))
+
+        let model = ShellHostModel(config: box.config(), picker: FakePicker(url: damagedDir))
+        await model.pickGameDataNow(Fixtures.orbit)
+
+        let orbit = try #require(model.details.first { $0.id == Fixtures.orbit })
+        #expect(orbit.game.state == .needsGameData)
+        #expect(model.notice?.contains("incomplete or damaged") == true)
+        #expect(model.notice?.contains("another game") != true)
+        #expect(orbit.dataNote == model.notice)
+    }
+
+    @Test func detectsVersionMismatchWhenRomfsSitsInOwnTitleIDFolder() async throws {
+        let box = try Sandbox()
+        try installRealIdentityManifest(in: box)
+
+        let ownDir = box.root.appendingPathComponent("Drive/\(Fixtures.orbit)", isDirectory: true)
+        try FileManager.default.createDirectory(at: ownDir, withIntermediateDirectories: true)
+        try ShellDataFolderTests.dmromfs(ShellDataFolderTests.indexB).write(to: ownDir.appendingPathComponent("romfs.img"))
+
+        let model = ShellHostModel(config: box.config(), picker: FakePicker(url: ownDir))
+        await model.pickGameDataNow(Fixtures.orbit)
+
+        let orbit = try #require(model.details.first { $0.id == Fixtures.orbit })
+        #expect(orbit.game.state == .needsGameData)
+        #expect(model.notice?.contains("does not match this build's version") == true)
+        #expect(model.notice?.contains("another game") != true)
+        #expect(orbit.dataNote == model.notice)
+    }
+
     @Test func scansAllAllowedDepthsAndPrioritizesDeeperTargetMatchOverShallowWrongGame() async throws {
         let box = try Sandbox()
         try installRealIdentityManifest(in: box)

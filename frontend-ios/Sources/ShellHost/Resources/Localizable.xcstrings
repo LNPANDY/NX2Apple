@@ -10945,6 +10945,134 @@
         }
       }
     },
+    "The romfs.img for %@ in “%@” does not match this build's version. Copy the matching game data or refresh the game.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei romfs.img für %@ in „%@“ passt nicht zur Version dieses Builds. Kopiere die passenden Spieldaten oder aktualisiere das Spiel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The romfs.img for %@ in “%@” does not match this build's version. Copy the matching game data or refresh the game."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo romfs.img de %@ en «%@» no coincide con la versión de esta compilación. Copia los datos correspondientes o actualiza el juego."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier romfs.img de %@ dans « %@ » ne correspond pas à la version de cette compilation. Copiez les données correspondantes ou actualisez le jeu."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il file romfs.img per %@ in «%@» non corrisponde alla versione di questa build. Copia i dati corrispondenti o aggiorna il gioco."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のゲームデータ（%@ 内）の romfs.img がこのビルドのバージョンと一致しません。対応するゲームデータをコピーするか、ゲームを更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 게임 데이터(‘%@’ 폴더)의 romfs.img가 이 빌드 버전과 일치하지 않습니다. 일치하는 게임 데이터를 복사하거나 게임을 새로 고치세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo romfs.img de %@ em “%@” não corresponde à versão desta compilação. Copie os dados correspondentes ou atualize o jogo."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filen romfs.img för %@ i ”%@” matchar inte versionen av det här bygget. Kopiera matchande speldata eller uppdatera spelet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 在“%@”中的 romfs.img 与当前构建版本不匹配。请拷贝匹配版本的游戏数据或刷新游戏。"
+          }
+        }
+      }
+    },
+    "The romfs.img for %@ in “%@” is incomplete or damaged. Copy or rebuild the game data again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei romfs.img für %@ in „%@“ ist unvollständig oder beschädigt. Kopiere oder erstelle die Spieldaten erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The romfs.img for %@ in “%@” is incomplete or damaged. Copy or rebuild the game data again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo romfs.img de %@ en «%@» está incompleto o dañado. Vuelve a copiar o compilar los datos del juego."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier romfs.img de %@ dans « %@ » est incomplet ou endommagé. Copiez ou reconstruisez les données du jeu."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il file romfs.img per %@ in «%@» è incompleto o danneggiato. Copia o ricompila nuovamente i dati di gioco."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のゲームデータ（%@ 内）の romfs.img が不完全または破損しています。ゲームデータを再度コピーまたはビルドしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 게임 데이터(‘%@’ 폴더)의 romfs.img가 불완전하거나 손상되었습니다. 게임 데이터를 다시 복사하거나 빌드하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo romfs.img de %@ em “%@” está incompleto ou danificado. Copie ou recompile os dados do jogo novamente."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filen romfs.img för %@ i ”%@” är ofullständig eller skadad. Kopiera eller bygg om speldata igen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 在“%@”中的 romfs.img 不完整或已损坏。请重新拷贝或重新构建游戏数据。"
+          }
+        }
+      }
+    },
     "The save backup could not be restored.": {
       "localizations": {
         "de": {
