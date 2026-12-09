@@ -119,12 +119,16 @@ class IosScreenshotToastContract(unittest.TestCase):
 
         swift_src = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'GameMenuText.swift').read_text(encoding='utf-8')
         menu_m = re.search(r'static let keys = \[(.*?)\]', swift_src, re.S)
+        touch_m = re.search(r'static let touchMenuKeys = \[(.*?)\]', swift_src, re.S)
         shot_m = re.search(r'static let screenshotKeys = \[(.*?)\]', swift_src, re.S)
         self.assertIsNotNone(menu_m, 'GameMenuText.keys missing')
+        self.assertIsNotNone(touch_m, 'GameMenuText.touchMenuKeys missing')
         self.assertIsNotNone(shot_m, 'GameMenuText.screenshotKeys missing')
         swift_menu_keys = tuple(re.findall(r'"([^"]+)"', menu_m.group(1)))
+        swift_touch_keys = tuple(re.findall(r'"([^"]+)"', touch_m.group(1)))
         swift_shot_keys = tuple(re.findall(r'"([^"]+)"', shot_m.group(1)))
         self.assertEqual(qt_l10n.IOS_GAME_MENU_TEXT_KEYS, swift_menu_keys)
+        self.assertEqual(qt_l10n.IOS_TOUCH_MENU_TEXT_KEYS, swift_touch_keys)
         self.assertEqual(qt_l10n.IOS_SCREENSHOT_TEXT_KEYS, swift_shot_keys)
 
     def test_qt_screenshot_env_text_covers_all_languages(self):
@@ -138,13 +142,18 @@ class IosScreenshotToastContract(unittest.TestCase):
         for lang_info in qt_l10n.LANGUAGES:
             env_text = qt_l10n.ios_env_file_text(Lang(lang_info.code), bc_on_cpu=False)
             lines = env_text.splitlines()
-            self.assertEqual(len(lines), 2, f'unexpected line count for {lang_info.code}')
+            self.assertEqual(len(lines), 3, f'unexpected line count for {lang_info.code}')
             self.assertTrue(lines[0].startswith('DM_GAME_MENU_TEXT='))
-            self.assertTrue(lines[1].startswith('DM_SCREENSHOT_TEXT='))
-            shot_parts = lines[1].removeprefix('DM_SCREENSHOT_TEXT=').split('\\n')
+            self.assertTrue(lines[1].startswith('DM_TOUCH_MENU_TEXT='))
+            self.assertTrue(lines[2].startswith('DM_SCREENSHOT_TEXT='))
+            menu_parts = lines[0].removeprefix('DM_GAME_MENU_TEXT=').split('\\n')
+            touch_parts = lines[1].removeprefix('DM_TOUCH_MENU_TEXT=').split('\\n')
+            shot_parts = lines[2].removeprefix('DM_SCREENSHOT_TEXT=').split('\\n')
+            self.assertEqual(len(menu_parts), 7, f'DM_GAME_MENU_TEXT must have 7 entries for {lang_info.code}')
+            self.assertEqual(len(touch_parts), 8, f'DM_TOUCH_MENU_TEXT must have 8 entries for {lang_info.code}')
             self.assertEqual(len(shot_parts), 4, f'DM_SCREENSHOT_TEXT must have 4 entries for {lang_info.code}')
-            for part in shot_parts:
-                self.assertTrue(part.strip(), f'empty screenshot toast in {lang_info.code}')
+            for part in menu_parts + touch_parts + shot_parts:
+                self.assertTrue(part.strip(), f'empty menu/toast text in {lang_info.code}')
                 self.assertNotIn(';', part)
                 self.assertNotIn('\uff1b', part)
 

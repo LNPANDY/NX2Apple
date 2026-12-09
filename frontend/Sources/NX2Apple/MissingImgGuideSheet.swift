@@ -317,12 +317,8 @@ struct MissingImgGuideSheet: View {
         for game: LibraryGame,
         expectedIdentity: String?
     ) -> String? {
-        guard let macApp = game.nxnativeMacBuildForRefresh?.appPath, !macApp.isEmpty else { return nil }
-        let candidate = (macApp as NSString).appendingPathComponent("Contents/Resources/romfs.img")
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir), !isDir.boolValue else {
-            return nil
-        }
+        guard let macApp = game.nxnativeMacBuildForRefresh?.appPath, !macApp.isEmpty,
+              let candidate = MacGameBundle.romfsImagePath(inApp: macApp) else { return nil }
         if let expectedIdentity, !expectedIdentity.isEmpty {
             return RomfsImageIdentity.matches(imagePath: candidate, expectedIdentityLine: expectedIdentity)
                 ? candidate

@@ -23,7 +23,7 @@ Issue: none
  10 files changed, 815 insertions(+), 50 deletions(-)
 
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
-index 0969647a..cb507293 100644
+index 0969647af..cb5072932 100644
 --- a/dm/host/controllers_mac.h
 +++ b/dm/host/controllers_mac.h
 @@ -15,6 +15,11 @@ void front_controllers_miniaturized(int active);
@@ -39,7 +39,7 @@ index 0969647a..cb507293 100644
  
  // Called on the main thread when mapped input reaches the game.
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index 924ec045..dad22e05 100644
+index 0d24a9225..0dc31a2aa 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -19,6 +19,7 @@
@@ -50,7 +50,7 @@ index 924ec045..dad22e05 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -371,6 +372,42 @@ static void controller_reset_motion(DMController *d) {
+@@ -378,6 +379,42 @@ static void controller_reset_motion(DMController *d) {
      }
      return holder;
  }
@@ -93,7 +93,7 @@ index 924ec045..dad22e05 100644
  static void controller_update_focus(void) {
      int was_focused=g_focus, listening=controller_listening();
      g_focus=listening && !g_quit_prompt && !g_applet;
-@@ -458,6 +495,7 @@ static void controller_connect(DMController *d) {
+@@ -465,6 +502,7 @@ static void controller_connect(DMController *d) {
      fprintf(stderr, "controller '%s': player %d\n", d.name.UTF8String, g_merge ? 1 : d->slot + 1);
      controller_panel_refresh();
      front_cp_poll();   // a controller joined while the controller applet's prompt is up
@@ -101,7 +101,7 @@ index 924ec045..dad22e05 100644
  }
  static void controller_disconnect(DMController *d) {
      if (d->slot < 0) { pad_slot_free(&g_slots, (__bridge const void *)d); return; }
-@@ -476,6 +514,7 @@ static void controller_disconnect(DMController *d) {
+@@ -483,6 +521,7 @@ static void controller_disconnect(DMController *d) {
      controller_panel_refresh();
      front_cp_poll();   // one controller fewer to wait for, or one player fewer, while the controller applet's prompt is up
      if(controller_listening()) front_home_poll();
@@ -109,7 +109,7 @@ index 924ec045..dad22e05 100644
  }
  // Generic HID uses the same registry, slot table and shared button map as GC
  // and Triton. Its decoder keeps physical state through focus changes.
-@@ -531,6 +570,7 @@ static void hidpad_detach(hid_pad *hid) {
+@@ -538,6 +577,7 @@ static void hidpad_detach(hid_pad *hid) {
      DMController *d=controller_for_hid(hid); if(!d) return;
      controller_disconnect(d); d->generic=NULL; [g_devices removeObject:d];
      controller_panel_refresh();
@@ -117,7 +117,7 @@ index 924ec045..dad22e05 100644
  }
  // Xbox One pads over USB that macOS has no driver for (pad_gip_mac.h): a player from its connection, as a GameController controller (a GIP device is a pad, unlike a
  // raw HID device's GamePad collection), or at its first button press with DM_PAD_PRESS_TO_JOIN. Its Xbox button is Home (front_controllers_quit_buttons)
-@@ -550,14 +590,16 @@ static void gippad_attach(gip_pad *gip) {
+@@ -557,14 +597,16 @@ static void gippad_attach(gip_pad *gip) {
      DMController *d=[DMController new]; d->gip=gip;
      d.name=@(gip->name); d.model=[@"USB / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -135,7 +135,7 @@ index 924ec045..dad22e05 100644
  }
  static int32_t controller_axis(float v) { return (int32_t)(fmaxf(-1, fminf(1, v)) * DM_STICK_MAX); }
  // Switch 2 controllers over Bluetooth LE (pad_switch2_apple.h): the shared registry owns the slot, the mapping and the focus gate, as for the HID and split Joy-Con pads.
-@@ -588,16 +630,18 @@ static void s2pad_read(s2_pad *pad) {
+@@ -597,16 +639,18 @@ static void s2pad_read(s2_pad *pad) {
      DMController *d=[DMController new]; d->s2=pad;
      d.name=@(pad->name); d.model=[@"Nintendo / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -156,7 +156,7 @@ index 924ec045..dad22e05 100644
  }
  // Original Joy-Cons (pad_jc1_mac.h): the shared registry owns the slot, the mapping and the focus gate. A pad is one Joy-Con or a left and a right one, and a player from its first
  // button press (as a raw HID pad, with or without DM_PAD_PRESS_TO_JOIN). The transport sends the npad states and the motion to the game itself (dm_joy_set, dm_motion_set_joy,
-@@ -627,10 +671,12 @@ static void jc1pad_attach(jc1_pad *pad) {
+@@ -636,10 +680,12 @@ static void jc1pad_attach(jc1_pad *pad) {
      controller_load_map(d); [g_devices addObject:d];
      if(!g_merge) { fprintf(stderr,"controller '%s' (HID) connected: press a button to play\n",pad->name); front_cp_poll(); }
      jc1pad_read(pad);
@@ -169,7 +169,7 @@ index 924ec045..dad22e05 100644
  }
  static void jc1_models_changed(void) { controllers_changed(nil); }
  // GameController's controllers of Joy-Cons read from HID stay unread here, with Home and Capture away from macOS
-@@ -743,6 +789,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
+@@ -752,6 +798,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
      }
      controller_pro_changed();
      controller_panel_refresh();
@@ -177,7 +177,7 @@ index 924ec045..dad22e05 100644
  }
  static void controllers_changed(GCController *gone) {
      // Native notifications can precede the manager's asynchronous HID callback.
-@@ -899,6 +946,7 @@ static void steam_close(DMSteamHID *hid) {
+@@ -908,6 +955,7 @@ static void steam_close(DMSteamHID *hid) {
          IOHIDDeviceRegisterInputReportCallback(hid->device,d->report,sizeof d->report,NULL,NULL);
          IOHIDDeviceUnscheduleFromRunLoop(hid->device,CFRunLoopGetMain(),kCFRunLoopCommonModes);
          controller_disconnect(d); [g_devices removeObject:d]; hid.raw=nil;
@@ -186,7 +186,7 @@ index 924ec045..dad22e05 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index ddc3f82b..2b7d19c9 100644
+index fadbcfeb5..7f595a741 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -605,7 +605,7 @@ index ddc3f82b..2b7d19c9 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are GameController's buttonA and buttonB on any controller, as the Home prompt's (a raw HID pad's A and B,
-@@ -1751,14 +2052,18 @@ void front_run(void (*guest)(void)) {
+@@ -1787,14 +2088,18 @@ void front_run(void (*guest)(void)) {
          }
          // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
          // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
@@ -628,7 +628,7 @@ index ddc3f82b..2b7d19c9 100644
              int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box);
              if (next == hold) return;
              int old = hold;
-@@ -1855,7 +2160,7 @@ void front_run(void (*guest)(void)) {
+@@ -1910,7 +2215,7 @@ void front_run(void (*guest)(void)) {
          [[bar addItemWithTitle:@"Window" action:nil keyEquivalent:@""] setSubmenu:wm];
          [wm addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
          NSMenuItem *pause_item = [wm addItemWithTitle:@"Pause When Unfocused"
@@ -637,7 +637,7 @@ index ddc3f82b..2b7d19c9 100644
          pause_item.target = v;
          pause_item.state = v.pauseOnFocusLoss ? NSControlStateValueOn : NSControlStateValueOff;
          {   // HDR (DmHdrMenu above): ⌃⌘H is free (⌘H hides the app, ⌥⌘H the others, ⌃⌘F is full screen)
-@@ -1934,8 +2239,10 @@ void front_run(void (*guest)(void)) {
+@@ -1989,8 +2294,10 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
@@ -648,7 +648,7 @@ index ddc3f82b..2b7d19c9 100644
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -1963,16 +2270,17 @@ void front_run(void (*guest)(void)) {
+@@ -2018,16 +2325,17 @@ void front_run(void (*guest)(void)) {
          [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
              hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
@@ -669,7 +669,7 @@ index ddc3f82b..2b7d19c9 100644
          }];
          [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
-@@ -1983,11 +2291,13 @@ void front_run(void (*guest)(void)) {
+@@ -2038,11 +2346,13 @@ void front_run(void (*guest)(void)) {
          }];
          [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
@@ -684,7 +684,7 @@ index ddc3f82b..2b7d19c9 100644
              sync_hold(v.pauseOnFocusLoss, win.isKeyWindow, win.miniaturized);
          });
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index ddab1156..e7b8eba1 100644
+index ddab11562..e7b8eba1f 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -7,13 +7,22 @@
@@ -904,7 +904,7 @@ index ddab1156..e7b8eba1 100644
      const char *s = text;
      for (int k = 0; s && k < i; k++) { s = strchr(s, '\n'); if (s) s++; }
 diff --git a/dm/host/home_quit_mac.h b/dm/host/home_quit_mac.h
-index ffc3ab57..d0714066 100644
+index ffc3ab573..d0714066f 100644
 --- a/dm/host/home_quit_mac.h
 +++ b/dm/host/home_quit_mac.h
 @@ -97,6 +97,69 @@ static NSView *hq_prompt_view(NSRect bounds, NSString *title, NSString *note, NS
@@ -978,7 +978,7 @@ index ffc3ab57..d0714066 100644
  static NSView *hq_hold_view(NSRect bounds, NSString *label, CAShapeLayer **ring_out) {
      CGFloat k = hq_scale(bounds.size), d = 26 * k, line = 3.5 * k;
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index a07e6a26..3189192c 100644
+index a07e6a261..3189192c6 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -751,6 +751,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
@@ -1016,7 +1016,7 @@ index a07e6a26..3189192c 100644
  }
  static void test_generic_hid_routing(void) {
 diff --git a/dm/host/tests/t_home_quit.c b/dm/host/tests/t_home_quit.c
-index ff11b7d9..b904d9bb 100644
+index ff11b7d9a..b904d9bba 100644
 --- a/dm/host/tests/t_home_quit.c
 +++ b/dm/host/tests/t_home_quit.c
 @@ -1,5 +1,6 @@
@@ -1190,7 +1190,7 @@ index ff11b7d9..b904d9bb 100644
      CHECK(!strcmp(small, "Abc"), "a long line is cut to the buffer");
  
 diff --git a/dm/host/tests/t_home_quit_mac.m b/dm/host/tests/t_home_quit_mac.m
-index 0b716c4e..0aa2164d 100644
+index 0b716c4ea..0aa2164d9 100644
 --- a/dm/host/tests/t_home_quit_mac.m
 +++ b/dm/host/tests/t_home_quit_mac.m
 @@ -1,5 +1,6 @@
@@ -1256,12 +1256,12 @@ index 0b716c4e..0aa2164d 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 5c40cf61..94303c0e 100644
+index 646aeeb2d..0870016c3 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
-@@ -60,7 +60,9 @@ A built app carries the settings its game supports, as the iPhone app's settings
+@@ -62,7 +62,9 @@ A Mac app shows its own settings window before the game, drawn from its `launche
  
- A Mac app shows its own settings window before the game, drawn from its `launcher.json` and keeping its choices in the same store ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). It shows a variable the launch environment or an `env.txt` sets as fixed. A front end that draws the settings itself starts the app with `DM_LAUNCHER=0` in its environment (or `--no-launcher` on its command line) to skip the window. The saved choices still apply, so a front end that writes them gets the same game as the window would. With `DM_PREFLIGHT` set in its environment the app exits at once, before it reads anything, rolls its log or touches the saves: a front end opens a new build that way (through LaunchServices, `NSWorkspace.openApplication`), so macOS runs its first-start check of the bundle then, not when the player starts the game. The check scans every file of an ad hoc signed app and takes minutes with a RomFS of several GB, and macOS remembers it until the app changes.
+ The window's prewarm list update also runs without the window, for a front end that draws the settings itself: `Contents/MacOS/nxnative --update-prewarm` downloads the game's community prewarm list as the window's **Update prewarm list** button does (`PrewarmManifestUpdate`: the same check of the file, the same place beside the save, the same record of what it fetched) and starts no game. It prints one JSON line, `{"result": "updated" | "up_to_date" | "not_found" | "failed" | "unavailable", "pipelines": N, "message": "…"}`, and exits 0 when the list is settled (updated, up to date, or none online), 1 when the update failed and 2 when the app has no list to update (a Vulkan or OpenGL game, a game of several programs). Ask only an app whose `Info.plist` lists `update-prewarm` in its `DMLauncherCommands` array: an older app's launcher ignores the argument and starts the game. The community upload is a saved choice like the others: the Boolean `prewarm.upload` in the app's store (on when unset), read at each start; the upload runs with or without the window when the app's `Info.plist` has `DMPrewarmUploadURL`.
  
 -A Mac game quits when the player holds a controller's Home button for 2 seconds and confirms with A ([On the Mac](playing.md#on-the-mac)). Its prompt is in English; a front end that shows the player another language passes the texts in `DM_HOME_QUIT_TEXT`, one per line in this order: the hold indicator ("Keep holding to quit"), the title ("Quit <game>?"), the note ("Unsaved progress will be lost."), the quit button and the cancel button. An empty or missing line keeps the English text. The same goes for the prompt that waits when a game asks for more players than have joined (Mac and iOS): `DM_CTRL_PROMPT_TEXT`, one per line, the title ("{min} players wanted"), the hint ("Press a button on each controller to join."), the count ("Players: {joined} of {min}"), the done button and the cancel button; `{min}`, `{max}` and `{joined}` are replaced by the numbers. Whether macOS lets the game have the Home button is the player's Home button setting for apps, which a front end reads itself on macOS 27 (`GCControllerHomeButtonSettingsManager`, while a controller is connected) to tell the player when the system keeps Home.
 +A Mac game quits when the player holds a controller's Home button for 2 seconds and confirms with A ([On the Mac](playing.md#on-the-mac)). Its prompt is in English; a front end that shows the player another language passes the texts in `DM_HOME_QUIT_TEXT`, one per line in this order: the hold indicator ("Keep holding to quit"), the title ("Quit <game>?"), the note ("Unsaved progress will be lost."), the quit button and the cancel button, then the Home menu's texts: Resume, Back to console mode and its title (the game's name). An empty or missing line keeps the English text, so a front end that passes only the first five still works. The same goes for the prompt that waits when a game asks for more players than have joined (Mac and iOS): `DM_CTRL_PROMPT_TEXT`, one per line, the title ("{min} players wanted"), the hint ("Press a button on each controller to join."), the count ("Players: {joined} of {min}"), the done button and the cancel button; `{min}`, `{max}` and `{joined}` are replaced by the numbers. Whether macOS lets the game have the Home button is the player's Home button setting for apps, which a front end reads itself on macOS 27 (`GCControllerHomeButtonSettingsManager`, while a controller is connected) to tell the player when the system keeps Home.
@@ -1271,7 +1271,7 @@ index 5c40cf61..94303c0e 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index bddaad92..46b10d48 100644
+index b40459c09..09c766ec1 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -73,7 +73,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett

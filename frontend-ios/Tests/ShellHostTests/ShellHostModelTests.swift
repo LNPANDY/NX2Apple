@@ -102,8 +102,12 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         let text = try #require(launcher.launched.last?.environment["DM_GAME_MENU_TEXT"])
         #expect(text == ShellHostModel.gameMenuText)
         let lines = text.components(separatedBy: "\n")
-        #expect(lines.count == 6 && lines.allSatisfy { !$0.isEmpty && !$0.contains(";") })
-        #expect(lines[5].contains("%@"))
+        #expect(lines.count == 7 && lines.allSatisfy { !$0.isEmpty && !$0.contains(";") })
+        #expect(lines[6].contains("%@"))
+        let touchText = try #require(launcher.launched.last?.environment["DM_TOUCH_MENU_TEXT"])
+        #expect(touchText == ShellHostModel.touchMenuText)
+        let touchLines = touchText.components(separatedBy: "\n")
+        #expect(touchLines.count == 8 && touchLines.allSatisfy { !$0.isEmpty && !$0.contains(";") && !$0.contains("；") })
     }
 
     /// BUG-23: Quit returns the player to the shell library rather than force-closing the whole app.

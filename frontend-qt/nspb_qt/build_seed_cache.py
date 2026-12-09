@@ -1002,9 +1002,17 @@ def prefill_candidates(
                 seen.add(s)
         elif p.is_dir():
             if p.suffix == '.app':
-                res_img = p / 'Contents' / 'Resources' / 'romfs.img'
-                msl_dir = p / 'Contents' / 'Resources' / 'msl'
-                if msl_dir.is_dir() or (res_img.is_file() and _image_has_trailer(res_img)):
+                res_imgs = (
+                    p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img',
+                    p / 'Contents' / 'Resources' / 'romfs.img',
+                )
+                msl_dirs = (
+                    p / 'Contents' / 'PlugIns' / 'ShaderLibraries.bundle' / 'Contents' / 'Resources' / 'msl',
+                    p / 'Contents' / 'Resources' / 'msl',
+                )
+                has_msl_dir = any(d.is_dir() for d in msl_dirs)
+                has_trailer_img = any(img.is_file() and _image_has_trailer(img) for img in res_imgs)
+                if has_msl_dir or has_trailer_img:
                     candidates.append(p)
                     seen.add(s)
             else:

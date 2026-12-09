@@ -37,7 +37,7 @@ Issue: LNPANDY/NX2Apple#1043
  6 files changed, 16 insertions(+), 4 deletions(-)
 
 diff --git a/dm/games/010051701FB46000/README.md b/dm/games/010051701FB46000/README.md
-index 25b53046..4b0c8064 100644
+index 25b530466..4b0c80647 100644
 --- a/dm/games/010051701FB46000/README.md
 +++ b/dm/games/010051701FB46000/README.md
 @@ -19,7 +19,7 @@ Update 1.1.1 (v131072) over the base game, SDK 18.3.5. Unity 2022.3.54f1 IL2CPP
@@ -50,7 +50,7 @@ index 25b53046..4b0c8064 100644
  
  ## Memory
 diff --git a/dm/games/010051701FB46000/game.tsv b/dm/games/010051701FB46000/game.tsv
-index b77cf5e0..0921f96b 100644
+index b77cf5e0c..0921f96b3 100644
 --- a/dm/games/010051701FB46000/game.tsv
 +++ b/dm/games/010051701FB46000/game.tsv
 @@ -47,7 +47,7 @@ pad_layout	full
@@ -63,10 +63,10 @@ index b77cf5e0..0921f96b 100644
  
  # ---- Shader split (shader_split.py; Unity Shader and ComputeShader objects, read by unityfs.py) ----
 diff --git a/dm/games/README.md b/dm/games/README.md
-index 2121d7d2..d502814c 100644
+index 238a16b4d..fe1b8a9de 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
-@@ -541,7 +541,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+@@ -581,7 +581,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
  | `vk_capture_route` | `DM_KEYS` for a Vulkan shader capture when the game creates the SPIR-V modules in `vk_capture.tsv` after menu input. |
  | `mem_map_limit` | `on` / `off` (unset: `on` for Switch 2 `spec: Ounce`, `off` for Switch 1): `MapPhysicalMemory` fails with ResultLimitReached when it would take the process past the application pool (the pool less the used memory `GetInfo` reports), as on Horizon (`hle_svc.c`). Pokémon Legends: Z-A allocates and frees everything it can at startup and the SDK keeps the freed pages mapped until a map fails, then unmaps them and retries; without the limit they stay mapped and the game maps past the pool. Off by default on Switch 1: Ace Attorney Investigations Collection maps a little more than the 1 GB pool its profile reports |
  | `stdalloc_cap` | With virtual address memory, the address space `StandardAllocator::Initialize(nullptr, size)` gets when `size` is more than the alias region has room for (`hle_svc.c` "StandardAllocator's address space", a gate the rewriter places by symbol in every `sdk`). Default `0`: the room, the alias region less the regions already made (at least the 62 MB node area) and 256 MB for the regions made after it. Needed when those need more (Absolum's .NET garbage collector takes 1.5 GB after its `malloc`): the NSP script's address region check sets it in a provisional or derived profile from what it measured, and checks a value set by hand. A request that fits is never changed |
@@ -76,7 +76,7 @@ index 2121d7d2..d502814c 100644
  | `pso_mtl4` | `on` / `off` (the default): on iOS, render pipelines through MTL4Compiler by default, with the pipeline archive, the prepare step, the hybrid pipelines and the prebuild (on by default on the Mac; `DM_PSO_MTL4=1` / `0` overrides). A setting the game was tested with on an iPhone. It also gives the app the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) (`build_ipa.sh` builds it for `DM_PSO_DEFAULT_GPU` / `--default-gpu`, else the `pso_gpu` key's list when present, else `g18p`, unless `DM_PSO_GPUS` / `--gpu` says otherwise). An iOS build carries the pulling libraries (`_bp`) whatever this key says, since the launcher's Metal 4 pipelines toggle can turn the path on. Profiles with `pso_mtl4 off` get no archive unless a build override selects one. Breath of the Wild sets it on |
  | `pso_gpu` | Optional, whitespace-separated GPU architectures: the ones the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) is made for when the profile also sets `pso_mtl4 on`. The bases are made per GPU family and each family's archive costs its own `metal-tt` run, so a profile names exactly the devices it serves. 1-4 tokens, each a GPU name such as `g18p` with or without the `applegpu_` prefix (for example `g18p applegpu_g19p`); `none` is not a value. Without this key, `pso_mtl4 on` keeps the A19 / A19 Pro default `g18p`; `pso_mtl4 off` gets no archive. `DM_PSO_GPUS` / `--gpu` overrides the archive selection unconditionally, and `DM_PSO_DEFAULT_GPU` / `--default-gpu` overrides this key when `pso_mtl4` is `on`; this key does not enable Metal 4 pipelines |
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 9cbf40a6..efcf8b98 100644
+index 3a93dac34..8ab0806b7 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -7,7 +7,7 @@
@@ -87,7 +87,7 @@ index 9cbf40a6..efcf8b98 100644
 +#   shown     always; DM_GAME_<NAME>!=<value> or ==<value>; several joined by & must all hold; fixups:<KEY>: main's rewriter table has that key (a stub in the game's build, patch_nso.py); languages>1 (more than one to pick, so also when the control data lists none); gfxapi:<API>: the packer's GFXAPI;
  #             mac-mic: a Mac app whose modules import a supported audio input open (polling or event-based InputStream, or legacy AudioIn);
  #             vi-hdr: main or an NRO imports nn::vi::QueryDisplayHdrStatus, as loader.c dm_game_imports reads them (the game can render HDR itself; HDR's Game's HDR is listed only with it);
- #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
+ #             vi-res: main or an NRO imports nn::vi::QueryDisplayBufferMaxResolution, or nn::vi::ListDisplays / nn::oe::GetDefaultDisplayResolution on a Switch 2 SDK (spec: Ounce in sdk / subsdk*, as loader.c dm_sdk_ounce reads them);
 @@ -19,6 +19,7 @@
  #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
  DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
@@ -97,7 +97,7 @@ index 9cbf40a6..efcf8b98 100644
  DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
  DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 21e18fe6..7d7615e9 100644
+index 069613c44..efb21b524 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -141,6 +141,7 @@ enum Symbols {
@@ -109,10 +109,10 @@ index 21e18fe6..7d7615e9 100644
          "DM_DYNAMIC_RESOLUTION": "square.resize",
          "DM_RENDER_SCALE": "arrow.up.left.and.arrow.down.right",
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index ff225b92..4e25e7e7 100644
+index 01c85984b..9b09c6803 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -194,6 +194,16 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -202,6 +202,16 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertEqual(build('01005CA01580E000', 'nvn')['DM_NVN_PREFETCH']['default'], '0')   # Persona 5 Royal: nvn_prefetch off
          self.assertEqual(build(BOTW, 'nvn', 'mac')['DM_NVN_PREFETCH']['default'], '1')   # the Mac keeps the prefetch
  

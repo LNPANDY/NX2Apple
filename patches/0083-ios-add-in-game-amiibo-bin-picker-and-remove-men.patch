@@ -19,10 +19,10 @@ Issue: none
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 1b9ed02d..af38d1d0 100644
+index 9c1a9e6d7..1b1ff13c5 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -54,6 +54,25 @@ void dm_menu_scan_reset(void);
+@@ -65,6 +65,25 @@ void dm_menu_scan_reset(void);
  
  void dm_menu_present_view_controller(void *view_controller);
  void dm_cheat_scanner_teardown(void);   // GameMenuCheats.swift (@_cdecl): dismiss scanner panel and reset session on quit
@@ -49,22 +49,22 @@ index 1b9ed02d..af38d1d0 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 6261fff8..10274c83 100644
+index 4c92fefa5..39ddeba9e 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -98,7 +98,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
+@@ -126,7 +126,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
      return Unmanaged.passRetained(menu).toOpaque()
  }
  
 -private func gameMenuItems() -> [UIMenuElement] {
 +func gameMenuItems() -> [UIMenuElement] {
-     let names = ["2D", "3D", GameMenuText.tap.text]
-     let layouts = (0..<3).filter { dm_pad_layout_offered(Int32($0)) }.map { l in
-         UIAction(title: names[l], state: dm_pad_layout() == l ? .on : .off) { _ in dm_pad_layout_set(Int32(l)) }
-@@ -146,6 +146,11 @@ private func gameMenuItems() -> [UIMenuElement] {
+     var controls: [UIMenuElement] = []
+     if dm_pad_tap_offered() {
+         let tapOn = dm_pad_tap()
+@@ -175,6 +175,11 @@ private func gameMenuItems() -> [UIMenuElement] {
          if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
      }
-     if !placed { items.insert(UIMenu(options: .displayInline, children: [layout]), at: 0) }
+     if !placed && !controls.isEmpty { items.insert(UIMenu(options: .displayInline, children: controls), at: 0) }
 +    if dm_menu_has_nfp() {
 +        let amiiboSection = UIMenu(options: .displayInline, children: [amiiboSubmenu()])
 +        let insertAt = min(1, items.count)
@@ -73,8 +73,8 @@ index 6261fff8..10274c83 100644
      if PrewarmUpload.available {
          let upload = UIAction(title: PrewarmUpload.label, state: PrewarmUpload.enabled ? .on : .off) { _ in
              PrewarmUpload.setEnabled(!PrewarmUpload.enabled)
-@@ -161,6 +166,215 @@ private func gameMenuItems() -> [UIMenuElement] {
-     return items
+@@ -224,6 +229,215 @@ private func touchControlsMenu() -> UIMenu {
+     return UIMenu(title: GameMenuText.touchControls.text, children: groups)
  }
  
 +struct AmiiboMenuTextPayload: Decodable {
@@ -290,7 +290,7 @@ index 6261fff8..10274c83 100644
      let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
      let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index ae2ae829..64738a78 100644
+index e65dbaaf1..4ce3daa84 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -12,6 +12,7 @@
@@ -301,7 +301,7 @@ index ae2ae829..64738a78 100644
  #include <stdatomic.h>   // g_screen_hz: read on the main thread, used from the render thread (front_screen_max_fps)
  #include <unistd.h>
  #include "front.h"
-@@ -345,6 +346,7 @@ - (void)viewDidDisappear:(BOOL)animated {
+@@ -346,6 +347,7 @@ - (void)viewDidDisappear:(BOOL)animated {
  }
  - (void)dealloc {
      dm_cheat_scanner_teardown();
@@ -309,7 +309,7 @@ index ae2ae829..64738a78 100644
  }
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
-@@ -1181,6 +1183,7 @@ static void front_ios_teardown(void) {
+@@ -1192,6 +1194,7 @@ static void front_ios_teardown(void) {
      [g_prog removeFromSuperview]; g_prog = nil; g_prog_count = nil; g_prog_bar = nil; g_prog_title = nil;
      [g_hq_view removeFromSuperview]; g_hq_view = nil;
      [g_hq_hold removeFromSuperlayer]; g_hq_hold = nil; g_hq_ring = nil;
@@ -317,7 +317,7 @@ index ae2ae829..64738a78 100644
      if (g_tv) tv_detach();
      if (g_root) {
          [g_root.fps removeFromSuperview]; g_root.fps = nil;
-@@ -1212,6 +1215,8 @@ void dm_shell_quit_from_guest(const char *why) {
+@@ -1223,6 +1226,8 @@ void dm_shell_quit_from_guest(const char *why) {
  
  static void quit_now(void) {
      if (atomic_exchange(&g_quitting, 1)) return;
@@ -326,7 +326,7 @@ index ae2ae829..64738a78 100644
      dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
      LOG("front end: quit from the quit prompt, %s", shell_return ? "returning to the shell library" : "the app closes (one game per process)");
      g_hq_view.userInteractionEnabled = NO;
-@@ -1394,9 +1399,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
+@@ -1405,9 +1410,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
  }
  void dm_menu_scan_reset(void) { dm_cheat_scan_reset(); }
  
@@ -337,7 +337,7 @@ index ae2ae829..64738a78 100644
      UIViewController *host = g_root;
      if (!host) {
          for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-@@ -1407,10 +1410,551 @@ void dm_menu_present_view_controller(void *view_controller) {
+@@ -1418,10 +1421,551 @@ void dm_menu_present_view_controller(void *view_controller) {
              }
          }
      }
@@ -893,7 +893,7 @@ index ae2ae829..64738a78 100644
 +    else dispatch_async(dispatch_get_main_queue(), cleanup);
  }
 diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
-index fe871b4a..2f1e5f0e 100644
+index fe871b4a3..2f1e5f0e0 100644
 --- a/dm/ios/framework/ShellGlue.m
 +++ b/dm/ios/framework/ShellGlue.m
 @@ -27,6 +27,10 @@
@@ -908,7 +908,7 @@ index fe871b4a..2f1e5f0e 100644
      dm_set_game_image_header(game_image);
      for (int i = 0; i < g_argc; i++) free(g_argv[i]);
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index d50cd72e..5156d8f5 100644
+index d50cd72e0..5156d8f5a 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -1,8 +1,11 @@
@@ -933,7 +933,7 @@ index d50cd72e..5156d8f5 100644
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m b/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 new file mode 100644
-index 00000000..e4db6fd1
+index 000000000..e4db6fd15
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsAmiibo.m
 @@ -0,0 +1,77 @@
@@ -1015,7 +1015,7 @@ index 00000000..e4db6fd1
 +    duo_harness_register_clear_hook(duo_harness_amiibo_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index e548f0b5..d7fdfda3 100644
+index d24695f52..22251af3e 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 @@ -1,7 +1,22 @@
@@ -1061,7 +1061,7 @@ index e548f0b5..d7fdfda3 100644
          super.tearDown()
      }
  
-@@ -257,6 +277,450 @@ final class DuoGameMenuTests: XCTestCase {
+@@ -280,6 +300,450 @@ final class DuoGameMenuTests: XCTestCase {
          XCTAssertEqual(duo_harness_scan_reset_count(), resetsBefore + 1)
      }
  

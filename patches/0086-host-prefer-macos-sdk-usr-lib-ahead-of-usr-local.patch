@@ -12,10 +12,10 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1808
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index fd9fb000..e202632f 100644
+index 2a9619da1..29dee27f7 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
-@@ -90,6 +90,8 @@ FORCE:
+@@ -102,6 +102,8 @@ FORCE:
  # lists the headers its source read (-MMD; -MP: a removed header is no error), so an edit rebuilds the objects that include it and the link; the Makefile (CFLAGS, these lines)
  # rebuilds them all. The generated headers come first (order-only: the dependency files name them for the sources that read them). The NSP script builds gen/<id>/dmhost and takes it
  HOST_CFLAGS = $(CFLAGS) -I../gfx/nvn/include -I$(dir $(MSL_H)) -I../third_party/vulkan-headers/include -I$(dir $(GAME_H)) -I$(VPX) -I$(DAV1D)/include -I$(OPUS)/include -I../third_party/stb_vorbis -fobjc-arc
@@ -24,12 +24,12 @@ index fd9fb000..e202632f 100644
  HOST_FRAMEWORKS = -framework Cocoa -framework Security -framework WebKit -framework UserNotifications -framework QuartzCore -framework Metal -framework MetalFX -framework GameController -framework CoreBluetooth -framework IOBluetooth -framework CoreHaptics -framework IOKit -framework IOUSBHost -framework AudioToolbox -framework CoreAudio -framework AVFAudio -framework CoreFoundation -framework CoreGraphics -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework ImageIO -framework UniformTypeIdentifiers -framework Foundation -framework Network
  HOST_SRC = $(SRC) $(GFX)
  ifneq ($(filter ../%,$(filter-out ../gfx/%,$(HOST_SRC))),)
-@@ -105,7 +107,7 @@ $(OBJ_DIR)/gfx/%.o: ../gfx/% Makefile ../mac/min_os.mk | $(GAME_H) $(MSL_H)
+@@ -121,7 +123,7 @@ $(OBJ_DIR)/gfx/%.o: ../gfx/% Makefile ../mac/min_os.mk | $(GAME_H) $(MSL_H)
  	@mkdir -p $(dir $@)
- 	clang $(HOST_CFLAGS) -MMD -MP -c $< -o $@
- $(HOST_BIN): $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) Makefile ../mac/min_os.mk
--	clang $(HOST_CFLAGS) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(HOST_FRAMEWORKS)
-+	clang $(HOST_CFLAGS) $(HOST_SDK_LIBDIR) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(HOST_FRAMEWORKS)
+ 	$(CCACHE) clang $(HOST_CFLAGS) -MMD -MP -c $< -o $@
+ $(HOST_BIN): $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) Makefile ../mac/min_os.mk
+-	clang $(HOST_CFLAGS) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) -lc++ $(HOST_FRAMEWORKS)
++	clang $(HOST_CFLAGS) $(HOST_SDK_LIBDIR) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) -lc++ $(HOST_FRAMEWORKS)
  	./$@ --check-tables || { rm -f $@; exit 1; }
  	dsymutil $@
  ifneq ($(strip $(GAME)),)

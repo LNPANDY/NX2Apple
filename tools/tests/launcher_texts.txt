@@ -32,6 +32,7 @@ BT.2446
 Brazilian Portuguese
 Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
 British English
+Buttons by letter
 Canadian French
 Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
 Console mode

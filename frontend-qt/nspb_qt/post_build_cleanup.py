@@ -245,12 +245,48 @@ def _app_matches_title_id(app_dir: Path, id_file: Path, expected_upper: str) -> 
     return False
 
 
+def _mac_app_romfs_image(app_dir: Path) -> Path | None:
+    """Resolve `romfs.img` inside a Mac `.app` bundle (`GameData.bundle` first, legacy `Contents/Resources` second)."""
+    for candidate in (
+        app_dir / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img',
+        app_dir / 'Contents' / 'Resources' / 'romfs.img',
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _mac_app_romfs_id(img: Path, app_dir: Path | None = None) -> Path | None:
+    """Resolve the `.id` sidecar for `img`: sibling `<img_path>.id` first, then `<app>/Contents/Resources/romfs.img.id`."""
+    sibling = Path(f'{img}.id')
+    if sibling.is_file():
+        return sibling
+    resolved_app = app_dir
+    if resolved_app is None:
+        parts = img.parts
+        for idx in range(len(parts) - 4):
+            if (
+                parts[idx] == 'Contents'
+                and parts[idx + 1] == 'PlugIns'
+                and parts[idx + 2] == 'GameData.bundle'
+                and parts[idx + 3] == 'Contents'
+                and parts[idx + 4] == 'Resources'
+            ):
+                resolved_app = Path(*parts[:idx])
+                break
+    if resolved_app is not None:
+        bundle_id = resolved_app / 'Contents' / 'Resources' / 'romfs.img.id'
+        if bundle_id.is_file():
+            return bundle_id
+    return None
+
+
 def reusable_romfs_images(root: str | os.PathLike, key: str) -> list[str]:
     """Return existing RomFS `.img` paths in `root` that carry a `.id` sidecar for `key`.
 
     Checks `<SafeName>/<SafeName>.img` (via `.titleid` or `.img.id`), legacy `games/<KEY>/romfs.img`,
-    `<key>.app/Contents/Resources/romfs.img`, and any renamed non-symlink `<DisplayName>.app` bundle
-    in `root` whose `.id` `"title"` or `Info.plist` `"DMTitleID"` matches `key`.
+    `<key>.app` (`Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img` or `Contents/Resources/romfs.img`),
+    and any renamed non-symlink `<DisplayName>.app` bundle in `root` whose `.id` `"title"` or `Info.plist` `"DMTitleID"` matches `key`.
     """
     if not root or not key:
         return []
@@ -260,13 +296,13 @@ def reusable_romfs_images(root: str | os.PathLike, key: str) -> list[str]:
     found: list[str] = []
     seen_norm: set[str] = set()
 
-    def _add(img: Path | None) -> None:
+    def _add(img: Path | None, *, app_dir: Path | None = None) -> None:
         if img is None:
             return
         norm = os.path.normcase(os.path.abspath(img))
         if norm in seen_norm:
             return
-        if img.is_file() and Path(f'{img}.id').is_file():
+        if img.is_file() and _mac_app_romfs_id(img, app_dir=app_dir) is not None:
             seen_norm.add(norm)
             found.append(str(img))
 
@@ -299,7 +335,8 @@ def reusable_romfs_images(root: str | os.PathLike, key: str) -> list[str]:
                     continue
                 _add(primary_romfs_image(sub))
 
-    _add(root_p / f'{key}.app' / 'Contents' / 'Resources' / 'romfs.img')
+    direct_app = root_p / f'{key}.app'
+    _add(_mac_app_romfs_image(direct_app), app_dir=direct_app)
 
     if root_p.is_dir():
         direct_app_low = f'{key}.app'.lower()
@@ -312,11 +349,11 @@ def reusable_romfs_images(root: str | os.PathLike, key: str) -> list[str]:
                 continue
             if entry.is_symlink() or not entry.is_dir():
                 continue
-            img = entry / 'Contents' / 'Resources' / 'romfs.img'
-            id_file = Path(f'{img}.id')
-            if img.is_file() and id_file.is_file():
+            img = _mac_app_romfs_image(entry)
+            id_file = _mac_app_romfs_id(img, app_dir=entry) if img is not None else None
+            if img is not None and id_file is not None:
                 if not is_hex_tid or _app_matches_title_id(entry, id_file, key_up):
-                    _add(img)
+                    _add(img, app_dir=entry)
 
     return found
 
@@ -341,7 +378,7 @@ def ensure_unshared_file(path: str | os.PathLike) -> None:
 
 
 def _sync_id_sidecar(src_img: Path, dst_img: Path, *, preserve_existing: bool = False) -> None:
-    id_src = Path(f'{src_img}.id')
+    id_src = _mac_app_romfs_id(src_img) or Path(f'{src_img}.id')
     id_dst = Path(f'{dst_img}.id')
     if id_src.is_file():
         if _same_location(id_src, id_dst):

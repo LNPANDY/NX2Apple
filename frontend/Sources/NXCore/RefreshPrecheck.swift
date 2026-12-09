@@ -428,7 +428,7 @@ package enum RefreshPrecheck {
         if !workDir.isEmpty && RomFSArchive.extractedVersion(in: workDir + "/extract") != nil {
             return true
         }
-        if !macAppPath.isEmpty && fm.fileExists(atPath: macAppPath + "/Contents/Resources/romfs.img") {
+        if !macAppPath.isEmpty && MacGameBundle.romfsImagePath(inApp: macAppPath, fm: fm) != nil {
             return true
         }
         for cand in candidates {
@@ -436,7 +436,7 @@ package enum RefreshPrecheck {
             if low.hasSuffix(".img") && !low.contains(".app/") && fm.fileExists(atPath: cand) {
                 return true
             }
-            if low.hasSuffix(".app") && fm.fileExists(atPath: cand + "/Contents/Resources/romfs.img") {
+            if low.hasSuffix(".app") && MacGameBundle.romfsImagePath(inApp: cand, fm: fm) != nil {
                 return true
             }
         }

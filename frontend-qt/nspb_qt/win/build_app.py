@@ -169,9 +169,9 @@ WANT_SRC = ('SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save
             'dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m '
             '$(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S')
 WANT_GFX = ('GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S '
-            '../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))')
+            '../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/vk/*.cpp ../gfx/gl/*.m))')
 _GFX_PATS = ('../gfx/*.c', '../gfx/nvn/*.c', '../gfx/nvn/*.m', '../gfx/nvn/*.S',
-             '../gfx/tex/*.c', '../gfx/tex/*.m', '../gfx/vk/*.m', '../gfx/gl/*.m')
+             '../gfx/tex/*.c', '../gfx/tex/*.m', '../gfx/vk/*.m', '../gfx/vk/*.cpp', '../gfx/gl/*.m')
 OPUS_DEFS = (
     '-fvisibility=hidden',
     '-DOPUS_BUILD',
@@ -238,6 +238,11 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
     if opus.is_dir():
         opus_src = sorted(opus.rglob('*.c'), key=lambda p: p.as_posix())
 
+    spirv_cross = repo / 'dm' / 'third_party' / 'spirv-cross'
+    spirv_cross_src: list[Path] = []
+    if spirv_cross.is_dir():
+        spirv_cross_src = sorted(spirv_cross.glob('*.cpp'), key=lambda p: p.as_posix())
+
     incs = [repo / 'dm' / 'gfx' / 'nvn' / 'include',
             repo / 'dm' / 'third_party' / 'vulkan-headers' / 'include',
             game_h_dir, vpx, repo / 'dm' / 'third_party' / 'stb_vorbis', vpx / 'config']
@@ -245,10 +250,12 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
         incs += [dav1d / 'include', dav1d, dav1d / 'config']
     if opus.is_dir():
         incs += [opus, opus / 'include', opus / 'celt', opus / 'silk', opus / 'src']
+    if spirv_cross.is_dir():
+        incs += [spirv_cross]
 
     ios_sources = (repo / 'dm' / 'ios' / 'Sources').resolve()
     files: list[Path] = []
-    for s in src + gfx + vpx_src + dav1d_src + opus_src:
+    for s in src + gfx + vpx_src + dav1d_src + opus_src + spirv_cross_src:
         s = s.resolve()
         if not s.is_file():
             die(f'a source from dm/host/Makefile does not exist: {s}')
@@ -331,6 +338,9 @@ def flags_for(path: Path, common: list[str], host_main: Path) -> list[str]:
         return common + ['-std=gnu11']
     if path.suffix == '.m':
         return common + ['-std=gnu11', '-fobjc-arc']
+    if path.suffix == '.cpp':
+        extra = ['-fvisibility=hidden'] if '/third_party/spirv-cross/' in path.as_posix() else []
+        return common + ['-std=c++17', '-stdlib=libc++', *extra]
     if path.suffix == '.S':
         return common
     return []
@@ -453,7 +463,7 @@ def link(clang: Path, sdk: Path, objs: list[Path], frameworks: list[str], out: P
     entitle = os.environ.get('NSPB_ENTITLEMENTS', '1') != '0'
     args = [str(clang), '-target', f'arm64-apple-ios{deployment}', '-isysroot', str(sdk),
             '-fuse-ld=lld', '-fobjc-arc', '-o', str(out), *map(str, objs),
-            '-Wl,-rpath,@executable_path/Frameworks', '-lobjc', '-lSystem',
+            '-Wl,-rpath,@executable_path/Frameworks', '-lobjc', '-lc++', '-lSystem',
             *(('-Wl,-adhoc_codesign',) if entitle else ()),
             *[x for fw in frameworks for x in ('-framework', fw)], *embed_flags]
     if rt_obj:
@@ -502,7 +512,7 @@ def link_framework(clang: Path, sdk: Path, objs: list[Path], frameworks: list[st
             f'-Wl,-install_name,@rpath/{fw_name}.framework/{fw_name}',
             '-Wl,-rpath,@executable_path/Frameworks',
             '-fobjc-arc', '-o', str(out), *map(str, objs),
-            '-lobjc', '-lSystem', '-Wl,-adhoc_codesign',
+            '-lobjc', '-lc++', '-lSystem', '-Wl,-adhoc_codesign',
             *export_args,
             *[x for fw in frameworks for x in ('-framework', fw)], *embed_flags]
     if rt_obj:

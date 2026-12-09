@@ -30,7 +30,7 @@ Issue: none
 
 diff --git a/dm/ios/Sources/DataBookmark.h b/dm/ios/Sources/DataBookmark.h
 new file mode 100644
-index 00000000..3aef3338
+index 000000000..3aef3338f
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.h
 @@ -0,0 +1,32 @@
@@ -68,7 +68,7 @@ index 00000000..3aef3338
 +void dm_clear_picked_data(void);
 diff --git a/dm/ios/Sources/DataBookmark.m b/dm/ios/Sources/DataBookmark.m
 new file mode 100644
-index 00000000..3dcc3834
+index 000000000..3dcc3834b
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.m
 @@ -0,0 +1,79 @@
@@ -152,7 +152,7 @@ index 00000000..3dcc3834
 +    [NSUserDefaults.standardUserDefaults removeObjectForKey:kPickedData];
 +}
 diff --git a/dm/ios/Sources/DmIOS-Bridging-Header.h b/dm/ios/Sources/DmIOS-Bridging-Header.h
-index c63e36f5..7de6a830 100644
+index c63e36f5c..7de6a830d 100644
 --- a/dm/ios/Sources/DmIOS-Bridging-Header.h
 +++ b/dm/ios/Sources/DmIOS-Bridging-Header.h
 @@ -1,6 +1,11 @@
@@ -169,7 +169,7 @@ index c63e36f5..7de6a830 100644
 +// action (re-send the game data as romfs.img from the launcher), or NULL. The launcher's Game data section shows it.
 +const char *dm_old_archive_message(void);
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 513914b3..84c716eb 100644
+index 513914b39..84c716ebe 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
 @@ -10,6 +10,50 @@ import os
@@ -316,10 +316,10 @@ index 513914b3..84c716eb 100644
                      )
                  }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 379f9aff..671cbfe6 100644
+index d08801ed9..6602d9960 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -37,6 +37,7 @@
+@@ -38,6 +38,7 @@
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -327,7 +327,7 @@ index 379f9aff..671cbfe6 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -109,6 +110,7 @@ @interface DmRootVC : UIViewController
+@@ -110,6 +111,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -335,7 +335,7 @@ index 379f9aff..671cbfe6 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -170,6 +172,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -171,6 +173,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
@@ -351,7 +351,7 @@ index 379f9aff..671cbfe6 100644
      const char *net = getenv("DM_NETWORK");
      if (net && !strcmp(net, "lan")) {
          dm_lan_apply_saved_peers();
-@@ -268,7 +279,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -269,7 +280,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -362,7 +362,7 @@ index 379f9aff..671cbfe6 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index b0f10306..ee0aa073 100644
+index b0f103066..ee0aa073d 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -9,9 +9,10 @@
@@ -591,10 +591,10 @@ index b0f10306..ee0aa073 100644
  }
  static int g_boot_ok;
 diff --git a/dm/ios/project.yml b/dm/ios/project.yml
-index 23109ef6..2029a7d2 100644
+index 6640bf73d..297a5f709 100644
 --- a/dm/ios/project.yml
 +++ b/dm/ios/project.yml
-@@ -90,7 +90,7 @@ targets:
+@@ -92,7 +92,7 @@ targets:
        OTHER_CFLAGS: $(inherited) -mcpu=apple-m1   # the oldest chip the app supports (an M1 iPad; iPhones from the A17 Pro, as the games need BC textures), the Mac build's default too: it has the LSE atomics the host assembly uses, which the default baseline does not accept. Not newer: dav1d turns on every feature the target promises, and the A18 target (its I8MM) stopped an M1 iPad with SIGILL in the AV1 decoder (dm/ios/tests/test_cpu_target.py)
        CLANG_ENABLE_OBJC_ARC: YES
        SWIFT_VERSION: "5.0"                         # Launcher.swift (SwiftUI)
@@ -605,7 +605,7 @@ index 23109ef6..2029a7d2 100644
  schemes:
 diff --git a/dm/ios/tests/test_aoc_layouts.py b/dm/ios/tests/test_aoc_layouts.py
 new file mode 100644
-index 00000000..3b042cd6
+index 000000000..3b042cd64
 --- /dev/null
 +++ b/dm/ios/tests/test_aoc_layouts.py
 @@ -0,0 +1,92 @@
@@ -702,7 +702,7 @@ index 00000000..3b042cd6
 +
 +if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_ipa_unsigned.py b/dm/ios/tests/test_ipa_unsigned.py
-index 7a86af88..bf8c0a00 100644
+index 7a86af88a..bf8c0a00f 100644
 --- a/dm/ios/tests/test_ipa_unsigned.py
 +++ b/dm/ios/tests/test_ipa_unsigned.py
 @@ -45,8 +45,13 @@ class UnsignedIpaTests(unittest.TestCase):
@@ -741,7 +741,7 @@ index 7a86af88..bf8c0a00 100644
      def test_slim_ipa_of_a_folder_has_no_identity(self):
          self.assertNotIn('Payload/DmIOS.app/romfs.id', self.pack(DM_COPY_ROMFS='NO'))
 diff --git a/dm/ios/tests/test_profile_pack.py b/dm/ios/tests/test_profile_pack.py
-index 840e7b9e..913453d1 100644
+index 840e7b9e7..913453d1f 100644
 --- a/dm/ios/tests/test_profile_pack.py
 +++ b/dm/ios/tests/test_profile_pack.py
 @@ -68,7 +68,8 @@ class ProfilePackTests(unittest.TestCase):
@@ -755,7 +755,7 @@ index 840e7b9e..913453d1 100644
  
  
 diff --git a/dm/ios/tests/test_romfs_startup.py b/dm/ios/tests/test_romfs_startup.py
-index efc36f41..4792b5ef 100644
+index efc36f41c..4792b5ef8 100644
 --- a/dm/ios/tests/test_romfs_startup.py
 +++ b/dm/ios/tests/test_romfs_startup.py
 @@ -24,12 +24,19 @@ class Startup(unittest.TestCase):
@@ -825,7 +825,7 @@ index efc36f41..4792b5ef 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_variant_startup.py b/dm/ios/tests/test_variant_startup.py
-index 69400196..f115ab6d 100644
+index 694001968..f115ab6dc 100644
 --- a/dm/ios/tests/test_variant_startup.py
 +++ b/dm/ios/tests/test_variant_startup.py
 @@ -17,7 +17,7 @@ class VariantStartup(unittest.TestCase):
@@ -838,7 +838,7 @@ index 69400196..f115ab6d 100644
          fixture.write_text(
              '#import <Foundation/Foundation.h>\n#define DM_PLAYER_BUILD 1\n'
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index fe492996..9afc42ea 100755
+index ec5c48d78..cf60be2d8 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -304,6 +304,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
@@ -865,7 +865,7 @@ index fe492996..9afc42ea 100755
  if [ "$MSLDIR" != none ]; then MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR"); fi
  MAPS+=("$P=$APP")
 diff --git a/dm/ios/tools/xcode_projects.py b/dm/ios/tools/xcode_projects.py
-index a832ad5a..0f5485df 100644
+index a832ad5af..0f5485df7 100644
 --- a/dm/ios/tools/xcode_projects.py
 +++ b/dm/ios/tools/xcode_projects.py
 @@ -33,10 +33,42 @@ def workspace_projects(workspace):

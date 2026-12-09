@@ -69,6 +69,8 @@ def options_for_tags(tags: Iterable[str]) -> list[list[str]]:
 def _standard_image_candidates(path: str | Path) -> list[Path]:
     p = Path(path)
     return [
+        p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img',
+        p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'RomFS.img',
         p / 'Contents' / 'Resources' / 'romfs.img',
         p / 'Contents' / 'Resources' / 'RomFS.img',
         p / 'romfs.img',
@@ -79,6 +81,9 @@ def _standard_image_candidates(path: str | Path) -> list[Path]:
 def _candidates(path: str | Path) -> list[Path]:
     p = Path(path)
     return [
+        p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img',
+        p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'RomFS.img',
+        p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs',
         p / 'Contents' / 'Resources' / 'romfs.img',
         p / 'Contents' / 'Resources' / 'RomFS.img',
         p / 'Contents' / 'Resources' / 'romfs',

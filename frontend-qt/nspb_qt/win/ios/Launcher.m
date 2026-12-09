@@ -609,9 +609,20 @@ static UIImage *nspb_app_icon(void) {
 
 #pragma mark - in-game menu (GameMenu.swift port)
 
-extern int dm_pad_layout(void);
-extern bool dm_pad_layout_offered(int layout);
-extern void dm_pad_layout_set(int layout);
+extern bool dm_pad_tap(void);
+extern bool dm_pad_tap_offered(void);
+extern void dm_pad_tap_set(bool on);
+extern bool dm_pad_custom_offered(void);
+extern bool dm_pad_swap_face(void);
+extern void dm_pad_swap_face_set(bool on);
+extern bool dm_pad_control_shown(int control);
+extern void dm_pad_control_set(int control, bool on);
+extern int dm_pad_scale(void);
+extern void dm_pad_scale_set(int pct);
+extern int dm_pad_opacity(void);
+extern void dm_pad_opacity_set(int pct);
+extern bool dm_pad_custom_changed(void);
+extern void dm_pad_custom_reset(void);
 extern bool dm_setting_live(const char *env, const char *value);
 extern void front_screenshot_take(void);
 extern void *dm_quit_menu(void);
@@ -963,14 +974,22 @@ static UIMenu *nspb_cheats_submenu(void) {
 
 static NspbModel *g_game_menu_model;
 
-static NSString *nspb_game_menu_text(NSInteger index, NSString *fallback) {
-    const char *raw = getenv("DM_GAME_MENU_TEXT");
+static NSString *nspb_env_menu_text(const char *envName, NSInteger index, NSString *fallback) {
+    const char *raw = getenv(envName);
     if (!raw || !*raw) return fallback;
     NSString *decoded = [@(raw) stringByReplacingOccurrencesOfString:@"\\n" withString:@"\n"];
     NSArray<NSString *> *lines = [decoded componentsSeparatedByString:@"\n"];
     if (index < 0 || (NSUInteger)index >= lines.count) return fallback;
-    NSString *line = [lines[(NSUInteger)index] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    NSString *line = [lines[(NSUInteger)index] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     return line.length ? line : fallback;
+}
+
+static NSString *nspb_game_menu_text(NSInteger index, NSString *fallback) {
+    return nspb_env_menu_text("DM_GAME_MENU_TEXT", index, fallback);
+}
+
+static NSString *nspb_touch_menu_text(NSInteger index, NSString *fallback) {
+    return nspb_env_menu_text("DM_TOUCH_MENU_TEXT", index, fallback);
 }
 
 static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
@@ -1012,7 +1031,7 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     }
     UIMenu *sub = [UIMenu menuWithTitle:s.label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (fixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1050,7 +1069,7 @@ static UIMenuElement *nspb_game_menu_range(NspbModel *m, NspbSetting *s) {
         UIAction *a = [UIAction actionWithTitle:s.label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
         a.attributes = UIMenuElementAttributesDisabled;
         if ([a respondsToSelector:@selector(setSubtitle:)]) {
-            NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+            NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
             a.subtitle = [tpl containsString:@"%@"]
                 ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
                 : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
@@ -1190,7 +1209,7 @@ static UIMenuElement *nspb_shell_menu_range(NSString *suiteName, NSDictionary *i
         UIAction *a = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
         a.attributes = UIMenuElementAttributesDisabled;
         if ([a respondsToSelector:@selector(setSubtitle:)]) {
-            NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+            NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
             a.subtitle = [tpl containsString:@"%@"]
                 ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
                 : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
@@ -1275,7 +1294,7 @@ static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *ite
     }
     UIMenu *sub = [UIMenu menuWithTitle:label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (isFixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(5, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1283,18 +1302,113 @@ static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *ite
     return sub;
 }
 
-static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
-    NSArray<NSString *> *names = @[@"2D", @"3D", nspb_game_menu_text(2, @"Tap")];
-    NSMutableArray<UIAction *> *layouts = [NSMutableArray array];
-    for (int l = 0; l < 3; l++) {
-        if (!dm_pad_layout_offered(l)) continue;
-        UIAction *a = [UIAction actionWithTitle:names[l] image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
-            dm_pad_layout_set(l);
+static UIMenu *nspb_touch_controls_menu(void) {
+    int curScale = dm_pad_scale();
+    int scalePcts[3] = {80, 100, 120};
+    NSMutableArray<UIAction *> *scales = [NSMutableArray arrayWithCapacity:3];
+    for (int i = 0; i < 3; i++) {
+        int pct = scalePcts[i];
+        UIAction *a = [UIAction actionWithTitle:[NSString stringWithFormat:@"%d%%", pct]
+                                          image:nil
+                                     identifier:nil
+                                        handler:^(__kindof UIAction *__unused act) {
+            dm_pad_scale_set(pct);
         }];
-        a.state = (dm_pad_layout() == l) ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [layouts addObject:a];
+        a.state = (curScale == pct) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [scales addObject:a];
     }
-    UIMenu *layout = [UIMenu menuWithTitle:nspb_game_menu_text(1, @"Controller layout") image:nil identifier:nil options:UIMenuOptionsSingleSelection children:layouts];
+    UIMenu *size = [UIMenu menuWithTitle:nspb_touch_menu_text(0, @"Size")
+                                   image:nil
+                              identifier:nil
+                                 options:UIMenuOptionsSingleSelection
+                                children:scales];
+
+    int curOpacity = dm_pad_opacity();
+    int opacityPcts[4] = {25, 50, 75, 100};
+    NSMutableArray<UIAction *> *opacities = [NSMutableArray arrayWithCapacity:4];
+    for (int i = 0; i < 4; i++) {
+        int pct = opacityPcts[i];
+        UIAction *a = [UIAction actionWithTitle:[NSString stringWithFormat:@"%d%%", pct]
+                                          image:nil
+                                     identifier:nil
+                                        handler:^(__kindof UIAction *__unused act) {
+            dm_pad_opacity_set(pct);
+        }];
+        a.state = (curOpacity == pct) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [opacities addObject:a];
+    }
+    UIMenu *opacity = [UIMenu menuWithTitle:nspb_touch_menu_text(1, @"Opacity")
+                                      image:nil
+                                 identifier:nil
+                                    options:UIMenuOptionsSingleSelection
+                                   children:opacities];
+
+    BOOL swapOn = dm_pad_swap_face();
+    UIAction *swap = [UIAction actionWithTitle:nspb_touch_menu_text(2, @"Swap A/B and X/Y")
+                                         image:nil
+                                    identifier:nil
+                                       handler:^(__kindof UIAction *__unused act) {
+        dm_pad_swap_face_set(!swapOn);
+    }];
+    swap.state = swapOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+
+    NSArray<NSString *> *toggleTitles = @[
+        nspb_touch_menu_text(3, @"Left stick"),
+        nspb_touch_menu_text(4, @"D-pad"),
+        nspb_touch_menu_text(5, @"Right stick"),
+        nspb_touch_menu_text(6, @"L3 / R3"),
+    ];
+    NSMutableArray<UIMenuElement *> *toggleGroup = [NSMutableArray arrayWithCapacity:5];
+    [toggleGroup addObject:swap];
+    for (int cid = 0; cid < 4; cid++) {
+        BOOL on = dm_pad_control_shown(cid);
+        UIAction *a = [UIAction actionWithTitle:toggleTitles[(NSUInteger)cid]
+                                          image:nil
+                                     identifier:nil
+                                        handler:^(__kindof UIAction *__unused act) {
+            dm_pad_control_set(cid, !on);
+        }];
+        a.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [toggleGroup addObject:a];
+    }
+
+    NSMutableArray<UIMenuElement *> *groups = [NSMutableArray arrayWithObjects:
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[size, opacity]],
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:toggleGroup],
+        nil];
+    if (dm_pad_custom_changed()) {
+        UIAction *reset = [UIAction actionWithTitle:nspb_touch_menu_text(7, @"Reset")
+                                              image:nil
+                                         identifier:nil
+                                            handler:^(__kindof UIAction *__unused act) {
+            dm_pad_custom_reset();
+        }];
+        reset.attributes = UIMenuElementAttributesDestructive;
+        [groups addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[reset]]];
+    }
+    return [UIMenu menuWithTitle:nspb_game_menu_text(5, @"Touch controls")
+                           image:nil
+                      identifier:nil
+                         options:0
+                        children:groups];
+}
+
+static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
+    NSMutableArray<UIMenuElement *> *controls = [NSMutableArray array];
+    if (dm_pad_tap_offered()) {
+        BOOL tapOn = dm_pad_tap();
+        UIAction *tap = [UIAction actionWithTitle:nspb_game_menu_text(2, @"Tap")
+                                            image:nil
+                                       identifier:nil
+                                          handler:^(__kindof UIAction *__unused act) {
+            dm_pad_tap_set(!tapOn);
+        }];
+        tap.state = tapOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [controls addObject:tap];
+    }
+    if (dm_pad_custom_offered()) {
+        [controls addObject:nspb_touch_controls_menu()];
+    }
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
     BOOL placed = NO;
     NspbModel *m = g_game_menu_model;
@@ -1303,7 +1417,7 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
         for (NSString *section in m.sections) {
             NSMutableArray<UIMenuElement *> *rows = [NSMutableArray array];
             if ([section isEqualToString:@"Controls"]) {
-                [rows addObject:layout];
+                [rows addObjectsFromArray:controls];
                 placed = YES;
             }
             for (NspbSetting *s in m.settings) {
@@ -1369,14 +1483,16 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
             }
             if (row) [rows addObject:row];
         }
-        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]]];
+        if (controls.count) {
+            [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:controls]];
+        }
         placed = YES;
         if (rows.count) {
             [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows]];
         }
     }
-    if (!placed) {
-        [items insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[layout]] atIndex:0];
+    if (!placed && controls.count) {
+        [items insertObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:controls] atIndex:0];
     }
     UIMenu *amiiboMenu = nspb_amiibo_submenu();
     if (amiiboMenu) {

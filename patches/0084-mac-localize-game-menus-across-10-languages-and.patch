@@ -21,9 +21,9 @@ Issue: none
  dm/host/tests/t_mac_menu_l10n.m         |  604 +++++++++
  dm/mac/launcher.c                       |   14 +
  dm/mac/mac_menu_l10n.json               | 1552 +++++++++++++++++++++++
- dm/mac/pack_app.py                      |    3 +-
- dm/tools/tests/test_nsp_mac_app.py      |   15 +-
- 15 files changed, 3644 insertions(+), 44 deletions(-)
+ dm/mac/pack_app.py                      |   84 +-
+ dm/tools/tests/test_nsp_mac_app.py      |   17 +-
+ 15 files changed, 3694 insertions(+), 77 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -31,7 +31,7 @@ Issue: none
  create mode 100644 dm/mac/mac_menu_l10n.json
 
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index dad22e05..923883ed 100644
+index 0dc31a2aa..ccedc10a8 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -20,6 +20,7 @@
@@ -42,7 +42,7 @@ index dad22e05..923883ed 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -1146,6 +1147,7 @@ - (void)show:(id)sender {
+@@ -1155,6 +1156,7 @@ - (void)show:(id)sender {
              preset.frame=NSMakeRect(20+i*245,18,235,32); preset.tag=i; [v addSubview:preset]; [self.presets addObject:preset];
          }
          [self.panel center];
@@ -50,7 +50,7 @@ index dad22e05..923883ed 100644
      }
      [self refresh]; [self.panel makeKeyAndOrderFront:nil];
  }
-@@ -1170,11 +1172,12 @@ - (void)refresh {
+@@ -1179,11 +1181,12 @@ - (void)refresh {
          int n=self.selected ? self.selected->map[i] : -1;
          [self.buttons[i] selectItemAtIndex:n==63 ? 17 : n+1]; self.buttons[i].enabled=self.selected && (i>=IM_BUTTONS || !g_map_fixed);
      }
@@ -64,7 +64,7 @@ index dad22e05..923883ed 100644
      }
      for (DMController *d in g_devices) {
          controller_publish(d);
-@@ -1214,7 +1217,7 @@ - (void)importPrevious:(id)sender {
+@@ -1223,7 +1226,7 @@ - (void)importPrevious:(id)sender {
      if (!g_panel) g_panel=[DMControllerPanel new];
      NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Controllers"];
      NSMenuItem *item=[menu addItemWithTitle:@"Button Mapping…" action:@selector(show:) keyEquivalent:@""];
@@ -74,7 +74,7 @@ index dad22e05..923883ed 100644
  int front_controllers_kbd_slot_of(const void *owner) {
      return g_merge ? 0 : pad_slot_of(&g_slots, owner);
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 92cfca4d..dd7a8d45 100644
+index b8c7263ef..73ecda3ad 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -17,11 +17,16 @@
@@ -134,7 +134,7 @@ index 92cfca4d..dd7a8d45 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -1246,6 +1238,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1262,6 +1254,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      NSMenuItem *op = [menu addItemWithTitle:@"Open cheats folder" action:dir && *dir ? @selector(openCheatsFolder:) : nil keyEquivalent:@""];
      op.target = self;
      op.enabled = dir && *dir != 0;
@@ -142,7 +142,7 @@ index 92cfca4d..dd7a8d45 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1280,21 +1273,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1298,21 +1291,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
@@ -221,7 +221,7 @@ index 92cfca4d..dd7a8d45 100644
  }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
-@@ -1558,6 +1594,7 @@ - (void)makePanel {
+@@ -1582,6 +1618,7 @@ - (void)makePanel {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -229,7 +229,7 @@ index 92cfca4d..dd7a8d45 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1714,6 +1751,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1745,6 +1782,7 @@ - (void)findCheats:(NSButton *)b {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -237,7 +237,7 @@ index 92cfca4d..dd7a8d45 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1733,6 +1771,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1764,6 +1802,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -245,7 +245,7 @@ index 92cfca4d..dd7a8d45 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1744,6 +1783,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1775,6 +1814,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -253,7 +253,7 @@ index 92cfca4d..dd7a8d45 100644
      BOOL r = [a runModal] == NSAlertFirstButtonReturn;
      [self giveKeyBack];
      return r;
-@@ -1890,6 +1930,7 @@ - (void)rebuildRows {
+@@ -1921,6 +1961,7 @@ - (void)rebuildRows {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -261,7 +261,7 @@ index 92cfca4d..dd7a8d45 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -1912,6 +1953,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -1943,6 +1984,7 @@ - (void)copyCompile:(NSButton *)b {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -269,7 +269,7 @@ index 92cfca4d..dd7a8d45 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1923,12 +1965,12 @@ - (void)updateRows {
+@@ -1954,12 +1996,12 @@ - (void)updateRows {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -286,15 +286,15 @@ index 92cfca4d..dd7a8d45 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -1979,6 +2021,7 @@ - (void)fillHeader {
-                                                         masters ? [NSString stringWithFormat:@", %d master", masters] : @""];
-     else _header.stringValue = [NSString stringWithFormat:@"No cheats for %@", build];
+@@ -2015,6 +2057,7 @@ - (void)fillHeader {
      _header.toolTip = engine_str(dm_cheats_report());
+     _copyBuild.hidden = !(bid && *bid);
+     if (bid && *bid) _copyBuild.toolTip = [NSString stringWithFormat:@"Copy %@", engine_str(bid)];
 +    dm_mac_l10n_apply_view(_header);
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
  }
-@@ -2143,7 +2186,7 @@ void front_run(void (*guest)(void)) {
+@@ -2179,7 +2222,7 @@ void front_run(void (*guest)(void)) {
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          // Apple's HUD over the game (frame rate, frame and GPU time, memory): front_hud_env turns it on before the first device. The layer's developerHUDProperties
          // stay unset: mode=default forces this layer's HUD on, so the Metal HUD menu's Hide HUD left it on screen
@@ -302,8 +302,8 @@ index 92cfca4d..dd7a8d45 100644
 +        dm_mac_hud_init(g_layer);
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
-         // DM_SCREEN=<NSScreenNumber>: the launcher's display. Moved before the window is shown and before any fullscreen request, so DM_FULLSCREEN enters fullscreen there
-@@ -2161,6 +2204,7 @@ void front_run(void (*guest)(void)) {
+         // DM_SCREEN: the screen the window opens on (and goes fullscreen on), by CGDirectDisplayID (NSScreenNumber), #<n> for its 0-based index in
+@@ -2216,6 +2259,7 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -311,7 +311,7 @@ index 92cfca4d..dd7a8d45 100644
          // Activated once the run loop below runs, not here: an app that takes the front while its main thread is still busy with the setup below can show
          // the pointer for a frame although it hid it (DM_CURSOR_HIDDEN, issue #380)
          dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; });
-@@ -2232,6 +2276,7 @@ void front_run(void (*guest)(void)) {
+@@ -2287,6 +2331,7 @@ void front_run(void (*guest)(void)) {
          ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
          [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
          [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
@@ -319,7 +319,7 @@ index 92cfca4d..dd7a8d45 100644
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2481,3 +2526,5 @@ void front_gpu_lost(void) {
+@@ -2536,3 +2581,5 @@ void front_gpu_lost(void) {
          [win toggleFullScreen:nil];
      });
  }
@@ -327,7 +327,7 @@ index 92cfca4d..dd7a8d45 100644
 +#include "front_mac_live_settings_mac.inc"
 diff --git a/dm/host/front_mac_live_settings_mac.inc b/dm/host/front_mac_live_settings_mac.inc
 new file mode 100644
-index 00000000..e43e299a
+index 000000000..e43e299a7
 --- /dev/null
 +++ b/dm/host/front_mac_live_settings_mac.inc
 @@ -0,0 +1,376 @@
@@ -709,7 +709,7 @@ index 00000000..e43e299a
 +}
 diff --git a/dm/host/front_mac_settings.h b/dm/host/front_mac_settings.h
 new file mode 100644
-index 00000000..5a03be7b
+index 000000000..5a03be7bc
 --- /dev/null
 +++ b/dm/host/front_mac_settings.h
 @@ -0,0 +1,86 @@
@@ -800,10 +800,10 @@ index 00000000..5a03be7b
 +    return input_preference_write(dom, key, stored);
 +}
 diff --git a/dm/host/hle.h b/dm/host/hle.h
-index 5fafaae6..7e1a894a 100644
+index bcdcea718..6465236f1 100644
 --- a/dm/host/hle.h
 +++ b/dm/host/hle.h
-@@ -147,6 +147,8 @@ void dm_movie_stopped(const void *dec);   // hle_movie.c: dec was stopped or des
+@@ -148,6 +148,8 @@ void dm_movie_stopped(const void *dec);   // hle_movie.c: dec was stopped or des
  void dm_audio_suspend(int on);
  void dm_audio_pause(int on);
  void dm_audren_pause(int on);
@@ -813,7 +813,7 @@ index 5fafaae6..7e1a894a 100644
  void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnits (hle_audio.c)
  // nn::audio::AudioOutBuffer in the SDK's own layout, the audout service's buffer format (the same from SDK 8 to Switch 2's). The game fills and reads it through the SDK's own
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 47faaf07..487d6324 100644
+index 9e4b70987..e7f7f45c0 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -88,8 +88,12 @@ static int g_wd_on;
@@ -840,7 +840,7 @@ index 47faaf07..487d6324 100644
      }
      return noErr;
 diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
-index 755d1ff6..9faaf229 100644
+index 755d1ff6f..9faaf2297 100644
 --- a/dm/host/hle_audio_teardown.inc
 +++ b/dm/host/hle_audio_teardown.inc
 @@ -96,5 +96,6 @@ void dm_audio_stop_all(void) {
@@ -852,7 +852,7 @@ index 755d1ff6..9faaf229 100644
  }
 diff --git a/dm/host/mac_menu_l10n.h b/dm/host/mac_menu_l10n.h
 new file mode 100644
-index 00000000..fbf3dc17
+index 000000000..fbf3dc173
 --- /dev/null
 +++ b/dm/host/mac_menu_l10n.h
 @@ -0,0 +1,856 @@
@@ -1713,10 +1713,10 @@ index 00000000..fbf3dc17
 +}
 +#endif
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 92809255..6b090625 100644
+index 301e90658..96ed502c5 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -110,6 +110,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -112,6 +112,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_input_map
  	$(B)/t_front_present
  	$(B)/t_front_hdr
@@ -1724,7 +1724,7 @@ index 92809255..6b090625 100644
  	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
  	$(B)/t_fs_archive
  	$(B)/t_nro
-@@ -461,9 +462,11 @@ run: $(B)/t_front_present
+@@ -468,9 +469,11 @@ run: $(B)/t_front_present
  $(B)/t_front_present: t_front_present.c ../front_mac_present.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_front_present.c
  # Apple CAMetalLayer SDR <-> HDR color-space round trip (front_hdr_apple.h).
@@ -1737,7 +1737,7 @@ index 92809255..6b090625 100644
  $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
  $(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h ../pad_jc1.h ../pad_pro.h | $(B)
-@@ -715,5 +718,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
+@@ -738,5 +741,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
@@ -1745,10 +1745,10 @@ index 92809255..6b090625 100644
 +$(B)/t_controllers_mac: t_controllers_mac.m ../home_quit.h ../mac_menu_l10n.h ../pad_hid.h ../pad_hid_mac.h ../pad_gip.h ../pad_gip_mac.h ../pad_pro.h ../pad_apple.h ../input_map.h ../input_preferences_mac.h ../controllers_mac.m ../controllers_mac.h ../pad_jc1.h ../pad_jc1_mac.h ../pad_map.h ../pad_motion.h ../steam_input.h ../pad_slots.h ../front.h ../dm_input.h ../haptics_apple.h ../hle_haptics.h ../dm.h ../motion_apple.h ../motion_pro_mac.h ../motion_pro.h $(GAME_H) | $(B)
  	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_audio_spsc.c b/dm/host/tests/t_audio_spsc.c
-index 29503b3e..6d2d5f11 100644
+index d9d288bd0..84c215d73 100644
 --- a/dm/host/tests/t_audio_spsc.c
 +++ b/dm/host/tests/t_audio_spsc.c
-@@ -252,8 +252,47 @@ static int pcmout_teardown_while_waiting(void) {
+@@ -253,8 +253,47 @@ static int pcmout_teardown_while_waiting(void) {
      return failed;
  }
  
@@ -1799,7 +1799,7 @@ index 29503b3e..6d2d5f11 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 00000000..90b40f43
+index 000000000..90b40f43f
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
 @@ -0,0 +1,604 @@
@@ -2408,10 +2408,10 @@ index 00000000..90b40f43
 +    }
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index fb621929..fafb1623 100644
+index 759bafc77..34f4bd5eb 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
-@@ -289,6 +289,16 @@ static void saved_controls(void) {
+@@ -303,6 +303,16 @@ static void saved_controls(void) {
      CFPreferencesAppSynchronize(domain);
      saved_control(domain, "DM_KEYMAP", 0);
      saved_control(domain, "DM_PAD_MAP", 1);
@@ -2428,7 +2428,7 @@ index fb621929..fafb1623 100644
  }
  
  // Local account (LauncherUsers.swift AccountUserRow, account.user in the app's preferences): selects DM_USER (1..8) for
-@@ -504,6 +514,10 @@ int main(int argc, char **argv) {
+@@ -541,6 +551,10 @@ int main(int argc, char **argv) {
      if (*moved) fprintf(stderr, "%s\n", moved);
      if (*library_not_apfs) fprintf(stderr, "[RED] launcher: the game library %s is not on an APFS volume, which saves need: saves stay in %s\n", library_not_apfs, save);
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
@@ -2441,7 +2441,7 @@ index fb621929..fafb1623 100644
      setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1);
 diff --git a/dm/mac/mac_menu_l10n.json b/dm/mac/mac_menu_l10n.json
 new file mode 100644
-index 00000000..54df6a67
+index 000000000..54df6a674
 --- /dev/null
 +++ b/dm/mac/mac_menu_l10n.json
 @@ -0,0 +1,1552 @@
@@ -3998,10 +3998,122 @@ index 00000000..54df6a67
 +  }
 +}
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index ca04ce19..314eaba8 100755
+index 53d720d3b..2667e880a 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -524,7 +524,7 @@ def pack(a):
+@@ -147,24 +147,30 @@ def fork_patches():
+ 
+ def info_plist(a, minos, icon):
+     # LSSupportsGameMode off: macOS's Game Mode holds the GPU at its lowest clock while it is busy (docs/reference/frame-rate.md, macOS Game Mode holds the GPU at its lowest clock)
+-    p = {'CFBundleName': a.name, 'CFBundleDisplayName': a.name, 'CFBundleIdentifier': a.bundle_id or f'org.nxnative.{a.title_id.lower()}',
+-         'CFBundleVersion': a.version or '1.0', 'CFBundleShortVersionString': a.version or '1.0', 'CFBundlePackageType': 'APPL', 'CFBundleExecutable': EXE,
++    bundle_id = getattr(a, 'bundle_id', None)
++    version = getattr(a, 'version', None)
++    category = getattr(a, 'category', None)
++    marker = getattr(a, 'marker', None)
++    lang_opt = getattr(a, 'lang', None)
++    settings_path = getattr(a, 'settings', None)
++    p = {'CFBundleName': a.name, 'CFBundleDisplayName': a.name, 'CFBundleIdentifier': bundle_id or f'org.nxnative.{a.title_id.lower()}',
++         'CFBundleVersion': version or '1.0', 'CFBundleShortVersionString': version or '1.0', 'CFBundlePackageType': 'APPL', 'CFBundleExecutable': EXE,
+          'CFBundleInfoDictionaryVersion': '6.0', 'LSMinimumSystemVersion': minos, 'LSArchitecturePriority': ['arm64'], 'NSHighResolutionCapable': True,
+          'NSBluetoothAlwaysUsageDescription': 'Connect Switch 2 Joy-Con and Pro Controllers over Bluetooth.',
+          'NSLocalNetworkUsageDescription': 'Finds other players on this Wi-Fi for local play.',
+          'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)
+-         'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMSaveSyncChoice': 1,
++         'LSApplicationCategoryType': category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': marker or '', 'DMLanguage': lang_opt or 'en-US', 'DMSaveSyncChoice': 1,
+          # the launcher's commands for a front end (launcher.c; docs/frontends.md): an app without the key starts the game whatever it is given, so a front end asks only an app that lists one
+          'DMLauncherCommands': ['update-prewarm'],
+          'DMForkPatches': fork_patches(), 'DMControllerMappings': 1}
+     # the front ends show DMDisplayVersion, else DMPackageVersion: CFBundleShortVersionString is 1.0 when the packed update has no display version of its own (#953)
+-    if a.version: p['DMDisplayVersion'] = a.version
+-    if getattr(a, 'package_version', None): p['DMPackageVersion'] = a.package_version
++    if version: p['DMDisplayVersion'] = version
++    if pkg_ver := getattr(a, 'package_version', None): p['DMPackageVersion'] = pkg_ver
+     if icon: p['CFBundleIconFile'] = 'AppIcon'
+-    if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
+-        p['DMPrewarmUploadURL'] = a.prewarm_upload_url
+-    if a.settings:
+-        listed = json.loads(Path(a.settings).read_text(encoding='utf-8'))['settings']
++    if (upload_url := getattr(a, 'prewarm_upload_url', None)) and Path(a.msl).name not in ('vk', 'gl'):
++        p['DMPrewarmUploadURL'] = upload_url
++    if settings_path:
++        listed = json.loads(Path(settings_path).read_text(encoding='utf-8'))['settings']
+         lang = next((s['default'] for s in listed if s['env'] == 'DM_LANG'), None)
+         if lang: p['DMLanguage'] = lang   # the Game language row's default: --lang, or the game's first language when it lacks that one (settings.py), with or without the window
+     control = getattr(a, 'control', None) or getattr(a, 'control_nacp', None)
+@@ -360,9 +366,10 @@ def supplemental_gl(msl, tables):
+ def selected_inputs(a):
+     """Resolve once: these same lists supply both the reuse key and the copies."""
+     for name in ('patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso'):
+-        p = getattr(a, name)
++        p = getattr(a, name, None)
+         if p and not (rfs.Path(p).is_dir() if name == 'romfs' else shader_lib.exists(p) if name == 'msl' else Path(p).is_dir()): raise SystemExit(f'no {name} directory at {p}')
+-    if a.marker and not (rfs.Path(a.romfs) / a.marker).exists(): raise SystemExit(f'no RomFS at {a.romfs} (missing {a.marker})')
++    marker = getattr(a, 'marker', None)
++    if marker and not (rfs.Path(a.romfs) / marker).exists(): raise SystemExit(f'no RomFS at {a.romfs} (missing {marker})')
+     mods = sorted({p for pat in MODULE_FILES for p in Path(a.patched).glob(pat) if not detritus(p.name)})
+     if not any(p.name.endswith('.patched.bin') for p in mods): raise SystemExit(f'no rewritten module in {a.patched}')
+     for p in mods:
+@@ -370,16 +377,18 @@ def selected_inputs(a):
+             raise SystemExit(f'no rewriter fixups for {p}')
+     msls = msl_inputs(a.msl) if a.msl else []
+     if a.msl and not msls: raise SystemExit(f'no shader libraries at {a.msl}')
+-    pso = sorted({p for pat in PSO_FILES for p in Path(a.pso).glob(pat) if not detritus(p.name)}) if a.pso else []
+-    if a.pso and (not any(p.suffix == '.mtl4a' for p in pso) or not (Path(a.pso) / 'prebuilt.tsv').is_file()):
+-        raise SystemExit(f'no pipeline archive with its prebuilt.tsv in {a.pso}')
++    pso_opt = getattr(a, 'pso', None)
++    pso = sorted({p for pat in PSO_FILES for p in Path(pso_opt).glob(pat) if not detritus(p.name)}) if pso_opt else []
++    if pso_opt and (not any(p.suffix == '.mtl4a' for p in pso) or not (Path(pso_opt) / 'prebuilt.tsv').is_file()):
++        raise SystemExit(f'no pipeline archive with its prebuilt.tsv in {pso_opt}')
+     tables = [Path(a.tables) / n for n in TABLES if (Path(a.tables) / n).is_file()]
+     manifest = next((Path(a.tables) / n for n in MANIFEST_TABLES if (Path(a.tables) / n).is_file()), None)
+     if manifest: tables.append(manifest)
+-    pairs = Path(a.pso_pairs) if a.pso_pairs and not any(p.name == 'pso_pairs.tsv' for p in tables) else None
++    pso_pairs_opt = getattr(a, 'pso_pairs', None)
++    pairs = Path(pso_pairs_opt) if pso_pairs_opt and not any(p.name == 'pso_pairs.tsv' for p in tables) else None
+     fonts = sorted(p for p in Path(a.font).glob('*.ttf') if not detritus(p.name))
+     files = [Path(a.host)] + mods + msls + pso + tables + fonts + ([pairs] if pairs else [])
+-    files += [Path(p) for p in (a.env_file, a.settings, a.icon, a.control_nacp) if p]
++    files += [Path(p) for p in (getattr(a, 'env_file', None), getattr(a, 'settings', None), getattr(a, 'icon', None), getattr(a, 'control_nacp', None)) if p]
+     for p in files:
+         if not p.is_file(): raise SystemExit(f'no input file at {p}')
+     return mods, msls, pso, tables, pairs, fonts, files
+@@ -475,7 +484,8 @@ def copy_runtime(python, sources, destination):
+ def pack(a):
+     out = Path(a.out).resolve()
+     if out.suffix != '.app': raise SystemExit(f'the output must end in .app: {out}')
+-    key_file = Path(a.key).resolve() if getattr(a, 'key', None) else out.with_name(out.name + '.key')
++    key_opt = getattr(a, 'key', None)
++    key_file = Path(key_opt).resolve() if key_opt else out.with_name(out.name + '.key')
+     set_aside = key_file.with_name(key_file.name + '.replaced')
+     adopt_key(out.with_name(out.name + '.key'), key_file)
+     try:
+@@ -504,7 +514,7 @@ def pack(a):
+             runtime_python = Path(runtime_python).resolve()
+             if not is_chain_library(Path(a.msl)) or not (runtime_python / 'bin/python3').is_file():
+                 raise SystemExit('--runtime-python requires NVN shader libraries and a relocatable Python with bin/python3')
+-            if a.program:
++            if getattr(a, 'program', None):
+                 raise SystemExit('the bundled shader compiler currently supports single-program apps')
+             runtime = runtime_sources()
+             runtime_tables = [Path(a.tables) / name for name in RUNTIME_TABLES if (Path(a.tables) / name).is_file()]
+@@ -514,13 +524,13 @@ def pack(a):
+             files += runtime_tables + runtime
+         # --program: the other programs of a game of several programs (index, rewritten modules, RomFS, shader libraries, tables, offline pages; tab-separated), which go in beside the first's as one app
+         programs = []
+-        for row in a.program or []:
++        for row in getattr(a, 'program', None) or []:
+             n, patched, prom, pmsl, ptab, phtml = row.split('\t')
+             pa = argparse.Namespace(**{**vars(a), 'patched': patched, 'romfs': prom, 'msl': pmsl, 'tables': ptab, 'pso': None, 'pso_pairs': None, 'aoc': None, 'marker': None})
+             pmods, pmsls, _, ptables, _, _, pfiles = selected_inputs(pa)
+             pgls = supplemental_gl(pmsl, ptab)
+             programs.append((n, Path(prom), pmsl, Path(phtml), pmods, pmsls, ptables, pgls)); files += pfiles + pgls
+-        if getattr(a, 'control', None) and Path(a.control).is_file(): files.append(Path(a.control))   # its names go into Info.plist
++        if (ctrl_opt := getattr(a, 'control', None)) and Path(ctrl_opt).is_file(): files.append(Path(ctrl_opt))   # its names go into Info.plist
+         clang = Path(run(['xcrun', '--find', 'clang']).strip()).resolve()
+         swiftc = Path(run(['xcrun', '--find', 'swiftc']).strip())   # not resolved: the driver is a link to swift-frontend, which acts by its name
+         sdk = Path(run(['xcrun', '--sdk', 'macosx', '--show-sdk-path']).strip()).resolve()
+@@ -529,7 +539,7 @@ def pack(a):
          if not codesign: raise SystemExit('codesign is not available')
          codesign = Path(codesign).resolve()
          minos = min_os(a.host)
@@ -4010,19 +4122,93 @@ index ca04ce19..314eaba8 100755
          large = {*msls, *pso, *(p for x in programs for p in x[5])}   # the shader libraries and pipeline archives (13.5 GB for Ocarina of Time): by stat, as the RomFS trees below
          def tree(p):   # a folder's entries; a RomFS image's one row as a large file's (as_packed)
              rows = inventory(Path(p))
-@@ -581,6 +581,7 @@ def pack(a):
-     if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
-     if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
-     if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
+@@ -538,7 +548,7 @@ def pack(a):
+         commit = source_commit()   # The reuse key and Info.plist name the same checkout snapshot.
+         # where the record is kept (--key) is not an input of the app
+         inputs = {'options': {k: v for k, v in vars(a).items() if k != 'key'}, 'source_commit': commit, 'files': [as_packed(file_row(p, True), last.get(str(p)), moved) if p in large else file_row(p) for p in files + sources],
+-                  'trees': [(p, romfs_rows if p == a.romfs else inventory(Path(p))) for p in (a.romfs, a.romfs and f'{a.romfs}.id', a.aoc, a.html, str(Path(a.romfs).parent / PROGRAM_ROMFS), *(str(x[1]) for x in programs), *(str(x[3]) for x in programs)) if p and Path(p).exists()],
++                  'trees': [(p, romfs_rows if p == a.romfs else inventory(Path(p))) for p in (a.romfs, a.romfs and f'{a.romfs}.id', getattr(a, 'aoc', None), getattr(a, 'html', None), str(Path(a.romfs).parent / PROGRAM_ROMFS), *(str(x[1]) for x in programs), *(str(x[3]) for x in programs)) if p and Path(p).exists()],
+                   'runtime_python': inventory(runtime_python) if runtime_python else None,
+                   'tools': [[str(c), c.stat().st_mode, c.stat().st_size, c.stat().st_mtime_ns, c.stat().st_ctime_ns, run([c, '--version']).strip()] for c in (clang, swiftc)] + [
+                             str(sdk), run(['xcrun', '--sdk', 'macosx', '--show-sdk-version']).strip(),
+@@ -561,7 +571,8 @@ def pack(a):
+     shutil.rmtree(tmp, ignore_errors=True)
+     c = tmp / 'Contents'; mac, res = c / 'MacOS', c / 'Resources'; dm = res / 'dm'
+     for d in (mac, dm / 'font'): d.mkdir(parents=True)
+-    romfs, msl, aoc = Path(a.romfs), Path(a.msl), Path(a.aoc) if a.aoc else None
++    aoc_opt = getattr(a, 'aoc', None)
++    romfs, msl, aoc = Path(a.romfs), Path(a.msl), Path(aoc_opt) if aoc_opt else None
+     # each source is probed on its own, as they may lie on different volumes; cp -c copies what it cannot clone, so a probe decides only the free-space check and the step line
+     sib = romfs.parent / PROGRAM_ROMFS   # the RomFS of the application's other programs, beside this one's where the host mounts them by program index (hle_fs.c; scripts/pack_nup.py)
+     trees, lists = {'romfs': romfs, 'aoc': aoc, 'programs': sib if sib.is_dir() else None}, {'mods': mods, 'msl': msls, 'gl': gls, 'pso': pso}
+@@ -571,8 +582,9 @@ def pack(a):
+     if need:
+         free = vol_space.free_bytes(res)
+         if need + (1 << 30) > free: raise SystemExit(f'the app needs {need / 2**30:.1f} GB on the volume of {out.parent} (no APFS clones from the build there) and {free / 2**30:.1f} GB are free')
+-    icon = bool(a.icon)
+-    if icon: step('icon'); make_icns(a.icon, res / 'AppIcon.icns')   # convert before compiling the launcher or copying multi-GB game files so an unreadable icon fails at once
++    icon_opt = getattr(a, 'icon', None)
++    icon = bool(icon_opt)
++    if icon: step('icon'); make_icns(icon_opt, res / 'AppIcon.icns')   # convert before compiling the launcher or copying multi-GB game files so an unreadable icon fails at once
+     step(f'launcher and host ({"clones" if clone["romfs"] else "copies"} of the game files)')
+     build_launcher(mac / EXE, minos, clang, swiftc, sdk)
+     shutil.copy(a.host, mac / 'dmhost')   # data and mode, not the build's extended attributes (copy2 would carry them into the app)
+@@ -583,20 +595,23 @@ def pack(a):
+         copy_runtime(runtime_python, runtime, res / 'nvn-compiler')
+     if pairs: shutil.copyfile(pairs, dm / 'pso_pairs.tsv')   # the split's copy, for a profile without the table
+     if fonts: copy(fonts, dm / 'font', False)
+-    if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
+-    if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
+-    if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
+-    msl_name = a.msl_name or shader_lib.name_of(msl)
++    if env_opt := getattr(a, 'env_file', None): shutil.copyfile(env_opt, dm / 'env.txt')
++    if settings_opt := getattr(a, 'settings', None): shutil.copyfile(settings_opt, dm / 'launcher.json')
++    if nacp_opt := getattr(a, 'control_nacp', None): shutil.copyfile(nacp_opt, res / 'control.nacp')
 +    shutil.copyfile(HERE / 'mac_menu_l10n.json', res / 'mac_menu_l10n.json')
-     msl_dst = res / 'msl' / (a.msl_name or shader_lib.name_of(msl))
++    msl_name = getattr(a, 'msl_name', None) or shader_lib.name_of(msl)
++    sign_id = getattr(a, 'sign', '-') or '-'
++    bundle_id_opt = getattr(a, 'bundle_id', None)
      old_app = out if out.is_dir() else None
      took = {f[0]: f[1:] for f in inputs['files']}   # what the app's key took of each selected file
+-    common = [DATA_FORMAT, a.sign, str(codesign), digest(codesign), a.bundle_id or a.title_id]
++    common = [DATA_FORMAT, sign_id, str(codesign), digest(codesign), bundle_id_opt or a.title_id]
+     data, fresh = {}, []   # each data bundle's key, for <out.app>.key; the bundles filled in this pack, signed below
+     def place(name, top, label, inputs, fill):   # one item's files: into its data bundle (made, or cloned from the old app)
+         b = data_bundle(c, name)
+         data[name] = hashlib.sha256(json.dumps(common + [name, top, inputs], sort_keys=True).encode()).hexdigest()
+         if data_reused(old_app, previous, name, data[name], b): step(f'{label} (reused, signed)')
+         else:
+-            step(label); data_shell(b, name, a.bundle_id or f'org.nxnative.{a.title_id.lower()}'); (b / 'Contents/Resources' / top).parent.mkdir(parents=True, exist_ok=True)
++            step(label); data_shell(b, name, bundle_id_opt or f'org.nxnative.{a.title_id.lower()}'); (b / 'Contents/Resources' / top).parent.mkdir(parents=True, exist_ok=True)
+             fill(b / 'Contents/Resources' / top); fresh.append(b)
+     image = msls[0] if is_chain_library(msl) and len(msls) == 1 and msls[0].suffix == '.img' else None   # an NVN game's library as one file: the app's is another file, cut from it
+     read = {}   # its SHA-256, for the record (as_packed): read on a thread of its own while the app's file is written
+@@ -621,8 +636,9 @@ def pack(a):
+     place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
+     image_id = Path(f'{romfs}.id')   # the image's identity (build_ipa_from_nsp.py write_image_id): an iPhone build of this game reuses the image from the app instead of extracting it again (LNPANDY/NX2Apple#708)
+     if romfs.is_file() and image_id.is_file(): shutil.copyfile(image_id, res / 'romfs.img.id')
+-    has_html = bool(a.html and Path(a.html).is_dir())
+-    if has_html: copy([Path(a.html)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
++    html_opt = getattr(a, 'html', None)
++    has_html = bool(html_opt and Path(html_opt).is_dir())
++    if has_html: copy([Path(html_opt)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
+     if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
+     # The other programs: p<N>/ (RomFS in the data bundle GameData<N>, offline pages in Resources/p<N>/html), msl/p<N>/<library> (in ShaderLibraries), dm/p<N>/ (modules, tables), and the table of them all, which the
+     # launcher makes DM_PROGRAMS (launcher.c, hle_oe.c): @R@ Resources, @C@ Contents, @S@ the app's Application Support folder
+@@ -654,7 +670,7 @@ def pack(a):
+     if msl_name.startswith('b-'): info['DMChain'] = msl_name[2:]   # the library chain the app carries (a Vulkan or GL game's vk / gl has none)
+     (c / 'Info.plist').write_bytes(plistlib.dumps(info))
+     (c / 'PkgInfo').write_text('APPL????')
+-    step(f'signing ({"ad-hoc" if a.sign == "-" else a.sign})'); sign(tmp, a.sign, codesign, fresh)   # a new data bundle is read whole once; the app's signature then takes its hash
++    step(f'signing ({"ad-hoc" if sign_id == "-" else sign_id})'); sign(tmp, sign_id, codesign, fresh)   # a new data bundle is read whole once; the app's signature then takes its hash
+     had_old = out.exists()
+     replace_app(tmp, out)
+     # The large inputs as the keys took them, each with the SHA-256 of its bytes where one is known (as_packed): the app's copy's for a clone (the RomFS image, the pipeline
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 4fbb8bc0..4b26a32e 100644
+index 35d9dec8e..578cdcaa9 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -183,7 +183,7 @@ class PackReuse(unittest.TestCase):
+@@ -184,7 +184,7 @@ class PackReuse(unittest.TestCase):
              'font/nintendo_ext.ttf': b'font', 'aoc/1/data': b'dlc', 'pso/gpu.mtl4a': b'archive',
              'pso/prebuilt.tsv': b'prebuilt', 'pso/rest_pairs.tsv': b'rest', 'pso/archive.tsv': b'index',
              'pso/gpu-prewarm-00.mtl4a': b'bases', 'pso/gpu-prewarm-00.keys': b'DMPSOIX1', 'pso/prewarm.tsv': b'stamp',   # --prebake's files and their index
@@ -4031,7 +4217,7 @@ index 4fbb8bc0..4b26a32e 100644
              'host/romfs_image.h': b'validator', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols', 'tools/nacp.py': b'names', 'control.nacp': b'nacp',
              'source/Launcher.swift': b'window', 'ios/Sources/LauncherSettings.swift': b'model', 'ios/Sources/LauncherRow.swift': b'rows', 'ios/Sources/LauncherUsers.swift': b'users', 'ios/Sources/SaveSyncReport.swift': b'report',
              'ios/Sources/PrewarmUpload.swift': b'upload',
-@@ -343,7 +343,7 @@ class PackReuse(unittest.TestCase):
+@@ -350,7 +350,7 @@ class PackReuse(unittest.TestCase):
          self.pack()
          names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                   'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
@@ -4040,16 +4226,25 @@ index 4fbb8bc0..4b26a32e 100644
                   'tools/nso_syms.py', 'source/Launcher.swift', 'ios/Sources/LauncherSettings.swift', 'ios/Sources/LauncherRow.swift', 'ios/Sources/LauncherUsers.swift', 'ios/Sources/SaveSyncReport.swift',   # the settings window's sources
                   'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m', 'host/hle_account_users.c', 'host/account_users.h',   # the cloud-save and local-account code the launcher links
                   'host/input_map.h', 'host/dm_input.h',   # the host's input-map parser shared with the launcher
-@@ -917,6 +917,8 @@ class App(unittest.TestCase):
-         self.assertTrue((c / 'Resources/aoc/1/x').is_file()); self.assertTrue((c / 'Resources/dm/font/nintendo_ext.ttf').is_file())
-         self.assertEqual(sorted(p.name for p in (c / 'Resources/pso').iterdir()), ['applegpu_g14s.mtl4a', 'prebuilt.tsv'])   # the pipeline archive and its stamp only
+@@ -393,6 +393,8 @@ class PackReuse(unittest.TestCase):
+         Path(f'{image}.id').write_text('{"version": "v0"}\n')
+         self.assert_repacked()
+         self.assertEqual((resources / 'romfs.img.id').read_text(), '{"version": "v0"}\n')
++        self.assertFalse((resources / 'romfs.img').exists())
++        self.assertFalse((Path(self.args.out) / 'Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img.id').exists())
+         self.assert_reused()
+ 
+     def test_all_metadata_sign_identity_and_selected_paths_invalidate(self):
+@@ -935,6 +937,8 @@ class App(unittest.TestCase):
          self.assertEqual((c / 'Resources/AppIcon.icns').read_bytes()[:4], b'icns')
+         for name in ('romfs', 'romfs.img', 'msl', 'aoc', 'pso', 'romfs_programs'):
+             self.assertFalse((c / 'Resources' / name).exists() or (c / 'Resources' / name).is_symlink())
 +        menu_l10n = json.loads((c / 'Resources/mac_menu_l10n.json').read_text(encoding='utf-8'))
 +        self.assertEqual(sorted(menu_l10n.keys()), ['de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'pt-br', 'sv', 'zh'])
  
      def test_control_metadata_packed_for_cache_limits(self):
          with tempfile.TemporaryDirectory(dir=TEST_ROOT) as d, mock.patch.object(pack_app, "sign", lambda *a: None), mock.patch("sys.stdout"):
-@@ -1128,6 +1130,15 @@ class App(unittest.TestCase):
+@@ -1149,6 +1153,15 @@ class App(unittest.TestCase):
              r, text = run()
              self.assertNotIn('DM_PAD_MAP', r)
              self.assertIn('saved choice for DM_PAD_MAP ignored: not a string', text)

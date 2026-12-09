@@ -44,6 +44,7 @@ import Testing
         "Amiibo": ["de", "sv", "fr", "it"],                               // Nintendo trademark spelling in Latin scripts
         "HDR": ["de", "sv", "fr", "it", "ja"],                           // HDR technical term
         "BT.2446": ["de", "sv", "fr", "it", "ja"],                       // ITU-R BT.2446 tone-mapping standard
+        "L3 / R3": ["de", "sv", "fr", "it", "ja"],                       // controller stick-click labels
         "1 file · %@": ["it"],                                            // "file" is identical in Italian
     ]
 

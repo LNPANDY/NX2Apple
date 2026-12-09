@@ -14,7 +14,7 @@ Reason: Let iOS players mix game audio with other apps without large-callback un
 Issue: LNPANDY/NX2Apple#1269
 ---
  dm/games/settings.tsv                       |   1 +
- dm/host/hle_audio.c                         | 239 ++++++++++++++++++--
+ dm/host/hle_audio.c                         | 237 ++++++++++++++++++--
  dm/host/hle_audio_teardown.inc              |   1 +
  dm/host/tests/t_audio_stats.c               | 216 ++++++++++++++++++
  dm/ios/Sources/LauncherRow.swift            |   1 +
@@ -25,13 +25,13 @@ Issue: LNPANDY/NX2Apple#1269
  dm/ios/tests/test_audio_session_policy.py   | 108 +++++++++
  dm/tools/tests/test_launcher_settings.py    |   2 +-
  dm/tools/tests/test_player_env.py           |   2 +-
- 12 files changed, 649 insertions(+), 28 deletions(-)
+ 12 files changed, 647 insertions(+), 28 deletions(-)
  create mode 100644 dm/ios/Sources/audio_session_policy.h
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
  create mode 100644 dm/ios/tests/test_audio_session_policy.py
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index aaa121a5..91a228b7 100644
+index 10883b421..8cba30b9a 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -38,6 +38,7 @@ DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Nega
@@ -43,7 +43,7 @@ index aaa121a5..91a228b7 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 9babb815..9df81f17 100644
+index 9de5719cb..756150aeb 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -19,6 +19,8 @@ enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, STAGED
@@ -400,23 +400,21 @@ index 9babb815..9df81f17 100644
 +    }
      return ok;      // bool: false when QMAX descriptors are already in flight (pending + unreleased)
  }
- HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a played buffer; NULL if none", aout_buf *, h_au_Released, void *g) {
-@@ -951,7 +1141,12 @@ HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a play
-     pthread_mutex_lock(&a->m);
-     uint32_t rr = atomic_load_explicit(&a->rel_head, memory_order_relaxed);
-     uint32_t rw = atomic_load_explicit(&a->rel_tail, memory_order_acquire);
--    if (rr != rw) { b = a->rel[rr & (RELMAX - 1)]; atomic_store_explicit(&a->rel_head, rr + 1, memory_order_release); }
-+    if (rr != rw) {
-+        b = a->rel[rr & (RELMAX - 1)];
-+        atomic_store_explicit(&a->rel_head, rr + 1, memory_order_release);
+ static aout_buf *au_pop_released(aout *a, int *more) {
+@@ -955,7 +1145,10 @@ static aout_buf *au_pop_released(aout *a, int *more) {
+     if (rr != rw) {
+         b = a->rel[rr & (RELMAX - 1)];
+         atomic_store_explicit(&a->rel_head, rr + 1, memory_order_release);
+-        rem = (rr + 1) != rw;
++        rem = ((rr + 1) != rw) || (a->early_head != a->early_tail);
 +    } else if (a->early_head != a->early_tail) {
 +        b = a->early_rel[a->early_head++ & (RELMAX - 1)];
-+    }
++        rem = (a->early_head != a->early_tail);
+     }
      pthread_mutex_unlock(&a->m);
-     return b;
- }
+     if (more) *more = rem;
 diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
-index 15978d40..3a5438b9 100644
+index 15978d40a..3a5438b95 100644
 --- a/dm/host/hle_audio_teardown.inc
 +++ b/dm/host/hle_audio_teardown.inc
 @@ -29,6 +29,7 @@ void dm_audio_stop_all(void) {
@@ -428,10 +426,10 @@ index 15978d40..3a5438b9 100644
      if (g_wd_on) { wd_th = g_wd_th; g_wd_on = 0; join_wd = 1; }
      for (int i = 0; i < AOMAX; i++) {
 diff --git a/dm/host/tests/t_audio_stats.c b/dm/host/tests/t_audio_stats.c
-index d59c8cc8..8a07a67e 100644
+index 8ff38f000..24270ba28 100644
 --- a/dm/host/tests/t_audio_stats.c
 +++ b/dm/host/tests/t_audio_stats.c
-@@ -180,12 +180,228 @@ static void check_staging_limit(unsigned channels) {
+@@ -181,12 +181,228 @@ static void check_staging_limit(unsigned channels) {
      CHECK(h_au_Released(out) == &buffer && !h_au_BufCount(out), "stop returns the unstaged block and clears the count");
      h_au_Close(out);
  }
@@ -661,10 +659,10 @@ index d59c8cc8..8a07a67e 100644
      report_done = dispatch_semaphore_create(0); released_event = dispatch_semaphore_create(0);
      uint32_t out[16] = {0}; uint8_t prm[8] = {0}, ev[64] = {0};
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index b4082967..6c5926b5 100644
+index 05e6f3ea5..9a1ea64aa 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -178,6 +178,7 @@ enum Symbols {
+@@ -179,6 +179,7 @@ enum Symbols {
          "DM_NETWORK": "wifi",
          "DM_MIC": "mic",
          "DM_MIC_GAIN": "mic.and.signal.meter",
@@ -674,7 +672,7 @@ index b4082967..6c5926b5 100644
          "DM_PSO_PREBUILD": "hammer",
 diff --git a/dm/ios/Sources/audio_session_policy.h b/dm/ios/Sources/audio_session_policy.h
 new file mode 100644
-index 00000000..90bbb287
+index 000000000..90bbb287c
 --- /dev/null
 +++ b/dm/ios/Sources/audio_session_policy.h
 @@ -0,0 +1,41 @@
@@ -720,7 +718,7 @@ index 00000000..90bbb287
 +#endif
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index c04bc100..4dfe9b6e 100644
+index 9f3eb1411..2a666bdf0 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -27,6 +27,7 @@
@@ -731,7 +729,7 @@ index c04bc100..4dfe9b6e 100644
  
  void dm_gamepad_active(void);
  void dm_gamepad_inactive(void);
-@@ -40,6 +41,7 @@
+@@ -41,6 +42,7 @@
  
  void front_ios_boot(void);
  int front_ios_boot_ok(void);
@@ -739,7 +737,7 @@ index c04bc100..4dfe9b6e 100644
  const char *front_ios_boot_message(void);   // main.m: why a build that keeps the game files off the IPA found none usable (NULL = the generic hint)
  const char *front_ios_device_check(void);   // main.m: why this device cannot run the games (its GPU has no BC textures; NULL = supported)
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
-@@ -453,6 +455,14 @@ bool dm_setting_live(const char *env, const char *value) {
+@@ -454,6 +456,14 @@ bool dm_setting_live(const char *env, const char *value) {
      if (!strcmp(env, "DM_SHOW_FPS")) { if (value) [g_root showFPS:atoi(value) != 0]; return true; }
      if (!strcmp(env, "DM_TOUCH_HAPTICS")) { if (value) dm_gamepad_touch_feedback(atoi(value) != 0); return true; }
      if (!strcmp(env, "DM_RUMBLE")) { if (value) { dm_haptics_set_enabled(atoi(value) != 0); LOG("front end: game rumble %s (in-game menu)", atoi(value) ? "on" : "off"); } return true; }
@@ -754,7 +752,7 @@ index c04bc100..4dfe9b6e 100644
      return false;
  }
  @implementation DmTVSceneDelegate
-@@ -914,7 +924,7 @@ void front_save_failed(int err) {
+@@ -915,7 +925,7 @@ void front_save_failed(int err) {
  
  // Audio session: the frames RemoteIO asks for in each callback follow the I/O buffer duration, about 21 ms by default on iOS (1024 frames at 48 kHz). The game keeps only 4 blocks × 5 ms = 20 ms in flight,
  // so every callback came up 1.3 ms short and was zero-filled, about 47 gaps per second (crackling; reproducible on the Mac by forcing 1024-frame callbacks: 1999 underruns in 2000 callbacks). Ask for 5 ms and the system picks the nearest it supports;
@@ -762,9 +760,9 @@ index c04bc100..4dfe9b6e 100644
 +// the category is Playback, as a game's or media app's: the ring / silent switch does not mute it (the default SoloAmbient follows the switch, which silenced the game whenever the phone was on silent) and it interrupts other apps' audio unless DM_AUDIO_MIX=1 opts into AVAudioSessionCategoryOptionMixWithOthers (cleared explicitly to 0 when off so a shared shell keeps each game's setting isolated).
  // Set once at boot and again on return to the foreground (the system may reset it after an interruption)
  static int g_session_off;   // the last activation failed (another app or a call still held the session): tried again when the app becomes active
- // Six channels when the route takes them (HDMI, a multichannel interface or dock): the session's maximum is the route's, and it stays 2 on headphones, AirPods included.
-@@ -924,14 +934,20 @@ static void front_ios_audio_channels(AVAudioSession *s) {
-     if (want > 2 && ![s setPreferredOutputNumberOfChannels:want error:&e]) LOG("[RED] audio session: %ld output channels could not be set: %s", (long)want, e.localizedDescription.UTF8String);
+ // Default to stereo (2 channels, clamped to the route's maximum on mono routes): unlike macOS, iOS has no HDMI speaker-layout setting or API
+@@ -935,14 +945,20 @@ static void front_ios_audio_channels(AVAudioSession *s) {
+         LOG("[RED] audio session: %ld output channels could not be set: %s", (long)plan.want, e.localizedDescription.UTF8String);
      LOG("audio session: route %s, output channels %ld (route maximum %ld)", s.currentRoute.outputs.firstObject.portType.UTF8String ?: "(none)", (long)s.outputNumberOfChannels, (long)most);
  }
 +void dm_audio_io_buffer_hint(unsigned frames);
@@ -788,7 +786,7 @@ index c04bc100..4dfe9b6e 100644
  // The channels the route takes now (hle_audio.c decides the output from it: six only when the session has six)
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
 new file mode 100644
-index 00000000..8ead5531
+index 000000000..8ead55317
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
 @@ -0,0 +1,3 @@
@@ -796,7 +794,7 @@ index 00000000..8ead5531
 +
 +void dm_audio_io_buffer_hint(unsigned frames) { (void)frames; }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 0d070d41..1882d9bf 100644
+index 0b52649fc..3c1b69250 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -1,4 +1,5 @@
@@ -820,7 +818,7 @@ index 0d070d41..1882d9bf 100644
  void dm_gamepad_inactive(void);           // DmGamepad.m
  
  static NSArray<GCController *> *gDuoHarnessControllers;
-@@ -1087,7 +1090,7 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
+@@ -1102,7 +1105,7 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
      XCTAssertNotNil(root);
      [root.view layoutIfNeeded];
      XCTAssertTrue(dm_setting_live("DM_OPMODE", NULL) && dm_setting_live("DM_RUMBLE", NULL)
@@ -829,7 +827,7 @@ index 0d070d41..1882d9bf 100644
                    && dm_setting_live("DM_VIEWPORT_CUSTOM", NULL) && dm_setting_live("DM_VIEWPORT_SCALE", NULL)
                    && dm_setting_live("DM_VIEWPORT_X", NULL) && dm_setting_live("DM_VIEWPORT_Y", NULL));
      XCTAssertFalse(dm_setting_live("DM_MENU_BUTTON", NULL), @"The gear opens the menu, so the menu cannot offer to hide it");
-@@ -1162,6 +1165,42 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
+@@ -1177,6 +1180,42 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
      dm_setting_live("DM_SHOW_FPS", "0"); XCTAssertTrue(fps.hidden);
  }
  
@@ -874,7 +872,7 @@ index 0d070d41..1882d9bf 100644
      [root.view layoutIfNeeded];
 diff --git a/dm/ios/tests/test_audio_session_policy.py b/dm/ios/tests/test_audio_session_policy.py
 new file mode 100644
-index 00000000..270855c9
+index 000000000..270855c9a
 --- /dev/null
 +++ b/dm/ios/tests/test_audio_session_policy.py
 @@ -0,0 +1,108 @@
@@ -987,10 +985,10 @@ index 00000000..270855c9
 +if __name__ == "__main__":
 +    unittest.main()
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 20905ed8..6bd524c1 100644
+index 467fb86d0..df52c08b8 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -241,7 +241,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -249,7 +249,7 @@ class LauncherSettingsTests(unittest.TestCase):
      def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter, touch feedback and menu button are the iOS front end's (front_ios.m, DmGamepad.m)
          ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
@@ -1000,7 +998,7 @@ index 20905ed8..6bd524c1 100644
          self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
          self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
 diff --git a/dm/tools/tests/test_player_env.py b/dm/tools/tests/test_player_env.py
-index 063d7b51..f6e6a91b 100644
+index c5c58c015..e7a599ec7 100644
 --- a/dm/tools/tests/test_player_env.py
 +++ b/dm/tools/tests/test_player_env.py
 @@ -15,7 +15,7 @@ int main(void) {
@@ -1010,5 +1008,5 @@ index 063d7b51..f6e6a91b 100644
 - const char *keep[]={"DM_SHOW_FPS","DM_METAL_HUD","MTL_HUD_ENABLED",
 + const char *keep[]={"DM_SHOW_FPS","DM_AUDIO_MIX","DM_METAL_HUD","MTL_HUD_ENABLED",
     "DM_FPS_TARGET","DM_DYNAMIC_RESOLUTION","DM_OPMODE","DM_RENDER_SCALE","DM_LANG","DM_RT",
-    "DM_TOUCH_HAPTICS","DM_RUMBLE","DM_SAVE","DM_ROMFS","DM_NVN_ENC_THREAD","DM_EVENTS"};
+    "DM_TOUCH_HAPTICS","DM_RUMBLE","DM_SAVE","DM_ROMFS","DM_NVN_ENC_THREAD","DM_EVENTS","DM_AUDIO_CHANNELS"};
   for(unsigned i=0;i<sizeof drop/sizeof *drop;i++)assert(dm_player_diagnostic_key(drop[i]));

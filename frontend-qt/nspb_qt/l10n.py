@@ -169,7 +169,19 @@ IOS_GAME_MENU_TEXT_KEYS: tuple[str, ...] = (
     'ingame.tapLayout',
     'ingame.setInEnvFile',
     'ingame.takeScreenshot',
+    'ingame.touchControls',
     'ingame.currentSetInEnvFile',
+)
+
+IOS_TOUCH_MENU_TEXT_KEYS: tuple[str, ...] = (
+    'ingame.touchSize',
+    'ingame.touchOpacity',
+    'ingame.touchSwapFace',
+    'ingame.touchLeftStick',
+    'ingame.touchDpad',
+    'ingame.touchRightStick',
+    'ingame.touchL3R3',
+    'ingame.touchReset',
 )
 
 IOS_SCREENSHOT_TEXT_KEYS: tuple[str, ...] = (
@@ -191,10 +203,14 @@ def ios_game_menu_env_line(lang: Lang) -> str:
     return 'DM_GAME_MENU_TEXT=' + _env_line_value(IOS_GAME_MENU_TEXT_KEYS, lang)
 
 
+def ios_touch_menu_env_line(lang: Lang) -> str:
+    return 'DM_TOUCH_MENU_TEXT=' + _env_line_value(IOS_TOUCH_MENU_TEXT_KEYS, lang)
+
+
 def ios_screenshot_env_line(lang: Lang) -> str:
     return 'DM_SCREENSHOT_TEXT=' + _env_line_value(IOS_SCREENSHOT_TEXT_KEYS, lang)
 
 
 def ios_env_file_text(lang: Lang, *, bc_on_cpu: bool = False) -> str:
     prefix = 'DM_TEX_BC_CPU=1\n' if bc_on_cpu else ''
-    return f'{prefix}{ios_game_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'
+    return f'{prefix}{ios_game_menu_env_line(lang)}\n{ios_touch_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'

@@ -1148,13 +1148,18 @@ def assess_game_refresh(
                 work_dir=eff_work_dir or None,
             )
         )
-    has_mac_romfs = bool(romfs_cands) or (
-        bool(mac_app_path) and os.path.isfile(os.path.join(mac_app_path, 'Contents', 'Resources', 'romfs.img'))
-    )
+    def _app_has_romfs_img(app_p: Path | str) -> bool:
+        p = Path(app_p)
+        return (
+            (p / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img').is_file()
+            or (p / 'Contents' / 'Resources' / 'romfs.img').is_file()
+        )
+
+    has_mac_romfs = bool(romfs_cands) or (bool(mac_app_path) and _app_has_romfs_img(mac_app_path))
     has_mac_romfs_img = (
         any(p.suffix.lower() == '.img' and p.is_file() for p in romfs_cands)
-        or any(p.suffix.lower() == '.app' and (p / 'Contents' / 'Resources' / 'romfs.img').is_file() for p in romfs_cands)
-        or (bool(mac_app_path) and os.path.isfile(os.path.join(mac_app_path, 'Contents', 'Resources', 'romfs.img')))
+        or any(p.suffix.lower() == '.app' and _app_has_romfs_img(p) for p in romfs_cands)
+        or (bool(mac_app_path) and _app_has_romfs_img(mac_app_path))
     )
     has_extracted_romfs = False
     if eff_work_dir:

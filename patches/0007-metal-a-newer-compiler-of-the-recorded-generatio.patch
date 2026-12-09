@@ -15,7 +15,7 @@ Issue: seedds/nxnative#717
  2 files changed, 68 insertions(+), 6 deletions(-)
 
 diff --git a/dm/gfx/tools/own_compilers.py b/dm/gfx/tools/own_compilers.py
-index d0e967d4..415bdd1b 100644
+index bd62635d7..9508a4b31 100644
 --- a/dm/gfx/tools/own_compilers.py
 +++ b/dm/gfx/tools/own_compilers.py
 @@ -2,6 +2,8 @@
@@ -27,7 +27,7 @@ index d0e967d4..415bdd1b 100644
  # The override reports the actual compiler, leaves the lock and chain version unchanged, and uses separate shader and variant cache entries keyed by that compiler and its SDK.
  # A missing tool, another translator or another SPIRV-Cross always fails (a missing iOS compiler only when the build compiles for iOS). On the maintainer's Mac dmsh_build.py keeps the strict check. This wrapper is not part of the chain version.
  # Usage: own_compilers.py <dmsh_build.py arguments>   (the environment as for dmsh_build.py)
-@@ -47,9 +49,35 @@ def other_metal():
+@@ -49,9 +51,35 @@ def other_metal():
          if now != 'missing' and now != want.get('metal_' + sdk): out.append(('metal_' + sdk, want.get('metal_' + sdk), now))
      return out
  
@@ -65,7 +65,7 @@ index d0e967d4..415bdd1b 100644
  
  def ios_target():   # as dmsh_build.py picks its targets: a Mac-only build (the NSP script's --platform mac / mac-app) compiles nothing for iOS
      return 'ios' in (os.environ.get('DMSH_TARGETS') or ('mac,ios' if os.environ.get('IOSOUT') else 'mac')).split(',')
-@@ -61,10 +89,11 @@ def check_tools():
+@@ -63,10 +91,11 @@ def check_tools():
          if m: own.append((m[1], m[2], m[3]))   # (lock key, tested, actual)
          elif not (b.startswith('metal_iphoneos: ') and b.endswith(' / actual missing') and not ios_target()): bad.append(b)   # a Mac without the iOS platform
      if bad: return bad
@@ -82,7 +82,7 @@ index d0e967d4..415bdd1b 100644
  
  if __name__ == '__main__':
 diff --git a/dm/tools/tests/test_own_compilers.py b/dm/tools/tests/test_own_compilers.py
-index e836b308..f20a2c90 100644
+index 18a27e92c..f5041bf64 100644
 --- a/dm/tools/tests/test_own_compilers.py
 +++ b/dm/tools/tests/test_own_compilers.py
 @@ -25,6 +25,8 @@ nsp = importlib.util.module_from_spec(spec); spec.loader.exec_module(nsp)
@@ -94,9 +94,9 @@ index e836b308..f20a2c90 100644
  
  
  def mismatch(key, actual): return f'{key}: lock {LOCKED[key]} / actual {actual}'
-@@ -91,6 +93,37 @@ class CheckTools(unittest.TestCase):
-             self.assertEqual(bool(msg), stops, (actual, allow))
-             if stops: self.assertIn(f'metal_macosx {OTHER}', msg); self.assertIn(f'metal_iphoneos {OTHER}', msg)
+@@ -120,6 +122,37 @@ class CheckTools(unittest.TestCase):
+         self.assertIn(['xcrun', '--kill-cache', '-sdk', 'macosx', 'metal', '--version'], tcalls)
+         self.assertIn(['xcrun', '--kill-cache', '-sdk', 'iphoneos', 'metal', '--version'], tcalls)
  
 +    def test_newer_metal_builds_on(self):   # Xcode 27.2's auto-updated compiler of the recorded generation: a note, no stop (the wrapper's check_tools)
 +        for key in ('metal_macosx', 'metal_iphoneos'):

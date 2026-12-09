@@ -29,6 +29,7 @@ final class FrenchLocalizationTests: IsolatedDefaultsTestCase {
         "build.destination",   // Destination, the build page's section
         "console.gamePage.version",   // Version, the game page's fact (#816)
         // Shell and Mac in-game menu words shared by English and French.
+        "ingame.touchL3R3", "ios.host.touchMenuL3R3",
         "ios.host.ok", "ios.host.shellName", "ios.host.amiibo.menuTitle", "ios.ui.interface", "ios.ui.padPlus", "ios.ui.version", "ios.ui.touchEditorPortrait", "ios.ui.gameVersionLabel",
         "macMenu.amiibo.menu", "macMenu.amiibo.ok", "macMenu.cheats.foundItem", "macMenu.cheats.sectionFormat", "macMenu.window.hdr", "macMenu.window.hdrBt2446",
         // Brand and device names on the batch refresh badge and platform tags.

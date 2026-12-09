@@ -15,7 +15,7 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1777
  4 files changed, 156 insertions(+), 8 deletions(-)
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index 68e9a477..a3b45770 100755
+index e1b465068..8b5ab2555 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -2481,11 +2481,18 @@ def save_seed(
@@ -40,10 +40,10 @@ index 68e9a477..a3b45770 100755
  
          for tname in ('c1_full.tsv', 'cb_extent.tsv', 'shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'geo_pairs.tsv'):
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 78c06cfa..92f51ed5 100644
+index 57528515f..b4becefde 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
-@@ -525,6 +525,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env
+@@ -526,6 +526,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env
      }
  
  
@@ -61,7 +61,7 @@ index 78c06cfa..92f51ed5 100644
  def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
      """Returns (reason_code, detail) if a seeded NVN shader/pkg must be re-split, else None."""
      pkg_dir = work / 'shader/pkg'
-@@ -556,6 +567,14 @@ def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
+@@ -557,6 +568,14 @@ def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
          if len(pkg_check['missing_bins']) > 3:
              missing += f', ... ({len(pkg_check["missing_bins"])} total)'
          return 'missing_bins', missing
@@ -76,7 +76,7 @@ index 78c06cfa..92f51ed5 100644
      return None
  
  
-@@ -588,14 +607,19 @@ def _seed_resplit_messages(pkg_dir, g, reason, detail):
+@@ -589,14 +608,19 @@ def _seed_resplit_messages(pkg_dir, g, reason, detail):
              'Rebuild the game from game packages to regenerate the build seed',
              f'build seed shader_map.tsv differs from {g.id}: will re-split shader package from available RomFS and refresh the seed',
          )
@@ -100,7 +100,7 @@ index 78c06cfa..92f51ed5 100644
          )
      return (
          f'build seed shader package ({pkg_dir}) is empty or missing required shader data ({detail}), '
-@@ -1038,17 +1062,18 @@ def call_pipeline(fn, scope, extra=None):
+@@ -1059,17 +1083,18 @@ def call_pipeline(fn, scope, extra=None):
  def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, provisional, derived, seed_dir):
      """Reuse seeded NVN shader/pkg and restore split tables when no re-split is required."""
      _nsp.PROG.stage('shader split', step='using build seed')
@@ -121,7 +121,7 @@ index 78c06cfa..92f51ed5 100644
          _nsp._restore_seeded_split_tables((sh / 'tables', seed_dir / 'shader/tables' if seed_dir else None), g)
      if not _nsp.shader_keys(g):
          has_pkg_bins = (sh / 'pkg').is_dir() and any(f.endswith('.bin') for f, _ in _nsp.files_under(sh / 'pkg'))
-@@ -1062,6 +1087,12 @@ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, pr
+@@ -1083,6 +1108,12 @@ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, pr
              f'game profile {g.id} lists no shaders in {g.table("shader_map.tsv")}. '
              'Rebuild the game from game packages to split the shaders again'
          )
@@ -135,7 +135,7 @@ index 78c06cfa..92f51ed5 100644
      _nsp.PROG.end('seeded, reused (from build seed)')
      return g, pkey
 diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
-index 7f0c60ba..33b0607b 100644
+index 7f0c60ba8..33b0607b7 100644
 --- a/dm/tools/tests/test_build_seed_profile_version.py
 +++ b/dm/tools/tests/test_build_seed_profile_version.py
 @@ -890,6 +890,8 @@ class BuildSeedProfileVersionTests(unittest.TestCase):
@@ -157,7 +157,7 @@ index 7f0c60ba..33b0607b 100644
      def test_from_seed_shader_map_mismatch_against_committed_repo_map_triggers_resplit(self):
          nsp = _load_nsp_script()
 diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
-index b8582625..e7907d7d 100644
+index b85826250..e7907d7d5 100644
 --- a/dm/tools/tests/test_build_seed_rc2_regressions.py
 +++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
 @@ -764,6 +764,112 @@ class BuildSeedRc2RegressionTests(unittest.TestCase):
