@@ -1907,10 +1907,10 @@ index b904d9bba..643135781 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
-index ec601eaf5..3039a5148 100644
+index 9eff8bbb7..a6fc07a45 100644
 --- a/dm/host/tests/t_output_stream.c
 +++ b/dm/host/tests/t_output_stream.c
-@@ -59,10 +59,14 @@ int main(void) {
+@@ -66,10 +66,14 @@ int main(void) {
      for (int i = 0; i < FRAMES; i++) { pcm[2 * i] = (float)i / FRAMES; pcm[2 * i + 1] = i == 1 ? 2.0f : -0.5f; }
      if (h_os_Write(stream, pcm, FRAMES) != FRAMES) FAIL("write");
      if (h_os_Free(stream) != CAP - FRAMES) FAIL("free after one write: %d", h_os_Free(stream));

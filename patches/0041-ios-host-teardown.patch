@@ -102,6 +102,7 @@ Issue: none
  dm/host/tests/t_hid.c                       |   15 +
  dm/host/tests/t_nfc.c                       |   11 +
  dm/host/tests/t_oe.c                        |    2 +
+ dm/host/tests/t_output_stream.c             |    9 +-
  dm/host/tests/t_pause.c                     |    8 +
  dm/host/tests/t_sf.c                        |   71 +
  dm/host/tests/t_shell_crash_teardown.c      |  120 ++
@@ -118,7 +119,7 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |   12 +-
  dm/ios/tools/compile_check.py               |   16 +-
  dm/ios/tools/gen_objc_namespace.py          |  381 +++++
- 108 files changed, 6511 insertions(+), 1077 deletions(-)
+ 109 files changed, 6519 insertions(+), 1078 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
@@ -10966,6 +10967,26 @@ index de96dee34..5ba63a4f6 100644
  // The notification event (hle_thread.c binds a kernel event): the unit test only tracks whether it is signalled
  static int ev_bound, ev_sig;
  void hle_bind_system_event(void *g, int autoclear) { (void)g; (void)autoclear; ev_bound = 1; }
+diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
+index ec601eaf5..9eff8bbb7 100644
+--- a/dm/host/tests/t_output_stream.c
++++ b/dm/host/tests/t_output_stream.c
+@@ -47,7 +47,14 @@ int main(void) {
+     if (h_os_OpenNoFlags(nf, ev, NULL, 0, name, fmt, CAP, CAP - FRAMES) || h_os_State(nf) != OS_STOPPED || h_os_Free(nf) != CAP) FAIL("open without flags");   // NOLINT(clang-analyzer-core.StackAddressEscape): the host keeps the stream only while it is open, and it is closed below before this returns
+     h_os_Close(nf);
+     if (h_os_State(nf) != OS_NONE) FAIL("state after closing the stream opened without flags");
+-    if (h_os_OpenPoll(nf, NULL, 0, name, fmt, CAP) || h_os_State(nf) != OS_STOPPED || ao(os_of(nf)->key)->event) FAIL("polling open without flags");
++    if (h_os_OpenPoll(nf, NULL, 0, name, fmt, CAP) || h_os_State(nf) != OS_STOPPED) FAIL("polling open without flags");
++    {
++        ostream *nfo = ostream_acquire(nf);
++        if (!nfo) FAIL("acquire polling stream");
++        void *nfev = ao(nfo->key)->event;
++        ostream_release(nfo);
++        if (nfev) FAIL("polling open without flags");
++    }
+     h_os_Close(nf);
+     int32_t bad[3] = {OS_FLOAT, 2, 44100};
+     if (!h_os_FmtSupported(name, bad)) FAIL("44.1 kHz format reported as supported");
 diff --git a/dm/host/tests/t_pause.c b/dm/host/tests/t_pause.c
 index 9520f7572..564922783 100644
 --- a/dm/host/tests/t_pause.c

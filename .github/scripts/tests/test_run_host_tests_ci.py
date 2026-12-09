@@ -42,6 +42,23 @@ class RunHostTestsCITests(unittest.TestCase):
     def test_extract_run_commands_rejects_unbuilt_compiler_commands(self):
         with self.assertRaises(AssertionError):
             H.extract_run_commands('clang -O1 -o build/t_foo t_foo.c\nbuild/t_foo\n')
+        with self.assertRaises(AssertionError):
+            H.extract_run_commands('mkdir -p build\nbuild/t_foo\n')
+
+    def test_extract_run_commands_skips_guest_file_dir_mkdir(self):
+        dry = '\n'.join([
+            'mkdir -p "/tmp/build/gf-single"',
+            'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-single" build/t_svc_memory',
+            'mkdir -p "/tmp/build/gf-64m"',
+            'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-64m" DM_GUEST_FILE_CHUNK=64M build/t_svc_memory',
+        ])
+        self.assertEqual(
+            H.extract_run_commands(dry),
+            [
+                'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-single" build/t_svc_memory',
+                'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-64m" DM_GUEST_FILE_CHUNK=64M build/t_svc_memory',
+            ],
+        )
 
     def test_partition_separates_timing_serial_and_prioritizes_memory_tests(self):
         cmds = [
