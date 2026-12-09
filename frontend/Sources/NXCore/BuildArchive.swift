@@ -335,10 +335,10 @@ package enum RomFSArchive {
         let isTitleID = isHexTitleID(key)
         var candidates: [String] = []
         var seen = Set<String>()
-        func addCandidate(_ path: String) {
+        func addCandidate(_ path: String, appPath: String? = nil) {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue,
-                  fm.fileExists(atPath: path + ".id") else { return }
+                  MacGameBundle.romfsIdentityPath(forImage: path, inApp: appPath, fm: fm) != nil else { return }
             let canonical = BuildSeedCache.canonicalFileIdentityKey(atPath: path)
             if seen.insert(canonical).inserted {
                 candidates.append(path)
@@ -378,28 +378,31 @@ package enum RomFSArchive {
             addCandidate(image)
         }
 
-        addCandidate(joinPath(root, key + ".app/Contents/Resources/romfs.img"))
+        let directAppPath = joinPath(root, key + ".app")
+        if let directImage = MacGameBundle.romfsImagePath(inApp: directAppPath, fm: fm) {
+            addCandidate(directImage, appPath: directAppPath)
+        }
         let rootURL = URL(fileURLWithPath: root)
         let rootEntries = ((try? fm.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [.skipsHiddenFiles])) ?? [])
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         for appURL in rootEntries where appURL.pathExtension.lowercased() == "app" && appURL.lastPathComponent != key + ".app" {
             guard (try? appURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { continue }
-            let image = joinPath(root, appURL.lastPathComponent + "/Contents/Resources/romfs.img")
-            guard fm.fileExists(atPath: image), fm.fileExists(atPath: image + ".id") else { continue }
-            if !isTitleID || appImageMatchesTitleID(appURL: appURL, idPath: image + ".id", titleID: key) {
-                addCandidate(image)
+            let appPath = joinPath(root, appURL.lastPathComponent)
+            guard let image = MacGameBundle.romfsImagePath(inApp: appPath, fm: fm),
+                  let idPath = MacGameBundle.romfsIdentityPath(forImage: image, inApp: appPath, fm: fm) else { continue }
+            if !isTitleID || appImageMatchesTitleID(appURL: appURL, idPath: idPath, titleID: key) {
+                addCandidate(image, appPath: appPath)
             }
         }
 
         if let macAppPath, !macAppPath.isEmpty {
             let appURL = URL(fileURLWithPath: macAppPath)
             let isLink = (try? appURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
-            if !isLink {
-                let image = joinPath(macAppPath, "Contents/Resources/romfs.img")
-                if fm.fileExists(atPath: image), fm.fileExists(atPath: image + ".id"),
-                   !isTitleID || appImageMatchesTitleID(appURL: appURL, idPath: image + ".id", titleID: key) {
-                    addCandidate(image)
-                }
+            if !isLink,
+               let image = MacGameBundle.romfsImagePath(inApp: macAppPath, fm: fm),
+               let idPath = MacGameBundle.romfsIdentityPath(forImage: image, inApp: macAppPath, fm: fm),
+               !isTitleID || appImageMatchesTitleID(appURL: appURL, idPath: idPath, titleID: key) {
+                addCandidate(image, appPath: macAppPath)
             }
         }
         return candidates
@@ -487,16 +490,17 @@ package enum RomFSArchive {
         return false
     }
 
-    /// Copies the `.id` sidecar of `image` (`<imgPath>.id`) to `<copy>.id`, removing any stale `<copy>.id` when `image` has none (#708).
+    /// Copies the `.id` sidecar of `image` (sibling `<imgPath>.id`, or `Contents/Resources/romfs.img.id` for nested Mac bundles)
+    /// to `<copy>.id`, removing any stale `<copy>.id` when `image` has none (#708).
     package nonisolated static func copyImageIdentity(of image: String, to copy: String) {
         let fm = FileManager.default
-        let srcID = image + ".id"
+        let srcID = MacGameBundle.romfsIdentityPath(forImage: image, fm: fm)
         let dstID = copy + ".id"
-        if URL(fileURLWithPath: srcID).standardizedFileURL == URL(fileURLWithPath: dstID).standardizedFileURL {
+        if let srcID, URL(fileURLWithPath: srcID).standardizedFileURL == URL(fileURLWithPath: dstID).standardizedFileURL {
             return
         }
         try? fm.removeItem(atPath: dstID)
-        if fm.fileExists(atPath: srcID) {
+        if let srcID, fm.fileExists(atPath: srcID) {
             try? fm.createDirectory(atPath: (dstID as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
             try? fm.copyItem(atPath: srcID, toPath: dstID)
         }

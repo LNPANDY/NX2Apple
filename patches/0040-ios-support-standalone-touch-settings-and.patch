@@ -10,7 +10,7 @@ Issue: LNPANDY/NX2Apple#1110
 ---
  dm/games/settings.tsv                         |    4 +-
  dm/ios/Sources/DmGameMenu.h                   |   39 +
- dm/ios/Sources/GameMenu.swift                 |  152 ++-
+ dm/ios/Sources/GameMenu.swift                 |  194 ++-
  dm/ios/Sources/GameMenuCheats.swift           | 1165 +++++++++++++++++
  dm/ios/Sources/LauncherRow.swift              |    2 +
  dm/ios/Sources/front_ios.m                    |   95 ++
@@ -18,18 +18,18 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/Sources/DuoHarnessRuntime.h  |   19 +
  dm/ios/tests/duo/Sources/DuoRuntimeStubs.m    |    9 +
  dm/ios/tests/duo/Sources/DuoStubsCheats.m     |  128 ++
- dm/ios/tests/duo/Tests/DuoGameMenuTests.swift |  263 +++-
+ dm/ios/tests/duo/Tests/DuoGameMenuTests.swift |  283 +++-
  .../Tests/DuoHarnessTests-Bridging-Header.h   |    2 +
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      |    4 +
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
- 15 files changed, 1902 insertions(+), 14 deletions(-)
+ 15 files changed, 1958 insertions(+), 20 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index eb3f2944..aaa121a5 100644
+index 131c9b6cd..10883b421 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -39,6 +39,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
@@ -41,7 +41,7 @@ index eb3f2944..aaa121a5 100644
  DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
  DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
  DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
-@@ -52,7 +54,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+@@ -53,7 +55,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
  DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
@@ -51,7 +51,7 @@ index eb3f2944..aaa121a5 100644
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index bf70550e..1b9ed02d 100644
+index fb9c363a3..9c1a9e6d7 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -2,6 +2,7 @@
@@ -62,8 +62,8 @@ index bf70550e..1b9ed02d 100644
  
  #ifdef __cplusplus
  extern "C" {
-@@ -13,8 +14,46 @@ bool dm_pad_layout_offered(int layout);   // Tap only in handheld mode
- void dm_pad_layout_set(int layout);   // releases every touch first, and is saved for the next start
+@@ -24,8 +25,46 @@ bool dm_pad_custom_changed(void);   // any touch customization differs from defa
+ void dm_pad_custom_reset(void);   // restores all touch customizations to defaults
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
 +bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
@@ -110,29 +110,29 @@ index bf70550e..1b9ed02d 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 27c43234..6261fff8 100644
+index b9abc08e2..4c92fefa5 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
  var gameMenuModel: LauncherModel?   // the settings screen's model (Launcher.swift); nil in an app without one: the menu has the layout only
  
  // Front ends supply DM_GAME_MENU_TEXT in this order. Keep each position stable for older front ends.
-+// The sixth line (currentSetInEnvFile) is an optional fork extension for formatted "value, set in env.txt" subtitles.
++// The seventh line (currentSetInEnvFile) is an optional fork extension for formatted "value, set in env.txt" subtitles.
  enum GameMenuText: Int, CaseIterable {
--    case moreSettings, controllerLayout, tap, fixedSetting, screenshot
-+    case moreSettings, controllerLayout, tap, fixedSetting, screenshot, currentSetInEnvFile
+-    case moreSettings, controllerLayout, tap, fixedSetting, screenshot, touchControls
++    case moreSettings, controllerLayout, tap, fixedSetting, screenshot, touchControls, currentSetInEnvFile
  
      var english: String {
          switch self {
-@@ -17,6 +18,7 @@ enum GameMenuText: Int, CaseIterable {
-         case .tap: return "Tap"
+@@ -18,6 +19,7 @@ enum GameMenuText: Int, CaseIterable {
          case .fixedSetting: return "Set in env.txt"
          case .screenshot: return "Take Screenshot"
+         case .touchControls: return "Touch controls"
 +        case .currentSetInEnvFile: return "%@, set in env.txt"
          }
      }
  
-@@ -28,11 +30,70 @@ enum GameMenuText: Int, CaseIterable {
+@@ -29,11 +31,97 @@ enum GameMenuText: Int, CaseIterable {
      }
  
      var text: String { Self.line(self, in: getenv("DM_GAME_MENU_TEXT").flatMap { String(validatingCString: $0) }) }
@@ -141,6 +141,33 @@ index 27c43234..6261fff8 100644
 +        let template = text
 +        return template.contains("%@") ? template.replacingOccurrences(of: "%@", with: argument) : "\(argument), \(template)"
 +    }
++}
++
++// Front ends supply DM_TOUCH_MENU_TEXT in this order for the Touch controls submenu. Keep each position stable for older front ends.
++enum TouchMenuText: Int, CaseIterable {
++    case size, opacity, swapFace, leftStick, dpad, rightStick, l3r3, reset
++
++    var english: String {
++        switch self {
++        case .size: return "Size"
++        case .opacity: return "Opacity"
++        case .swapFace: return "Swap A/B and X/Y"
++        case .leftStick: return "Left stick"
++        case .dpad: return "D-pad"
++        case .rightStick: return "Right stick"
++        case .l3r3: return "L3 / R3"
++        case .reset: return "Reset"
++        }
++    }
++
++    static func line(_ label: TouchMenuText, in payload: String?) -> String {
++        let lines = (payload ?? "").replacingOccurrences(of: "\\n", with: "\n").components(separatedBy: "\n")
++        guard label.rawValue < lines.count else { return label.english }
++        let text = lines[label.rawValue].trimmingCharacters(in: .whitespacesAndNewlines)
++        return text.isEmpty ? label.english : text
++    }
++
++    var text: String { Self.line(self, in: getenv("DM_TOUCH_MENU_TEXT").flatMap { String(validatingCString: $0) }) }
 +}
 +
 +private let shellMenuAllowlist: Set<String> = [
@@ -204,7 +231,7 @@ index 27c43234..6261fff8 100644
      let menu = UIMenu(title: title, children: [UIDeferredMenuElement.uncached { done in done(gameMenuItems()) }])   // built each time it opens, so it shows the current choices
      return Unmanaged.passRetained(menu).toOpaque()
  }
-@@ -58,6 +119,31 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -60,6 +148,31 @@ private func gameMenuItems() -> [UIMenuElement] {
              }
              if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
          }
@@ -230,13 +257,13 @@ index 27c43234..6261fff8 100644
 +                rows.append(range)
 +            }
 +        }
-+        items.append(UIMenu(options: .displayInline, children: [layout]))
++        if !controls.isEmpty { items.append(UIMenu(options: .displayInline, children: controls)) }
 +        placed = true
 +        if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
      }
-     if !placed { items.insert(UIMenu(options: .displayInline, children: [layout]), at: 0) }
+     if !placed && !controls.isEmpty { items.insert(UIMenu(options: .displayInline, children: controls), at: 0) }
      if PrewarmUpload.available {
-@@ -70,6 +156,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -72,6 +185,7 @@ private func gameMenuItems() -> [UIMenuElement] {
      // First, above the layout and the settings: it is the one mid-game action a player reaches for often
      let shot = UIAction(title: GameMenuText.screenshot.text, image: UIImage(systemName: "camera")) { _ in front_screenshot_take() }
      items.insert(UIMenu(options: .displayInline, children: [shot]), at: 0)
@@ -244,7 +271,41 @@ index 27c43234..6261fff8 100644
      items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
      return items
  }
-@@ -86,7 +173,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
+@@ -81,15 +195,20 @@ private func touchControlsMenu() -> UIMenu {
+     let scales = [80, 100, 120].map { pct in
+         UIAction(title: "\(pct)%", state: curScale == pct ? .on : .off) { _ in dm_pad_scale_set(Int32(pct)) }
+     }
+-    let size = UIMenu(title: "Size", options: .singleSelection, children: scales)
++    let size = UIMenu(title: TouchMenuText.size.text, options: .singleSelection, children: scales)
+     let curOpacity = dm_pad_opacity()
+     let opacities = [25, 50, 75, 100].map { pct in
+         UIAction(title: "\(pct)%", state: curOpacity == pct ? .on : .off) { _ in dm_pad_opacity_set(Int32(pct)) }
+     }
+-    let opacity = UIMenu(title: "Opacity", options: .singleSelection, children: opacities)
++    let opacity = UIMenu(title: TouchMenuText.opacity.text, options: .singleSelection, children: opacities)
+     let swapOn = dm_pad_swap_face()
+-    let swap = UIAction(title: "Swap A/B and X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
+-    let toggles = [(Int32(0), "Left stick"), (Int32(1), "D-pad"), (Int32(2), "Right stick"), (Int32(3), "L3 / R3")].map { id, title in
++    let swap = UIAction(title: TouchMenuText.swapFace.text, state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
++    let toggles = [
++        (Int32(0), TouchMenuText.leftStick.text),
++        (Int32(1), TouchMenuText.dpad.text),
++        (Int32(2), TouchMenuText.rightStick.text),
++        (Int32(3), TouchMenuText.l3r3.text),
++    ].map { id, title in
+         let on = dm_pad_control_shown(id)
+         return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
+     }
+@@ -99,7 +218,7 @@ private func touchControlsMenu() -> UIMenu {
+     ]
+     if dm_pad_custom_changed() {
+         groups.append(UIMenu(options: .displayInline, children: [
+-            UIAction(title: "Reset", attributes: .destructive) { _ in dm_pad_custom_reset() }
++            UIAction(title: TouchMenuText.reset.text, attributes: .destructive) { _ in dm_pad_custom_reset() }
+         ]))
+     }
+     return UIMenu(title: GameMenuText.touchControls.text, children: groups)
+@@ -117,7 +236,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
      let options = offeredOptions(s, current: now)
      let current = options.first { $0[0] == now }?[1] ?? now
      let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
@@ -253,7 +314,7 @@ index 27c43234..6261fff8 100644
  }
  
  private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
-@@ -95,7 +182,7 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+@@ -126,7 +245,7 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
      if m.fixed.contains(s.env) {
          let label = s.validRangeValue(now).map { m.rangeLabel(s, $0) } ?? now
          let action = UIAction(title: s.label, attributes: .disabled) { _ in }
@@ -262,7 +323,7 @@ index 27c43234..6261fff8 100644
          return action
      }
      let span = (spec.bounds.upperBound - spec.bounds.lowerBound) / spec.step
-@@ -112,3 +199,60 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+@@ -143,3 +262,60 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
      }
      return UIMenu(title: s.label, options: .singleSelection, children: actions)
  }
@@ -325,7 +386,7 @@ index 27c43234..6261fff8 100644
 +}
 diff --git a/dm/ios/Sources/GameMenuCheats.swift b/dm/ios/Sources/GameMenuCheats.swift
 new file mode 100644
-index 00000000..25890221
+index 000000000..258902218
 --- /dev/null
 +++ b/dm/ios/Sources/GameMenuCheats.swift
 @@ -0,0 +1,1165 @@
@@ -1495,7 +1556,7 @@ index 00000000..25890221
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 080a7e64..b4082967 100644
+index 1d15e3bc1..05e6f3ea5 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -162,6 +162,8 @@ enum Symbols {
@@ -1508,10 +1569,10 @@ index 080a7e64..b4082967 100644
          "DM_SCREEN_ASPECT": "aspectratio",
          "DM_RUMBLE": "water.waves",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 089517c2..1085e3ab 100644
+index 82f256658..1925fd324 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -330,6 +330,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -331,6 +331,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1525,7 +1586,7 @@ index 089517c2..1085e3ab 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -1132,6 +1139,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1143,6 +1150,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1533,7 +1594,7 @@ index 089517c2..1085e3ab 100644
          quit_now();
          break;
      }
-@@ -1201,3 +1209,90 @@ void front_ios_quit_controllers(void) {
+@@ -1212,3 +1220,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }
@@ -1625,10 +1686,10 @@ index 089517c2..1085e3ab 100644
 +    [host presentViewController:panel animated:YES completion:nil];
 +}
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 04d6b9f9..2340cf25 100644
+index 1a9326e56..323bd24f0 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
-@@ -156,6 +156,7 @@ targets:
+@@ -160,6 +160,7 @@ targets:
        - path: Sources/DmGamepad.m
        - path: Sources/GameMenu.swift
        - path: Sources/PrewarmUpload.swift
@@ -1637,7 +1698,7 @@ index 04d6b9f9..2340cf25 100644
        - path: Sources/CloudSaves.m
        - path: Sources/DataBookmark.m
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index 9d0d779c..d50cd72e 100644
+index 9d0d779c6..d50cd72e0 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -38,4 +38,23 @@ int dm_opmode(void);
@@ -1665,7 +1726,7 @@ index 9d0d779c..d50cd72e 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 5abc0f47..5dbfb978 100644
+index 5abc0f477..5dbfb978f 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -1690,7 +1751,7 @@ index 5abc0f47..5dbfb978 100644
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsCheats.m b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 new file mode 100644
-index 00000000..82f9fe4d
+index 000000000..82f9fe4dc
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 @@ -0,0 +1,128 @@
@@ -1823,10 +1884,10 @@ index 00000000..82f9fe4d
 +    duo_harness_register_clear_hook(duo_harness_cheats_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index bd861e3e..e548f0b5 100644
+index f578afa17..d24695f52 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-@@ -1,29 +1,280 @@
+@@ -1,34 +1,303 @@
  import XCTest
 +import UIKit
  @testable import DuoHarness
@@ -1886,34 +1947,58 @@ index bd861e3e..e548f0b5 100644
 +    }
 +
      func testMenuLabelsAcceptLaunchAndEnvFilePayloads() {
--        let words = ["Plus de réglages", "Disposition de la manette", "Tactile", "Défini dans env.txt", "Prendre une capture"]
-+        let words = ["Plus de réglages", "Disposition de la manette", "Tactile", "Défini dans env.txt", "Prendre une capture", "%@, défini dans env.txt"]
+-        let words = ["Plus de réglages", "Disposition de la manette", "Tactile", "Défini dans env.txt", "Prendre une capture", "Commandes tactiles"]
++        let words = ["Plus de réglages", "Disposition de la manette", "Tactile", "Défini dans env.txt", "Prendre une capture", "Commandes tactiles", "%@, défini dans env.txt"]
          for separator in ["\n", "\\n"] {
              let payload = words.joined(separator: separator)
              XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, words)
          }
--        // Older front ends sending four lines keep their translations and fall back to English for the fifth.
-+        // Older front ends sending four lines keep their translations and fall back to English for the rest.
+-        // Older front ends sending four or five lines keep their translations and fall back to English for newer entries.
++        // Older front ends sending four, five or six lines keep their translations and fall back to English for newer entries.
++        let six = Array(words.prefix(6))
++        for separator in ["\n", "\\n"] {
++            let payload = six.joined(separator: separator)
++            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, six + ["%@, set in env.txt"])
++        }
+         let five = Array(words.prefix(5))
+         for separator in ["\n", "\\n"] {
+             let payload = five.joined(separator: separator)
+-            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, five + ["Touch controls"])
++            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, five + ["Touch controls", "%@, set in env.txt"])
+         }
          let four = Array(words.prefix(4))
          for separator in ["\n", "\\n"] {
              let payload = four.joined(separator: separator)
--            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, four + ["Take Screenshot"])
-+            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, four + ["Take Screenshot", "%@, set in env.txt"])
+-            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, four + ["Take Screenshot", "Touch controls"])
++            XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: payload) }, four + ["Take Screenshot", "Touch controls", "%@, set in env.txt"])
          }
      }
  
      func testMissingMenuLabelsKeepTheirEnglishFallbacks() {
--        let defaults = ["More settings on the start screen", "Controller layout", "Tap", "Set in env.txt", "Take Screenshot"]
-+        let defaults = ["More settings on the start screen", "Controller layout", "Tap", "Set in env.txt", "Take Screenshot", "%@, set in env.txt"]
+-        let defaults = ["More settings on the start screen", "Controller layout", "Tap", "Set in env.txt", "Take Screenshot", "Touch controls"]
++        let defaults = ["More settings on the start screen", "Controller layout", "Tap", "Set in env.txt", "Take Screenshot", "Touch controls", "%@, set in env.txt"]
          XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: nil) }, defaults)
          let partial = "Plus de réglages\n \t\nTactile"
          XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: partial) },
--                       ["Plus de réglages", "Controller layout", "Tactile", "Set in env.txt", "Take Screenshot"])
-+                       ["Plus de réglages", "Controller layout", "Tactile", "Set in env.txt", "Take Screenshot", "%@, set in env.txt"])
+-                       ["Plus de réglages", "Controller layout", "Tactile", "Set in env.txt", "Take Screenshot", "Touch controls"])
++                       ["Plus de réglages", "Controller layout", "Tactile", "Set in env.txt", "Take Screenshot", "Touch controls", "%@, set in env.txt"])
          let legacy = "Plus de réglages\\nDisposition de la manette"
          XCTAssertEqual(GameMenuText.allCases.map { GameMenuText.line($0, in: legacy) },
--                       ["Plus de réglages", "Disposition de la manette", "Tap", "Set in env.txt", "Take Screenshot"])
-+                       ["Plus de réglages", "Disposition de la manette", "Tap", "Set in env.txt", "Take Screenshot", "%@, set in env.txt"])
+-                       ["Plus de réglages", "Disposition de la manette", "Tap", "Set in env.txt", "Take Screenshot", "Touch controls"])
++                       ["Plus de réglages", "Disposition de la manette", "Tap", "Set in env.txt", "Take Screenshot", "Touch controls", "%@, set in env.txt"])
++    }
++
++    func testTouchMenuLabelsAcceptPayloadsAndFallBackToEnglish() {
++        let words = ["Taille", "Opacité", "Inverser A/B et X/Y", "Stick gauche", "Croix", "Stick droit", "L3 / R3", "Réinitialiser"]
++        for separator in ["\n", "\\n"] {
++            let payload = words.joined(separator: separator)
++            XCTAssertEqual(TouchMenuText.allCases.map { TouchMenuText.line($0, in: payload) }, words)
++        }
++        let defaults = ["Size", "Opacity", "Swap A/B and X/Y", "Left stick", "D-pad", "Right stick", "L3 / R3", "Reset"]
++        XCTAssertEqual(TouchMenuText.allCases.map { TouchMenuText.line($0, in: nil) }, defaults)
++        let partial = "Taille\n \t\nInverser"
++        XCTAssertEqual(TouchMenuText.allCases.map { TouchMenuText.line($0, in: partial) },
++                       ["Taille", "Opacity", "Inverser", "Left stick", "D-pad", "Right stick", "L3 / R3", "Reset"])
 +    }
 +
 +    func testShellMenuOmitsRestartOnlyPictureShapeChoice() {
@@ -2115,17 +2200,17 @@ index bd861e3e..e548f0b5 100644
  }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 new file mode 100644
-index 00000000..dfa426e7
+index 000000000..dfa426e74
 --- /dev/null
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 @@ -0,0 +1,2 @@
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 3ed84b72..0d070d41 100644
+index 5dc7a1e9a..0b52649fc 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2452,6 +2452,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2718,6 +2718,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          setenv("DM_SCREEN_ASPECT", "auto", 1);
          front_ios_resolve_auto_screen_aspect(pmPortrait, pmInsets, 0, NO);
          XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT")), @"1.333");
@@ -2133,7 +2218,7 @@ index 3ed84b72..0d070d41 100644
  
          // 2. DM_SCREEN_ASPECT=portrait-full resolves exact full-top slot ratio (440 / 478 = 0.921) even when window starts landscape.
          setenv("DM_SCREEN_ASPECT", "portrait-full", 1);
-@@ -2459,17 +2460,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2725,17 +2726,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          double resolved = atof(getenv("DM_SCREEN_ASPECT"));
          XCTAssertEqualWithAccuracy(resolved, 440.0 / 478.0, 0.002);
          XCTAssertGreaterThanOrEqual(resolved, 0.85);
@@ -2155,7 +2240,7 @@ index 3ed84b72..0d070d41 100644
          // 5. Explicit 1.43 and 0 stay unchanged in portrait and keep the standard 4:3 frame below the Dynamic Island.
          setenv("DM_SCREEN_ASPECT", "1.43", 1);
 diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
-index 1e6d48c9..40996554 100644
+index 1e6d48c92..409965541 100644
 --- a/dm/ios/tests/duo/project.yml
 +++ b/dm/ios/tests/duo/project.yml
 @@ -11,6 +11,7 @@ targets:
@@ -2175,10 +2260,10 @@ index 1e6d48c9..40996554 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 610ac726..20905ed8 100644
+index a8b60a466..467fb86d0 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -212,6 +212,13 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -220,6 +220,13 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertNotIn('DM_BC6H_RGB9E5', build(BOTW, 'nvn'))   # no tex_bc_cpu in its profile
          self.assertNotIn('DM_BC6H_RGB9E5', build('0100F2C0115B6000', 'vulkan'))
  
@@ -2192,7 +2277,7 @@ index 610ac726..20905ed8 100644
      def test_hold_frames_takes_on_and_off(self):   # the host reads DM_FPS_HOLD as on / off (hle_nvn.c), not 1 / 0
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
-@@ -234,7 +241,7 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -242,7 +249,7 @@ class LauncherSettingsTests(unittest.TestCase):
      def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter, touch feedback and menu button are the iOS front end's (front_ios.m, DmGamepad.m)
          ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
          self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
@@ -2201,7 +2286,7 @@ index 610ac726..20905ed8 100644
          menu = ios['DM_MENU_BUTTON']
          self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
          self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
-@@ -272,14 +279,32 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -280,14 +287,32 @@ class LauncherSettingsTests(unittest.TestCase):
      def test_picture_shape_requires_the_rewriter_capability(self):
          games = ('0400486024DEC000', BOTW, '01006F8002326000')
          for gid in games:

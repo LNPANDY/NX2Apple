@@ -128,4 +128,76 @@ final class RomFSImageReuseTests: XCTestCase {
             workDir + "/extract/v2/RomFS.img",
         ])
     }
+
+    func testNestedPlugInsBundlesAndLegacyResourcesFallback() throws {
+        let key = "0100AAAA00000000"
+        let nestedApp = root + "/NestedGame.app"
+        let legacyApp = root + "/LegacyGame.app"
+
+        // New Mac .app without Contents/Resources/romfs.img symlink: payload in Contents/PlugIns/*.bundle,
+        // sidecar romfs.img.id retained at Contents/Resources/romfs.img.id.
+        try write("NestedGame.app/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img", "DMROMFS1-nested")
+        try write("NestedGame.app/Contents/Resources/romfs.img.id", "{\"title\": \"\(key.lowercased())\"}\n")
+        try write("NestedGame.app/Contents/PlugIns/ShaderLibraries.bundle/Contents/Resources/msl/a.metallib", "m")
+        try write("NestedGame.app/Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc/0.img", "a")
+        try write("NestedGame.app/Contents/PlugIns/PipelineArchive.bundle/Contents/Resources/pso/p.bin", "p")
+        try write("NestedGame.app/Contents/PlugIns/GameData1.bundle/Contents/Resources/p1/romfs.img", "sub")
+
+        // Legacy Mac .app layout under Contents/Resources/.
+        try write("LegacyGame.app/Contents/Resources/romfs.img", "DMROMFS1-legacy")
+        try write("LegacyGame.app/Contents/Resources/romfs.img.id", "{\"title\": \"\(key.lowercased())\"}\n")
+        try write("LegacyGame.app/Contents/Resources/msl/a.metallib", "m")
+        try write("LegacyGame.app/Contents/Resources/aoc/0.img", "a")
+        try write("LegacyGame.app/Contents/Resources/pso/p.bin", "p")
+        try write("LegacyGame.app/Contents/Resources/p1/romfs.img", "sub")
+
+        XCTAssertEqual(
+            MacGameBundle.romfsImagePath(inApp: nestedApp),
+            nestedApp + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img"
+        )
+        XCTAssertEqual(
+            MacGameBundle.romfsIdentityPath(
+                forImage: nestedApp + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+                inApp: nestedApp
+            ),
+            nestedApp + "/Contents/Resources/romfs.img.id"
+        )
+        XCTAssertEqual(
+            MacGameBundle.mslDirectoryPath(inApp: nestedApp),
+            nestedApp + "/Contents/PlugIns/ShaderLibraries.bundle/Contents/Resources/msl"
+        )
+        XCTAssertEqual(
+            MacGameBundle.aocDirectoryPath(inApp: nestedApp),
+            nestedApp + "/Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc"
+        )
+        XCTAssertEqual(
+            MacGameBundle.psoDirectoryPath(inApp: nestedApp),
+            nestedApp + "/Contents/PlugIns/PipelineArchive.bundle/Contents/Resources/pso"
+        )
+        XCTAssertEqual(
+            MacGameBundle.subprogramRomfsPath(inApp: nestedApp, index: 1),
+            nestedApp + "/Contents/PlugIns/GameData1.bundle/Contents/Resources/p1/romfs.img"
+        )
+
+        XCTAssertEqual(MacGameBundle.romfsImagePath(inApp: legacyApp), legacyApp + "/Contents/Resources/romfs.img")
+        XCTAssertEqual(MacGameBundle.mslDirectoryPath(inApp: legacyApp), legacyApp + "/Contents/Resources/msl")
+        XCTAssertEqual(MacGameBundle.aocDirectoryPath(inApp: legacyApp), legacyApp + "/Contents/Resources/aoc")
+        XCTAssertEqual(MacGameBundle.psoDirectoryPath(inApp: legacyApp), legacyApp + "/Contents/Resources/pso")
+        XCTAssertEqual(MacGameBundle.subprogramRomfsPath(inApp: legacyApp, index: 1), legacyApp + "/Contents/Resources/p1/romfs.img")
+
+        let found = RomFSArchive.reusableImages(root: root, key: key)
+        XCTAssertEqual(found, [
+            legacyApp + "/Contents/Resources/romfs.img",
+            nestedApp + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+        ])
+
+        // copyImageIdentity must locate Contents/Resources/romfs.img.id when copying from GameData.bundle.
+        let copied = root + "/copied/romfs.img"
+        try FileManager.default.createDirectory(atPath: root + "/copied", withIntermediateDirectories: true)
+        RomFSArchive.copyImageIdentity(
+            of: nestedApp + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+            to: copied
+        )
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copied + ".id"))
+    }
 }

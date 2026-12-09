@@ -205,11 +205,155 @@ package struct MacGameBundle {
     /// Current packages declare DMRomfsMarker and ship a RomFS image or tree. Older bundles keep their existing contract.
     private static func requiredDataExists(in app: URL, required: Bool) -> Bool {
         guard required else { return true }
-        let resources = app.appendingPathComponent("Contents/Resources")
-        var directory: ObjCBool = false
-        let fm = FileManager.default
-        if fm.fileExists(atPath: resources.appendingPathComponent("romfs.img").path, isDirectory: &directory), !directory.boolValue { return true }
-        return fm.fileExists(atPath: resources.appendingPathComponent("romfs").path, isDirectory: &directory) && directory.boolValue
+        let path = app.path
+        return romfsImagePath(inApp: path) != nil || romfsDirectoryPath(inApp: path) != nil
+    }
+
+    // MARK: - Bundle asset path resolution (nested .bundle with legacy Contents/Resources fallback)
+
+    /// Ordered candidates for a Mac app bundle's primary `romfs.img` (`GameData.bundle` first, legacy `Contents/Resources` second).
+    package nonisolated static func romfsImageCandidates(inApp appPath: String) -> [String] {
+        guard !appPath.isEmpty else { return [] }
+        let base = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+        return [
+            base + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+            base + "/Contents/Resources/romfs.img",
+        ]
+    }
+
+    /// Resolves the existing `romfs.img` file inside a Mac `.app` bundle, checking `GameData.bundle` first and falling back to `Contents/Resources`.
+    package nonisolated static func romfsImagePath(inApp appPath: String, fm: FileManager = .default) -> String? {
+        for candidate in romfsImageCandidates(inApp: appPath) {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate, isDirectory: &isDir), !isDir.boolValue {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// Ordered candidates for a Mac app bundle's extracted `romfs` directory (`GameData.bundle` first, legacy `Contents/Resources` second).
+    package nonisolated static func romfsDirectoryCandidates(inApp appPath: String) -> [String] {
+        guard !appPath.isEmpty else { return [] }
+        let base = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+        return [
+            base + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs",
+            base + "/Contents/Resources/romfs",
+        ]
+    }
+
+    /// Resolves the existing `romfs` directory inside a Mac `.app` bundle.
+    package nonisolated static func romfsDirectoryPath(inApp appPath: String, fm: FileManager = .default) -> String? {
+        for candidate in romfsDirectoryCandidates(inApp: appPath) {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// Resolves the `.id` sidecar for a RomFS image inside a Mac `.app` bundle: sibling `<imagePath>.id` first, then `Contents/Resources/romfs.img.id`.
+    package nonisolated static func romfsIdentityPath(
+        forImage imagePath: String,
+        inApp appPath: String? = nil,
+        fm: FileManager = .default
+    ) -> String? {
+        guard !imagePath.isEmpty else { return nil }
+        var isDir: ObjCBool = false
+        let sibling = imagePath + ".id"
+        if fm.fileExists(atPath: sibling, isDirectory: &isDir), !isDir.boolValue {
+            return sibling
+        }
+        let resolvedApp: String?
+        if let appPath, !appPath.isEmpty {
+            resolvedApp = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+        } else if let range = imagePath.range(of: "/Contents/PlugIns/GameData.bundle/Contents/Resources/") {
+            resolvedApp = String(imagePath[..<range.lowerBound])
+        } else {
+            resolvedApp = nil
+        }
+        if let resolvedApp {
+            let bundleSidecar = resolvedApp + "/Contents/Resources/romfs.img.id"
+            if fm.fileExists(atPath: bundleSidecar, isDirectory: &isDir), !isDir.boolValue {
+                return bundleSidecar
+            }
+        }
+        return nil
+    }
+
+    /// Resolves `msl` directory inside a Mac `.app` bundle (`ShaderLibraries.bundle` first, legacy `Contents/Resources/msl` second).
+    package nonisolated static func mslDirectoryPath(inApp appPath: String, fm: FileManager = .default) -> String? {
+        resolveBundleDirectory(
+            inApp: appPath,
+            nestedRelative: "Contents/PlugIns/ShaderLibraries.bundle/Contents/Resources/msl",
+            legacyRelative: "Contents/Resources/msl",
+            fm: fm
+        )
+    }
+
+    /// Resolves `aoc` directory inside a Mac `.app` bundle (`AddOnContent.bundle` first, legacy `Contents/Resources/aoc` second).
+    package nonisolated static func aocDirectoryPath(inApp appPath: String, fm: FileManager = .default) -> String? {
+        resolveBundleDirectory(
+            inApp: appPath,
+            nestedRelative: "Contents/PlugIns/AddOnContent.bundle/Contents/Resources/aoc",
+            legacyRelative: "Contents/Resources/aoc",
+            fm: fm
+        )
+    }
+
+    /// Resolves `pso` directory inside a Mac `.app` bundle (`PipelineArchive.bundle` first, legacy `Contents/Resources/pso` second).
+    package nonisolated static func psoDirectoryPath(inApp appPath: String, fm: FileManager = .default) -> String? {
+        resolveBundleDirectory(
+            inApp: appPath,
+            nestedRelative: "Contents/PlugIns/PipelineArchive.bundle/Contents/Resources/pso",
+            legacyRelative: "Contents/Resources/pso",
+            fm: fm
+        )
+    }
+
+    /// Resolves sub-program RomFS (`romfs.img` or `romfs`) inside a Mac `.app` bundle (`GameData<N>.bundle/Contents/Resources/p<N>` first, legacy `Contents/Resources/p<N>` second).
+    package nonisolated static func subprogramRomfsPath(
+        inApp appPath: String,
+        index: Int,
+        fm: FileManager = .default
+    ) -> String? {
+        guard !appPath.isEmpty, index >= 0 else { return nil }
+        let base = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+        let fileCandidates = [
+            base + "/Contents/PlugIns/GameData\(index).bundle/Contents/Resources/p\(index)/romfs.img",
+            base + "/Contents/Resources/p\(index)/romfs.img",
+        ]
+        for candidate in fileCandidates {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate, isDirectory: &isDir), !isDir.boolValue {
+                return candidate
+            }
+        }
+        return resolveBundleDirectory(
+            inApp: appPath,
+            nestedRelative: "Contents/PlugIns/GameData\(index).bundle/Contents/Resources/p\(index)/romfs",
+            legacyRelative: "Contents/Resources/p\(index)/romfs",
+            fm: fm
+        )
+    }
+
+    private nonisolated static func resolveBundleDirectory(
+        inApp appPath: String,
+        nestedRelative: String,
+        legacyRelative: String,
+        fm: FileManager
+    ) -> String? {
+        guard !appPath.isEmpty else { return nil }
+        let base = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath
+        for rel in [nestedRelative, legacyRelative] {
+            let candidate = base + "/" + rel
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
+                return candidate
+            }
+        }
+        return nil
     }
 
     private static func cached(_ key: String) -> CachedEntry? {

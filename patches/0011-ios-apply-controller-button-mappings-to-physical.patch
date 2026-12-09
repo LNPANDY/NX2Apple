@@ -7,22 +7,14 @@ Upstream-Status: forwarded seedds/nxnative#955 (on #386, patch 0009)
 Reason: the iOS host ignores DM_PAD_MAP, so the shell's button mapping (global and per game) never reaches physical controllers. The Mac host applies it already
 Issue: LNPANDY/NX2Apple#494
 ---
- dm/ios/Sources/DmGamepad.m | 188 +++++++++++++++++++++++++------------
- 1 file changed, 130 insertions(+), 58 deletions(-)
+ dm/ios/Sources/DmGamepad.m | 181 +++++++++++++++++++++++++------------
+ 1 file changed, 123 insertions(+), 58 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 55af9f71..56f624c9 100644
+index f45abd7fa..3a04c3bf2 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -33,6 +33,7 @@
- #include "pad_slots.h"
- #include "ctrl_prompt.h"
- #include "pad_switch2_apple.h"
-+#include "input_map.h"
- #include <stdatomic.h>
- #import "DmLayout.h"
- #import "DmGameMenu.h"
-@@ -41,79 +42,141 @@
+@@ -41,79 +41,141 @@
  enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
  
  static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -222,40 +214,13 @@ index 55af9f71..56f624c9 100644
      return had;
  }
  static void kbd_reset(void) {
-@@ -878,6 +941,7 @@ - (void)windowResignedKey:(NSNotification *)note {
- static pad_slots g_slots;
- static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer)
- static int g_merge, g_press_to_join;
-+static pad_map g_padmap;   // DM_PAD_MAP affects physical controllers only
- static const char *pad_name(GCController *c);
- static void pad_lights(GCController *c, int p);
- static void npad_name(int p, char *out, size_t cap);
-@@ -898,6 +962,7 @@ static void pad_report(GCController *c, uint64_t m, float lx, float ly, float rx
-     if (cp_poll()) return;   // the controller applet's prompt has the controllers (front_ctrl_support)
-     if (g_merge_s2_rumble && m) merge_rumble_to_s2(0);   // DM_PAD_MERGE: a button on this controller takes player 1's rumble back from a Switch 2 pad
-     dm_haptics_apple_controller(p, c);
-+    m = pad_map_apply(&g_padmap, m);
-     int left_side = !c.extendedGamepad && [c.productCategory isEqualToString:@"Nintendo Switch Joy-Con (R)"] ? 1 : 0;
-     int32_t st[4];
-     stick_deadzone_stick_f(lx, ly, stick_deadzone_for(left_side, STICK_DEADZONE_GC_DEFAULT), &st[0], &st[1]);
-@@ -995,6 +1060,12 @@ static void pad_lights(GCController *c, int p) {
+@@ -1135,6 +1197,9 @@ static void pad_lights(GCController *c, int p) {
  static const dm_switch2_front g_s2front;
  static int g_s2_off;   // the app is in the background or resigning: no Switch 2 input reaches the game
  static void pads_start(void) {
 +    pthread_mutex_lock(&g_mu);
 +    kbd_load_keymap_locked();
 +    pthread_mutex_unlock(&g_mu);
-+    pad_map_default(&g_padmap);
-+    const char *pm = getenv("DM_PAD_MAP");
-+    if (pm && *pm) { int bad = pad_map_parse(&g_padmap, pm); LOG("front end: controller buttons from DM_PAD_MAP (%s)%s", pm, bad ? ", malformed entries left out" : ""); }
-     const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
-     e = getenv("DM_PAD_PRESS_TO_JOIN"); g_press_to_join = !g_merge && e && atoi(e);
-     LOG("front end: %s", g_merge ? "every controller is player 1 (DM_PAD_MERGE)" : "each controller is a player of its own, the touch gamepad plays with player 1");
-@@ -1220,6 +1291,7 @@ static void s2pad_read(s2_pad *d) {
-     }
-     if (cp_poll()) return;   // the controller applet's prompt has the controllers (front_ctrl_support)
-     if (m) merge_rumble_to_s2(1);
-+    m = pad_map_apply(&g_padmap, m);
-     if (g_merge) dm_pad_set(m, st[0], st[1], st[2], st[3]); else dm_pad_set_player(p, m, st[0], st[1], st[2], st[3]);
- }
- static int s2pad_attach(s2_pad *d) {   // 1: kept (a player, or waiting for its first button press); 0: no free player (pad_switch2_apple.h)
+     pad_map_default(&g_padmap);
+     const char *pm = getenv("DM_PAD_MAP");
+     if (pm && *pm) { int bad = pad_map_parse(&g_padmap, pm); LOG("front end: controller buttons from DM_PAD_MAP (%s)%s", pm, bad ? ", malformed entries left out" : ""); }

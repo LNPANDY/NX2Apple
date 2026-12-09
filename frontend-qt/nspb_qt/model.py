@@ -3442,6 +3442,7 @@ class Model(QObject):
                 app_cands.append(Path(out_d, f'{resolved_game_name}.app'))
             app_cands.append(Path(out_d, f'{tid}.app'))
         for ap in app_cands:
+            add_dir(ap / 'Contents' / 'PlugIns' / 'AddOnContent.bundle' / 'Contents' / 'Resources' / 'aoc')
             add_dir(ap / 'Contents' / 'Resources' / 'aoc')
 
         if work_dir:
@@ -3880,8 +3881,8 @@ class Model(QObject):
                         args += ['--romfs-from', str(r_src)]
                         break
                     elif r_src.is_dir() and r_src.suffix.lower() == '.app':
-                        app_rfs = r_src / 'Contents' / 'Resources' / 'romfs.img'
-                        if app_rfs.is_file():
+                        app_rfs = pbc._mac_app_romfs_image(r_src)
+                        if app_rfs is not None:
                             args += ['--romfs-from', str(app_rfs)]
                             break
             elif use_shell_fw:

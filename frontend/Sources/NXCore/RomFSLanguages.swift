@@ -157,6 +157,8 @@ package enum RomFSLanguages {
 
     private static func standardImageCandidates(for path: String) -> [String] {
         [
+            path + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+            path + "/Contents/PlugIns/GameData.bundle/Contents/Resources/RomFS.img",
             path + "/Contents/Resources/romfs.img",
             path + "/Contents/Resources/RomFS.img",
             path + "/romfs.img",
@@ -166,6 +168,9 @@ package enum RomFSLanguages {
 
     private static func candidates(for path: String) -> [String] {
         [
+            path + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img",
+            path + "/Contents/PlugIns/GameData.bundle/Contents/Resources/RomFS.img",
+            path + "/Contents/PlugIns/GameData.bundle/Contents/Resources/romfs",
             path + "/Contents/Resources/romfs.img",
             path + "/Contents/Resources/RomFS.img",
             path + "/Contents/Resources/romfs",

@@ -137,11 +137,11 @@ per i tuoi giochi.
 **Sul Mac**, un gioco completato compare nella libreria con la sua copertina. **Gioca** lo avvia.
 Le **Opzioni di avvio** (specifiche per ogni gioco e mantenute anche dopo nuove compilazioni) regolano il frame rate, la modalità console (TV o
 portatile), la scala di rendering e l'upscaling, la lingua del gioco, i controlli e altro ancora. La spiegazione dettagliata di ogni opzione si trova in
-[docs/settings.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/settings.md). Un controller può comandare sia il launcher sia i giochi.
+[docs/settings.md](https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/docs/settings.md). Un controller può comandare sia il launcher sia i giochi.
 
 **Sull'iPhone**, l'app mostra le stesse impostazioni prima dell'avvio del gioco: tocca **Gioca**. I controlli touch
 sono disponibili in un layout 2D e uno 3D (tocca il pulsante in alto al centro per cambiare) e vengono sostituiti automaticamente quando colleghi un controller
-(Xbox, PlayStation, Switch Pro, MFi). [docs/playing.md](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/playing.md) illustra i controlli touch,
+(Xbox, PlayStation, Switch Pro, MFi). [docs/playing.md](https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/docs/playing.md) illustra i controlli touch,
 la vibrazione e i sensori di movimento. Brevi incertezze la prima volta che compare una nuova scena sono normali: l'app compila
 la grafica per quella scena una sola volta e poi la memorizza. I dati del gioco (`romfs.img`) possono risiedere anche su un'unità esterna
 selezionata tramite l'app File.
@@ -210,7 +210,7 @@ Weave è stato verificato a 60 fps su iPhone. I dettagli sono in [GAMES.it.md](G
 ## Limitazioni
 
 - **Solo i giochi dotati di un profilo.** Un titolo non presente nell'elenco richiede un lavoro di adattamento dedicato, e il
-  punto di partenza è [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md), la guida upstream per aggiungere il supporto a un altro titolo Switch.
+  punto di partenza è [docs/agents](https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/docs/agents/README.md), la guida upstream per aggiungere il supporto a un altro titolo Switch.
 - **I giochi di grandi dimensioni su iPhone incontrano un limite di memoria.** Senza l'entitlement Increased Memory Limit, iOS
   mette a disposizione dell'app circa 3,4 GB, che non bastano per Tears of the Kingdom. L'app lo richiede automaticamente e
   AltStore Classic 2.2+, Impactor e Xcode con un Personal Team lo mantengono. SideStore con un ID Apple gratuito
@@ -234,7 +234,7 @@ Weave è stato verificato a 60 fps su iPhone. I dettagli sono in [GAMES.it.md](G
   [patches/README.md](patches/README.md) ne spiega il funzionamento e `python3 tools/engine.py status` elenca le patch attualmente
   applicate. Un'operazione automatica giornaliera aggiorna il commit di riferimento e apre una pull request, oppure apre una issue indicando la patch che non
   si applica più correttamente. I collegamenti ai documenti dell'engine presenti in questo README puntano a nxnative al commit fissato.
-- **Aggiungere un altro gioco Switch:** [docs/agents](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/docs/agents/README.md) (estrazione, analisi dei binari, bring-up).
+- **Aggiungere un altro gioco Switch:** [docs/agents](https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/docs/agents/README.md) (estrazione, analisi dei binari, bring-up).
 - **Cronologia delle versioni:** [CHANGELOG.it.md](CHANGELOG.it.md).
 
 ## Riconoscimenti
@@ -266,7 +266,7 @@ Tutto il lavoro sull'engine sottostante è opera di altri sviluppatori. Questo r
 - **yuzu**, **deko3d**, **libvpx**, **stb_vorbis**, **libdeflate** — consulta l'elenco dei ringraziamenti upstream
   per scoprire il contributo di ciascun progetto.
 
-La cartella `dm/third_party` include altri progetti con le rispettive licenze ([elenco](https://github.com/seedds/nxnative/blob/100a5f2fe9e5ec6425ac80c54e3ea555ca089baf/dm/third_party/README.md)).
+La cartella `dm/third_party` include altri progetti con le rispettive licenze ([elenco](https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/third_party/README.md)).
 
 ## Note legali
 

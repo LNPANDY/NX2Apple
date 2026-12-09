@@ -2,7 +2,6 @@
 0001-ios-game-data-folder.patch
 0004-hades2-update-profile.patch
 0005-fork-patches-stamp.patch
-0006-front-mac-dm-screen.patch
 0007-metal-a-newer-compiler-of-the-recorded-generatio.patch
 0009-runtime-profile.patch
 0010-front-mac-pointer-hide.patch
@@ -44,6 +43,4 @@
 0086-host-prefer-macos-sdk-usr-lib-ahead-of-usr-local.patch
 0087-ios-localize-in-game-screenshot-toast-messages-v.patch
 0088-build-seed-preserve-dlc-aoc-and-harden-shader-ma.patch
-0090-host-audio-re-signal-audioout-release-event-whil.patch
-0091-host-uemalloc-keep-a-dedicated-delayed-free-ring.patch
 0092-host-net-support-ipproto-ip-options-on-offline-l.patch

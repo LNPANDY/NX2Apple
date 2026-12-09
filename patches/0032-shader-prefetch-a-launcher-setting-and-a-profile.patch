@@ -57,7 +57,7 @@ Issue: LNPANDY/NX2Apple#665
  8 files changed, 25 insertions(+), 2 deletions(-)
 
 diff --git a/dm/games/01005CA01580E000/game.tsv b/dm/games/01005CA01580E000/game.tsv
-index c8c221bc..40a50270 100644
+index c8c221bc2..40a502708 100644
 --- a/dm/games/01005CA01580E000/game.tsv
 +++ b/dm/games/01005CA01580E000/game.tsv
 @@ -38,6 +38,12 @@ shader_note	Persona 5 Royal shaders
@@ -74,10 +74,10 @@ index c8c221bc..40a50270 100644
  # The rewritten modules require 76 MB, more than the default 64 MB deducted from the pool.
  mem_used	0x4c00000
 diff --git a/dm/games/README.md b/dm/games/README.md
-index 4d2d39ad..2121d7d2 100644
+index 5c0c77b20..238a16b4d 100644
 --- a/dm/games/README.md
 +++ b/dm/games/README.md
-@@ -545,6 +545,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
+@@ -585,6 +585,7 @@ Run `python3 dm/tools/docs_games.py` after changing `fps_target`, `fps_max`, `pr
  | `present_snap` | `on` / `off` (the default): present snapshots by default (`nvn_mtl.m` `mtl_snap_on`, a ring of 2 host textures): each present is copied and the game's swapchain texture is free at once, so the GPU does not idle between frames ([Present snapshots](../../docs/reference/frame-rate.md#present-snapshots-the-games-swapchain-texture-free-at-once)). A setting the game was tested with: the iOS launcher's **Frame buffering** defaults to it, and `DM_PRESENT_SNAP` / `Documents/env.txt` override it. Breath of the Wild sets it on |
  | `pso_mtl4` | `on` / `off` (the default): on iOS, render pipelines through MTL4Compiler by default, with the pipeline archive, the prepare step, the hybrid pipelines and the prebuild (on by default on the Mac; `DM_PSO_MTL4=1` / `0` overrides). A setting the game was tested with on an iPhone. It also gives the app the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) (`build_ipa.sh` builds it for `DM_PSO_DEFAULT_GPU` / `--default-gpu`, else the `pso_gpu` key's list when present, else `g18p`, unless `DM_PSO_GPUS` / `--gpu` says otherwise). An iOS build carries the pulling libraries (`_bp`) whatever this key says, since the launcher's Metal 4 pipelines toggle can turn the path on. Profiles with `pso_mtl4 off` get no archive unless a build override selects one. Breath of the Wild sets it on |
  | `pso_gpu` | Optional, whitespace-separated GPU architectures: the ones the [pipeline archive made offline](../../docs/development.md#the-pipeline-archive-made-offline) is made for when the profile also sets `pso_mtl4 on`. The bases are made per GPU family and each family's archive costs its own `metal-tt` run, so a profile names exactly the devices it serves. 1-4 tokens, each a GPU name such as `g18p` with or without the `applegpu_` prefix (for example `g18p applegpu_g19p`); `none` is not a value. Without this key, `pso_mtl4 on` keeps the A19 / A19 Pro default `g18p`; `pso_mtl4 off` gets no archive. `DM_PSO_GPUS` / `--gpu` overrides the archive selection unconditionally, and `DM_PSO_DEFAULT_GPU` / `--default-gpu` overrides this key when `pso_mtl4` is `on`; this key does not enable Metal 4 pipelines |
@@ -86,7 +86,7 @@ index 4d2d39ad..2121d7d2 100644
  | `fps_max` | `60` (the default) or `120`: the highest rate `fps_target` and the player's **Frame rate** take. `120` only for a game with an engine limit the host writes and whose speed was measured at 120 against 60 over the same inputs: the target then follows the frames that fit, 120 or 60 ([120 fps follows the frame step](../../docs/reference/frame-rate.md#120-fps-follows-the-frame-step)). |
  | `fps_hold` | `on` (the default): with `fps_target`, three late frames in a row raise the hold above the cap's vsyncs (30 or 20 fps) when the last 30 frames also fall short of the cap on average, and steady frames that fit try the lower hold again. `off`: frames are never held longer than the cap's vsyncs; each is shown as soon as it is ready. For a game whose updates do not wait for the presents and step by the cap whatever the hold (Age of Calamity): there the hold only paces the screen. `DM_FPS_HOLD=on` / `off` overrides it, also from `Documents/env.txt` Paper Mario: The Thousand-Year Door sets it off too: its frame waits for three render worker threads, and holding frames left them idle, so a frame cost more the longer the hold (the hold stuck at 3 vsyncs, 20 fps, on a loaded Mac; 32–58 fps without holds) |
 diff --git a/dm/games/game.py b/dm/games/game.py
-index 3f3851fd..f23cb9d6 100644
+index 3f3851fdd..f23cb9d62 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
 @@ -237,6 +237,8 @@ def header_one(g):
@@ -107,10 +107,10 @@ index 3f3851fd..f23cb9d6 100644
           f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
           f'#define DM_GAME_OPMODE {int(om == "console")}',
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 88b572d5..9cbf40a6 100644
+index fb57af7eb..3a93dac34 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -57,5 +57,6 @@ DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines
+@@ -58,5 +58,6 @@ DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
  DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
  DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
@@ -118,10 +118,10 @@ index 88b572d5..9cbf40a6 100644
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index ee86330a..21e18fe6 100644
+index 86737c673..069613c44 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -178,6 +178,7 @@ enum Symbols {
+@@ -179,6 +179,7 @@ enum Symbols {
          "DM_PSO_MTL4": "bolt",
          "DM_PSO_PREBUILD": "hammer",
          "DM_PSO_WARM_MAX": "flame",
@@ -130,7 +130,7 @@ index ee86330a..21e18fe6 100644
          "DM_FPS_HOLD": "timer",
          "DM_METAL_HUD": "chart.xyaxis.line",
 diff --git a/dm/ios/Sources/player_env.h b/dm/ios/Sources/player_env.h
-index f1d53479..129ce470 100644
+index f1d534798..129ce470a 100644
 --- a/dm/ios/Sources/player_env.h
 +++ b/dm/ios/Sources/player_env.h
 @@ -4,8 +4,9 @@
@@ -145,7 +145,7 @@ index f1d53479..129ce470 100644
      for(unsigned i=0;i<sizeof prefixes/sizeof *prefixes;i++)
          if(!strncmp(key,prefixes[i],strlen(prefixes[i])))return 1;
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index b0a7d47a..c89e3477 100644
+index d3ce07bc0..74894ca41 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
 @@ -113,6 +113,8 @@ SWITCH_BINDING = [
@@ -158,7 +158,7 @@ index b0a7d47a..c89e3477 100644
       'why': "the output size is the host's, but the stubs that follow it (projections, layout panes, screen copies) are this build's code"}),
      ('game_env', 'DOTNET_GCRegionRange=', {'what': ".NET's garbage-collector region range", 'now': 'game', 'goal': 'game', 'purpose': 'address space', 'why': "measured for the game's regions"}),
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 762cb8ad..ff225b92 100644
+index 57082d522..01c85984b 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -16,7 +16,7 @@ settings = importlib.util.module_from_spec(spec)
@@ -170,7 +170,7 @@ index 762cb8ad..ff225b92 100644
  
  
  def build(gid, api, platform=None):
-@@ -186,6 +186,14 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -194,6 +194,14 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertNotIn('DM_FPS_HOLD', wonder)   # no frame step, as the Frame rate row
          self.assertIn('first start', botw['DM_PSO_PREBUILD']['note'])   # it runs once in the prepare step, before the first frame
  

@@ -7,14 +7,13 @@ Subject: [PATCH] host/net: support IPPROTO_IP options on offline local UDP
 Upstream-Status: forwarded seedds/nxnative#3888
 Reason: UE4 FUdpSocketBuilder sets IPPROTO_IP options on offline local UDP sockets
 Issue: https://github.com/seedds/nxnative/pull/3888
-
 ---
  dm/host/hle_net.c              | 35 +++++++++++++++++++++++++++++++---
  dm/host/tests/t_net_loopback.c | 17 ++++++++++++++++-
  2 files changed, 48 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_net.c b/dm/host/hle_net.c
-index 3e0cb89..1fadf62 100644
+index 540963dbd..f85d9cd05 100644
 --- a/dm/host/hle_net.c
 +++ b/dm/host/hle_net.c
 @@ -134,7 +134,7 @@ typedef struct sk_packet { struct sk_packet *next; uint32_t addr; uint16_t port;
@@ -81,7 +80,7 @@ index 3e0cb89..1fadf62 100644
          int64_t ns = option == 0x1006 ? g_efd[fd].recv_timeout : g_efd[fd].send_timeout;
          int64_t tv[2] = {ns / 1000000000, ns % 1000000000 / 1000}; memcpy(value, tv, sizeof tv); *size = sizeof tv;
 diff --git a/dm/host/tests/t_net_loopback.c b/dm/host/tests/t_net_loopback.c
-index 143ecc7..8dafa91 100644
+index 143ecc78b..8dafa9159 100644
 --- a/dm/host/tests/t_net_loopback.c
 +++ b/dm/host/tests/t_net_loopback.c
 @@ -108,7 +108,22 @@ int main(void) {

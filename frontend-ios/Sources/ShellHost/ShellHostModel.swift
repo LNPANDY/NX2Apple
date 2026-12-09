@@ -2336,7 +2336,7 @@ public struct ShellHostConfig: Sendable {
     }
 
     /// DM_GAME_MENU_TEXT: the in-game menu's own words in the player's language, one per line in the engine's order (GameMenu.swift):
-    /// title, Controller layout, Tap layout, Set in env.txt, Take Screenshot, and "%@, set in env.txt".
+    /// title, Controller layout, Tap layout, Set in env.txt, Take Screenshot, Touch controls, and "%@, set in env.txt".
     static var gameMenuText: String {
         let currentEnvTemplate = HostStrings.bundle.localizedString(forKey: "%@, set in env.txt", value: "%@, set in env.txt", table: nil)
         return [hostText("More settings on the start screen"),
@@ -2344,7 +2344,22 @@ public struct ShellHostConfig: Sendable {
                 hostText("Tap"),
                 hostText("Set in env.txt"),
                 hostText("Take Screenshot"),
+                hostText("Touch controls"),
                 currentEnvTemplate]
+            .map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
+    }
+
+    /// DM_TOUCH_MENU_TEXT: Touch controls submenu lines in the player's language, one per line in GameMenu.swift order:
+    /// Size, Opacity, Swap A/B and X/Y, Left stick, D-pad, Right stick, L3 / R3, Reset.
+    static var touchMenuText: String {
+        [hostText("Size"),
+         hostText("Opacity"),
+         hostText("Swap A/B and X/Y"),
+         hostText("Left stick"),
+         hostText("D-pad"),
+         hostText("Right stick"),
+         hostText("L3 / R3"),
+         hostText("Reset")]
             .map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
     }
 
@@ -2392,6 +2407,7 @@ public struct ShellHostConfig: Sendable {
         env["DM_HOME_QUIT_TEXT"] = Self.quitPromptText(gameName: entry(id)?.title ?? id)
         // The in-game menu's own words (patch 0124), as the Mac's build bakes them into a game's own app.
         env["DM_GAME_MENU_TEXT"] = Self.gameMenuText
+        env["DM_TOUCH_MENU_TEXT"] = Self.touchMenuText
         // Localized in-game screenshot toast messages for front_ios.m.
         env["DM_SCREENSHOT_TEXT"] = Self.screenshotText()
         if let cheatsMenuText = ShellCheatsMenuText.encode() {

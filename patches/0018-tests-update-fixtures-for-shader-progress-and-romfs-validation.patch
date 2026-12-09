@@ -16,7 +16,7 @@ Issue: LNPANDY/NX2Apple#861
  3 files changed, 16 insertions(+), 5 deletions(-)
 
 diff --git a/dm/gfx/tests/test_dmsh_pairs.py b/dm/gfx/tests/test_dmsh_pairs.py
-index 0e6d15c1..55d6be87 100644
+index 0e6d15c1a..55d6be872 100644
 --- a/dm/gfx/tests/test_dmsh_pairs.py
 +++ b/dm/gfx/tests/test_dmsh_pairs.py
 @@ -15,14 +15,16 @@ import unittest
@@ -64,7 +64,7 @@ index 0e6d15c1..55d6be87 100644
          self.g.table('pso_pairs.tsv').write_text('v\tf6\n')
          self.assertEqual(self.ns['load_pairs'](self.g, self.package), {'v': {'f0', 'f6'}})
 diff --git a/dm/ios/tests/test_xcode_workflow.py b/dm/ios/tests/test_xcode_workflow.py
-index 822a4c71..8364b122 100644
+index 822a4c710..8364b122b 100644
 --- a/dm/ios/tests/test_xcode_workflow.py
 +++ b/dm/ios/tests/test_xcode_workflow.py
 @@ -21,6 +21,7 @@ import game
@@ -93,7 +93,7 @@ index 822a4c71..8364b122 100644
              self.assertTrue(any(event.get('name') == 'prepare Xcode' for event in events))
              self.assertFalse(any(event.get('name') == 'app build' for event in events))
 diff --git a/dm/tools/tests/test_nsp_multi_program.py b/dm/tools/tests/test_nsp_multi_program.py
-index 1bad3991..103e35b9 100644
+index 1bad3991b..103e35b96 100644
 --- a/dm/tools/tests/test_nsp_multi_program.py
 +++ b/dm/tools/tests/test_nsp_multi_program.py
 @@ -203,7 +203,7 @@ class EndToEndBuildOrder(unittest.TestCase):

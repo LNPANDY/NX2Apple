@@ -195,6 +195,32 @@ class WinCheatsPackagingTests(unittest.TestCase):
             for sym in required_externs:
                 self.assertIn(sym, hdr, f'DmGameMenu.h missing symbol {sym} referenced by Launcher.m')
 
+    def test_launcher_m_mirrors_touch_controls_menu_and_drops_removed_pad_layout(self) -> None:
+        src = (ROOT / 'frontend-qt/nspb_qt/win/ios/Launcher.m').read_text(encoding='utf-8')
+        for removed in ('dm_pad_layout(', 'dm_pad_layout_offered', 'dm_pad_layout_set'):
+            self.assertNotIn(removed, src, f'Launcher.m still references removed symbol {removed}')
+        for required in (
+            'dm_pad_tap(',
+            'dm_pad_tap_offered(',
+            'dm_pad_tap_set(',
+            'dm_pad_custom_offered(',
+            'dm_pad_swap_face(',
+            'dm_pad_swap_face_set(',
+            'dm_pad_control_shown(',
+            'dm_pad_control_set(',
+            'dm_pad_scale(',
+            'dm_pad_scale_set(',
+            'dm_pad_opacity(',
+            'dm_pad_opacity_set(',
+            'dm_pad_custom_changed(',
+            'dm_pad_custom_reset(',
+            'DM_TOUCH_MENU_TEXT',
+            'nspb_touch_controls_menu',
+            'nspb_game_menu_text(5, @"Touch controls")',
+            'nspb_game_menu_text(6, @"%@, set in env.txt")',
+        ):
+            self.assertIn(required, src, f'Launcher.m missing touch controls bridge token {required}')
+
 
 class CheatsCoreAndFetchTests(unittest.TestCase):
     def setUp(self) -> None:

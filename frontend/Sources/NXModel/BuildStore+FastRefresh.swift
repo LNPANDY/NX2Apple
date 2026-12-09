@@ -288,8 +288,8 @@ extension BuildStore {
                     guard seenOneGameRomfs.insert(key).inserted else { return }
                     oneGameRomfs.append(path)
                 }
-                if !nxnativeExistingApp.isEmpty {
-                    addOneGameRomfs(nxnativeExistingApp + "/Contents/Resources/romfs.img")
+                if !nxnativeExistingApp.isEmpty, let img = MacGameBundle.romfsImagePath(inApp: nxnativeExistingApp) {
+                    addOneGameRomfs(img)
                 }
                 for img in RomFSArchive.reusableImages(
                     root: resolvedOutDir,
@@ -327,8 +327,8 @@ extension BuildStore {
                 romfsCandidates.append(path)
             }
             let prefillApp = !nxnativeExistingApp.isEmpty ? nxnativeExistingApp : (FileManager.default.fileExists(atPath: macOutput.builderURL.path) ? macOutput.builderURL.path : nil)
-            if let existingApp = prefillApp {
-                addRomfs(existingApp + "/Contents/Resources/romfs.img")
+            if let existingApp = prefillApp, let img = MacGameBundle.romfsImagePath(inApp: existingApp) {
+                addRomfs(img)
             }
             for img in RomFSArchive.reusableImages(
                 root: resolvedOutDir,

@@ -41,7 +41,7 @@ Issue: none
  create mode 100644 dm/third_party/bcdec/bcdec.h
 
 diff --git a/dm/games/010015100B514000/README.md b/dm/games/010015100B514000/README.md
-index 8a10103c..7f8a39e6 100644
+index 8a10103cf..7f8a39e6a 100644
 --- a/dm/games/010015100B514000/README.md
 +++ b/dm/games/010015100B514000/README.md
 @@ -112,6 +112,7 @@ Game-specific findings; the general host changes they led to are listed under [F
@@ -61,7 +61,7 @@ index 8a10103c..7f8a39e6 100644
 +
 +With the fork's CPU BC option enabled, an iPhone 13 Pro Max on iOS 27.0.1 showed striped rectangles in version 1.0.0 character selection, followed by an invalid decoded-texture view abort. The equivalent upload and view fix restored that screen in a historical local build. See [CPU-decoded BC uploads and format views](../../../docs/reference/rendering.md#cpu-decoded-bc-uploads-and-format-views) for the mechanism, regression coverage and limits. Current-pin verification is through synthetic GPU tests, not a new full-game phone run.
 diff --git a/dm/games/0100F2C0115B6000/game.tsv b/dm/games/0100F2C0115B6000/game.tsv
-index 81c54eb9..1cb7feb5 100644
+index 81c54eb9b..1cb7feb5d 100644
 --- a/dm/games/0100F2C0115B6000/game.tsv
 +++ b/dm/games/0100F2C0115B6000/game.tsv
 @@ -39,6 +39,9 @@ app_pool	0xCD500000
@@ -75,7 +75,7 @@ index 81c54eb9..1cb7feb5 100644
  # 60 fps (30 on the Switch): the host decides each frame's step in whole vsyncs and holds the frame that long (rewriter stubs at FPSLocker's sites, patches.py FRAME_STEP);
  # 30 when 60 does not hold, game time = real time. DM_FPS_TARGET=30 (Documents/env.txt on the iPhone) saves power, 0 = the game's own step. Until the host has decided a step
 diff --git a/dm/games/game.py b/dm/games/game.py
-index f23cb9d6..4bf24cbc 100644
+index f23cb9d62..4bf24cbce 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
 @@ -261,6 +261,8 @@ def header_one(g):
@@ -96,10 +96,10 @@ index f23cb9d6..4bf24cbc 100644
           f'#define DM_GAME_UPSCALER_KEYS {q(",".join(ups))}', f'#define DM_GAME_UPSCALER_N {len(ups)}',
           f'#define DM_GAME_VCONV_RANGE {int(vcr == "on")}',
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index efcf8b98..eb3f2944 100644
+index 8ab0806b7..131c9b6cd 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -59,5 +59,6 @@ DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first st
+@@ -60,5 +60,6 @@ DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first st
  DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
  DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
  DM_NVN_PREFETCH	toggle	-	DM_GAME_NVN_PREFETCH|1	gfxapi:nvn	Performance	Shader prefetch	Loads each program's shader libraries in the background, whether a draw uses them or not.
@@ -107,7 +107,7 @@ index efcf8b98..eb3f2944 100644
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 20e38dfa..ac8185a6 100644
+index a90e7a704..f10202550 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -34,6 +34,7 @@
@@ -118,7 +118,7 @@ index 20e38dfa..ac8185a6 100644
  #include "../tex/nvn_deswizzle.h"
  #include "../tex/nvn_deswizzle_gpu.h"
  #include "nvn_builtin.h"
-@@ -152,6 +153,8 @@ static id missing_pipeline_function(NSString *stage, NSError **out) {
+@@ -155,6 +156,8 @@ static id missing_pipeline_function(NSString *stage, NSError **out) {
      plain_compile_begin(); NSError *e = nil; id lib = host_msl_lib(g_dev, compiler, name, &e); return compile_done(lib, e, out);
  }
  static id<MTLLibrary> host_lib(const char *name, NSError **e) { return host_lib_from(nil, name, e); }
@@ -127,7 +127,7 @@ index 20e38dfa..ac8185a6 100644
  static NSMutableArray *g_l3_gpu_leaks;
  static int g_nvn_deswz_gpu;
  static id<MTLCommandQueue> g_q;
-@@ -1327,6 +1330,11 @@ static void mtl_init_once(void) {
+@@ -1331,6 +1334,11 @@ static void mtl_init_once(void) {
      if (!g_dev) MDIE("no Metal device");
      if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
      mem_pressure_start();
@@ -139,7 +139,7 @@ index 20e38dfa..ac8185a6 100644
      g_q = [g_dev newCommandQueue];
      g_present_readbacks = dispatch_group_create();
      // A device without Metal 4 (the paravirtualized GPU of a virtual Mac, such as GitHub's macos-26 runner: no residency set, no MTL4CommandQueue) cannot run the NVN layer. The GL and
-@@ -1367,8 +1375,9 @@ static void mtl_init_once(void) {
+@@ -1371,8 +1379,9 @@ static void mtl_init_once(void) {
          return;
      }
      // BC textures are created and uploaded as BC, with no decompression path (dm/gfx/tex/README.md); without BC the first one aborts in Metal's descriptor validation mid-game
@@ -151,7 +151,7 @@ index 20e38dfa..ac8185a6 100644
      { void crash_set_wait_dump(void (*fn)(void)); void mtl_wait_state_dump(void); crash_set_wait_dump(mtl_wait_state_dump); }
      g_alloc_n = 3;
      for (int i = 0; i < 3; i++) {
-@@ -5088,9 +5097,22 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
+@@ -5226,9 +5235,22 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
      // Apple10 raised the 2D limit to 32768. Keep the existing bounds for other targets.
      return size > 32768 || t->d.target != NVN_TEXTURE_TARGET_2D || ![g_dev supportsFamily:MTLGPUFamilyApple10];
  }
@@ -175,7 +175,7 @@ index 20e38dfa..ac8185a6 100644
      // Catch dimensions that would cause Metal's descriptor validation to abort.
      if (tex_2d_size_exceeds_limit(t) || t->d.depth > 2048) { RED_ONCE(71, "texture size exceeds Metal limits: %u×%u×%u levels %u format %#x target %d (first case ser=%llu)", t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, (unsigned long long)t->serial); return nil; }
      MTLTextureDescriptor *d = [MTLTextureDescriptor new];
-@@ -5863,8 +5885,10 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6004,8 +6026,10 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      if (!d) return nil;
      d.usage |= keep & (MTLTextureUsageRenderTarget | MTLTextureUsagePixelFormatView);
      int rb_shift = rb_packed_shift(t->d.format);   // the RGB565 family is repacked into Metal's order on the CPU (rb_packed_shift)
@@ -187,7 +187,7 @@ index 20e38dfa..ac8185a6 100644
      if (direct) d.usage |= MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView;
      id<MTLTexture> mt = reuse && reuse.pixelFormat == d.pixelFormat && reuse.width == d.width && reuse.height == d.height && reuse.mipmapLevelCount == d.mipmapLevelCount && reuse.textureType == d.textureType
                          && (reuse.usage & d.usage) == d.usage
-@@ -5899,19 +5923,19 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6040,19 +6064,19 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      void *mb; uint64_t mo;
      // A texture in a large pool (BIG_MIN) or one that holds only textures is read through a buffer of its own, held by the upload batch: a one-time read must not leave that memory wired for good
      id<MTLBuffer> upsrc = nil; unsigned src_batch = 0;   // the upload batch that holds upsrc (g_up_seq)
@@ -211,7 +211,7 @@ index 20e38dfa..ac8185a6 100644
      if (use_gpu) {
          // The GPU reads the memory pool at execution time, which is closer to a real Switch than a snapshot at CPU upload time; the dirty-page stamp is still taken before encoding, and later writes still trigger a re-upload.
          up_begin();
-@@ -5989,16 +6013,43 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6130,16 +6154,43 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
          if (!(part = malloc(t->L.size ? t->L.size : 1))) MDIE("sparse texture copy of %llu bytes failed", (unsigned long long)t->L.size);
          sp_store_wait(t); nvn_sparse_copy(t->pool, part, (uint64_t)(uintptr_t)t->mem, t->L.size); src = part;
      }
@@ -256,7 +256,7 @@ index 20e38dfa..ac8185a6 100644
              if (linear) {   // one 2D level (linear_fit): rows of the storage's stride, the same pitch GetStorageSize counts
                  size_t srow = tex_linear_row(t);
                  if (l || y || z != 1 || !srow || rows > t->L.size / srow) { RED_ONCE(153, "linear texture upload: %ux%u format %#x target %d levels %u is not one 2D level of rows (stride %zu)", t->d.width, t->d.height, t->d.format, t->d.target, t->d.levels, srow); break; }
-@@ -6012,6 +6063,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6153,6 +6204,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
              off += pitch * rows * z;
          }
      }
@@ -264,7 +264,7 @@ index 20e38dfa..ac8185a6 100644
      free(part); free(need);
      up_flush();
      return mt;
-@@ -9000,7 +9052,7 @@ static int bc_block_bytes(MTLPixelFormat f) {   // bytes per 4x4 block of a BC f
+@@ -9454,7 +9506,7 @@ static int bc_block_bytes(MTLPixelFormat f) {   // bytes per 4x4 block of a BC f
  // The shadow's format: the view's, when the base is BC (or a depth format, above) and the view is an uncompressed colour format with one block's bytes per pixel
  static int bcrt_view(id<MTLTexture> base, const view_t *v, MTLPixelFormat *pf_out) {
      uint32_t pf = 0; uint8_t swz[4]; int bw = 0, bh = 0, side = 0, bb = base ? shrt_block(base.pixelFormat, &side) : 0;
@@ -273,7 +273,7 @@ index 20e38dfa..ac8185a6 100644
      if (nvn_fmt_bpb(v->format, &bw, &bh) != bb || bw != 1 || bh != 1) return 0;
      *pf_out = (MTLPixelFormat)pf; return 1;
  }
-@@ -9055,7 +9107,7 @@ static MTLPixelFormat rt_view_fmt(id<MTLTexture> base, const view_t *v, int has_
+@@ -9509,7 +9561,7 @@ static MTLPixelFormat rt_view_fmt(id<MTLTexture> base, const view_t *v, int has_
      }
      if (!base || !has_v || !v->set_format) return base.pixelFormat;
      uint32_t pf = 0; uint8_t swz[4];
@@ -282,7 +282,7 @@ index 20e38dfa..ac8185a6 100644
      if (tex_need_pfv(base.pixelFormat, (MTLPixelFormat)pf) && !(base.usage & MTLTextureUsagePixelFormatView)) return base.pixelFormat;
      return (MTLPixelFormat)pf;
  }
-@@ -9216,7 +9268,7 @@ static void attach(MTLRenderPassAttachmentDescriptor *a, const tex_t *t, const v
+@@ -9670,7 +9722,7 @@ static void attach(MTLRenderPassAttachmentDescriptor *a, const tex_t *t, const v
              if (vw) { a.texture = vw; defer_obj_unref(vw); }
              else { RED_ONCE(67, "cannot create the render target view: format %#x (base texture Metal format %lu)", v->format, (unsigned long)base.pixelFormat); rtv_note_bad_pair(base.pixelFormat, pf); }
          } else { uint32_t want = 0; uint8_t swz[4];
@@ -291,7 +291,7 @@ index 20e38dfa..ac8185a6 100644
                  RED_ONCE(68, "render target view format %#x cannot be attached (base texture Metal format %lu was created without the format-view usage): drawing in the base format", v->format, (unsigned long)base.pixelFormat); }
      }
      if (is_color && a.texture && !pso_color_valid((uint32_t)a.texture.pixelFormat)) a.texture = nil;
-@@ -11634,7 +11686,7 @@ static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
+@@ -12194,7 +12246,7 @@ static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
  static int treg_swizzle(const treg_t *r, MTLPixelFormat base_pf, int in_place, uint8_t sw[4], uint32_t *view_pf) {
      uint8_t fsw[4]; int need_sw = 0; *view_pf = 0;
      sw[0] = MTLTextureSwizzleRed; sw[1] = MTLTextureSwizzleGreen; sw[2] = MTLTextureSwizzleBlue; sw[3] = MTLTextureSwizzleAlpha;
@@ -300,7 +300,7 @@ index 20e38dfa..ac8185a6 100644
      if (!in_place) for (int c = 0; c < 4; c++) if (fsw[c] >= MTLTextureSwizzleRed) fsw[c] = (uint8_t)(MTLTextureSwizzleRed + c);
      // Metal cannot cast a depth texture to its single-channel colour equivalent. Use the same depth storage,
      // but present (R, 0, 0, 1) to the NVN swizzle: a float shader reading Metal depth can see depth in G and B too.
-@@ -25826,6 +25878,10 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
+@@ -27190,6 +27242,10 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
      int is3d = c->tex->d.target == 2, nz = c->r.depth ? c->r.depth : 1;
      void *mb; uint64_t mo;
      if (!mtl_addr(c->src, img * nz, &mb, &mo)) { RED_ONCE(31, "texture→buffer copy destination is in no memory pool"); return; }
@@ -308,10 +308,10 @@ index 20e38dfa..ac8185a6 100644
 +        RED_ONCE(105, "texture→buffer copy from CPU-decoded BC texture is not supported");
 +        return;
 +    }
+     if (__builtin_expect(g_nrtmd != 0, 0) && (rtmd_overlaps_alias(c->tex) || rtmd_hits_range(c->src, c->src + img * nz))) rt_mirror_drain();
      sbw_note(c->src, img * nz, SBW_GPU);
      if (!fam_is_valid(t)) { mtl_sub_fill(c->src, img * nz, 0); return; }   // cross-size read of a compressed family: zero without decoding another size's blocks or disturbing the live size
-     id<MTLBuffer> db = (__bridge id<MTLBuffer>)mb;
-@@ -25934,7 +25990,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
+@@ -27299,7 +27355,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
      int in_storage = 0; AP_B;
      id<MTLTexture> mt = tex_mtl_(t, &in_storage); AP_E(4);
      if (in_storage) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
@@ -323,7 +323,7 @@ index 20e38dfa..ac8185a6 100644
      mtl_finish_gpu_at(WS_READTEX);
      id<MTLBuffer> buf = [g_dev newBufferWithLength:wb * hb * nz options:MTLResourceStorageModeShared];
      id<MTLCommandBuffer> cb = q_cb(); id<MTLBlitCommandEncoder> b = enc_b_begin(cb);
-@@ -26028,40 +26087,64 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -27395,40 +27454,64 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
      if (is3d && passdump()) { const char *dd = getenv("DM_NVN_CBDUMP"); if (dd) {   // the source bytes of a 3D upload, beside the uniform dumps (F<frame>_c3d_<serial>.bin)
          char p[1024]; snprintf(p, sizeof p, "%s/F%llu_c3d_%llu.bin", dd, (unsigned long long)atomic_load(&g_cur_frame), (unsigned long long)c->tex->serial);
          FILE *f = fopen(p, "wb"); if (f) { fwrite((const uint8_t *)sb.contents + mo, 1, img * nz, f); fclose(f); } } }
@@ -419,7 +419,7 @@ index 20e38dfa..ac8185a6 100644
      }
      int fam_full = !c->r.xoffset && !c->r.yoffset && (NSUInteger)c->r.width == MAX(t.width >> level, 1ul) && (NSUInteger)c->r.height == MAX(t.height >> level, 1ul);
      fam_prepare_write(t, fam_full);
-@@ -27808,7 +27891,7 @@ static void clear_tex(const p_clear_tex *c) {
+@@ -29236,7 +29319,7 @@ static void clear_tex(const p_clear_tex *c) {
          t = tex_upgrade(c->tex, t, MTLTextureUsageRenderTarget, t.pixelFormat);   // a clear of a texture made without render-target use (packaged): give it that use
      if (c->has_view && c->view.set_format) {   // View with changed format: the clear value is interpreted in the view format (all 5 of the game's calls are the ui version with an integer view), and the clear is done on a view of the same format
          uint32_t vpf = 0; uint8_t swz[4];
@@ -429,20 +429,23 @@ index 20e38dfa..ac8185a6 100644
          if (tex_need_pfv(t.pixelFormat, (MTLPixelFormat)vpf)) {
              id<MTLTexture> v = [t newTextureViewWithPixelFormat:(MTLPixelFormat)vpf];
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index b14e103c..ca2ceb74 100644
+index 835829526..56db76f37 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -1272,3 +1272,7 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
- .PHONY: yaz0-asan
+@@ -1394,6 +1394,10 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
  yaz0-asan: t_yaz0_asan
  	ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./t_yaz0_asan
-+
+ 
 +t_bc_cpu: t_bc_cpu.m $(MTL_T_DEP)
 +	clang $(CFLAGS) -fobjc-arc -o $@ t_bc_cpu.m $(MTL_T_SRC) $(FW)
 +check_t_bc_cpu: RUN_ENV = MTL_DEBUG_LAYER=1
++
+ .PHONY: clean
+ clean:
+ 	rm -rf build
 diff --git a/dm/gfx/tests/t_bc_cpu.m b/dm/gfx/tests/t_bc_cpu.m
 new file mode 100644
-index 00000000..8485343a
+index 000000000..8485343aa
 --- /dev/null
 +++ b/dm/gfx/tests/t_bc_cpu.m
 @@ -0,0 +1,159 @@
@@ -606,7 +609,7 @@ index 00000000..8485343a
 +    printf("t_bc_cpu: %d checks, %d failed\n",checks,failed); return failed!=0;
 +}}
 diff --git a/dm/gfx/tex/README.md b/dm/gfx/tex/README.md
-index 1968759d..5ce86696 100644
+index 1968759df..5ce866962 100644
 --- a/dm/gfx/tex/README.md
 +++ b/dm/gfx/tex/README.md
 @@ -21,7 +21,7 @@ The offsets of each level and layer within the storage, and the block height and
@@ -620,7 +623,7 @@ index 1968759d..5ce86696 100644
  
 diff --git a/dm/gfx/tex/nvn_bcdec.c b/dm/gfx/tex/nvn_bcdec.c
 new file mode 100644
-index 00000000..13045734
+index 000000000..13045734a
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bcdec.c
 @@ -0,0 +1,107 @@
@@ -733,7 +736,7 @@ index 00000000..13045734
 +}
 diff --git a/dm/gfx/tex/nvn_bcdec.h b/dm/gfx/tex/nvn_bcdec.h
 new file mode 100644
-index 00000000..0e70aa6e
+index 000000000..0e70aa6e5
 --- /dev/null
 +++ b/dm/gfx/tex/nvn_bcdec.h
 @@ -0,0 +1,24 @@
@@ -762,7 +765,7 @@ index 00000000..0e70aa6e
 +// One RGB triple packed as RGB9E5 (the shared-exponent format of Metal's RGB9E5Float): negative, NaN and out-of-range inputs clamp.
 +uint32_t nvn_rgb9e5_pack(float r, float g, float b);
 diff --git a/dm/gfx/tex/tests/.gitignore b/dm/gfx/tex/tests/.gitignore
-index ad72cd17..15d594ea 100644
+index ad72cd178..15d594ea3 100644
 --- a/dm/gfx/tex/tests/.gitignore
 +++ b/dm/gfx/tex/tests/.gitignore
 @@ -1,4 +1,5 @@
@@ -772,7 +775,7 @@ index ad72cd17..15d594ea 100644
  *.dSYM
  asan/
 diff --git a/dm/gfx/tex/tests/Makefile b/dm/gfx/tex/tests/Makefile
-index feed9f8e..af5f698f 100644
+index feed9f8ec..af5f698f0 100644
 --- a/dm/gfx/tex/tests/Makefile
 +++ b/dm/gfx/tex/tests/Makefile
 @@ -6,24 +6,28 @@ O ?=
@@ -812,7 +815,7 @@ index feed9f8e..af5f698f 100644
  	@$(call cov_export,cov)
 diff --git a/dm/gfx/tex/tests/t_bcdec.c b/dm/gfx/tex/tests/t_bcdec.c
 new file mode 100644
-index 00000000..222630e3
+index 000000000..222630e3d
 --- /dev/null
 +++ b/dm/gfx/tex/tests/t_bcdec.c
 @@ -0,0 +1,237 @@
@@ -1054,7 +1057,7 @@ index 00000000..222630e3
 +    return 0;
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 7d7615e9..080a7e64 100644
+index efb21b524..1d15e3bc1 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -151,6 +151,7 @@ enum Symbols {
@@ -1066,7 +1069,7 @@ index 7d7615e9..080a7e64 100644
          "DM_FULLSCREEN": "macwindow",
          "DM_PAUSE_ON_FOCUS_LOSS": "pause.circle",
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 257d8115..3f66cb51 100644
+index 257d81151..3f66cb51b 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -10,6 +10,7 @@
@@ -1088,7 +1091,7 @@ index 257d8115..3f66cb51 100644
      fprintf(stderr, "[RED] boot: %s\n", msg);
 diff --git a/dm/third_party/bcdec/LICENSE b/dm/third_party/bcdec/LICENSE
 new file mode 100644
-index 00000000..78e53f19
+index 000000000..78e53f197
 --- /dev/null
 +++ b/dm/third_party/bcdec/LICENSE
 @@ -0,0 +1,52 @@
@@ -1146,7 +1149,7 @@ index 00000000..78e53f19
 +For more information, please refer to <https://unlicense.org>
 diff --git a/dm/third_party/bcdec/README.md b/dm/third_party/bcdec/README.md
 new file mode 100644
-index 00000000..baf2d240
+index 000000000..baf2d2401
 --- /dev/null
 +++ b/dm/third_party/bcdec/README.md
 @@ -0,0 +1,2 @@
@@ -1154,7 +1157,7 @@ index 00000000..baf2d240
 +用途：不支持 BC 压缩格式的显卡上，翻译层把 BC 贴图在 CPU 上解压（dm/gfx/tex/nvn_bcdec.c）。
 diff --git a/dm/third_party/bcdec/bcdec.h b/dm/third_party/bcdec/bcdec.h
 new file mode 100644
-index 00000000..553c3ec5
+index 000000000..553c3ec5a
 --- /dev/null
 +++ b/dm/third_party/bcdec/bcdec.h
 @@ -0,0 +1,1512 @@
@@ -2671,7 +2674,7 @@ index 00000000..553c3ec5
 +
 +*/
 diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
-index c89e3477..0d4d8fcf 100644
+index 74894ca41..de61ffcbd 100644
 --- a/dm/tools/docs_patches.py
 +++ b/dm/tools/docs_patches.py
 @@ -143,6 +143,8 @@ SWITCH_BINDING = [
@@ -2684,10 +2687,10 @@ index c89e3477..0d4d8fcf 100644
  
  
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 4e25e7e7..610ac726 100644
+index 9b09c6803..a8b60a466 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
-@@ -204,6 +204,14 @@ class LauncherSettingsTests(unittest.TestCase):
+@@ -212,6 +212,14 @@ class LauncherSettingsTests(unittest.TestCase):
          self.assertFalse({'DM_FPS_TARGET', 'DM_PRESENT_INTERVAL'} & set(wonder))
  
  
@@ -2703,10 +2706,10 @@ index 4e25e7e7..610ac726 100644
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index 09518479..5d93f7d2 100644
+index 4c22fdd53..3c02a0052 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3442,3 +3442,12 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3538,3 +3538,12 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  - **Fix:** `gl_shaders.py` marks the fragment depth output with a Metal function constant and records it in the GL shader table. `hle_gl.m` specializes the output away for pipelines with no depth attachment. The shader still computes its color normally, and pipelines with a depth attachment retain the output.
  - **Check:** `make -C dm/gfx/tests GAME=<id> gl-arguments` draws from a translated GLSL shader into both configurations, checks its color with no depth attachment, and verifies the written depth with a subsequent depth test.
  - **Found on:** [FINAL FANTASY VII](../../dm/games/0100A5B00BDC6000/README.md) ([issue #3499](https://github.com/seedds/nxnative/issues/3499)), `hq4x_p.glsl`.

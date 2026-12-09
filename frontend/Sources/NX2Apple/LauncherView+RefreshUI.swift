@@ -319,7 +319,7 @@ extension LauncherView {
             return true
         }
         if let macApp = game.nxnativeMacBuildForRefresh?.appPath,
-           FileManager.default.fileExists(atPath: (macApp as NSString).appendingPathComponent("Contents/Resources/romfs.img")) {
+           MacGameBundle.romfsImagePath(inApp: macApp) != nil {
             return true
         }
         if !game.archivePath.isEmpty, RomFSArchive.primaryImagePath(in: game.archivePath) != nil {

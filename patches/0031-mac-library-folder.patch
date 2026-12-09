@@ -15,10 +15,10 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 313e122a..fb621929 100644
+index 41c58cf8a..759bafc77 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
-@@ -23,8 +23,12 @@
+@@ -24,8 +24,12 @@
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
@@ -31,7 +31,7 @@ index 313e122a..fb621929 100644
  #include <unistd.h>
  #include "account_users.h"
  #include "dm_lan_peers.h"
-@@ -87,6 +91,161 @@ static void mkdirs(const char *path) {   // mkdir -p
+@@ -101,6 +105,161 @@ static void mkdirs(const char *path) {   // mkdir -p
      mkdir(p, 0755);
  }
  
@@ -193,7 +193,7 @@ index 313e122a..fb621929 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -250,17 +409,100 @@ int main(int argc, char **argv) {
+@@ -287,17 +446,100 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -295,10 +295,10 @@ index 313e122a..fb621929 100644
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
      snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 2db690ff..303ae1ca 100644
+index 096398e9d..742c635c1 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1280,6 +1280,150 @@ int main(void) { @autoreleasepool {
+@@ -1302,6 +1302,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  

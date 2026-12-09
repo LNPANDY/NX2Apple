@@ -98,6 +98,8 @@ def extract_run_commands(dry_run_output: str) -> list[str]:
         line = raw.strip()
         if not line or line.startswith('#'):
             continue
+        if re.match(r'^mkdir\s+-p\s+"?[^"]+/gf-[^"/]+"?$', line):
+            continue
         if line.startswith(('clang ', 'cc ', 'mkdir ', 'rm ', 'ar ')):
             raise AssertionError(f'Unexpected build command left in post-build `make -n run`: {line}')
         if re.match(r'^(/[^\s]*/)?make\s+-C\s+\.\.', line):

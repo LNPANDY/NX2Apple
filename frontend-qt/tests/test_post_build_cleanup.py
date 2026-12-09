@@ -290,6 +290,40 @@ class PostBuildCleanupTests(unittest.TestCase):
             found = pbc.reusable_romfs_images(root, tid.lower())
             self.assertEqual(found, [str(g_img), str(renamed1), str(renamed2)])
 
+    def test_nested_plug_ins_mac_app_romfs_and_msl_discovery(self) -> None:
+        from nspb_qt import build_seed_cache as bsc
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tid = '010015100B514000'
+
+            nested_app = root / 'Odyssey Nested.app'
+            nested_img = nested_app / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources' / 'romfs.img'
+            nested_img.parent.mkdir(parents=True)
+            nested_img.write_bytes(b'nested-img')
+            nested_id = nested_app / 'Contents' / 'Resources' / 'romfs.img.id'
+            nested_id.parent.mkdir(parents=True)
+            nested_id.write_text(json.dumps({'title': tid.lower()}), encoding='utf-8')
+            nested_msl = nested_app / 'Contents' / 'PlugIns' / 'ShaderLibraries.bundle' / 'Contents' / 'Resources' / 'msl'
+            nested_msl.mkdir(parents=True)
+            (nested_msl / 'shader.metallib').write_bytes(b'msl')
+
+            found_imgs = pbc.reusable_romfs_images(root, tid)
+            self.assertEqual(found_imgs, [str(nested_img)])
+
+            msl_candidates = bsc.prefill_candidates(tid, root, game_name='Odyssey Nested')
+            self.assertIn(nested_app, msl_candidates)
+
+            dst_img = root / 'copied' / 'romfs.img'
+            dst_img.parent.mkdir(parents=True)
+            dst_img.write_bytes(b'copied')
+            pbc._sync_id_sidecar(nested_img, dst_img)
+            self.assertTrue(Path(f'{dst_img}.id').is_file())
+
+            from nspb_qt import romfs_languages as rl
+            self.assertEqual(rl._standard_image_candidates(nested_app)[0], nested_img)
+            self.assertEqual(rl._candidates(nested_app)[0], nested_img)
+
     def test_clean_work_dir_and_framework_container_safety(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
