@@ -2041,13 +2041,13 @@ index 90b38bc2..cc8cd405 100644
      [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(fadeMenu) object:nil];
 -    if (_menu.hidden) return;
 +    if (_menu.hidden) { [self hidePadHintNow]; return; }
-+    if (_padConnected && !_layout.onTV && !_menuIsOpen && !_padHintShown && _padHintWords.length && !CGRectIsEmpty(self.bounds)) {
++    if (_padConnected && !_menuIsOpen && !_padHintShown && _padHintWords.length && !CGRectIsEmpty(self.bounds)) {
 +        _padHintShown = YES;
 +        [self placePadHint];
 +        [_padHint.layer removeAllAnimations];
 +        _padHint.hidden = NO; _padHint.alpha = 1;
 +        LOG("front end: controller quit hint shown");
-+    } else if (!_padConnected || _layout.onTV || _menuIsOpen) {
++    } else if (!_padConnected || _menuIsOpen) {
 +        [self hidePadHintNow];
 +    }
      if (_menu.alpha < 1) [UIView animateWithDuration:0.15 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
@@ -2072,15 +2072,15 @@ index 90b38bc2..cc8cd405 100644
      [CATransaction commit];
      [self placeHint];
 +    if (!_padHint.hidden) [self placePadHint];
-+    else if (_padConnected && !_layout.onTV && !_menuIsOpen && !UIAccessibilityIsVoiceOverRunning() && !_padHintShown && _padHintWords.length && !CGRectIsEmpty(self.bounds)) [self showMenu];
++    else if (_padConnected && !_menuIsOpen && !UIAccessibilityIsVoiceOverRunning() && !_padHintShown && _padHintWords.length && !CGRectIsEmpty(self.bounds)) [self showMenu];
      [self refresh];
  }
  
 @@ -924,6 +1041,8 @@ - (void)updateControlsVisibility {
      _padOff = hidden;
      _controls.hidden = hidden;
-     _menu.hidden = _menuMode == DmMenuModeOff || (_padOff && _layout.onTV);
-+    if (_menu.hidden || !_padConnected || _layout.onTV) [self hidePadHintNow];
+     _menu.hidden = _menuMode == DmMenuModeOff;
++    if (_menu.hidden || !_padConnected) [self hidePadHintNow];
 +    else if (changed) [self showMenu];
      if (changed) {
          [self reset];
