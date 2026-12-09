@@ -90,6 +90,10 @@ struct CheatFiles: Sendable {
             let meta = CheatMainFixupsMetadata.parse(text)
             if meta.buildID != nil || meta.mainRxEnd != nil { return meta }
         }
+        if let text = CheatIPAArchiveReader.readText(inIPA: iosAppPath, suffix: "/dm/main.fixups.tsv") {
+            let meta = CheatMainFixupsMetadata.parse(text)
+            if meta.buildID != nil || meta.mainRxEnd != nil { return meta }
+        }
         return CheatMainFixupsMetadata()
     }
 
@@ -97,6 +101,9 @@ struct CheatFiles: Sendable {
     static func trampolinesMetadata(appPath: String, iosAppPath: String, titleID: String = "", shellRoot: String = "") -> CheatTrampolineMetadata? {
         for dir in dmDirectories(appPath: appPath, iosAppPath: iosAppPath, titleID: titleID, shellRoot: shellRoot, iosFirst: true) {
             guard let text = try? String(contentsOfFile: dir + "/cheat_trampolines.tsv", encoding: .utf8) else { continue }
+            return CheatTrampolineMetadata.parse(text)
+        }
+        if let text = CheatIPAArchiveReader.readText(inIPA: iosAppPath, suffix: "/dm/cheat_trampolines.tsv") {
             return CheatTrampolineMetadata.parse(text)
         }
         return nil

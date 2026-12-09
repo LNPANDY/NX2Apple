@@ -203,6 +203,25 @@ class CheatTrampolineEntry:
         return self.kind in ('baked_static', 'baked_conditional')
 
 
+def _truncate_utf8_name(name: str, max_bytes: int = 127) -> str:
+    raw = name.encode('utf-8')
+    if len(raw) <= max_bytes:
+        return name
+    keep = max_bytes
+    while keep > 0 and (raw[keep] & 0xC0) == 0x80:
+        keep -= 1
+    return raw[:keep].decode('utf-8')
+
+
+def _canonical_cheat_key(key: str) -> str:
+    idx = key.rfind(' #')
+    if idx != -1:
+        suffix = key[idx + 2:]
+        if suffix.isdigit():
+            return _truncate_utf8_name(key[:idx]) + key[idx:]
+    return _truncate_utf8_name(key)
+
+
 @dataclass
 class CheatTrampolineMetadata:
     build_id: str | None = None
@@ -265,15 +284,26 @@ class CheatTrampolineMetadata:
             km = _parse_hex_or_dec(_field('key_mask')) or 0
             detail = _field('detail')
 
+            ckey_canon = _canonical_cheat_key(ckey)
+            cname_canon = _truncate_utf8_name(cname) if cname else ''
             if row_type == 'entry':
                 rec = CheatTrampolineEntry(kind=kind, key_mask=km, detail=detail)
                 entries[ckey] = rec
+                if ckey_canon != ckey:
+                    entries[ckey_canon] = rec
                 if cname and cname not in entries:
                     entries[cname] = rec
+                if cname_canon and cname_canon not in entries:
+                    entries[cname_canon] = rec
             elif row_type == 'site':
-                baked_site_keys.add(ckey)
-                if cname:
-                    baked_site_keys.add(cname)
+                if kind not in ('unsafe_code', 'unbaked_code'):
+                    baked_site_keys.add(ckey)
+                    if ckey_canon != ckey:
+                        baked_site_keys.add(ckey_canon)
+                    if cname:
+                        baked_site_keys.add(cname)
+                    if cname_canon:
+                        baked_site_keys.add(cname_canon)
 
         return cls(
             build_id=bid,
@@ -284,13 +314,26 @@ class CheatTrampolineMetadata:
         )
 
     def lookup(self, item: CheatItem) -> CheatTrampolineEntry | None:
-        return self.entries.get(item.cheat_key) or self.entries.get(item.name)
+        return (
+            self.entries.get(item.cheat_key)
+            or self.entries.get(_canonical_cheat_key(item.cheat_key))
+            or self.entries.get(item.name)
+            or self.entries.get(_truncate_utf8_name(item.name))
+        )
 
     def is_baked(self, item: CheatItem) -> bool:
         rec = self.lookup(item)
+        if rec is not None and rec.kind in ('unsafe_code', 'unbaked_code'):
+            return False
         if rec is not None and rec.is_baked:
             return True
-        return item.cheat_key in self.baked_site_keys or item.name in self.baked_site_keys
+        keys = (
+            item.cheat_key,
+            _canonical_cheat_key(item.cheat_key),
+            item.name,
+            _truncate_utf8_name(item.name),
+        )
+        return any(k in self.baked_site_keys for k in keys)
 
 
 @dataclass
@@ -417,7 +460,7 @@ def analyze_cheat_entry(
 
     tramp_rec = trampolines.lookup(item) if trampolines is not None else None
     if tramp_rec is not None:
-        if tramp_rec.kind == 'unsafe_code':
+        if tramp_rec.kind in ('unsafe_code', 'unbaked_code'):
             return CheatEntryAnalysis(
                 item=item,
                 capability=CAP_UNSAFE_CODE,

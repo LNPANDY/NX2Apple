@@ -82,6 +82,25 @@ public struct GameCheatsStore: Sendable {
         public var entries: [String: EntryRecord]
         public var bakedSiteKeys: Set<String>
 
+        public static func truncateUTF8Name(_ name: String, maxBytes: Int = 127) -> String {
+            let bytes = Array(name.utf8)
+            guard bytes.count > maxBytes else { return name }
+            var keep = maxBytes
+            while keep > 0, (bytes[keep] & 0xC0) == 0x80 { keep -= 1 }
+            return String(decoding: bytes[0..<keep], as: UTF8.self)
+        }
+
+        public static func canonicalKey(_ key: String) -> String {
+            if let range = key.range(of: " #", options: .backwards) {
+                let suffix = key[range.upperBound...]
+                if !suffix.isEmpty, suffix.allSatisfy(\.isNumber) {
+                    let base = String(key[..<range.lowerBound])
+                    return truncateUTF8Name(base) + String(key[range.lowerBound...])
+                }
+            }
+            return truncateUTF8Name(key)
+        }
+
         public static func parse(_ text: String) -> TrampolineMetadata {
             var buildID: String?
             var mainRxEnd: UInt64?
@@ -126,30 +145,42 @@ public struct GameCheatsStore: Sendable {
                 let kind = field("kind")
                 let keyMask = parseHexOrDec(field("key_mask")) ?? 0
                 let detail = field("detail")
+                let canonKey = canonicalKey(key)
+                let targetKeys = canonKey == key ? [key] : [key, canonKey]
                 if rowType == "entry" {
-                    entries[key] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
-                } else if rowType == "site" {
-                    if kind != "unsafe_code" && kind != "unbaked_code" {
-                        bakedSiteKeys.insert(key)
+                    for k in targetKeys {
+                        entries[k] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
                     }
-                    if let existing = entries[key] {
-                        let resolvedDetail = existing.detail.isEmpty ? detail : existing.detail
-                        entries[key] = EntryRecord(
-                            kind: existing.isBaked ? existing.kind : kind,
-                            keyMask: existing.keyMask | keyMask,
-                            detail: resolvedDetail
-                        )
-                    } else {
-                        entries[key] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                } else if rowType == "site" {
+                    for k in targetKeys {
+                        if kind != "unsafe_code" && kind != "unbaked_code" {
+                            bakedSiteKeys.insert(k)
+                        }
+                        if let existing = entries[k] {
+                            let resolvedDetail = existing.detail.isEmpty ? detail : existing.detail
+                            entries[k] = EntryRecord(
+                                kind: existing.isBaked ? existing.kind : kind,
+                                keyMask: existing.keyMask | keyMask,
+                                detail: resolvedDetail
+                            )
+                        } else {
+                            entries[k] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                        }
                     }
                 }
             }
             return TrampolineMetadata(buildID: buildID, mainRxEnd: mainRxEnd, entries: entries, bakedSiteKeys: bakedSiteKeys)
         }
 
+        public func record(forKey key: String) -> EntryRecord? {
+            entries[key] ?? entries[Self.canonicalKey(key)]
+        }
+
         public func isBaked(key: String) -> Bool {
-            if entries[key]?.kind == "unsafe_code" { return false }
-            return bakedSiteKeys.contains(key) || (entries[key]?.isBaked ?? false)
+            let canon = Self.canonicalKey(key)
+            if entries[key]?.kind == "unsafe_code" || entries[canon]?.kind == "unsafe_code" { return false }
+            return bakedSiteKeys.contains(key) || bakedSiteKeys.contains(canon)
+                || (entries[key]?.isBaked ?? entries[canon]?.isBaked ?? false)
         }
     }
 
@@ -1228,16 +1259,16 @@ public struct GameCheatsStore: Sendable {
                     continue
                 }
                 if wantMaster { masterDirty.formUnion(dirty) }
-                let tRec = activeTrampolines?.entries[raw.entry.key]
+                let tRec = activeTrampolines?.record(forKey: raw.entry.key)
                 if let tm = tRec?.keyMask, tm != 0 { keyMask |= tm }
 
-                let unsafeReason: String? = (tRec?.kind == "unsafe_code") ? tRec?.detail : nil
+                let unsafeReason: String? = (tRec?.kind == "unsafe_code" || tRec?.kind == "unbaked_code") ? (tRec?.detail ?? "") : nil
                 let cap: CheatCapability
                 if unsafeReason != nil {
                     cap = .codeNeedsBake
                 } else if let activeTrampolines, activeTrampolines.isBaked(key: raw.entry.key) {
                     cap = .codeBaked
-                } else if tRec?.kind == "unbaked_code" || hasCodeWrite {
+                } else if hasCodeWrite {
                     cap = .codeNeedsBake
                 } else if hasFixedHeap || hasFixedAddress {
                     cap = .fixedHeapWarning

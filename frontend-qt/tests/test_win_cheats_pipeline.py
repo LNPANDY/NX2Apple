@@ -570,6 +570,29 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
                 self.assertNotIn('；', val, f'{p.name}:{k} has full-width semicolon')
                 self.assertNotIn('—', val, f'{p.name}:{k} has em-dash')
 
+    def test_unbaked_code_and_long_utf8_keys_do_not_report_needs_bake(self) -> None:
+        long_cjk = '无' * 50  # 150 UTF-8 bytes
+        trunc_cjk = '无' * 42  # 126 UTF-8 bytes (<= 127)
+        tsv = (
+            '# BUILD_ID AABBCCDD11223344\n'
+            '# MAIN_RX_END 0x100000\n'
+            'row_type\tname\tcheat_key\tkind\tslot_id\tvariant_mask\ttarget_off\tpatched_word\tkey_mask\tdetail\n'
+            f'entry\t{trunc_cjk}\t{trunc_cjk}\tbaked_static\t0\t0x1\t0x400\t0xd503201f\t0x0\t\n'
+            'entry\tSkippedHook\tSkippedHook\tunbaked_code\t-1\t0x0\t0x500\t0xd503201f\t0x0\tconflict with rewriter site at 0x500\n'
+        )
+        meta = ch.CheatTrampolineMetadata.parse(tsv)
+        txt = (
+            f'[{long_cjk}]\n04000000 00000400 D503201F\n\n'
+            '[SkippedHook]\n04000000 00000500 D503201F\n'
+        )
+        items = ch.CheatFiles.parse_txt(txt)
+        self.assertEqual(len(items), 2)
+        an0 = ch.analyze_cheat_entry(items[0], main_rx_end=0x100000, trampolines=meta)
+        an1 = ch.analyze_cheat_entry(items[1], main_rx_end=0x100000, trampolines=meta)
+        self.assertEqual(an0.capability, ch.CAP_CODE_BAKED)
+        self.assertEqual(an1.capability, ch.CAP_UNSAFE_CODE)
+        self.assertEqual(an1.unsafe_detail, 'conflict with rewriter site at 0x500')
+
 
 if __name__ == '__main__':
     unittest.main()

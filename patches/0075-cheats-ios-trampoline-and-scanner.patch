@@ -1564,7 +1564,7 @@ new file mode 100644
 index 000000000..4193cb582
 --- /dev/null
 +++ b/dm/tools/cheat_bake.py
-@@ -0,0 +1,2050 @@
+@@ -0,0 +1,2061 @@
 +"""Offline Atmosphère cheat trampoline baker and Code Cave switch-table relocator.
 +
 +Used by dm/tools/patch_nso.py when baking cheats into main so unjailbroken iOS
@@ -1797,6 +1797,17 @@ index 000000000..4193cb582
 +    return ''.join(out)
 +
 +
++def _truncate_utf8_name(name: str, max_bytes: int = 127) -> str:
++    """Match hle_cheats.c NAME_MAX (128 with NUL): keep at most 127 UTF-8 bytes without splitting a sequence."""
++    raw = name.encode('utf-8')
++    if len(raw) <= max_bytes:
++        return name
++    keep = max_bytes
++    while keep > 0 and (raw[keep] & 0xC0) == 0x80:
++        keep -= 1
++    return raw[:keep].decode('utf-8')
++
++
 +def parse_cheat_text(text: str) -> list[CheatEntry]:
 +    """Parse Atmosphère cheat text, supporting EdiZon and Zing section markers."""
 +    expanded = _split_glued_headers(text)
@@ -1830,7 +1841,7 @@ index 000000000..4193cb582
 +            q = p.find(end_ch, 1)
 +            if q > 1:
 +                finalize_prev(cur)
-+                nm = p[1:q]
++                nm = _truncate_utf8_name(p[1:q])
 +                dup = name_counts.get(nm, 0)
 +                name_counts[nm] = dup + 1
 +                ckey = f'{nm} #{dup + 1}' if dup else nm
@@ -4345,7 +4356,7 @@ new file mode 100644
 index 000000000..803e54a44
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_bake.py
-@@ -0,0 +1,728 @@
+@@ -0,0 +1,742 @@
 +"""Unit tests for dm/tools/cheat_bake.py: AArch64 NZCV-preserving trampolines,
 +PC-relative instruction relocation, multi-variant (>8) dispatch, key-mask
 +extraction, EdiZon/Zing sections, protected-site conflict skipping, and
@@ -5070,6 +5081,20 @@ index 000000000..803e54a44
 +            'dataflow_bypass: x24 read at +0x218 bypassed def at +0x208\n',
 +            tsv,
 +        )
++
++    def test_long_utf8_name_truncates_to_127_bytes_matching_host(self):
++        long_cjk = '无' * 50  # 150 UTF-8 bytes, must truncate cleanly at 42 chars (126 bytes <= 127)
++        text = (
++            f'[{long_cjk}]\n04000000 00000100 D503201F\n'
++            f'[{long_cjk}]\n04000000 00000104 D503201F\n'
++        )
++        entries = cb.parse_cheat_text(text)
++        self.assertEqual(len(entries), 2)
++        expected = '无' * 42
++        self.assertLessEqual(len(entries[0].name.encode('utf-8')), 127)
++        self.assertEqual(entries[0].name, expected)
++        self.assertEqual(entries[0].cheat_key, expected)
++        self.assertEqual(entries[1].cheat_key, f'{expected} #2')
 +
 +
 +if __name__ == '__main__':
