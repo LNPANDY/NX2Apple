@@ -201,4 +201,52 @@ final class CheatAnalyzerTests: XCTestCase {
             tmp.appendingPathComponent("Library/Application Support/nxnative/\(tid)/cheats").path
         )
     }
+
+    func testUnbakedCodeAndLongUTF8KeysDoNotShowAsNeedsBake() {
+        let longCJK = String(repeating: "无", count: 50) // 150 UTF-8 bytes
+        let truncatedCJK = CheatTrampolineMetadata.truncateUTF8Name(longCJK)
+        XCTAssertEqual(truncatedCJK, String(repeating: "无", count: 42))
+
+        let tsv = """
+        # BUILD_ID CD57B23FA4BBAD65
+        # MAIN_RX_END 0x100000
+        # SLOTS_USED 1
+        row_type\tname\tcheat_key\tkind\tslot_id\tvariant_mask\ttarget_off\tpatched_word\tkey_mask\tdetail
+        entry\t\(longCJK)\t\(longCJK)\tbaked_static\t0\t0x1\t0x400\t0xd503201f\t0x0\t
+        entry\tConflictHook\tConflictHook\tunbaked_code\t-1\t0x0\t0x500\t0xd503201f\t0x0\tconflict with rewriter site at 0x500
+        """
+        let meta = CheatTrampolineMetadata.parse(tsv)
+        let inputs: [CheatStaticAnalyzer.InputEntry] = [
+            .init(key: truncatedCJK, isMaster: false, isLabel: false, isBroken: false, words: [0x0400_0000, 0x0000_0400, 0xD503_201F]),
+            .init(key: "ConflictHook", isMaster: false, isLabel: false, isBroken: false, words: [0x0400_0000, 0x0000_0500, 0xD503_201F]),
+        ]
+        let analyzed = CheatStaticAnalyzer.analyze(entries: inputs, rxEnd: 0x100000, trampolines: meta, buildID: "CD57B23FA4BBAD65")
+        XCTAssertEqual(analyzed[0].capability, .codeBaked)
+        XCTAssertEqual(analyzed[1].capability, .unsafeCode)
+        XCTAssertEqual(analyzed[1].safetyDetail, "conflict with rewriter site at 0x500")
+    }
+
+    func testIPAArchiveReaderReadsCheatTrampolinesFromStandaloneIPA() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nx-ipa-reader-\(UUID().uuidString)")
+        let payloadDM = tmp.appendingPathComponent("Payload/TestGame.app/dm")
+        try FileManager.default.createDirectory(at: payloadDM, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let tsv = "# BUILD_ID CD57B23FA4BBAD65\n# MAIN_RX_END 0x100000\nrow_type\tname\tcheat_key\tkind\tslot_id\tvariant_mask\ttarget_off\tpatched_word\tkey_mask\tdetail\nentry\tGod\tGod\tbaked_static\t0\t0x1\t0x400\t0xd503201f\t0x0\t\n"
+        try Data(tsv.utf8).write(to: payloadDM.appendingPathComponent("cheat_trampolines.tsv"))
+
+        let ipa = tmp.appendingPathComponent("TestGame.ipa")
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = tmp
+        zip.arguments = ["-qr", ipa.path, "Payload"]
+        try zip.run()
+        zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0)
+
+        let read = CheatIPAArchiveReader.readText(inIPA: ipa.path, suffix: "/dm/cheat_trampolines.tsv")
+        XCTAssertNotNil(read)
+        let parsed = CheatTrampolineMetadata.parse(read ?? "")
+        XCTAssertTrue(parsed.isBaked(key: "God"))
+    }
 }

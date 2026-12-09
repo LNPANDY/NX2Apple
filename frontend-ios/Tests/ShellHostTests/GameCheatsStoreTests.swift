@@ -362,4 +362,42 @@ private struct FixedCheatPicker: CheatFilePicker {
             return
         }
     }
+
+    @Test func unbakedCodeAndLongUTF8NamesDoNotStayNeedsBakeOnIOS() throws {
+        let longCJK = String(repeating: "无", count: 50)
+        let tsv = """
+        # BUILD_ID AABBCCDD11223344
+        # MAIN_RX_END 0x100000
+        row_type\tname\tcheat_key\tkind\tslot_id\tvariant_mask\ttarget_off\tpatched_word\tkey_mask\tdetail
+        entry\t\(longCJK)\t\(longCJK)\tbaked_static\t0\t0x1\t0x400\t0xd503201f\t0x0\t
+        entry\tSkippedHook\tSkippedHook\tunbaked_code\t-1\t0x0\t0x500\t0xd503201f\t0x0\tconflict with rewriter site at 0x500
+        """
+        let tramp = GameCheatsStore.TrampolineMetadata.parse(tsv)
+        let txt = Data("""
+        [\(longCJK)]
+        04000000 00000400 D503201F
+
+        [SkippedHook]
+        04000000 00000500 D503201F
+        """.utf8)
+        let entries = GameCheatsStore.parse(txt, rxEnd: 0x100000, trampolines: tramp, buildID: "AABBCCDD11223344")
+        #expect(entries.count == 2)
+        #expect(entries[0].capability == .codeBaked)
+        #expect(entries[0].switchableOnIOS == true)
+        #expect(entries[1].isUnsafeCode == true)
+        #expect(entries[1].unsafeCodeReason == "conflict with rewriter site at 0x500")
+        let snap = GameCheatsSnapshot(
+            gameID: "010015100B514000",
+            gameTitle: "Test",
+            buildID: "AABBCCDD11223344",
+            hasCurrentFile: true,
+            otherBuildIDs: [],
+            masterOn: true,
+            entries: entries,
+            fuseAlert: nil
+        )
+        #expect(snap.codeBakedCount == 1)
+        #expect(snap.codeNeedsBakeCount == 0)
+        #expect(snap.unsafeCodeCount == 1)
+    }
 }

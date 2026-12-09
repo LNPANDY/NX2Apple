@@ -102,6 +102,25 @@ package struct CheatTrampolineMetadata: Equatable, Sendable {
         self.bakedSiteKeys = bakedSiteKeys
     }
 
+    package static func truncateUTF8Name(_ name: String, maxBytes: Int = 127) -> String {
+        let bytes = Array(name.utf8)
+        guard bytes.count > maxBytes else { return name }
+        var keep = maxBytes
+        while keep > 0, (bytes[keep] & 0xC0) == 0x80 { keep -= 1 }
+        return String(decoding: bytes[0..<keep], as: UTF8.self)
+    }
+
+    package static func canonicalKey(_ key: String) -> String {
+        if let range = key.range(of: " #", options: .backwards) {
+            let suffix = key[range.upperBound...]
+            if !suffix.isEmpty, suffix.allSatisfy(\.isNumber) {
+                let base = String(key[..<range.lowerBound])
+                return truncateUTF8Name(base) + String(key[range.lowerBound...])
+            }
+        }
+        return truncateUTF8Name(key)
+    }
+
     package static func parse(_ text: String) -> CheatTrampolineMetadata {
         var buildID: String?
         var mainRxEnd: UInt64?
@@ -155,19 +174,27 @@ package struct CheatTrampolineMetadata: Equatable, Sendable {
             let kind = field("kind")
             let keyMask = CheatMainFixupsMetadata.parseHexOrDec(field("key_mask")) ?? 0
             let detail = field("detail")
+            let canonKey = canonicalKey(cheatKey)
+            let targetKeys = canonKey == cheatKey ? [cheatKey] : [cheatKey, canonKey]
 
             if rowType == "entry" {
-                entries[cheatKey] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                for k in targetKeys {
+                    entries[k] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                }
             } else if rowType == "site" {
-                bakedSiteKeys.insert(cheatKey)
-                if let existing = entries[cheatKey] {
-                    entries[cheatKey] = EntryRecord(
-                        kind: existing.isBaked ? existing.kind : kind,
-                        keyMask: existing.keyMask | keyMask,
-                        detail: existing.detail
-                    )
-                } else {
-                    entries[cheatKey] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                for k in targetKeys {
+                    if kind != "unsafe_code" && kind != "unbaked_code" {
+                        bakedSiteKeys.insert(k)
+                    }
+                    if let existing = entries[k] {
+                        entries[k] = EntryRecord(
+                            kind: existing.isBaked ? existing.kind : kind,
+                            keyMask: existing.keyMask | keyMask,
+                            detail: existing.detail.isEmpty ? detail : existing.detail
+                        )
+                    } else {
+                        entries[k] = EntryRecord(kind: kind, keyMask: keyMask, detail: detail)
+                    }
                 }
             }
         }
@@ -181,12 +208,42 @@ package struct CheatTrampolineMetadata: Equatable, Sendable {
     }
 
     package func record(forKey key: String) -> EntryRecord? {
-        entries[key]
+        entries[key] ?? entries[Self.canonicalKey(key)]
     }
 
     package func isBaked(key: String) -> Bool {
-        if bakedSiteKeys.contains(key) { return true }
-        return entries[key]?.isBaked ?? false
+        let canon = Self.canonicalKey(key)
+        if entries[key]?.kind == "unsafe_code" || entries[canon]?.kind == "unsafe_code" { return false }
+        if bakedSiteKeys.contains(key) || bakedSiteKeys.contains(canon) { return true }
+        return entries[key]?.isBaked ?? entries[canon]?.isBaked ?? false
+    }
+}
+
+/// Reads a small text metadata entry (such as `dm/cheat_trampolines.tsv` or `dm/main.fixups.tsv`) from a standalone `.ipa` archive.
+package enum CheatIPAArchiveReader {
+    package static func readText(inIPA ipaPath: String, suffix: String) -> String? {
+        guard !ipaPath.isEmpty, ipaPath.lowercased().hasSuffix(".ipa"),
+              FileManager.default.fileExists(atPath: ipaPath) else { return nil }
+        let list = runUnzip(["-Z1", ipaPath])
+        guard let list else { return nil }
+        guard let member = list.split(whereSeparator: \.isNewline)
+            .map(String.init)
+            .first(where: { $0.hasSuffix(suffix) && !$0.contains("__MACOSX/") }) else { return nil }
+        return runUnzip(["-p", ipaPath, member])
+    }
+
+    private static func runUnzip(_ args: [String]) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        p.arguments = args
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }
 
@@ -413,13 +470,13 @@ package enum CheatStaticAnalyzer {
 
                 let capability: CheatCapability
                 let safetyDetail: String
-                if tRecord?.kind == "unsafe_code" {
+                if tRecord?.kind == "unsafe_code" || tRecord?.kind == "unbaked_code" {
                     capability = .unsafeCode
                     safetyDetail = tRecord?.detail ?? ""
                 } else if let activeTrampolines, activeTrampolines.isBaked(key: entry.key) {
                     capability = .codeBaked
                     safetyDetail = ""
-                } else if tRecord?.kind == "unbaked_code" || hasCodeWrite {
+                } else if hasCodeWrite {
                     capability = .codeNeedsBake
                     safetyDetail = ""
                 } else if hasFixedHeapOffset || hasFixedAddress {
