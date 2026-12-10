@@ -13,7 +13,7 @@ Issue: none
  2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index fc361a3de..d01e63d18 100644
+index fc361a3..d01e63d 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -441,7 +441,7 @@ static void nfp_today(uint8_t *out) {
@@ -50,7 +50,7 @@ index fc361a3de..d01e63d18 100644
  HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeE", "mount the scanned amiibo (two arguments)", Result, h_nfp_Mount2, const NfpDeviceHandle *h, int model) { (void)h; (void)model; return nfp_mount(); }
  HLE_FORCE("_ZN2nn3nfp7UnmountERKNS0_12DeviceHandleE", "unmount the amiibo: it stays on the reader, unflushed area writes are dropped", Result, h_nfp_Unmount, const NfpDeviceHandle *h) { (void)h;
 diff --git a/dm/host/tests/t_nfc.c b/dm/host/tests/t_nfc.c
-index 956b7d52f..489b4d0e2 100644
+index 956b7d5..489b4d0 100644
 --- a/dm/host/tests/t_nfc.c
 +++ b/dm/host/tests/t_nfc.c
 @@ -152,7 +152,7 @@ int main(void) {

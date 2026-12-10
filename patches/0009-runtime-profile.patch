@@ -26,7 +26,7 @@ Issue: LNPANDY/NX2Apple#226
  dm/host/hle_profile.c                       | 322 ++++++++++++++++++++
  dm/host/hle_profile.h                       |  49 +++
  dm/host/hle_sdk16.c                         |  17 +-
- dm/host/hle_svc.c                           |  42 +--
+ dm/host/hle_svc.c                           |  46 +--
  dm/host/hle_thread.c                        |   2 +-
  dm/host/hle_uecvar.c                        |   4 +-
  dm/host/loader.c                            |   6 +-
@@ -37,7 +37,7 @@ Issue: LNPANDY/NX2Apple#226
  dm/host/tests/t_profile_runtime.c           | 103 +++++++
  dm/ios/Sources/DmGamepad.m                  |   2 +-
  dm/tools/tests/test_game_profile_runtime.py |  54 ++++
- 29 files changed, 871 insertions(+), 178 deletions(-)
+ 29 files changed, 873 insertions(+), 180 deletions(-)
  create mode 100644 dm/host/hle_profile.c
  create mode 100644 dm/host/hle_profile.h
  create mode 100644 dm/host/tests/t_layout_runtime.c
@@ -45,7 +45,7 @@ Issue: LNPANDY/NX2Apple#226
  create mode 100644 dm/tools/tests/test_game_profile_runtime.py
 
 diff --git a/dm/games/game.py b/dm/games/game.py
-index 5ad8993b8..3f3851fdd 100644
+index 5ad8993..3f3851f 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
 @@ -363,6 +363,45 @@ if __name__ == '__main__':
@@ -95,7 +95,7 @@ index 5ad8993b8..3f3851fdd 100644
          print(load(a[1]).dir)
      elif len(a) == 3 and a[0] == 'link':   # link → the profile folder (replaced when it points elsewhere)
 diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
-index e43935b3d..4ffe8cc4f 100644
+index 0666270..c99c18b 100644
 --- a/dm/gfx/nvn/hle_nvn.c
 +++ b/dm/gfx/nvn/hle_nvn.c
 @@ -202,9 +202,8 @@ __attribute__((weak)) int dm_sdk_nvn1_minor(void) { return -1; }
@@ -118,7 +118,7 @@ index e43935b3d..4ffe8cc4f 100644
  }
  NVN(nvnDeviceGetInteger, void, const NVNdevice *d, NVNdeviceInfo what, int *out) {
      (void)d;
-@@ -583,19 +581,19 @@ static void ft_add(const tex_t *t) {
+@@ -585,19 +583,19 @@ static void ft_add(const tex_t *t) {
      // background never appeared). A CPU_NO_ACCESS pool keeps the exclusion: there the compression tags may really be there.
      // A sparse pool's addresses are no memory the CPU writes or flushes, and no range nvn_dirty tracks, so they read as dirty at once: every texture in one, a render target too, came out CPU-written at its first
      // use in a profile with tex_dirty_upload. What the CPU wrote into the physical pages behind one is seen through the page table instead (tex_from_storage, sparse_look)
@@ -142,7 +142,7 @@ index e43935b3d..4ffe8cc4f 100644
      pthread_mutex_lock(&g_ft_mu);
      for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == serial) { g_ft[i] = g_ft[--g_nft]; break; }
      pthread_mutex_unlock(&g_ft_mu);
-@@ -603,7 +601,7 @@ static void ft_del(uint64_t serial) {
+@@ -605,7 +603,7 @@ static void ft_del(uint64_t serial) {
  // A memory pool's Finalize ends every texture made on its storage, whether or not its texture objects have been finalized yet: drop them from g_ft before the pool's dirty range and
  // backing memory go, so nvn_ft_poll never hashes unmapped edge pages (ft_hash) or hands a dangling t->pool to mtl_tex_cpu_rewritten, and ft_flush never matches reused addresses
  static void ft_drop_pool(const void *pool) {
@@ -151,7 +151,7 @@ index e43935b3d..4ffe8cc4f 100644
      pthread_mutex_lock(&g_ft_poll_mu);
      pthread_mutex_lock(&g_ft_mu);
      for (size_t i = 0; i < g_nft;)
-@@ -615,7 +613,7 @@ static void ft_drop_pool(const void *pool) {
+@@ -617,7 +615,7 @@ static void ft_drop_pool(const void *pool) {
  // natively; its 121-layer ASTC terrain material arrays, 42 MB each). They stayed GPU-only textures with content 0, which ASTC decodes as the error colour, and the cave came out magenta.
  // ft_add write-protects a registered texture's pages, and on its first resolution (tex_mtl, submit thread) a write since then makes it CPU-written like a flushed one
  int nvn_ft_written(const tex_t *t) {
@@ -160,7 +160,7 @@ index e43935b3d..4ffe8cc4f 100644
      int r = 0; pthread_mutex_lock(&g_ft_mu);
      for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == t->serial) {
          if (ft_written(&g_ft[i])) { r = 1; g_ft[i] = g_ft[--g_nft]; }
-@@ -625,7 +623,7 @@ int nvn_ft_written(const tex_t *t) {
+@@ -627,7 +625,7 @@ int nvn_ft_written(const tex_t *t) {
      return r;
  }
  int nvn_ft_tracked(uint64_t serial) {   // registered and not resolved yet: its storage holds whatever the CPU has written, and the GPU's writes (nvn_mtl.m gsb_store)
@@ -169,7 +169,7 @@ index e43935b3d..4ffe8cc4f 100644
      int r = 0; pthread_mutex_lock(&g_ft_mu);
      for (size_t i = 0; i < g_nft; i++) if (g_ft[i].t.serial == serial) { r = 1; break; }
      pthread_mutex_unlock(&g_ft_mu);
-@@ -642,7 +640,7 @@ int nvn_ft_tracked(uint64_t serial) {   // registered and not resolved yet: its
+@@ -644,7 +642,7 @@ int nvn_ft_tracked(uint64_t serial) {   // registered and not resolved yet: its
  // Checking every texture at every submission cost TOTK 0.4 ms of submit CPU per frame on the Mac; this way a texture is picked up a few submissions later at most
  enum { FT_POLL_BYTES = 128 << 20 };
  void nvn_ft_poll(void) {
@@ -178,7 +178,7 @@ index e43935b3d..4ffe8cc4f 100644
      pthread_mutex_lock(&g_ft_poll_mu);
      static uint64_t gen; static size_t cur, left;
      static struct { tex_t t; size_t at; int how; } *hit; static size_t chit; size_t nhit = 0;
-@@ -687,7 +685,7 @@ void nvn_ft_poll(void) {
+@@ -689,7 +687,7 @@ void nvn_ft_poll(void) {
      pthread_mutex_unlock(&g_ft_poll_mu);
  }
  static void ft_flush(const uint8_t *a, uint64_t n) {
@@ -187,7 +187,7 @@ index e43935b3d..4ffe8cc4f 100644
      pthread_mutex_lock(&g_ft_mu);
      for (size_t i = 0; i < g_nft;)
          if (g_ft[i].mem < a + n && a < g_ft[i].mem + g_ft[i].size) { mtl_tex_cpu_written(&g_ft[i].t); g_ft[i] = g_ft[--g_nft]; } else i++;
-@@ -1006,11 +1004,12 @@ static int keys_hash(const NVNshaderData *sd, int mapped, uint8_t out[8]) {
+@@ -1008,11 +1006,12 @@ static int keys_hash(const NVNshaderData *sd, int mapped, uint8_t out[8]) {
      uint8_t md[CC_SHA256_DIGEST_LENGTH]; CC_SHA256_CTX hc; CC_SHA256_Init(&hc);
      // Profile key shader_key_skip: bytes of the control section hashed as zeros (shader_split.py key_ctl). Batman: Arkham Knight's engine shares one control section among shaders whose
      // sections differ only in GLSLC's compile information (+0x778..+0x791, +0x7d0..+0x7e7): it hands a program the section of an earlier shader with the same rest, so the bytes there name another shader
@@ -202,16 +202,16 @@ index e43935b3d..4ffe8cc4f 100644
          CC_SHA256_Update(&hc, ctl, nctl);
      } else CC_SHA256_Update(&hc, sd->control, nctl);
      if (code) CC_SHA256_Update(&hc, (const void *)(uintptr_t)sd->data, ncode);
-@@ -3251,7 +3250,7 @@ static _Atomic int g_high_cap = 60;
+@@ -3256,7 +3255,7 @@ static _Atomic int g_high_cap = 60;
  static int fps_high(void) {
      int v = __atomic_load_n(&g_fps_high, __ATOMIC_RELAXED);
      if (v < 0) {
 -        const char *e = getenv("DM_FPS_TARGET"); int t = e ? atoi(e) : DM_GAME_FPS_TARGET;
 +        const char *e = getenv("DM_FPS_TARGET"); int t = e ? atoi(e) : dm_prof()->fps_target;
-         v = t == 120 && DM_GAME_FPS_MAX >= 120 && !dm_fps_state && dm_fps_lock_engine();
-         if (t == 120 && DM_GAME_FPS_MAX >= 120 && !v) LOG("[RED] [nvn] 120 fps: this main has %s, so it runs at 60", dm_fps_state ? "a frame step in whole vsyncs" : "no engine frame limit the host writes");
+         v = t == 120 && DM_GAME_FPS_MAX >= 120 && !dm_fps_state && (dm_fps_lock_engine() || display_mode());
+         if (t == 120 && DM_GAME_FPS_MAX >= 120 && !v) LOG("[RED] [nvn] 120 fps: this main has %s, so it runs at 60", dm_fps_state ? "a frame step in whole vsyncs" : "no engine frame limit the host writes, and display mode is off");
          __atomic_store_n(&g_fps_high, v, __ATOMIC_RELAXED);
-@@ -3313,12 +3312,12 @@ static int fstep_on(void) { return fps_step_cap() != 0; }   // the host decides
+@@ -3318,12 +3317,12 @@ static int fstep_on(void) { return fps_step_cap() != 0; }   // the host decides
  static int g_present_cap = -1;
  static int display_mode(void) {   // present_cfg's choice, also before its first call (the cap can be asked for before the window's first interval)
      if (g_hz >= 0) return g_display_mode;
@@ -226,7 +226,7 @@ index e43935b3d..4ffe8cc4f 100644
          g_present_cap=t==30||t==60?t:t==120?60:0;   // 120 here: not this game's (fps_high), so it runs at 60
          if (g_present_cap && dm_fps_cut_active()) {
              LOG("[nvn] present interval stays the game's own (runtime frame-rate patch target %d fps; %s)", g_present_cap, e ? "DM_FPS_TARGET" : "game profile fps_target");
-@@ -3407,7 +3406,7 @@ static void present_cfg(const win_t *o) {
+@@ -3412,7 +3411,7 @@ static void present_cfg(const win_t *o) {
      // with a fixed hard floor of 60 fps; the logic stays at 25 ticks, and the client's frame-counted UI logic is unaffected -
      // with the same save and the same input, the UI message streams of the two modes match message by message. Proof (before character select): r9 game / display 60 ×3 / display 120 ×2, 6 groups in total, uicmp consistent
      // (the save indicator is exempted as a timing race), and the timing differences of key messages are within game mode's own noise band; proof after entering a run is still missing, pending action script coverage
@@ -235,7 +235,7 @@ index e43935b3d..4ffe8cc4f 100644
      LOG("[nvn] present tick %d Hz, interval mode %s (%s; present interval set by the game %d; %s)", g_hz, g_display_mode ? "display (one frame per tick, a cut)" : "game (original semantics)",
          m ? "DM_PRESENT_INTERVAL" : "game profile present_interval", o->interval, scr > 0 ? "window" : "no window");
  }
-@@ -3514,7 +3513,7 @@ static int fstep_cpu_slowed(uint64_t presents) {
+@@ -3520,7 +3519,7 @@ static int fstep_cpu_slowed(uint64_t presents) {
  static int fstep_hold(void) {
      static int h = -1;
      if (h < 0) {
@@ -244,7 +244,7 @@ index e43935b3d..4ffe8cc4f 100644
          if (!h) LOG("[nvn] frame step: frames are not held longer than the cap's vsyncs (%s)", e ? "DM_FPS_HOLD" : "game profile fps_hold");
      }
      return h;
-@@ -4057,7 +4056,7 @@ static uint8_t *vpool_reserve(pool_t *o) {   // → the reserved range, or NULL
+@@ -4063,7 +4062,7 @@ static uint8_t *vpool_reserve(pool_t *o) {   // → the reserved range, or NULL
      g_vp[ins] = v; g_nvp++; o->vp = v;
      if (v->size > v->len) g_nvp_oversized++;
      atomic_store_explicit(&g_nvp_count, g_nvp, memory_order_release);
@@ -254,7 +254,7 @@ index e43935b3d..4ffe8cc4f 100644
      if (o->vmode == 2) LOG("[nvn] virtual pool %p (%#llx bytes, flags %#x): sparse, own address range %p+%#llx, physical pages are remapped into it", (const void *)o, (unsigned long long)o->size, o->flags, a, (unsigned long long)len);
      return a;
 diff --git a/dm/gfx/nvn/nvn_capture.h b/dm/gfx/nvn/nvn_capture.h
-index 4c35bcabf..7bc1667be 100644
+index 4c35bca..7bc1667 100644
 --- a/dm/gfx/nvn/nvn_capture.h
 +++ b/dm/gfx/nvn/nvn_capture.h
 @@ -73,7 +73,7 @@ typedef struct { uint32_t index; int32_t n; uint64_t pool; int64_t off; int32_t
@@ -267,7 +267,7 @@ index 4c35bcabf..7bc1667be 100644
  typedef struct { tex_t t; uint32_t kind, pad; } cap_tknd;   // t: relocated
  typedef struct { tex_t t; uint32_t pixfmt, type, width, height, depth, levels, slices, samples, nsub, pad; } cap_tpix;   // t: relocated, the texture to create and fill
 diff --git a/dm/gfx/nvn/nvn_capture.inc b/dm/gfx/nvn/nvn_capture.inc
-index 015073832..cc6dc01fe 100644
+index 0150738..cc6dc01 100644
 --- a/dm/gfx/nvn/nvn_capture.inc
 +++ b/dm/gfx/nvn/nvn_capture.inc
 @@ -365,7 +365,7 @@ static void cap_head(void) {
@@ -280,10 +280,10 @@ index 015073832..cc6dc01fe 100644
      for (char **e = *_NSGetEnviron(); *e; e++) if (!strncmp(*e, "DM_", 3) && strncmp(*e, "DM_NVN_CAPTURE=", 15)) KV("env\t%s\n", *e);
  #undef KV
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 1808a9d1e..a90e7a704 100644
+index 5c07372..c57487c 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -2557,7 +2557,7 @@ static inline void m4_end(id e) {
+@@ -2577,7 +2577,7 @@ static inline void m4_end(id e) {
  // fragment stage, which costs no allocator memory (see m4_end). Only vertex-stage reads of the previous pass's results without a primitive barrier change order, which NVN does not order either
  // DM_NVN_BARRIER=ab... alternates game and full with the DM_AB phases (measurement)
  static int sw_mode(const char *name, int dflt); static inline int sw_on(int m);
@@ -292,7 +292,7 @@ index 1808a9d1e..a90e7a704 100644
  // The alias flush where it is needed (T-225). While aliases exist (resource_vis), a draw pass that skips the full barrier begins with the alias flush, a consumer barrier before its
  // fragment stage with ResourceAlias. On Apple GPUs that option makes the barrier wait like a full one, whatever stages it names: no vertex work of the pass runs beside the previous
  // pass's fragments (bench and traced Ocarina of Time frames, Kokiri: 0.02 ms of vertex beside fragment a frame with it, 0.57 without). So a relaxed pass flushes only when it, or a
-@@ -7316,7 +7316,7 @@ static int tex_storage_ok(const tex_t *t, int unc) {
+@@ -7396,7 +7396,7 @@ static int tex_storage_ok(const tex_t *t, int unc) {
      // A sparse layout in an ordinary CPU-visible pool has its backing bytes in place. Borderlands 3 fills these heightmaps before Initialize,
      // so dirty tracking alone cannot distinguish them from an older GPU alias. Use the same ownership check as for other uncompressed textures.
      uint32_t excluded = NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET;
@@ -301,7 +301,7 @@ index 1808a9d1e..a90e7a704 100644
      // IMAGE only matters for an uncompressed texture: shaders cannot write a block-compressed one. Pokopia gives nearly every texture IMAGE (flags 0x4), its icons BC1 / BC7 in a
      // CPU_UNCACHED pool; left to the one-time fill, a new icon over reused storage got the previous icon's picture from the sharing table (xFractals/pokopia-native issue #1)
      return !((t->d.flags & excluded) || ((t->d.flags & NVN_TEXTURE_FLAGS_IMAGE) && !fmt_compressed(t->d.format)));
-@@ -8455,7 +8455,7 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
+@@ -8928,7 +8928,7 @@ static MTLTextureUsage tbuf_usage(MTLPixelFormat pf) {
          }
      }
      id have = (!off && g_pool_walk) ? (__bridge id)own_peek_ref(t->serial) : tex_get(t->serial);
@@ -310,7 +310,7 @@ index 1808a9d1e..a90e7a704 100644
      if (!packaged && !have && on_sub_thread() && tex_cpu_content(t)) { mtl_tex_cpu_written(t); packaged = 1; }   // storage the CPU wrote before its first use (tex_cpu_content)
      if (!packaged && !have && on_sub_thread() && linear_storage_ok(t)) {   // a linear texture no view on its buffer can take (iOS wants 64-byte rows; Axiom Verge's 8x8 RGBA8 linear textures have 32): uploaded, and again after CPU writes
          uint32_t pf; void *mb; uint64_t mo; size_t row;
-@@ -10274,7 +10274,7 @@ static void msl_sib_tables_load(MslSibLib *s) {
+@@ -10752,7 +10752,7 @@ static void msl_sib_tables_load(MslSibLib *s) {
  }
  static void shmap_add_sibling_cb(int idx, const char *row, void *ctx) {
      (void)ctx;
@@ -319,7 +319,7 @@ index 1808a9d1e..a90e7a704 100644
      if (g_sib_libs && g_sib_libs.count >= MSL_MAX_SIBS) return;
      char shbuf[2048], mslbuf[2048];
      if (!dm_programs_row_get(row, "DM_NVN_SHMAP", shbuf, sizeof shbuf) || !dm_programs_row_get(row, "DM_MSL_DIR", mslbuf, sizeof mslbuf)) return;
-@@ -10301,7 +10301,7 @@ static void shmap_add_sibling_cb(int idx, const char *row, void *ctx) {
+@@ -10779,7 +10779,7 @@ static void shmap_add_sibling_cb(int idx, const char *row, void *ctx) {
  static void shmap_read(void) {
      if (g_shmap) return;
      const char *e = getenv("DM_NVN_SHMAP");
@@ -328,7 +328,7 @@ index 1808a9d1e..a90e7a704 100644
      NSString *txt = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
      if (!txt) MDIE("cannot read the shader map %s (DM_NVN_SHMAP can name another)", path.UTF8String);
      g_shmap = [NSMutableDictionary dictionary];
-@@ -10315,7 +10315,7 @@ static void shmap_read(void) {
+@@ -10793,7 +10793,7 @@ static void shmap_read(void) {
          if ([NSFileManager.defaultManager fileExistsAtPath:image]) MLOG("shader libraries: one file, %s", image.UTF8String);
          else MLOG("[RED] shader library %s (a folder or a .img file) does not exist: translation chain version %s of this source tree has not been built yet (dm/gfx/tools/dmsh_build.py)", g_msl_dir.UTF8String, DMSH_CHAIN);
      }
@@ -337,7 +337,7 @@ index 1808a9d1e..a90e7a704 100644
      // Multi-program applications (DM_PROGRAMS): a program that mounts another program's RomFS by index (e.g. ROMANCE OF THE THREE KINGDOMS 8 REMAKE program 1 mounting program 0)
      // loads shaders from that sibling's RomFS. Merge any sibling NVN shader maps without overriding this program's own keys; sibling .img and c1/cb tables open lazily on first load.
      dm_programs_each(shmap_add_sibling_cb, NULL);
-@@ -13990,7 +13990,7 @@ static void vconv_fill(int f, uint64_t src, uint32_t stride, uint64_t nv, float
+@@ -14473,7 +14473,7 @@ static void vconv_fill(int f, uint64_t src, uint32_t stride, uint64_t nv, float
  static const unsigned g_ir_shift[2] = { 12, 20 };   // level 0: 4 KB pages, level 1: 1 MB regions
  static ir_node *g_ir_nodes; static uint32_t g_ir_node_n, g_ir_node_cap, g_ir_live;
  static uint64_t g_ir_cand, g_vc_stat, g_vc_conv, g_vc_whole, g_vc_checks, g_vc_bad;   // g_ir_cand: candidate checks in vc_gpu_write; g_vc_conv / g_vc_whole: vertices converted / in the bound ranges
@@ -346,7 +346,7 @@ index 1808a9d1e..a90e7a704 100644
  static int vc_check(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_VCONV_CHECK"); v = e && *e && atoi(e); } return v; }
  static uint32_t ir_node_push(ir_ent *e, uint32_t next) {
      if (g_ir_node_n == g_ir_node_cap) {
-@@ -14854,7 +14854,7 @@ static int pso4_on(void) {
+@@ -15337,7 +15337,7 @@ static int pso4_on(void) {
      if (v < 0) {
          const char *e = getenv("DM_PSO_MTL4");
  #if TARGET_OS_IPHONE
@@ -355,16 +355,16 @@ index 1808a9d1e..a90e7a704 100644
          if (!v) MLOG("render pipelines through the MTLDevice (iOS: DM_PSO_MTL4=1 or the profile key pso_mtl4 on turns on the Metal 4 bases, the pipeline archive and the hybrid pipelines)");
  #else
          v = !(e && !strcmp(e, "0"));
-@@ -27290,7 +27290,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
-         for (size_t y = 0; y < hb; y++) linear_copy_row(dst + y * row, t->mem, t->L.size, (y0 + y) * srow + x0, wb);
+@@ -27879,7 +27879,7 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
          return;
      }
--    if (!mr && (tex_from_storage(t) || (DM_GAME_TEX_DIRTY_UPLOAD && t->mem && nvn_ft_written(t)))) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
-+    if (!mr && (tex_from_storage(t) || (dm_prof()->tex_dirty_upload && t->mem && nvn_ft_written(t)))) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
+     NvPkg *wt_pk = !mr ? wt_pkg_is_newer(t) : nil;
+-    if (!mr && !wt_pk && (tex_from_storage(t) || (DM_GAME_TEX_DIRTY_UPLOAD && t->mem && nvn_ft_written(t)))) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
++    if (!mr && !wt_pk && (tex_from_storage(t) || (dm_prof()->tex_dirty_upload && t->mem && nvn_ft_written(t)))) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
      // A guest thread can live indefinitely without draining its outer pool: release readback temporaries here, after the GPU and CPU copies finish.
      // Finding: docs/reference/memory.md, GPU readback without an autorelease pool.
      @autoreleasepool {
-@@ -32564,10 +32564,11 @@ static void snap_note_present(uint64_t snap_v, uint64_t ticket) {
+@@ -33192,10 +33192,11 @@ static void snap_note_present(uint64_t snap_v, uint64_t ticket) {
  int mtl_snap_on(void) {
      static int v = -1; if (v >= 0) return v;
      const char *e = getenv("DM_PRESENT_SNAP");
@@ -378,7 +378,7 @@ index 1808a9d1e..a90e7a704 100644
  }
  static void snap_commit_wait(uint64_t v) { if (v) rec_note_wait(&g_snap_cmt, v); }
 diff --git a/dm/gfx/tests/rt_api/program.m b/dm/gfx/tests/rt_api/program.m
-index c5a3c609e..9b985f11b 100644
+index c5a3c60..9b985f1 100644
 --- a/dm/gfx/tests/rt_api/program.m
 +++ b/dm/gfx/tests/rt_api/program.m
 @@ -39,6 +39,9 @@ static void shmap_load(void) {}
@@ -392,7 +392,7 @@ index c5a3c609e..9b985f11b 100644
  #include "nvn_raytrace_program.inc"
  
 diff --git a/dm/gfx/tests/t_host_stubs.c b/dm/gfx/tests/t_host_stubs.c
-index 53d698184..2b77636e4 100644
+index 53d6981..2b77636 100644
 --- a/dm/gfx/tests/t_host_stubs.c
 +++ b/dm/gfx/tests/t_host_stubs.c
 @@ -17,3 +17,5 @@ __attribute__((weak)) void dm_vi_frame_ticket(uint64_t frame, uint64_t ticket) {
@@ -402,7 +402,7 @@ index 53d698184..2b77636e4 100644
 +// The runtime profile the NVN layer reads (dm_profile in hle_profile.c): no DM_PROFILE in a test, so these are the compiled game_profile.h values
 +#include "../../host/hle_profile.c"
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index a63e25291..c9b9fcc71 100644
+index 13fb609..823e6ba 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -9,6 +9,7 @@
@@ -439,10 +439,10 @@ index a63e25291..c9b9fcc71 100644
      const char *ss = getenv("DM_STACK_SIZE");
      if (ss && *ss) {
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index b62086c16..5f2b84b49 100644
+index cfc6953..9cc9120 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
-@@ -885,7 +885,7 @@ static void jc1pad_detach(jc1_pad *d) {   // d is already off g_jc1_pads
+@@ -886,7 +886,7 @@ static void jc1pad_detach(jc1_pad *d) {   // d is already off g_jc1_pads
  static char g_hq_text[HQ_TEXTS][256];
  static void hq_start(void) {
      g_hq_on = hq_enabled(getenv("DM_HOME_QUIT"));
@@ -451,7 +451,7 @@ index b62086c16..5f2b84b49 100644
      const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel"};
      const char *text = getenv("DM_HOME_QUIT_TEXT");   // a front end's, in the player's language: one line per text, in home_quit.h's order
      for (int i = 0; i < HQ_TEXTS; i++) hq_text_line(text, i, def[i], g_hq_text[i], sizeof g_hq_text[i]);
-@@ -1853,7 +1853,7 @@ - (BOOL)control:(NSControl *)c textView:(NSTextView *)tv doCommandBySelector:(SE
+@@ -1854,7 +1854,7 @@ - (BOOL)control:(NSControl *)c textView:(NSTextView *)tv doCommandBySelector:(SE
  // the path came in. build: this build's ID (read from the engine on the main thread by the caller). Runs on a background
  // queue (findCheats:): it touches only the file system and Foundation, never AppKit or the cheats engine
  static NSArray<NSURL *> *found_cheat_files(NSString *build) {
@@ -460,7 +460,7 @@ index b62086c16..5f2b84b49 100644
      NSString *as = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"];
      NSMutableArray<NSString *> *dirs = [NSMutableArray array];
      NSFileManager *fm = NSFileManager.defaultManager;
-@@ -1941,7 +1941,7 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
+@@ -1942,7 +1942,7 @@ - (BOOL)importFiles:(NSArray<NSURL *> *)urls {
      const char *dirc = dm_cheats_dir_path();
      if (!dirc || !*dirc || strlen(dm_cheats_build()) != 16) { NSBeep(); return NO; }   // no folder, or no build ID to name a file by
      NSString *dir = engine_str(dirc), *build = engine_str(dm_cheats_build());
@@ -469,7 +469,7 @@ index b62086c16..5f2b84b49 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
      BOOL any = NO;
-@@ -2258,7 +2258,7 @@ void front_run(void (*guest)(void)) {
+@@ -2259,7 +2259,7 @@ void front_run(void (*guest)(void)) {
          NSWindow *win = [[NSWindow alloc] initWithContentRect:r
                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                        backing:NSBackingStoreBuffered defer:NO];
@@ -478,7 +478,7 @@ index b62086c16..5f2b84b49 100644
          win.backgroundColor = NSColor.blackColor;   // black backing behind the Metal layer (matches iOS; prevents window-background bleed when non-opaque)
          // DM_WINDOW_TOP=1 (scripts/regress.py): a host another process starts is not activated (its focus state stays 2), so its window opened behind other apps' windows where
          // macOS throttles the display link (Breath of the Wild stepped up to 3 vsyncs at boot and stayed at 20 fps). A floating window still pinned to one Space is throttled
-@@ -2376,7 +2376,7 @@ void front_run(void (*guest)(void)) {
+@@ -2377,7 +2377,7 @@ void front_run(void (*guest)(void)) {
          // Main menu: AppKit runs ⌘ shortcuts only through menu items, so ⌘Q quits and ⌃⌘F toggles fullscreen from here (AppKit shows the item as Globe-F and keeps ⌃⌘F as a hidden twin)
          NSMenu *bar = [NSMenu new], *app = [NSMenu new], *wm = [[NSMenu alloc] initWithTitle:@"Window"];
          [[bar addItemWithTitle:@"" action:nil keyEquivalent:@""] setSubmenu:app];
@@ -487,7 +487,7 @@ index b62086c16..5f2b84b49 100644
          // Cheats (hle_cheats.c): the rows rebuild on every open through the delegate, the same rows the file reload changes
          g_cheats_menu = [DmCheatsMenuDelegate new];
          NSMenu *cm = [[NSMenu alloc] initWithTitle:@"Cheats"];
-@@ -2634,9 +2634,9 @@ void front_gpu_lost(void) {
+@@ -2635,9 +2635,9 @@ void front_gpu_lost(void) {
              if (told++) return;
              NSAlert *a = [NSAlert new];
              a.alertStyle = NSAlertStyleCritical;
@@ -500,7 +500,7 @@ index b62086c16..5f2b84b49 100644
              // An app opened in the background would leave the alert behind other apps' windows, and DM_WINDOW_TOP's floating game window would cover it
              [NSApp activateIgnoringOtherApps:YES];
 diff --git a/dm/host/hle_album.c b/dm/host/hle_album.c
-index ce84cf7f1..5ec75720c 100644
+index ce84cf7..5ec7572 100644
 --- a/dm/host/hle_album.c
 +++ b/dm/host/hle_album.c
 @@ -134,8 +134,8 @@ static int album_publish_unique(const char *tmp, const char *dir, const char *st
@@ -515,7 +515,7 @@ index ce84cf7f1..5ec75720c 100644
          if (!link(tmp, final_path)) {
              if (unlink(tmp)) LOG("album: could not remove temp file %s (errno=%d)", tmp, errno);
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 33b8f525c..a4346b824 100644
+index 33b8f52..a4346b8 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -132,7 +132,7 @@ static char g_dir[1024];       // cheats folder (DM_CHEATS or <DM_ROOT>/cheats),
@@ -551,7 +551,7 @@ index 33b8f525c..a4346b824 100644
      // match itself is case-insensitive (name_is_build lower-cases both sides)
      const char *bid = dm_main_build();
 diff --git a/dm/host/hle_fpslock.c b/dm/host/hle_fpslock.c
-index 9eb0a898c..091ee6440 100644
+index 9eb0a89..091ee64 100644
 --- a/dm/host/hle_fpslock.c
 +++ b/dm/host/hle_fpslock.c
 @@ -504,7 +504,7 @@ void dm_fps_lock_tick(void) {
@@ -564,7 +564,7 @@ index 9eb0a898c..091ee6440 100644
          if (t == 120 && DM_GAME_FPS_MAX < 120) { LOG("[RED] DM_FPS_TARGET=120: this game's speed at 120 fps is not checked (profile fps_max); running at 60"); t = 60; }
          high = t == 120;
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index f93e59484..aecf2ae0b 100644
+index f93e594..aecf2ae 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
 @@ -1181,13 +1181,13 @@ HLE_FORCE("_ZN2nn2fs14EnsureSaveDataERKNS_7account3UidE", "fsp-srv; the save dir
@@ -616,7 +616,7 @@ index f93e59484..aecf2ae0b 100644
      if (program_romfs(idx, img, sizeof img)) { dm_thread_service_request(); return mount(name, img, 1); }   // mount_ex logs it
      LOG("[RED] fs::MountRom(%s, program index %d): no RomFS of program %d (romfs_programs/%d.img or DM_PROGRAMS): this program's own", name, idx, idx, idx);
 diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
-index 8e440bfcd..c4a29c131 100644
+index 8e440bf..c4a29c1 100644
 --- a/dm/host/hle_oe.c
 +++ b/dm/host/hle_oe.c
 @@ -16,7 +16,7 @@
@@ -665,7 +665,7 @@ index 8e440bfcd..c4a29c131 100644
  // the default display resolution is the TV's (1080p docked) or the panel's (720p handheld) and only changes with the operation mode
  // Taiko Risshiden V DX (SDK 12.3.3) turns it on in nnMain (main+0x2e1e4c): the setter goes through the same apm session (null read at sdk+0x362b8). The host does not scale clocks;
 diff --git a/dm/host/hle_os.c b/dm/host/hle_os.c
-index 5f637bacd..ec94075d5 100644
+index 5f637ba..ec94075 100644
 --- a/dm/host/hle_os.c
 +++ b/dm/host/hle_os.c
 @@ -165,7 +165,7 @@ HLE_FORCE("_ZN2nn6crypto36GenerateCryptographicallyRandomBytesEPvm", "csrng serv
@@ -701,7 +701,7 @@ index 5f637bacd..ec94075d5 100644
  HLE_FORCE("_ZN2nn3mem17StandardAllocator8AllocateEm", "passed straight to the SDK; with the profile's alloc_big_align (13 Sentinels, Unicorn Overlord) allocations ≥ 64 KB are 64 KB aligned (memory pool start)", void *, h_mem_SAAllocate, void *self, size_t size) {
 diff --git a/dm/host/hle_profile.c b/dm/host/hle_profile.c
 new file mode 100644
-index 000000000..f9c1ec915
+index 0000000..f9c1ec9
 --- /dev/null
 +++ b/dm/host/hle_profile.c
 @@ -0,0 +1,322 @@
@@ -1029,7 +1029,7 @@ index 000000000..f9c1ec915
 +}
 diff --git a/dm/host/hle_profile.h b/dm/host/hle_profile.h
 new file mode 100644
-index 000000000..2b1cbced0
+index 0000000..2b1cbce
 --- /dev/null
 +++ b/dm/host/hle_profile.h
 @@ -0,0 +1,49 @@
@@ -1083,7 +1083,7 @@ index 000000000..2b1cbced0
 +    return p;
 +}                   // one line per differing value (called after loading)
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index 76f61b684..f4a6774e7 100644
+index 76f61b6..f4a6774 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -22,10 +22,10 @@ HLE_FORCE("_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE", "display versio
@@ -1120,10 +1120,10 @@ index 76f61b684..f4a6774e7 100644
      return (size_t)skip;
  }
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 5015255c8..023bcdea2 100644
+index 1a5f36f..27efb76 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
-@@ -29,7 +29,7 @@ __attribute__((weak)) void dm_session_events_end_crash_exit(int exit_code) { (vo
+@@ -31,7 +31,7 @@ __attribute__((weak)) void dm_host_shutdown(const char *why) { (void)why; _exit(
  // about 4.2 GB in total; on iOS without the "extended virtual addressing" entitlement a single reservation can be at most 6 GB
  // (read on a real device: 6 GB succeeds, 7 GB fails), so it cannot be made any wider --
  // with an 8 GB reservation, builds from developer accounts that cannot sign that entitlement (free accounts) would exit at this step.
@@ -1132,7 +1132,7 @@ index 5015255c8..023bcdea2 100644
  static uint8_t *g_as;              // ASLR region base = the whole block
  static size_t g_reserve;           // its size: RESERVE less the profile's stack and alias regions plus the ones in use (mem_init_once)
  static uint8_t *g_heap; static _Atomic size_t g_heap_cur; static size_t g_heap_cap;
-@@ -315,12 +315,12 @@ static int guest_file_decide(void) {
+@@ -317,12 +317,12 @@ static int guest_file_decide(void) {
      const char *e = getenv("DM_GUEST_FILE"), *d = getenv("DM_GUEST_FILE_DIR"), *mf = getenv("DM_GUEST_FILE_MIN_FREE");
  #if TARGET_OS_IPHONE
      const double G = 1073741824.0;
@@ -1149,7 +1149,7 @@ index 5015255c8..023bcdea2 100644
  #endif
      if (want) {
          g_gf_min_free = mf && *mf ? env_size("DM_GUEST_FILE_MIN_FREE", 0, 0x100000) : (uint64_t)2 << 30;
-@@ -444,8 +444,8 @@ static void guest_file_init(void) {
+@@ -446,8 +446,8 @@ static void guest_file_init(void) {
      LOG("[mem] guest memory: %d files of %.2f GB in %s (unlinked, sparse, shared), %.2f GB in all, on the %s volume, %.1f GB free on it (%.1f with what the system can purge); holes punched where the game gives memory back: %s",
          n, chunk / G, g_gf_dir, g_reserve / G, fs.f_fstypename, avail / G, imp / G, g_gf_punch ? "on" : "off (DM_GUEST_FILE_PUNCH=0)");
      // The files take up to what the game touches, at most about its memory pool while what it gives back is punched out
@@ -1160,7 +1160,7 @@ index 5015255c8..023bcdea2 100644
      if (strcmp(fs.f_fstypename, "apfs") || !(fs.f_flags & MNT_LOCAL)) LOG("[RED] [mem] guest file: not on a local APFS volume, where it may not be sparse, or be slow");
  }
  
-@@ -501,23 +501,23 @@ static uint8_t *reserve_guest_as(size_t stack_offset, size_t base_stack, size_t
+@@ -503,23 +503,23 @@ static uint8_t *reserve_guest_as(size_t stack_offset, size_t base_stack, size_t
  
  static void mem_init_once(void) {
      size_t pg = (size_t)getpagesize();
@@ -1190,7 +1190,7 @@ index 5015255c8..023bcdea2 100644
  #else
      int expand_stack = 0, expand_alias = 0;
  #endif
-@@ -587,7 +587,7 @@ static void mem_init(void) {
+@@ -589,7 +589,7 @@ static void mem_init(void) {
  // and hands the whole block to its own StandardAllocator (main+0x32137a0) -- so heap size = pool − image footprint, it has only as much as the host reports.
  // Previously 3 GB was reported here and SetHeapSize never failed: the heap was about 150 MB smaller than on the real device, at the run entry peak the main heap had only about 18 MB left, and under high local load a timing shift made a 128 KB request return null,
  // which the guest writes to without a null check (CRASH main+0x1b36138, re-verified after merge with inv_tap).
@@ -1199,7 +1199,7 @@ index 5015255c8..023bcdea2 100644
  // Giant bss (modules with the patch area before the base, patch_nso.py FAR): the image bytes beyond the file part. Used memory was reported as "heap + 64 MB", where the 64 MB covers ordinary modules' code and data (Mario's two modules are about 74 MB together,
  // and the heap it opens = pool − 64 MB − 1.75 GB virtual address memory − 1 MB = 0x5be00000, as on hardware); Metroid Dread's main has about 1.8 GB of bss, the engine's static heap, which the Switch counts as used;
  // without it the game asks for pool − 64 MB = 3.15 GB of heap
-@@ -603,10 +603,10 @@ static _Atomic int64_t g_alias_mapped;   // bytes mapped in the alias region (pa
+@@ -605,10 +605,10 @@ static _Atomic int64_t g_alias_mapped;   // bytes mapped in the alias region (pa
  // explicit mem_map_limit on/off (1/0) wins; unset (-1) enforces Horizon's limit for Switch 2 (spec: Ounce),
  // while keeping Switch 1 off by default for legacy profiles with an artificially reduced app_pool (Ace Attorney Investigations Collection).
  static int mem_map_limit_on(void) {
@@ -1212,7 +1212,7 @@ index 5015255c8..023bcdea2 100644
  
  // For memory accounting (memstat.m): the range of the whole guest address space block (base = NULL when not initialized)
  void svc_guest_range(uint8_t **base, size_t *size) { *base = g_as; *size = g_reserve; }
-@@ -1208,11 +1208,11 @@ static uint64_t alias_room(void) {
+@@ -1210,11 +1210,11 @@ static uint64_t alias_room(void) {
  static void stdalloc_init(uint64_t *r, int param) {
      (void)param;
      if (r[1]) return;   // a heap over memory the game passes in: no address region
@@ -1226,7 +1226,7 @@ index 5015255c8..023bcdea2 100644
      r[2] = cap;
  }
  // ---- Unreal's engine region ----
-@@ -1262,7 +1262,7 @@ static void snowdrop_pools(uint64_t *r, int param) {
+@@ -1264,7 +1264,7 @@ static void snowdrop_pools(uint64_t *r, int param) {
          atomic_store(&g_snowdrop_large_pages, SNOWDROP_POOL_ORIG >> 16);
          return;
      }
@@ -1235,7 +1235,19 @@ index 5015255c8..023bcdea2 100644
      uint64_t total = large + p512 + p64;
      sizes[0] = p64; sizes[1] = p512; sizes[2] = large;
      r[0] = r[xb] = total;
-@@ -1701,10 +1701,10 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1314,9 +1314,9 @@ static void monolith_region(uint64_t *r, int param) {
+     if (cap <= MONOLITH_FIRST_ARENA + (256ULL << 20))
+         LOG("[RED] [mem] Monolith allocator region: %.2f GB alias room (%d container%s -> %.2f GB each) leaves too little room beyond the 4.00 GB first arena (requires increased-memory-limit on iOS or a larger DM_ALIAS_SIZE)",
+             room / 1073741824.0, total, total == 1 ? "" : "s", cap / 1073741824.0);
+-    else if (mem_map_limit_on() && cap <= DM_GAME_APP_POOL)
++    else if (mem_map_limit_on() && cap <= dm_profile()->app_pool)
+         LOG("[RED] [mem] Monolith allocator region: %.2f GB does not exceed the %.2f GB application pool (the startup physical-memory probe needs more alias room)",
+-            cap / 1073741824.0, DM_GAME_APP_POOL / 1073741824.0);
++            cap / 1073741824.0, dm_profile()->app_pool / 1073741824.0);
+     if (!cap) {
+         r[0] = MONOLITH_REGION_ORIG;
+         return;
+@@ -1759,10 +1759,10 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
                                               pthread_mutex_unlock(&g_map_lock); break;
          // the system resource the NPDM declares (profile sys_resource; 32 MB without the key). The SDK's IsVirtualAddressMemoryEnabled is "total != 0": Big Brain Academy's nninitStartup
          // asks StandardAllocator for 60 GB of virtual address memory when it is, and sets a heap only when it is not (its NPDM declares none)
@@ -1249,10 +1261,10 @@ index 5015255c8..023bcdea2 100644
          // nn::os::GetFreeThreadCount (SDK 11+): the thread resource limit less the threads alive, as the kernel answers it (Atmosphère kern_svc_info.cpp). pm gives an application a limit of
          // 96 threads (pm_spec.cpp BaseApplicationThreads; a boost raises it to 256). Monster Train 2's Unity 2022.3 player creates a thread only when this is at least 1: the 0 it got here
 diff --git a/dm/host/hle_thread.c b/dm/host/hle_thread.c
-index ebf57e319..eca2a8879 100644
+index 4525d36..f213310 100644
 --- a/dm/host/hle_thread.c
 +++ b/dm/host/hle_thread.c
-@@ -635,7 +635,7 @@ uint32_t svc_thread_main_init(void) {
+@@ -639,7 +639,7 @@ uint32_t svc_thread_main_init(void) {
      pthread_key_create(&g_keythr, NULL);
      qos_map_init();
      yield_spin_init();
@@ -1262,7 +1274,7 @@ index ebf57e319..eca2a8879 100644
      pause_install();
      hitch_init();
 diff --git a/dm/host/hle_uecvar.c b/dm/host/hle_uecvar.c
-index e575d5f1a..cffd142a8 100644
+index e575d5f..cffd142 100644
 --- a/dm/host/hle_uecvar.c
 +++ b/dm/host/hle_uecvar.c
 @@ -24,8 +24,8 @@ void dm_ue_cvar_tick(void) {
@@ -1277,7 +1289,7 @@ index e575d5f1a..cffd142a8 100644
          if (!obj_off) { LOG("[RED] main: Unreal r.Streaming.PoolSize not found in main by the rewriter (ue_cvar.py; %s %d MB not applied)", src, target); return; }
          LOG("main: Unreal r.Streaming.PoolSize at main+%#llx, raised to %d MB (%s)", (unsigned long long)obj_off, target, src);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 472f40579..8d257425c 100644
+index 472f405..8d25742 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -614,7 +614,7 @@ void dm_fps_state_apply(void) {
@@ -1308,7 +1320,7 @@ index 472f40579..8d257425c 100644
      uint32_t unit = g_fstep_t120 ? 120 : 0; __atomic_store_n((uint32_t *)(dm_fps_state + FSTEP_UNIT_OFF), unit, __ATOMIC_RELAXED);
      if (t == 40 && !g_fstep_t120) { LOG("[RED] DM_FPS_TARGET=40: this build's frame step takes whole vsyncs of 1/60 s only (no FRAME_STEP_120 stub), so 25 ms frames cannot be stepped; using 30"); t = 30; }
 diff --git a/dm/host/main.c b/dm/host/main.c
-index e3af0fef1..2b993afe8 100644
+index e3af0fe..2b993af 100644
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
 @@ -120,7 +120,8 @@ static void host_preload(int argc, char **argv) {
@@ -1348,7 +1360,7 @@ index e3af0fef1..2b993afe8 100644
      load_modules(argv[1], names, n);
      dm_exl_fake_rtld();   // with a mod code plugin among the modules: the stand-in rtld its module walk expects below main (hle_exl.c)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index e1a8c4072..179db4812 100644
+index e1a8c40..179db48 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -12,7 +12,7 @@ QUIET = $(if $(findstring -fsanitize,$(SAN)),,2>/dev/null)
@@ -1683,7 +1695,7 @@ index e1a8c4072..179db4812 100644
 +	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
 diff --git a/dm/host/tests/t_layout_runtime.c b/dm/host/tests/t_layout_runtime.c
 new file mode 100644
-index 000000000..20c8524d1
+index 0000000..20c8524
 --- /dev/null
 +++ b/dm/host/tests/t_layout_runtime.c
 @@ -0,0 +1,104 @@
@@ -1792,7 +1804,7 @@ index 000000000..20c8524d1
 +    return bad ? 1 : 0;
 +}
 diff --git a/dm/host/tests/t_objmap.c b/dm/host/tests/t_objmap.c
-index ad1e480be..a2d93d0f4 100644
+index ad1e480..a2d93d0 100644
 --- a/dm/host/tests/t_objmap.c
 +++ b/dm/host/tests/t_objmap.c
 @@ -8,7 +8,6 @@
@@ -1805,7 +1817,7 @@ index ad1e480be..a2d93d0f4 100644
  void *guest_sym(const char *name) { (void)name; return NULL; }
 diff --git a/dm/host/tests/t_profile_runtime.c b/dm/host/tests/t_profile_runtime.c
 new file mode 100644
-index 000000000..e2257f1a0
+index 0000000..e2257f1
 --- /dev/null
 +++ b/dm/host/tests/t_profile_runtime.c
 @@ -0,0 +1,103 @@
@@ -1913,7 +1925,7 @@ index 000000000..e2257f1a0
 +    return bad ? 1 : 0;
 +}
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index c63b599cd..f45abd7fa 100644
+index c63b599..f45abd7 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -365,7 +365,7 @@ - (instancetype)initWithFrame:(CGRect)f {
@@ -1927,7 +1939,7 @@ index c63b599cd..f45abd7fa 100644
          [self applyLayout];
 diff --git a/dm/tools/tests/test_game_profile_runtime.py b/dm/tools/tests/test_game_profile_runtime.py
 new file mode 100644
-index 000000000..c586ce1ef
+index 0000000..c586ce1
 --- /dev/null
 +++ b/dm/tools/tests/test_game_profile_runtime.py
 @@ -0,0 +1,54 @@
