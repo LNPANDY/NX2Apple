@@ -726,9 +726,15 @@ class LauncherSegmented(QWidget):
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        # Accept the press so it does not reach the frameless title bar (TopBarFrame).
+        # Its startSystemMove() swallows the release on Windows, so a single click never selected.
         self._show_focus_ring = False
         self.update()
-        super().mousePressEvent(event)
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        # Keep a double click on a segment from toggling maximize in the title bar.
+        event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.LeftButton or not self.isEnabled() or not self._items:

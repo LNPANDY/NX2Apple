@@ -362,6 +362,52 @@ class QtUiPolishTests(unittest.TestCase):
             w._handle_escape()
             self.assertEqual(w._current_page, 'library')
 
+    def test_segmented_click_does_not_bubble_to_title_bar(self) -> None:
+        # Issue #1884: a press on the top nav reached TopBarFrame, whose startSystemMove()
+        # swallowed the release on Windows, and a double click toggled maximize.
+        from PySide6.QtWidgets import QWidget
+        from nspb_qt.widgets import LauncherSegmented
+
+        class RecordingParent(QWidget):
+            def __init__(self) -> None:
+                super().__init__()
+                self.events: list[QEvent.Type] = []
+
+            def mousePressEvent(self, event) -> None:
+                self.events.append(event.type())
+                super().mousePressEvent(event)
+
+            def mouseDoubleClickEvent(self, event) -> None:
+                self.events.append(event.type())
+                super().mouseDoubleClickEvent(event)
+
+        parent = RecordingParent()
+        parent.resize(300, 60)
+        seg = LauncherSegmented([('library', 'Library'), ('builds', 'Builds')], selected='library', parent=parent)
+        seg.setGeometry(0, 0, 240, 40)
+        parent.show()
+        QApplication.processEvents()
+        changed: list[str] = []
+        seg.changed.connect(changed.append)
+        target = seg._segment_rects()[1][2].center()
+        pos = QPointF(target.x(), target.y())
+
+        def send(kind, buttons):
+            ev = QMouseEvent(kind, pos, seg.mapToGlobal(pos), Qt.LeftButton, buttons, Qt.NoModifier)
+            QApplication.sendEvent(seg, ev)
+            return ev
+
+        press = send(QEvent.Type.MouseButtonPress, Qt.LeftButton)
+        self.assertTrue(press.isAccepted())
+        self.assertEqual(parent.events, [])
+        send(QEvent.Type.MouseButtonRelease, Qt.NoButton)
+        self.assertEqual(changed, ['builds'])
+
+        dbl = send(QEvent.Type.MouseButtonDblClick, Qt.LeftButton)
+        self.assertTrue(dbl.isAccepted())
+        self.assertEqual(parent.events, [])
+        self._delete(seg, parent)
+
     def test_focus_visible_and_game_card_keyboard_navigation(self) -> None:
         from PySide6.QtGui import QFocusEvent
         from nspb_qt import library as lib
