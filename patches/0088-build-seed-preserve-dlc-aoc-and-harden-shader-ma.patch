@@ -1293,7 +1293,7 @@ index 0000000..cc17c18
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 0488d12..3516448 100755
+index d041aad..7c80daa 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -4569,7 +4569,8 @@ def parse_args(argv):

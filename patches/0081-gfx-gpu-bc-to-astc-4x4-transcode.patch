@@ -1005,10 +1005,10 @@ index e45758d..269518d 100644
      g_line_fence = 0; g_line_end = 0; g_sub_serial = 0;
      g_sub_ready = 0; g_sub_drain = -1; g_fb_mode = -1;
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 0e8c71d..febaec9 100644
+index ddc88f9..c80d1d0 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -1139,6 +1139,12 @@ check_t_vk_conv_upload: RUN_ENV = MTL_DEBUG_LAYER=1
+@@ -1137,6 +1137,12 @@ check_t_vk_conv_upload: RUN_ENV = MTL_DEBUG_LAYER=1
  t_vk_clear_attachments: $(OBJ_DIR)/vk/t/t_vk_clear_attachments.m.o $(MTL_T_OBJ) $(NVN_MTL_OBJ)
  	clang $(CFLAGS) -fobjc-arc -o $@ $^ $(FW)
  check_t_vk_clear_attachments: RUN_ENV = MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1
@@ -1021,7 +1021,7 @@ index 0e8c71d..febaec9 100644
  check_t_vk_cmds: RUN_ENV = MTL_DEBUG_LAYER=1
  check_t_vk_compute: RUN_ENV = MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1
  check_t_vk_argbuf: RUN_ENV = MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1
-@@ -1418,9 +1424,20 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
+@@ -1416,9 +1422,20 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
  yaz0-asan: t_yaz0_asan
  	ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./t_yaz0_asan
  

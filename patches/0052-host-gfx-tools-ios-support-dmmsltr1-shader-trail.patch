@@ -2337,7 +2337,7 @@ index 43a8579..6a2fa34 100644
      snprintf(save, sizeof save, "%s/save", root); snprintf(work, sizeof work, "%s.work", save);
      mkdir(save, 0755); snprintf(p, sizeof p, "%s/a", save); put(p, "old");
 diff --git a/dm/ios/tests/test_framework_build.py b/dm/ios/tests/test_framework_build.py
-index bb599e5..57606d0 100644
+index 37a4a4c..62882c1 100644
 --- a/dm/ios/tests/test_framework_build.py
 +++ b/dm/ios/tests/test_framework_build.py
 @@ -107,15 +107,36 @@ class ManifestTests(unittest.TestCase):

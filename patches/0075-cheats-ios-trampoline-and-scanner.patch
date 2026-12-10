@@ -5455,7 +5455,7 @@ index d1dc3a9..85d5ac8 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 0af564c..98b8ca2 100755
+index f5b1c89..d8dc3bb 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -2436,12 +2436,78 @@ def provisional_modules(g, exe_dir, nros):
