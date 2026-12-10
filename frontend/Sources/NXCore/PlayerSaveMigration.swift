@@ -26,13 +26,14 @@ package enum PlayerSaveMigration {
         baseSave: URL,
         profiles: [PlayerProfile],
         active: PlayerProfile,
+        supportsNicknames: Bool = true,
         fileManager fm: FileManager = .default
     ) -> MigrationResult {
         var list = profiles
         if !list.contains(where: { $0.id == active.id }) {
             list.append(active)
         }
-        _ = AccountUsersRegistry.sync(baseSave: baseSave, profiles: list, fileManager: fm)
+        _ = AccountUsersRegistry.sync(baseSave: baseSave, profiles: list, supportsNicknames: supportsNicknames, fileManager: fm)
 
         let slot = active.effectiveSlot
         guard !active.isDefault, (2...AccountUsersRegistry.maxUsers).contains(slot) else {

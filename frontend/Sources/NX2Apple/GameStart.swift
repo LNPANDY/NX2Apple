@@ -77,7 +77,8 @@ enum GameStart {
                     _ = PlayerSaveMigration.syncUsersAndMigrate(
                         baseSave: base,
                         profiles: allPlayers ?? [player],
-                        active: player
+                        active: player,
+                        supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: game.appPath)
                     )
                 }
                 let playerEnv = player.environment(base: base, existing: environment, engine: engine)

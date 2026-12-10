@@ -179,12 +179,40 @@ package enum AccountUsersRegistry {
         return .valid(parsed)
     }
 
+    /// Marker the engine's parser carries when it reads `nxnative-users-2` (`dm/host/hle_account_users.c`).
+    private static let v2Marker = Data("nxnative-users-2".utf8)
+    private static let v2Cache = NSLock()
+    nonisolated(unsafe) private static var v2Results: [String: Bool] = [:]
+
+    /// Whether the engine embedded in the game app at `appPath` reads the v2 registry format. Scans `Contents/MacOS/dmhost`
+    /// for the v2 header string (cached per path, modification date and size). Returns true when there is no such binary (iOS and other apps), so behaviour is unchanged there.
+    package static func engineSupportsV2(appPath: String) -> Bool {
+        let host = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/MacOS/dmhost").path
+        // Keyed by modification date and size, so a rebuilt game with a newer engine is scanned again.
+        let attrs = try? FileManager.default.attributesOfItem(atPath: host)
+        let stamp = "\(host)|\((attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\((attrs?[.size] as? NSNumber)?.intValue ?? 0)"
+        v2Cache.lock()
+        if let hit = v2Results[stamp] { v2Cache.unlock(); return hit }
+        v2Cache.unlock()
+        let result: Bool
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: host), options: .mappedIfSafe) {
+            result = data.range(of: v2Marker) != nil
+        } else {
+            result = true
+        }
+        v2Cache.lock()
+        v2Results[stamp] = result
+        v2Cache.unlock()
+        return result
+    }
+
     /// Merges launcher `profiles` into `<DM_SAVE>.users`, preserving any additional slots or nicknames registered in-game.
     /// Leaves corrupt registries untouched and writes atomically via a sibling temp file + `rename()`.
     @discardableResult
     package static func sync(
         baseSave: URL,
         profiles: [PlayerProfile],
+        supportsNicknames: Bool = true,
         fileManager fm: FileManager = .default
     ) -> Bool {
         let existing = read(baseSave: baseSave, fileManager: fm)
@@ -200,6 +228,8 @@ package enum AccountUsersRegistry {
             merged = current
             existedOnDisk = true
         }
+        // An engine that only reads v1 treats a v2 file as unreadable and mounts no save, so drop the nicknames (mask and folders stay).
+        if !supportsNicknames { merged.nicknames = [:] }
 
         let before = merged
         for profile in profiles {
@@ -207,7 +237,7 @@ package enum AccountUsersRegistry {
             guard (1...maxUsers).contains(slot) else { continue }
             merged.mask |= (1 << (slot - 1))
             let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty, isValidNickname(trimmed) {
+            if supportsNicknames, !trimmed.isEmpty, isValidNickname(trimmed) {
                 merged.nicknames[slot] = trimmed
             }
         }

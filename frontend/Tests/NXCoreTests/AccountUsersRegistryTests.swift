@@ -93,4 +93,47 @@ final class AccountUsersRegistryTests: XCTestCase {
         XCTAssertFalse(AccountUsersRegistry.sync(baseSave: save, profiles: profiles))
         XCTAssertEqual(try String(contentsOf: registryURL, encoding: .utf8), garbage)
     }
+
+    func testSyncWithoutNicknameSupportWritesV1MaskOnly() throws {
+        let save = root.appendingPathComponent("save-oldengine")
+        let profiles = [PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1),
+                        PlayerProfile(id: "ana", name: "Ana", slot: 2)]
+        XCTAssertTrue(AccountUsersRegistry.sync(baseSave: save, profiles: profiles, supportsNicknames: false))
+        let raw = try String(contentsOf: AccountUsersRegistry.registryURL(for: save), encoding: .utf8)
+        XCTAssertEqual(raw, "nxnative-users-1 03\n")
+    }
+
+    func testSyncWithoutNicknameSupportDowngradesExistingV2KeepingMask() throws {
+        let save = root.appendingPathComponent("save-downgrade")
+        let url = AccountUsersRegistry.registryURL(for: save)
+        try "nxnative-users-2 07\nname 1 Link\nname 3 Zelda\n".write(to: url, atomically: true, encoding: .utf8)
+        let profiles = [PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1)]
+        XCTAssertTrue(AccountUsersRegistry.sync(baseSave: save, profiles: profiles, supportsNicknames: false))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "nxnative-users-1 07\n")
+    }
+
+    func testSyncWithNicknameSupportStillWritesV2() throws {
+        let save = root.appendingPathComponent("save-newengine")
+        let profiles = [PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1)]
+        XCTAssertTrue(AccountUsersRegistry.sync(baseSave: save, profiles: profiles))
+        let raw = try String(contentsOf: AccountUsersRegistry.registryURL(for: save), encoding: .utf8)
+        XCTAssertEqual(raw, "nxnative-users-2 01\nname 1 Link\n")
+    }
+
+    func testEngineSupportsV2DetectsMarkerInDmhost() throws {
+        func makeApp(_ name: String, binary: Data?) throws -> String {
+            let app = root.appendingPathComponent(name + ".app")
+            let macOS = app.appendingPathComponent("Contents/MacOS")
+            try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+            if let binary { try binary.write(to: macOS.appendingPathComponent("dmhost")) }
+            return app.path
+        }
+        let filler = Data(repeating: 0xAB, count: 4096)
+        let withMarker = filler + Data("nxnative-users-2 %02x\n".utf8) + filler
+        let oldOnly = filler + Data("nxnative-users-1 %x %c".utf8) + filler
+        XCTAssertTrue(AccountUsersRegistry.engineSupportsV2(appPath: try makeApp("new", binary: withMarker)))
+        XCTAssertFalse(AccountUsersRegistry.engineSupportsV2(appPath: try makeApp("old", binary: oldOnly)))
+        XCTAssertTrue(AccountUsersRegistry.engineSupportsV2(appPath: try makeApp("none", binary: nil)),
+                      "no dmhost means unchanged behaviour")
+    }
 }

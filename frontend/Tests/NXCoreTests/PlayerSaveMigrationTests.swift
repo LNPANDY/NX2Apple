@@ -64,4 +64,13 @@ final class PlayerSaveMigrationTests: XCTestCase {
         XCTAssertEqual(result, .skippedTargetNotEmpty)
         XCTAssertEqual(try String(contentsOf: native.appendingPathComponent("game.sav")), "new-native")
     }
+
+    func testSyncUsersAndMigrateWritesV1ForEngineWithoutNicknameSupport() throws {
+        let baseSave = root.appendingPathComponent("0100000000020000/save")
+        let ana = PlayerProfile(id: "ana", name: "Ana", slot: 2)
+        let profiles = [PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1), ana]
+        _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profiles, active: ana, supportsNicknames: false)
+        let raw = try String(contentsOf: AccountUsersRegistry.registryURL(for: baseSave), encoding: .utf8)
+        XCTAssertEqual(raw, "nxnative-users-1 03\n")
+    }
 }
