@@ -77,7 +77,7 @@ final class SupportedGamesTests: XCTestCase {
         let ids = completed.map(\.titleID)
         XCTAssertEqual(ids.count, Set(ids).count, "must not duplicate existing profiles")
         XCTAssertEqual(Set(ids), MacNativeGamesBuilder.supportedTitleIDs.union(["0100152000022000"]))
-        XCTAssertEqual(ids.count, 13)
+        XCTAssertEqual(ids.count, 11)
 
         let totk = try XCTUnwrap(completed.first { $0.titleID == "0100F2C0115B6000" })
         XCTAssertEqual(totk.version, "1.4.3")
@@ -86,9 +86,8 @@ final class SupportedGamesTests: XCTestCase {
         let odyssey = try XCTUnwrap(completed.first { $0.titleID == "0100000000010000" })
         XCTAssertEqual(odyssey.notes, "Odyssey notes.", "existing dm/games entry must not be overwritten")
 
-        let worldend = try XCTUnwrap(completed.first { $0.titleID == "010048900CF64000" })
-        XCTAssertEqual(worldend.name, "WORLDEND SYNDROME")
-        XCTAssertEqual(worldend.edition, .switch1)
+        XCTAssertNil(completed.first { $0.titleID == "010048900CF64000" })
+        XCTAssertNil(completed.first { $0.titleID == "01002DA013484000" })
 
         let tmnt = try XCTUnwrap(completed.first { $0.titleID == "0100FE701475A000" })
         XCTAssertEqual(tmnt.name, "Teenage Mutant Ninja Turtles: Shredder's Revenge")

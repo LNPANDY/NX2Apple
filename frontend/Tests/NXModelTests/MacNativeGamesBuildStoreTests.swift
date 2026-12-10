@@ -168,6 +168,23 @@ import XCTest
         XCTAssertNotEqual(store.doneNote, localizer.t("upstream.mngMacOnly"), "no iOS build to refuse")
     }
 
+    func testGameWithoutScriptInTreeShowsUnsupportedGameNotToolsOld() throws {
+        let runner = ChunkedRunner()
+        let store = BuildStore(localizer: localizer, runner: runner, repo: repo, deps: deps, engine: engine, devices: devices, defaults: defaults)
+        store.target = BuildTarget.mac
+        // The fake tree ships no games/dread/build.py, like a tree from which MNG dropped the game.
+        store.macNativeGamesPath = try makeFakeMNGTree()
+        let dreadID = "010093801237C000"
+        let base = temporary.appendingPathComponent("Dread [\(dreadID)].nsp")
+        try Data([0]).write(to: base)
+        store.updateSlot("base") { $0.paths = [base.path] }
+        store.buildUpstream = .macNativeGames
+
+        let problem = try XCTUnwrap(store.macNativeGamesProblem())
+        XCTAssertEqual(problem, String(format: localizer.t("upstream.mngUnsupportedGame"), dreadID))
+        XCTAssertFalse(problem.contains("build.py"))
+    }
+
     func testTreeAndGameValidation() throws {
         let runner = ChunkedRunner()
         var runnerStarted = false

@@ -212,8 +212,6 @@ package enum MacNativeGamesBuilder {
     /// CLI flags strictly match each `games/<id>/build.py` `argparse` contract.
     package enum PerGamePort: String, Equatable, Sendable, CaseIterable {
         case dread
-        case ss
-        case worldend
         case tmnt
         case acnh
         case eow
@@ -225,9 +223,9 @@ package enum MacNativeGamesBuilder {
 
         package var supportsUpdate: Bool {
             switch self {
-            case .dread, .ss, .acnh, .eow, .odyssey:
+            case .dread, .acnh, .eow, .odyssey:
                 return true
-            case .worldend, .tmnt:
+            case .tmnt:
                 return false
             }
         }
@@ -240,8 +238,6 @@ package enum MacNativeGamesBuilder {
             switch self {
             case .dread, .tmnt, .acnh, .eow, .odyssey:
                 return true
-            case .ss, .worldend:
-                return false
             }
         }
 
@@ -252,7 +248,7 @@ package enum MacNativeGamesBuilder {
                 return "fonts/manifest.json"
             case .eow, .odyssey:
                 return "extracted/firmware/shared-fonts/manifest.json"
-            case .dread, .ss, .worldend, .tmnt:
+            case .dread, .tmnt:
                 return nil
             }
         }
@@ -273,8 +269,6 @@ package enum MacNativeGamesBuilder {
 
     package static let perGameTitleIDs: [String: PerGamePort] = [
         "010093801237C000": .dread,    // Metroid Dread
-        "01002DA013484000": .ss,       // The Legend of Zelda: Skyward Sword HD
-        "010048900CF64000": .worldend, // WORLDEND SYNDROME
         "0100FE701475A000": .tmnt,     // Teenage Mutant Ninja Turtles: Shredder's Revenge
         "01006F8002326000": .acnh,     // Animal Crossing: New Horizons
         "01008CF01BAAC000": .eow,      // The Legend of Zelda: Echoes of Wisdom
@@ -364,13 +358,16 @@ package enum MacNativeGamesBuilder {
     }
 
     package static func route(forTitleID titleID: String?, in tree: String = "", fileManager fm: FileManager = .default) -> Route? {
-        _ = tree
-        _ = fm
         guard let tid = normalizedHex16(titleID) else { return nil }
         if unifiedTitleIDs.contains(tid) {
             return .unifiedBuildApp
         }
         if let port = perGameTitleIDs[tid] {
+            // A usable tree that no longer ships this game's script means MNG dropped the game.
+            if isUsableTree(tree, fileManager: fm),
+               !fm.fileExists(atPath: tree + (tree.hasSuffix("/") ? "" : "/") + port.scriptRelativePath) {
+                return nil
+            }
             return .perGameScript(port)
         }
         return nil

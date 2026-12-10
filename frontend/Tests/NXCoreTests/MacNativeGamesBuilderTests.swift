@@ -34,6 +34,11 @@ final class MacNativeGamesBuilderTests: XCTestCase {
 
     func testRouteAndSupportsTitleIDStrictlyEnforceTwelveSupportedGames() throws {
         let tree = try makeFakeMNGTree()
+        for port in MacNativeGamesBuilder.PerGamePort.allCases {
+            let script = URL(fileURLWithPath: tree).appendingPathComponent(port.scriptRelativePath)
+            try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("#!/usr/bin/env python3\n".utf8).write(to: script)
+        }
 
         XCTAssertFalse(MacNativeGamesBuilder.supportsTitleID(nil))
         XCTAssertFalse(MacNativeGamesBuilder.supportsTitleID(""))
@@ -48,18 +53,16 @@ final class MacNativeGamesBuilderTests: XCTestCase {
             "040074A01BF12000",
             "0400A3A01EE4C000",
         ]
-        let perGameSeven: [(String, MacNativeGamesBuilder.PerGamePort)] = [
+        let perGameFive: [(String, MacNativeGamesBuilder.PerGamePort)] = [
             ("010093801237C000", .dread),
-            ("01002DA013484000", .ss),
-            ("010048900CF64000", .worldend),
             ("0100FE701475A000", .tmnt),
             ("01006F8002326000", .acnh),
             ("01008CF01BAAC000", .eow),
             ("0100000000010000", .odyssey),
         ]
-        let allTwelve = Set(unifiedFive + perGameSeven.map(\.0))
-        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs.count, 12)
-        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs, allTwelve)
+        let allTen = Set(unifiedFive + perGameFive.map(\.0))
+        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs.count, 10)
+        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs, allTen)
 
         for tid in unifiedFive {
             XCTAssertTrue(MacNativeGamesBuilder.supportsTitleID(tid.lowercased()), "\(tid) lowercase should be supported")
@@ -69,7 +72,7 @@ final class MacNativeGamesBuilderTests: XCTestCase {
                 "\(tid) should route to unifiedBuildApp"
             )
         }
-        for (tid, port) in perGameSeven {
+        for (tid, port) in perGameFive {
             XCTAssertTrue(MacNativeGamesBuilder.supportsTitleID(tid.lowercased()), "\(tid) lowercase should be supported")
             XCTAssertEqual(
                 MacNativeGamesBuilder.route(forTitleID: tid, in: tree),
@@ -83,7 +86,7 @@ final class MacNativeGamesBuilderTests: XCTestCase {
         }
 
         // Titles outside the 12 official MNG ports must remain blocked.
-        for blocked in ["0100152000022000", "010015100B514000", "01006A800016E000", "040077201BE50000"] {
+        for blocked in ["0100152000022000", "010015100B514000", "01006A800016E000", "040077201BE50000", "01002DA013484000", "010048900CF64000"] {
             XCTAssertFalse(MacNativeGamesBuilder.supportsTitleID(blocked))
             XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: blocked, in: tree))
         }
@@ -106,6 +109,28 @@ final class MacNativeGamesBuilderTests: XCTestCase {
 
         XCTAssertFalse(MacNativeGamesBuilder.supportsTitleID("0100ABC001234000"))
         XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: "0100ABC001234000", in: tree))
+    }
+
+    func testRemovedGamesHaveNoRoute() throws {
+        let skywardSword = "01002DA013484000"
+        let worldEnd = "010048900CF64000"
+        XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: skywardSword))
+        XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: worldEnd))
+        XCTAssertFalse(MacNativeGamesBuilder.supportsTitleID(skywardSword))
+        XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: skywardSword, in: try makeFakeMNGTree()))
+    }
+
+    func testRouteReturnsNilWhenTheTreeNoLongerShipsThePerGameScript() throws {
+        let tree = try makeFakeMNGTree()
+        let fm = FileManager.default
+        let dreadScript = URL(fileURLWithPath: tree).appendingPathComponent(MacNativeGamesBuilder.PerGamePort.dread.scriptRelativePath)
+        try fm.createDirectory(at: dreadScript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/usr/bin/env python3\n".utf8).write(to: dreadScript)
+
+        XCTAssertEqual(MacNativeGamesBuilder.route(forTitleID: "010093801237C000", in: tree), .perGameScript(.dread))
+        XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: "01006F8002326000", in: tree))
+        // Without a tree the static table still answers.
+        XCTAssertEqual(MacNativeGamesBuilder.route(forTitleID: "01006F8002326000"), .perGameScript(.acnh))
     }
 
     func testPerGameScriptArgumentsStrictlyMatchUpstreamArgparseContracts() {
