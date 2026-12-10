@@ -18,7 +18,7 @@ Issue: LNPANDY/NX2Apple#1770
  1 file changed, 18 insertions(+), 5 deletions(-)
 
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 4ce3daa84..2c85f81e5 100644
+index 4ce3daa..2c85f81 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -784,6 +784,19 @@ int front_message(const char *title, const char *text) {

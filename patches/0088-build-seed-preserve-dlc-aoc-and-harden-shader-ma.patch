@@ -16,7 +16,7 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1818 https://github.com/LNPAND
  create mode 100644 dm/tools/tests/test_build_seed_1818_1820.py
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index 8b5ab2555..f85b29319 100755
+index 8b5ab25..f85b293 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -574,6 +574,87 @@ def shader_pkg_has_unkeyed_records(pkg_dir):
@@ -412,7 +412,7 @@ index 8b5ab2555..f85b29319 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index b4becefde..9d39a164c 100644
+index b4becef..9d39a16 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -174,7 +174,17 @@ def _dedupe_paths(paths):
@@ -664,7 +664,7 @@ index b4becefde..9d39a164c 100644
  def require_seed_jit(game):
 diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
 new file mode 100644
-index 000000000..cc17c18da
+index 0000000..cc17c18
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_1818_1820.py
 @@ -0,0 +1,624 @@
@@ -1293,10 +1293,10 @@ index 000000000..cc17c18da
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 6d5bafd91..e3b7091ef 100755
+index d041aad..7c80daa 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -4550,7 +4550,8 @@ def parse_args(argv):
+@@ -4569,7 +4569,8 @@ def parse_args(argv):
          epilog='example: python3 scripts/build_ipa_from_nsp.py ~/nsp/"Super Mario Bros Wonder" -k ~/keys/prod.keys')
      ap.add_argument('nsp_dir', nargs='?', help='folder holding one game\'s NSPs, its files as a dump (scripts/pack_dump.py lists the layout), an existing build folder with extract/v*/, or one NUP container (a .nup file; the file itself may be given) (default: the NSP_DIR setting, else asked)')
      ap.add_argument('-k', '--keys', help='path of prod.keys, not needed for a dump folder, NUP or existing build folder (default: the PROD_KEYS setting, else asked)')
@@ -1306,7 +1306,7 @@ index 6d5bafd91..e3b7091ef 100755
      ap.add_argument('--title-id', help='the game to pack when the folder holds several (a cartridge dump with two games): its title ID, 16 hex digits (default: the TITLE_ID setting)')
      ap.add_argument('-p', '--package', help='version packed into the IPA, e.g. v327680 / v0 (default: the newest in the folder)')
      ap.add_argument('-o', '--out', help='output IPA, or app with --platform mac-app (default: <the profile\'s ipa>, or <game name>.app, in the NSP folder); an existing folder that is not an .app, or a path ending in /, puts that default name in that folder')
-@@ -5277,7 +5278,7 @@ def _run_build_pipeline(
+@@ -5302,7 +5303,7 @@ def _run_build_pipeline(
      elif from_seed_arg is not None and not resplit_unkeyed_seed_pkg:
          g, ios = _seed_hooks.seed_nvn_shaders(args, py, repo, xlate, work, game, patched, sh, env, logs, gamemod, app, g, pkg_ver, provisional, derived, seed_dir, prefill_msl, mac, seen_shaders, prepare_xcode, nvn_gl, aoc)
      else:
@@ -1315,7 +1315,7 @@ index 6d5bafd91..e3b7091ef 100755
          # Decoder-backed archives (Trinity, PKZ, GFPAK, UE3, Frostbite, TT Games DAT, Anvil / Scimitar .forge, legacy Unreal paks):
          # the split decodes them with the packed version's own decoder (Oodle, LZ5), in the Mac host built for the profile.
          # Check DLC roots too when the program's own RomFS had none (The Ezio Collection's Brotherhood and Revelations keep their .forge files in DLC).
-@@ -5344,7 +5345,7 @@ def _run_build_pipeline(
+@@ -5369,7 +5370,7 @@ def _run_build_pipeline(
      if mac_pack:   # a Mac app: the other programs (so their profiles are finalized), then the combined Mac host, then the app
          if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
              rmtree(work / 'tmp')
@@ -1324,7 +1324,7 @@ index 6d5bafd91..e3b7091ef 100755
              return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'patched': patched, 'romfs': romfs, 'msl': mac_shader_library(repo, ios, gfx), 'tables': g.table('shader_map.tsv').parent, 'html': game / 'html', 'gfx': gfx}
          programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
          g = finalize_provisional_programs(g, programs, provisional)
-@@ -5367,7 +5368,7 @@ def _run_build_pipeline(
+@@ -5392,7 +5393,7 @@ def _run_build_pipeline(
                  allow_shader_regressions=ALLOW_SHADER_REGRESSIONS,
              )
          rmtree(work / 'tmp')
@@ -1333,7 +1333,7 @@ index 6d5bafd91..e3b7091ef 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -5377,7 +5378,7 @@ def _run_build_pipeline(
+@@ -5402,7 +5403,7 @@ def _run_build_pipeline(
          nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime and gfx == 'nvn' else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
@@ -1342,7 +1342,7 @@ index 6d5bafd91..e3b7091ef 100755
              return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'work': work, 'game': game, 'patched': patched, 'msl': ios, 'aoc': aoc, 'gfx': gfx, 'lang': lang,
                      'env': dict(env), 'logs': logs, 'g': g, 'env_file': env_file, 'partial': seen_shaders and gfx == 'nvn', 'jit': jit, 'nvn_runtime': nvn_runtime, 'romfs': romfs}
          child_runs = {} if PROGRAM_INDEX else other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
-@@ -5394,7 +5395,7 @@ def _run_build_pipeline(
+@@ -5419,7 +5420,7 @@ def _run_build_pipeline(
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -1351,7 +1351,7 @@ index 6d5bafd91..e3b7091ef 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -5405,7 +5406,7 @@ def _run_build_pipeline(
+@@ -5430,7 +5431,7 @@ def _run_build_pipeline(
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1360,7 +1360,7 @@ index 6d5bafd91..e3b7091ef 100755
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
      programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5451,7 +5452,7 @@ def _run_build_pipeline(
+@@ -5478,7 +5479,7 @@ def _run_build_pipeline(
          PROG.end(fw.name)
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1369,7 +1369,7 @@ index 6d5bafd91..e3b7091ef 100755
          say(f'game framework: {fw}')
          say(f'game files: {romfs}' if has_local_romfs else 'game files: cached RomFS identity (no local extraction)')
          if seen_shaders: say('a partial iOS shader library: areas the playtest list does not cover draw incomplete. Build again without --seen-shaders for the whole shader map')
-@@ -5466,7 +5467,7 @@ def _run_build_pipeline(
+@@ -5493,7 +5494,7 @@ def _run_build_pipeline(
          PROG.end()
          rmtree(work / 'tmp')
          if not seen_shaders:
@@ -1378,7 +1378,7 @@ index 6d5bafd91..e3b7091ef 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -5488,7 +5489,7 @@ def _run_build_pipeline(
+@@ -5515,7 +5516,7 @@ def _run_build_pipeline(
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
      if not seen_shaders:
