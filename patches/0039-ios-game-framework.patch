@@ -973,7 +973,7 @@ index 0000000..6d8fda2
 +    unittest.main()
 diff --git a/dm/ios/tests/test_framework_build.py b/dm/ios/tests/test_framework_build.py
 new file mode 100644
-index 0000000..bb599e5
+index 0000000..37a4a4c
 --- /dev/null
 +++ b/dm/ios/tests/test_framework_build.py
 @@ -0,0 +1,564 @@
@@ -1012,7 +1012,7 @@ index 0000000..bb599e5
 +# The three steps, each self-contained: the framework's signature, the app executable's entitlements, the pack.
 +FRAMEWORK_SIGNING = SCRIPT[SCRIPT.index('# Route C: the framework is signed first'):SCRIPT.index('# The entitlements of an unsigned IPA')]
 +SIGNING = SCRIPT[SCRIPT.index('# The entitlements of an unsigned IPA'):SCRIPT.index('\nP=Payload/DmIOS.app\n')]
-+PACKING = SCRIPT[SCRIPT.index('\nP=Payload/DmIOS.app\n'):]
++PACKING = SCRIPT[SCRIPT.index('# The mod folders of DM_IOS_ROMFS_OVERLAY'):SCRIPT.index('\nmod_maps > /dev/null || exit 1\n') + 1] + SCRIPT[SCRIPT.index('\nP=Payload/DmIOS.app\n'):]
 +PREPARE = SCRIPT[SCRIPT.index('if [ "$PREPARE_XCODE" = YES ]; then'):SCRIPT.index('\nelse DM_SCHEME_NAME=DmIOS; fi')] + '\nfi\n'
 +# DM_FRAMEWORK_ONLY's block, after the helper it finds the shader libraries with
 +FRAMEWORK_ONLY = (next(line for line in SCRIPT.splitlines() if line.startswith('lib_path() ')) + '\n' +

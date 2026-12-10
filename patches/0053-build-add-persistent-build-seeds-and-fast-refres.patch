@@ -10486,7 +10486,7 @@ index 566432e..5511181 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index abeac86..0af564c 100755
+index abeac86..f5b1c89 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -57,6 +57,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10793,7 +10793,7 @@ index abeac86..0af564c 100755
 +    work, out_ipa, project, workspace, saved_signing, xlate, logs, picks, nup_label, ex, heapck, nx, dirs, sv,
 +    game, src, gfx, play, use_nvn_runtime, runtime_python, glslc, vkcap, glcap, nvn_gl, uedec, aoc, dlc_roms,
 +    base, app_name, xcode_projects=None, out_file=None, out_home=None, seed_dir=None, seed_meta=(), seed_romfs_id=None, resplit_unkeyed_seed_pkg=False,
-+    raw_input=None, explicit_work=None, root=None, want='', exefs_spec='',
++    raw_input=None, explicit_work=None, root=None, want='', exefs_spec='', overlay_spec='',
 +):
 +    gpu_opt = (args.gpu or PSO_GPUS).strip()
 +    default_gpu_opt = (getattr(args, 'default_gpu', None) or PSO_DEFAULT_GPU).strip()
