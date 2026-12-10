@@ -1432,7 +1432,7 @@ def render_page(
 def render_sitemap(base_url: str, generated_at: str) -> str:
     base = base_url.rstrip('/')
     lastmod = generated_at[:10]
-    urls = [f'{base}/', f'{base}/zh/']
+    urls = [f'{base}/', f'{base}/zh/', f'{base}/10k/', f'{base}/zh/10k/']
     items = '\n'.join(
         f'  <url>\n    <loc>{html.escape(u)}</loc>\n    <lastmod>{lastmod}</lastmod>\n  </url>'
         for u in urls
@@ -1495,6 +1495,17 @@ def build_site(
     )
     (out_dir / 'robots.txt').write_text(render_robots(base_url), encoding='utf-8')
     (out_dir / '.nojekyll').write_text('', encoding='utf-8')
+
+    import build_pages_10k as bp10k
+
+    bp10k.build_10k_pages(
+        repo_root,
+        out_dir,
+        base_url,
+        icon_uri,
+        cf_beacon_token=clean_beacon_token,
+        google_site_verification=clean_gsc_token,
+    )
     return catalog
 
 
