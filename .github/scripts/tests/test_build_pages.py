@@ -85,10 +85,10 @@ class BuildPagesRealRepoTests(unittest.TestCase):
 
     def test_real_repo_counts_and_files(self) -> None:
         counts = self.catalog['counts']
-        self.assertEqual(counts['all'], 261)
-        self.assertEqual(counts['switch2'], 22)
-        self.assertEqual(counts['ios'], 50)
-        self.assertEqual(counts['fps60'], 35)
+        self.assertEqual(counts['all'], 503)
+        self.assertEqual(counts['switch2'], 36)
+        self.assertEqual(counts['ios'], 103)
+        self.assertEqual(counts['fps60'], 39)
         self.assertNotIn('featured', counts)
 
         for rel in ('index.html', 'zh/index.html', 'games.json', 'sitemap.xml', 'robots.txt', '.nojekyll'):
@@ -114,8 +114,8 @@ class BuildPagesRealRepoTests(unittest.TestCase):
 
         games_raw = (self.out / 'games.json').read_text(encoding='utf-8')
         games_json = json.loads(games_raw)
-        self.assertEqual(games_json['counts']['all'], 261)
-        self.assertEqual(len(games_json['games']), 261)
+        self.assertEqual(games_json['counts']['all'], 503)
+        self.assertEqual(len(games_json['games']), 503)
         self.assertEqual(games_json['version'], bp.read_app_version(REPO_ROOT))
         self.assertEqual(games_json['engine_pin'], bp.read_upstream_ref(REPO_ROOT))
 
@@ -126,15 +126,19 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertIsNone(FORBIDDEN_IMAGE_URL_RE.search(games_raw))
 
         by_id = {g['id']: g for g in games_json['games']}
-        self.assertEqual(len(by_id), 261)
+        self.assertEqual(len(by_id), 503)
         for g in games_json['games']:
             self.assertNotIn('image_url', g)
             self.assertNotIn('featured', g['tags'])
         self.assertIn('ios', by_id['04007EF01F8AE000']['tags'])
         self.assertIn('fps60', by_id['04007EF01F8AE000']['tags'])
         self.assertIn('ios', by_id['040074A01BF12000']['tags'])
+        self.assertIn('ios', by_id['0400486024DEC000']['tags'])
+        self.assertIn('ios', by_id['0400E95004038001']['tags'])
+        self.assertIn('ios', by_id['010049901D704000']['tags'])
+        self.assertIn('switch2', by_id['0400DDB020648000']['tags'])
+        self.assertIn('fps60', by_id['0400F5802371E000']['tags'])
         self.assertNotIn('ios', by_id['0400380020056000']['tags'])
-        self.assertNotIn('ios', by_id['0400486024DEC000']['tags'])
         self.assertNotIn('ios', by_id['010003F003A34000']['tags'])
         self.assertNotIn('fps60', by_id['0400486024DEC000']['tags'])
 
