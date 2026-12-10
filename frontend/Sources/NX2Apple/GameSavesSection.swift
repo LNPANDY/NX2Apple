@@ -48,12 +48,13 @@ struct GameSavesSection: View {
             return
         }
         let profilesSnapshot = players.profiles
+        let appPathSnapshot = game.appPath
         let activeSnapshot = players.active
         let reqGen = generation
         let titleID = game.titleID
         Task {
             await Task.detached(priority: .userInitiated) {
-                _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot, supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: appPathSnapshot))
             }.value
             guard generation == reqGen, game.titleID == titleID else { return }
             reveal(playerSave)
@@ -280,6 +281,7 @@ struct GameSavesSection: View {
         let gameName = game.displayName(loc.lang)
         let isDm = engine is DmSaveEngine
         let profilesSnapshot = players.profiles
+        let appPathSnapshot = game.appPath
         let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
@@ -289,7 +291,7 @@ struct GameSavesSection: View {
         Task {
             let outcome: Result<SaveImportPlan, Error> = await Task.detached(priority: .userInitiated) {
                 if isDm {
-                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot, supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: appPathSnapshot))
                 }
                 do {
                     return .success(try SaveImport.preview(urls, expectedTitleID: titleID, into: save, allowTitleIDMismatch: true))
@@ -321,6 +323,7 @@ struct GameSavesSection: View {
         let runningCheck = running
         let isDm = engine is DmSaveEngine
         let profilesSnapshot = players.profiles
+        let appPathSnapshot = game.appPath
         let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
@@ -330,7 +333,7 @@ struct GameSavesSection: View {
         Task {
             let outcome: Result<URL?, Error> = await Task.detached(priority: .userInitiated) {
                 if isDm {
-                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot, supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: appPathSnapshot))
                 }
                 do {
                     let isRunningNow = runningCheck(titleID)
@@ -373,6 +376,7 @@ struct GameSavesSection: View {
         let titleID = game.titleID
         let isDm = engine is DmSaveEngine
         let profilesSnapshot = players.profiles
+        let appPathSnapshot = game.appPath
         let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
@@ -382,7 +386,7 @@ struct GameSavesSection: View {
         Task {
             let outcome: Result<(folder: URL, files: Int), Error> = await Task.detached(priority: .userInitiated) {
                 if isDm {
-                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot, supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: appPathSnapshot))
                 }
                 do {
                     return .success(try SaveArchive.export(save: save, titleID: titleID, to: url))
@@ -414,6 +418,7 @@ struct GameSavesSection: View {
         let gameName = game.displayName(loc.lang)
         let isDm = engine is DmSaveEngine
         let profilesSnapshot = players.profiles
+        let appPathSnapshot = game.appPath
         let activeSnapshot = players.active
         generation &+= 1
         let reqGen = generation
@@ -423,7 +428,7 @@ struct GameSavesSection: View {
         Task {
             let outcome: Result<(file: URL, files: Int), Error> = await Task.detached(priority: .userInitiated) {
                 if isDm {
-                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot)
+                    _ = PlayerSaveMigration.syncUsersAndMigrate(baseSave: baseSave, profiles: profilesSnapshot, active: activeSnapshot, supportsNicknames: AccountUsersRegistry.engineSupportsV2(appPath: appPathSnapshot))
                 }
                 do {
                     return .success(try JKSVArchive.export(save: save, titleID: titleID, to: url))
