@@ -554,7 +554,7 @@ shader 表、每个游戏各自的开关。本 fork 在此基础上加了 RomFS 
 | 咚奇刚 蕉力全开（Switch 2） | `040074A01BF12000` | v458752 | **本 fork 已验证** —— 构建、安装、在 iPhone 上运行 |
 | 异度神剑 3 – Nintendo Switch 2 Edition | `040074F013262001` | 3.0.0 (v786432) | 有 profile，未在手机上验证 |
 | 卡比飞天骑士（Switch 2） | `040077201BE50000` | 1.3.3 (v458752) | 有 profile，未在手机上验证 |
-| Fire Emblem Fortune's Weave（Switch 2） | `04007EF01F8AE000` | v131072 | 有 profile，未在手机上验证 |
+| Fire Emblem Fortune's Weave（Switch 2） | `04007EF01F8AE000` | v131072 | **已在 iPhone 验证** —— iPhone 18 Pro Max 60 fps 可玩（#1143） |
 | 上古卷轴 V：天际 周年纪念版 | `04008C6024BB4000` | 1.7.86.0 (v0) | 有 profile，未在手机上验证 |
 | 任天堂 Switch 运动 度假胜地（Switch 2） | `04008E001F098000` | v65536 | 有 profile，未在手机上验证 |
 | 索尼克 未知边境 决定版（Switch 2） | `0400921025B32000` | 1.0.0 (v65536) | 有 profile，未在手机上验证 |

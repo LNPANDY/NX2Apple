@@ -132,6 +132,7 @@ class BuildPagesRealRepoTests(unittest.TestCase):
             self.assertNotIn('featured', g['tags'])
         self.assertIn('ios', by_id['04007EF01F8AE000']['tags'])
         self.assertIn('fps60', by_id['04007EF01F8AE000']['tags'])
+        self.assertIn('iPhone', by_id['04007EF01F8AE000']['status_zh'])
         self.assertIn('ios', by_id['040074A01BF12000']['tags'])
         self.assertIn('ios', by_id['0400486024DEC000']['tags'])
         self.assertIn('ios', by_id['0400E95004038001']['tags'])
