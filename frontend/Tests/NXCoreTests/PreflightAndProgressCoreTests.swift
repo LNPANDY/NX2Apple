@@ -146,6 +146,21 @@ final class PreflightAndProgressCoreTests: XCTestCase {
         XCTAssertEqual(BuildSpace.estimatedNeeded(for: [nsp.path, nsz.path, xcz.path]), 9_400)
     }
 
+    func testEstimatedNeededCountsARepeatedPathOnce() throws {
+        let nup = temporary.appendingPathComponent("Game [0100000000010000].nup")
+        try Data(count: 1_000).write(to: nup)
+        let link = temporary.appendingPathComponent("link.nup")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: nup)
+        let dotted = temporary.path + "/./Game [0100000000010000].nup"
+
+        XCTAssertEqual(BuildSpace.estimatedNeeded(for: [nup.path, nup.path, nup.path, nup.path]), 1_000)
+        XCTAssertEqual(BuildSpace.estimatedNeeded(for: [nup.path, link.path, dotted, nup.path]), 1_000)
+
+        let nsz = temporary.appendingPathComponent("Game [0100000000010800].nsz")
+        try Data(count: 1_000).write(to: nsz)
+        XCTAssertEqual(BuildSpace.estimatedNeeded(for: [nsz.path, nsz.path, nsz.path]), 3_500)
+    }
+
     func testSameVolumeDistinguishesExternalMountFromSystemDiskAndAllowsUnknowns() {
         let lookup: (String) -> String? = { path in
             if path.hasPrefix("/Volumes/ExternalSSD") { return "vol:/Volumes/ExternalSSD" }
