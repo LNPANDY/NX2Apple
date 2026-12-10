@@ -143,7 +143,7 @@ Link testuali ai profili e brevi note (frame rate, limitazioni). Gli screenshot 
 <tr>
 <td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/games/010069C01AB82000/README.md">SHIN MEGAMI TENSEI V: Vengeance</a></b><br>60 fps con 1.0.3</small></td>
 <td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/games/0100E65002BB8000/README.md">Stardew Valley</a></b></small></td>
-<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/games/01008BC024FDE000/README.md">STEINS;GATE RE:BOOT</a></b></small></td>
+<td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/games/01008BC024FDE000/README.md">STEINS·GATE RE:BOOT</a></b></small></td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><small><b><a href="https://github.com/seedds/nxnative/blob/12809b7d0fa15027d4243ce8fa81b5f035e37096/dm/games/01006A800016E000/README.md">Super Smash Bros. Ultimate</a></b><br>offline</small></td>
@@ -271,7 +271,7 @@ L'engine esegue i giochi Switch 2 come profili normali, senza un'opzione Switch 
 | Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | Arriva al primo campo sul Mac (aggiornamento v196608), da un NUP. Nessun IPA | Non provato |
 | Mario Kart World | `0400C3F00006E000` | Arriva a una gara sul Mac (v0), 60 fps. Nessun IPA | Non provato |
 | Mario Tennis Fever | `0400D4201C6EA000` | Gira sul Mac (aggiornamento v327680), 60 fps. Nessun IPA | Non provato |
-| The Legend of Zelda: Ocarina of Time | `0400486024DEC000` | Gira sul Mac fino al titolo, all'apertura e alla Foresta Kokiri (aggiornamento v131072), circa 59 fps. Per ora solo Mac | Compilato da riga di comando e giocato sul Mac dall'inizio fino alla fine, l'orologio del file di salvataggio segna 26,6 h. Solo le ultime due sessioni sono registrate per intero: 462.601 frame in 2 h 41 min fino all'interno del Castello di Ganon, poi 584.242 frame in 4 h 39 min da lì ai titoli di coda, tempo per frame p50 16,68 ms, nessun crash. Host `92aa1222`, 240 commit dietro `main`, quindi ciò che viene dopo non è coperto |
+| The Legend of Zelda: Ocarina of Time | `0400486024DEC000` | Gira sul Mac fino al titolo, all'apertura e alla Foresta Kokiri (aggiornamento v131072), circa 59 fps. Giocato anche su iPhone 18 Pro a 30 fps tramite Xcode | Compilato da riga di comando e giocato sul Mac dall'inizio fino alla fine, l'orologio del file di salvataggio segna 26,6 h. Solo le ultime due sessioni sono registrate per intero: 462.601 frame in 2 h 41 min fino all'interno del Castello di Ganon, poi 584.242 frame in 4 h 39 min da lì ai titoli di coda, tempo per frame p50 16,68 ms, nessun crash. Host `92aa1222`, 240 commit dietro `main`, quindi ciò che viene dopo non è coperto |
 | Star Fox | `0400E88025B1A000` | Gira sul Mac (aggiornamento v131072, NUP), fino al titolo e al tutorial. Per ora solo Mac | Non provato |
 | Yoshi and the Mysterious Book | `0400245021D2C000` | Gira sul Mac (aggiornamento v131072 / 1.0.2), 60 fps nel primo habitat. Per ora solo Mac | Non provato |
 | Kirby Air Riders | `040077201BE50000` | Gira sul Mac (aggiornamento v458752 / 1.3.3, NUP). Per ora solo Mac | Non provato |
@@ -282,10 +282,24 @@ L'engine esegue i giochi Switch 2 come profili normali, senza un'opzione Switch 
 | Nintendo Switch 2 Welcome Tour | `040057C02159A000` | Avvio verificato sul Mac (aggiornamento v262144, NUP), dal filmato iniziale al movimento nell'Area A. Per ora solo Mac | Non provato |
 | Nintendo Switch Sports Resort | `04008E001F098000` | Gira sul Mac (aggiornamento v65536), dai menu fino a una partita di doppio a tennis a 60 fps. Per ora solo Mac | Non provato |
 | Sonic Frontiers Definitive Edition | `0400921025B32000` | Gira sul Mac (aggiornamento v65536 / 1.0.0), inizio verificato con input automatico. Per ora solo Mac | Non provato |
-| PRAGMATA | `0400C76024710000` | Gira sul Mac (aggiornamento v196608), raggiunge il titolo e una nuova partita su Mac. Per ora solo Mac | Non provato |
+| PRAGMATA | `0400C76024710000` | Gira sul Mac (aggiornamento v196608), raggiunge il titolo, l'introduzione e le prime stanze della stazione. Apertura provata anche su iPhone A20 Pro e iPad Pro M4 (richiede extended-virtual-addressing, OOM dopo circa 7 minuti) | Non provato |
 | Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition | `0400FF500E34A001` | Testato sul Mac (2.0.0, NUP), titolo, nuova partita e prima battaglia a 60 fps. Per ora solo Mac | Non provato |
-| Xenoblade Chronicles 2 – Nintendo Switch 2 Edition | `0400E95004038001` | Avvio iniziale testato sul Mac da un nuovo salvataggio (3.0.1, NUP). Per ora solo Mac | Non provato |
+| Xenoblade Chronicles 2 – Nintendo Switch 2 Edition | `0400E95004038001` | Avvio iniziale testato sul Mac da un nuovo salvataggio (3.0.1, NUP). Giocato anche su iPhone 16 Pro Max e iPad Pro M4 (iOS/iPadOS 27.2.1 con increased-memory-limit) | Non provato |
 | Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition | `0400453019AA8001` | Profilo Mac (2.0.0, NUP). La richiesta di 60 GiB supera i limiti attuali di iOS, per ora solo Mac | Non provato |
+| Cyberpunk 2077 | `0400DDB020648000` | Gira sul Mac dal titolo fino a Nuova Partita e apertura di Dogtown (aggiornamento v262144, ~34,6 fps). Non provato su iPhone/iPad (richiede +38,66 GB di spazio alias) | Non provato |
+| Devil May Cry 5 | `0400CA902660C000` | L'host di sviluppo Mac raggiunge la prima scena controllabile del prologo di Nero (1.1.0, NUP, alias 40 GiB). iOS non verificato | Non provato |
+| ELDEN RING Tarnished Edition | `0400F5802371E000` | Gira sul Mac dai loghi alla creazione personaggio e Cappella dell'Attesa (1.0.1, obiettivo 60 fps). Non provato su iPhone/iPad (heap 8,81 GB) | Non provato |
+| Hogwarts Legacy (Switch 2) | `04009570209F8000` | Apertura verificata sul Mac fino alla prima grotta giocabile a 60 fps (v0, NUP). Per ora solo Mac | Non provato |
+| Hollow Knight: Silksong – Nintendo Switch 2 Edition | `040013C00E930000` | Apertura testata sul Mac fino a Moss Grotto a ~57,5 fps (1.0.30000, NUP). iOS non verificato | Non provato |
+| Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World | `04004D300C5AE001` | Testato sul Mac fino all'apertura e alla prima spiaggia giocabile a 60 fps (1.1.0, NUP). Per ora solo Mac | Non provato |
+| Kunitsu-Gami: Path of the Goddess | `04000470212CE000` | Titolo e cima del Monte Kafuku verificati sul Mac (4.1.0, NUP, shader parziali). Test iOS aperto | Non provato |
+| Red Dead Redemption: Nintendo Switch 2 Edition | `040000B0196AA000` | App Mac impacchettata provata nell'apertura (aggiornamento v458752). iPhone e iPad da verificare | Non provato |
+| Resident Evil 7 Biohazard Gold Edition | `0400101024F7A000` | Apertura testata sul Mac con layout alias da 40 GiB (v0, NUP). Validazione iOS aperta | Non provato |
+| Stellar Blade Complete Edition | `0400341027E14000` | Apertura verificata sul Mac fino all'introduzione in modalità Normale (1.0.0, shader visti). Si interrompe su layout alias iOS da 4,375 GiB | Non provato |
+| The Elder Scrolls V: Skyrim Anniversary Edition | `04008C6024BB4000` | Corsa iniziale in carrozza sul Mac a 60,00 fps medi in modalità Prestazioni (1.7.86.0, NUP). iOS non verificato | Non provato |
+| The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition | `0400F2C0115B6001` | Filmato iniziale e primo salvataggio testati sul Mac a 60 fps (1.4.3, NUP). iPhone e iPad non testati | Non provato |
+| The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition | `040012F028BC2000` | Verificato sul Mac fino a titolo, introduzione e gameplay a Kaer Morhen (5.01, NUP). iOS non verificato | Non provato |
+| Xenoblade Chronicles 3 – Nintendo Switch 2 Edition | `040074F013262001` | Filmato iniziale e prima battaglia testati sul Mac (3.0.0, NUP). La richiesta da 60 GiB lascia iOS non verificato | Non provato |
 
 Struttura della cartella letta dall'engine (`updates` e `dlc` sono facoltativi):
 
@@ -301,7 +315,7 @@ Una cartella di file non ha dati di controllo, perciò l'app non riceve alcuna i
 
 ## Profili
 
-Questo repository include 261 profili di gioco. Un profilo è ciò che rende possibile la compilazione —
+Questo repository include 503 profili di gioco. Un profilo è ciò che rende possibile la compilazione —
 i Build ID del gioco, il layout di memoria, le tabelle degli shader e le impostazioni specifiche del titolo — e questo fork vi aggiunge sopra il
 livello di archiviazione RomFS, consentendo di installare anche i giochi di grandi dimensioni.
 
@@ -313,264 +327,506 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 |---|---|---|---|
 | Super Mario Odyssey | `0100000000010000` | 1.4.1 (v393216) | Giocabile su iPhone (upstream) |
 | Pokémon Diamante Lucente (Pokémon Brilliant Diamond) | `0100000011D90000` | 1.3.0 (v393216) | Giocabile su iPhone (upstream) |
+| Horizon Chase 2 | `0100001019F6E000` | 1.6.9 (v524288) | Profilo presente, non verificato su telefono |
+| Graveyard Keeper 2 | `0100005027A18000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Super Monkey Ball Banana Mania | `010001701248C000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
+| Yoku's Island Express | `010002D00632E000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| GRIME II | `010003402954C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
-| Axiom Verge | `0100052004384000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
-| Ace Attorney Investigations Collection | `010005501E68C000` | 1.0.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| WRC Generations - The FIA WRC Official Game | `0100041018810000` | 1.2.2 (v262144) | Profilo presente, non verificato su telefono |
+| Axiom Verge | `0100052004384000` | 1.0.3 (v131072) | Giocabile su iPhone (upstream) |
+| Ace Attorney Investigations Collection | `010005501E68C000` | 1.0.0.2 (v131072) | Giocabile su iPhone (upstream) |
+| Tales of Eternia Remastered | `010006E0230AC000` | 2.1.0 (v131072) | Giocabile su iPhone (upstream) |
+| Fitness Boxing 2: Rhythm & Exercise | `0100073011382000` | 1.2.0 (v393216) | Profilo presente, non verificato su telefono |
+| Pokémon Friends | `010008C01E742000` | 1.1.5 (v262144) | Profilo presente, non verificato su telefono |
+| Tomb Raider: Definitive Edition | `0100092021C80000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
+| MIO: Memories in Orbit | `01000A001E978000` | 1.2.0.0 (v196608) | Profilo presente, non verificato su telefono |
+| The Elder Scrolls V: Skyrim | `01000A10041EA000` | 1.1.404.0 (v393216) | Profilo presente, non verificato su telefono |
+| SANABI | `01000AA018F24000` | 1.0.11 (v720896) | Profilo presente, non verificato su telefono |
+| Tony Hawk's Pro Skater 3 + 4 | `01000AD01F94A000` | 1.07 (v393216) | Profilo presente, non verificato su telefono |
+| Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `01000B20117B8000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Cadence of Hyrule: Crypt of the NecroDancer featuring The Legend of Zelda | `01000B900D8B0000` | 1.5.0 (v458752) | Profilo presente, non verificato su telefono |
+| Dicevaders | `01000C0029156000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Mini Motorways | `01000D3015088000` | 1.22 (v1703936) | Profilo presente, non verificato su telefono |
+| Wargroove | `01000F0002BB6000` | 2.1.7 (v917504) | Profilo presente, non verificato su telefono |
+| DRAGON QUEST MONSTERS: The Withered World | `01000F1021FB0000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Sayonara Wild Hearts | `010010A00A95E000` | 1.3.3 (v458752) | Profilo presente, non verificato su telefono |
+| SONIC FORCES | `0100111004460000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | Metroid Prime Remastered | `010012101468C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000 (v655360) | Profilo presente, non verificato su telefono |
+| SONIC FORCES (01001270012B6000) | `01001270012B6000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
+| The Game of Life for Nintendo Switch | `010012B020FDA000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Game Boy Advance – Nintendo Classics | `010012F017576000` | 3.2.0 (v983040) | Profilo presente, non verificato su telefono |
+| Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000 (v655360) | Giocabile su iPhone (upstream) |
 | Subnautica: Below Zero | `010014C011146000` | 1.23.55063 (v655360) | Profilo presente, non verificato su telefono |
-| Digimon Story Cyber Sleuth: Complete Edition | `010014E00DB56000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Digimon Story Cyber Sleuth: Complete Edition | `010014E00DB56000` | 1.0.3 (v196608) | Giocabile su iPhone (upstream) |
 | Super Mario Bros. Wonder | `010015100B514000` | 1.2.1 (v327680) | Giocabile su iPhone (upstream) |
 | Mario Kart 8 Deluxe | `0100152000022000` | 4.0.1 (v1507328) | Giocabile su iPhone (upstream) |
 | SteamWorld Heist: Ultimate Edition | `010016100A186000` | 2.2.1 (v65536) | Profilo presente, non verificato su telefono |
-| Bridge Constructor Portal | `010016E004796000` | 1.1 (v131072) | Profilo presente, non verificato su telefono |
+| Bridge Constructor Portal | `010016E004796000` | 1.1 (v131072) | Giocabile su iPhone (upstream) |
+| JoJo's Bizarre Adventure: All-Star Battle R | `010017A0128C4000` | 2.3.3 (v1048576) | Profilo presente, non verificato su telefono |
+| Grand Theft Auto: Vice City – The Definitive Edition | `0100182014022000` | 1.0.8 (v524288) | Profilo presente, non verificato su telefono |
+| JUMP FORCE Deluxe Edition | `0100183010F12000` | 1.08 (v458752) | Profilo presente, non verificato su telefono |
 | Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Pokémon Shining Pearl | `010018E011D92000` | 1.3.0 (v393216) | Profilo presente, non verificato su telefono |
+| The Legend of Heroes: Trails from Zero | `01001920156C2000` | 1.5.8 (v458752) | Profilo presente, non verificato su telefono |
+| Mario Strikers: Battle League | `010019401051C000` | 1.3.2 (v393216) | Profilo presente, non verificato su telefono |
 | Atelier Ryza: Ever Darkness & the Secret Hideout DX | `0100199023B2E000` | 1.2.0 (v65536) | Profilo presente, non verificato su telefono |
 | Metroid Prime 4: Beyond | `010019A01E2F2000` | 1.1.0 (v131072) | Profilo presente, non verificato su telefono |
 | Diablo III: Eternal Collection | `01001B300B9BE000` | 2.7.7.92380 (v1441792) | Profilo presente, non verificato su telefono |
 | FIFA 23 Legacy Edition | `01001C8016B4E000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Capcom Arcade Stadium | `01001E0013208000` | 1.0.9 (v589824) | Profilo presente, non verificato su telefono |
+| Trails in the Sky 1st Chapter, Asian release | `01001E9023920000` | 1.0.6.1 (v393216) | Giocabile su iPhone (upstream) |
 | Pokémon Legends: Arceus | `01001F5010DFA000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
-| Raging Loop | `010020400E1C2000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Raging Loop | `010020400E1C2000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
 | ANIMAL WELL | `010020D01AD24000` | 1.0.10 (v655360) | Giocabile su iPhone (upstream) |
 | Apollo Justice: Ace Attorney Trilogy | `010020D01B890000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Well Dweller | `0100217023F6C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Voice of Cards: The Beasts of Burden | `010022D016030000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Fate/stay night REMASTERED | `010023301E41C000` | 1.4.1 (v589824) | Profilo presente, non verificato su telefono |
+| Tomb Raider I-III Remastered Starring Lara Croft | `010024601BB16000` | 1.1.4 (v851968) | Profilo presente, non verificato su telefono |
 | stitch. | `010025801CEA8000` | 1.2 (v65536) | Profilo presente, non verificato su telefono |
 | BioShock 2 Remastered | `01002620102C6000` | 1.0.2 (v65536) | Profilo presente, non verificato su telefono |
 | Slay the Spire | `010026300BA4A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| PAYDAY 2 | `0100274004052000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | Divinity: Original Sin 2 - Definitive Edition | `010027400CDC6000` | 1.0.12 (v786432) | Profilo presente, non verificato su telefono |
 | ŌKAMI HD | `0100276009872000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Super Mario Bros. 35 | `0100277011F1A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Super Mario 3D World + Bowser's Fury | `010028600EBDA000` | 1.2.2 (v262144) | Giocabile su iPhone (upstream) |
+| The Stanley Parable: Ultra Deluxe | `010029300E5C4000` | 1.10 (v458752) | Profilo presente, non verificato su telefono |
 | Need For Speed™ Hot Pursuit Remastered | `010029B0118E8000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Ghost Trick: Detective Fantasma (Ghost Trick: Phantom Detective) | `010029B018432000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
 | DOOM 3 | `010029D00E740000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| NINJA GAIDEN 3: Razor's Edge | `01002AF014F4C000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Hyrule Warriors: L'era della calamità (Age of Calamity) | `01002B00111A2000` | 1.3.0 (v327680) | Giocabile su iPhone (upstream) |
-| Celeste | `01002B30028F6000` | 1.4.1.1 (v589824) | Profilo presente, non verificato su telefono |
+| Celeste | `01002B30028F6000` | 1.4.1.1 (v589824) | Giocabile su iPhone (upstream) |
+| Trails in the Sky 1st Chapter | `01002C9022770000` | 1.0.6 (v327680) | Profilo presente, non verificato su telefono |
+| Starlink: Battle for Atlas | `01002CC003FE6000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
 | Baba Is You | `01002CD00A51C000` | 1.0.12 (v786432) | Profilo presente, non verificato su telefono |
 | Mega Man Legacy Collection | `01002D4007AE0000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Skyward Sword HD | `01002DA013484000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| CAPCOM FIGHTING COLLECTION | `01002DD016E50000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | Cult of the Lamb | `01002E7016C46000` | 1.5.28 (v1966080) | Profilo presente, non verificato su telefono |
+| Brotato | `01002EF01A316000` | 1.1.15.4 (v851968) | Profilo presente, non verificato su telefono |
+| Little Nightmares | `01002FC00412C000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | Advance Wars 1+2: Re-Boot Camp | `0100300012F2A000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
+| Shantae Advance: Risky Revolution | `010031101D400000` | 1.0.925387 (v131072) | Profilo presente, non verificato su telefono |
+| Two Point Hospital | `010031200E044000` | 1.0.14 (v917504) | Profilo presente, non verificato su telefono |
 | Mario + Rabbids® Sparks of Hope | `0100317013770000` | 1.6.2225577 (v393216) | Profilo presente, non verificato su telefono |
 | Super Monkey Ball Banana Rumble | `010031F019294000` | 2.20 (v458752) | Profilo presente, non verificato su telefono |
 | Return of the Obra Dinn | `010032E00E6E2000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Curious Expedition 2 | `010033500E0DC000` | 3.3.2 (v786432) | Profilo presente, non verificato su telefono |
 | Taiko Risshiden V DX | `0100346017304000` | 1.1.1 (v131072) | Giocabile su iPhone al tocco (upstream) |
-| A Little to the Left | `0100354017668000` | 3.6.0 (v1179648) | Profilo presente, non verificato su telefono |
+| Pokémon LeafGreen Version | `010034D02340E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| A Little to the Left | `0100354017668000` | 3.6.0 (v1179648) | Giocabile su iPhone (upstream) |
+| Gloomhaven | `010035E0184E2000` | 1.0.7.0 (v458752) | Profilo presente, non verificato su telefono |
 | DRAGON BALL: Sparking! ZERO | `010035F022078000` | 2.0.76 (v327680) | Profilo presente, non verificato su telefono |
+| Hand of Fate 2 | `01003620068EA000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Super Mario Party | `010036B0034E4000` | 1.1.0 (v131072) | Profilo presente, non verificato su telefono |
 | The Great Ace Attorney Chronicles | `010036E00FB20000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
 | Pentiment | `010036F01AE9E000` | 1.3.2 (v131072) | Profilo presente, non verificato su telefono |
+| Shadowrun Returns | `0100371013B3E000` | 1.3.0 (v196608) | Profilo presente, non verificato su telefono |
 | Bastion | `010038600B27E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| FINAL FANTASY TACTICS - The Ivalice Chronicles | `010038B015560000` | 1.4.0 (v393216) | Profilo presente, non verificato su telefono |
+| What Remains of Edith Finch | `010038900DFE0000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| FINAL FANTASY TACTICS - The Ivalice Chronicles | `010038B015560000` | 1.4.0 (v393216) | Giocabile su iPhone (upstream) |
+| ACE COMBAT 7: SKIES UNKNOWN DELUXE EDITION (cartridge) | `010039301B7E0000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| LEGO CITY UNDERCOVER | `01003A30012C0000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| R-Type Tactics I • II Cosmos | `01003A8019D74000` | 1.0.11 (v720896) | Profilo presente, non verificato su telefono |
+| Rune Factory: Guardians of Azuma | `01003AF0200B0000` | 1.1.4 (v589824) | Profilo presente, non verificato su telefono |
+| The Sokoban | `01003B4015BE4000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Splatoon 2 | `01003BC0000A0000` | 5.5.2 (v3342336) | Profilo presente, non verificato su telefono |
 | Outer Wilds | `01003DC0144B6000` | 1.1.15.1027 (v327680) | Profilo presente, non verificato su telefono |
 | DRAGON QUEST III HD-2D Remake | `01003E601E324000` | 1.1.2 (v262144) | Profilo presente, non verificato su telefono |
+| Deep Rock Galactic: Survivor | `01003EC027CC8000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Batman: Arkham City | `01003F00163CE000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| NARUTO SHIPPUDEN: ULTIMATE NINJA STORM 4 ROAD TO BORUTO | `01003F800CF5C000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | 13 Sentinels: Aegis Rim | `01003FC01670C000` | 1.10 (v65536) | Giocabile su iPhone (upstream) |
+| Vampire Crawlers | `010040502453E000` | v1.5.1 (v262144) | Profilo presente, non verificato su telefono |
+| STAR WARS: Battlefront Classic Collection | `010040701B948000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | Blasphemous 2 | `010040801A4C8000` | 1.0.8 (v524288) | Profilo presente, non verificato su telefono |
 | DRAGON QUEST BUILDERS 2 | `010042000A986000` | 1.7.3d (v393216) | Profilo presente, non verificato su telefono |
 | Factorio | `01004200189F4000` | 2.0.76 (v2031616) | Profilo presente, non verificato su telefono |
 | Subnautica | `0100429011144000` | 1.23.83358 (v458752) | Profilo presente, non verificato su telefono |
+| Unrailed! | `010042C011476000` | 1.0.12 (v655360) | Profilo presente, non verificato su telefono |
 | LEGO Star Wars: The Skywalker Saga | `010042D00D900000` | 1.10.0 (v589824) | Profilo presente, non verificato su telefono |
+| Shantae | `0100430013120000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Sid Meier's Civilization VI | `010044500C182000` | 1.2.19 (v1638400) | Profilo presente, non verificato su telefono |
+| Green Hell | `0100453012FEA000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles X: Definitive Edition | `0100453019AA8000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Romancing SaGa 2: Revenge of the Seven | `010045301B86C000` | 1.1.0 (v196608) | Profilo presente, non verificato su telefono |
+| WarioWare: Move It! | `010045B018EC2000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | 13 Sentinels: Aegis Rim (Giappone) | `010045C014650000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| SHINOBI: Art of Vengeance | `010046701B488000` | 1.21 (v262144) | Profilo presente, non verificato su telefono |
 | Bloodstained: Curse of the Moon 2 | `01004680124E6000` | 1.3.2 (v327680) | Profilo presente, non verificato su telefono |
+| Clubhouse Games: 51 Worldwide Classics | `010047700D540000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Super Mario 3D All-Stars | `010049900F546000` | 1.1.4 (v393216) | Profilo presente, non verificato su telefono |
+| Shin chan: Shiro and the Coal Town | `010049901D704000` | 1.0.2 (v131072) | Giocabile su iPhone (upstream) |
+| OPUS: The Day We Found Earth | `010049C0075F0000` | 3.1.0 (v196608) | Profilo presente, non verificato su telefono |
 | Bayonetta 3 | `01004A4010FEA000` | 1.2.0 (v131072) | Giocabile su iPhone (upstream) |
-| DARK SOULS: REMASTERED | `01004AB00A260000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Immortals Fenyx Rising | `01004A600EC0A000` | 1.3.4 (v720896) | Profilo presente, non verificato su telefono |
+| DARK SOULS: REMASTERED | `01004AB00A260000` | 1.0.3 (v196608) | Giocabile su iPhone (upstream) |
+| Sonic Frontiers | `01004AD014BF0000` | 1.4.1 (v458752) | Profilo presente, non verificato su telefono |
 | Bloodstained: Curse of the Moon | `01004B800AF5A000` | 1.1.1 (v131072) | Profilo presente, non verificato su telefono |
 | Kirby e la terra perduta (Kirby and the Forgotten Land) | `01004D300C5AE000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
+| Atelier Ryza 2: Lost Legends & the Secret Fairy DX | `01004D5023B32000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
+| EA SPORTS FC 26 | `01004FF021942000` | 1.8b.4f9e (v1835008) | Profilo presente, non verificato su telefono |
 | Resident Evil | `010050F00BC1A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Monster Train 2 | `010051701FB46000` | 1.1.1 (v131072) | Giocabile su iPhone (upstream) |
 | DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET | `010051C0134F8000` | 1.70 (v1048576) | Profilo presente, non verificato su telefono |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Yo-kai Gakuen Y: Waiwai Gakuen Seikatsu | `010051D010FC2000` | 4.0.0 (v655360) | Profilo presente, non verificato su telefono |
+| Tomodachi Life: Living the Dream | `010051F0207B2000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 (v327680) | Giocabile su iPhone (upstream) |
+| LEGO Harry Potter Collection | `010052A00B5D2000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Hades | `0100535012974000` | 1.0.38233 (v589824) | Giocabile su iPhone (upstream) |
+| Atelier Yumia: The Alchemist of Memories & the Envisioned Land | `0100544020572000` | 1.2.1 (v327680) | Profilo presente, non verificato su telefono |
 | Unicorn Overlord (Asia) | `010054B01AD92000` | 1.05 (v262144) | Profilo presente, non verificato su telefono |
-| SD GUNDAM G GENERATION CROSS RAYS | `010055700CEA8000` | 1.6.3 (v720896) | Profilo presente, non verificato su telefono |
+| EA SPORTS FC 25 | `010054E01D878000` | 1.7e.e73a (v1703936) | Profilo presente, non verificato su telefono |
+| Pokémon FireRed Version | `0100554023408000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| SD GUNDAM G GENERATION CROSS RAYS | `010055700CEA8000` | 1.6.3 (v720896) | Giocabile su iPhone (upstream) |
 | Fire Emblem: Three Houses | `010055D009F78000` | 1.2.0 (v327680) | Giocabile su iPhone (upstream) |
+| WarioWare: Get It Together! | `0100563010E0C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Rogue Legacy | `010056500AD50000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | NieR:Automata The End of YoRHa Edition | `010056B015FE8000` | 1.0.3 (v131072) | Giocabile su iPhone (upstream) |
 | TSUKIHIME A piece of blue glass moon | `010057A01E4D4000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Shovel Knight: Treasure Trove | `010057D0021E8000` | 4.2 (v458752) | Profilo presente, non verificato su telefono |
 | OCTOPATH TRAVELER | `010057D006492000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Bluey's Happy Snaps | `01005970258FE000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
+| MARVEL Cosmic Invasion | `010059D020C26000` | 1.10 (v589824) | Profilo presente, non verificato su telefono |
+| LEGO Voyagers | `01005B901F8EE000` | 1.1.0 (v262144) | Profilo presente, non verificato su telefono |
+| Valkyria Chronicles 4 | `01005C600AC68000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Persona 5 Royal | `01005CA01580E000` | 1.0.2 (v65536) | Giocabile su iPhone (upstream) |
+| Teenage Mutant Ninja Turtles: Splintered Fate | `01005CF01E784000` | 2.1.1 (v2228224) | Profilo presente, non verificato su telefono |
+| SONIC X SHADOW GENERATIONS | `01005EA01C0FC000` | 1.10 (v131072) | Profilo presente, non verificato su telefono |
 | Rayman Legends: Definitive Edition | `01005FF002E2A000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
 | Yoshi's Crafted World | `01006000040C2000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY RESONANCE | `0100606026F12000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | Ori and the Blind Forest: Definitive Edition | `010061D00DB74000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
-| Big Brain Academy: Sfida tra menti (Brain vs. Brain) | `0100620012D6E000` | 1.2.0 (v131072) | Profilo presente, non verificato su telefono |
+| Big Brain Academy: Sfida tra menti (Brain vs. Brain) | `0100620012D6E000` | 1.2.0 (v131072) | Giocabile su iPhone (upstream) |
 | Persona 4 Golden | `010062B01525C000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Digimon Story Time Stranger | `010062E01FE0C000` | 1.2.2 (v262144) | Profilo presente, non verificato su telefono |
-| Cytus α | `010063100B2C2000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
+| Cytus α | `010063100B2C2000` | 1.0.6 (v393216) | Giocabile su iPhone (upstream) |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 (v589824) | Profilo presente, non verificato su telefono |
 | SUPER ROBOT WARS Y | `010063301BD50000` | 1.4.1 (v720896) | Profilo presente, non verificato su telefono |
+| Danganronpa V3: Killing Harmony Anniversary Edition | `010063F014176000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Dead Cells | `0100646009FBE000` | 1.25.0 (v3014656) | Profilo presente, non verificato su telefono |
 | Borderlands: Game of the Year Edition | `010064800F66A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
-| Star Ocean: The Second Story R | `010065301A2E0000` | 1.1.0 (v196608) | Profilo presente, non verificato su telefono |
+| Star Ocean: The Second Story R | `010065301A2E0000` | 1.1.0 (v196608) | Giocabile su iPhone (upstream) |
+| Grand Theft Auto: San Andreas – The Definitive Edition | `010065A014024000` | 1.0.8 (v524288) | Profilo presente, non verificato su telefono |
+| Little Nightmares III | `010066101A55A000` | 1.2.2 (v589824) | Profilo presente, non verificato su telefono |
+| Assassin's Creed The Ezio Collection | `0100670014482000` | 1.3 (v196608) | Profilo presente, non verificato su telefono |
 | Mario + Rabbids Kingdom Battle | `010067300059A000` | 1.9.589692 (v589824) | Profilo presente, non verificato su telefono |
-| Unicorn Overlord | `010069401ADB8000` | 1.05 (v262144) | Profilo presente, non verificato su telefono |
+| Unicorn Overlord | `010069401ADB8000` | 1.05 (v262144) | Giocabile su iPhone (upstream) |
+| NINJA GAIDEN Σ2 | `0100696014F4A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Blasphemous | `0100698009C6E000` | 1.0.8 (v524288) | Profilo presente, non verificato su telefono |
+| RIVE: Ultimate Edition | `010069C00401A000` | 1.22 (v131072) | Profilo presente, non verificato su telefono |
 | SHIN MEGAMI TENSEI V: Vengeance | `010069C01AB82000` | 1.0.3 (v196608) | Giocabile su iPhone (upstream) |
 | Super Smash Bros. Ultimate | `01006A800016E000` | 13.0.5 (v2031616) | Giocabile su iPhone (upstream) |
 | NARUTO SHIPPUDEN: Ultimate Ninja STORM 3 Full Burst | `01006BB00800A000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Link's Awakening | `01006BB00C6F0000` | 1.1.0 (v131072) | Giocabile su iPhone (upstream) |
-| DRAGON QUEST XI S: Echi di un'era perduta – Edizione definitiva | `01006C300E9F0000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
+| Minecraft: Nintendo Switch Edition | `01006BD001E06000` | 1.0.17 (v1114112) | Profilo presente, non verificato su telefono |
+| Minecraft Dungeons | `01006C100EC08000` | 1.17.0.0 (v1769472) | Profilo presente, non verificato su telefono |
+| DRAGON QUEST XI S: Echi di un'era perduta – Edizione definitiva | `01006C300E9F0000` | 1.0.4 (v262144) | Giocabile su iPhone (upstream) |
 | Oceanhorn 2: Knights of the Lost Realm | `01006CB010840000` | 1.1 (v65536) | Profilo presente, non verificato su telefono |
 | Mario & Luigi: Fraternauti alla carica (Brothership) | `01006D0017F7A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | BRAVELY DEFAULT Ⅱ | `01006DC010326000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Sonic Racing: CrossWorlds | `01006E001823C000` | 1.41 (v589824) | Profilo presente, non verificato su telefono |
+| PARANORMASIGHT: The Seven Mysteries of Honjo | `01006E5019C5A000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
+| LEGO MARVEL Super Heroes | `01006F600FFC8000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Monster Boy and the Cursed Kingdom | `01006F7001D10000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | Animal Crossing: New Horizons | `01006F8002326000` | 3.0.3 (v2228224) | **Verified here** — builds, installs and runs smoothly on an iPhone |
+| Overcooked! 2 | `01006FD0080B2000` | 1.0.19 (v1245184) | Profilo presente, non verificato su telefono |
 | Mario Party Superstars | `01006FE013472000` | 1.1.1 (v131072) | Profilo presente, non verificato su telefono |
+| Core Keeper | `010070201D1BA000` | 1.3.0.5 (v2490368) | Profilo presente, non verificato su telefono |
 | Fate/hollow ataraxia REMASTERED | `010070E022546000` | 1.0.2 b723 (v131072) | Profilo presente, non verificato su telefono |
 | AI: THE SOMNIUM FILES - nirvanA Initiative | `0100713016CCC000` | 1.0.2 (v131072) | Giocabile su iPhone (upstream) |
+| Voice of Cards: The Isle Dragon Roars | `010071400F836000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Diablo II: Resurrected | `0100726014352000` | 1.0.34.0 (v2228224) | Profilo presente, non verificato su telefono |
 | ASTRAL CHAIN | `01007300020FA000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | ULTRA STREET FIGHTER II: The Final Challengers | `01007330027EE000` | 1.1.1 (v131072) | Profilo presente, non verificato su telefono |
+| Manual Samuel | `0100748009A28000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles 3 | `010074F013262000` | 2.2.1 (v720896) | Profilo presente, non verificato su telefono |
+| WITCH ON THE HOLY NIGHT | `0100751018DBA000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Stray | `010075101EF84000` | 1.6.0 (v131072) | Profilo presente, non verificato su telefono |
 | Alien: Isolation | `010075D00E8BA000` | 1.1.5_64113 (v327680) | Profilo presente, non verificato su telefono |
+| Risk of Rain 2 | `010076D00E4BA000` | 1.4.1 (v1376256) | Profilo presente, non verificato su telefono |
 | Bayonetta | `010076F0049A2000` | 1.1 (v65536) | Giocabile su iPhone (upstream) |
-| Cozy Land | `0100777022394000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Cozy Land | `0100777022394000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
+| NINJA GAIDEN: Ragebound | `0100781020710000` | 1.0.7 (v458752) | Profilo presente, non verificato su telefono |
 | Red Dead Redemption | `01007820196A6000` | 1.0.7 (v458752) | Profilo presente, non verificato su telefono |
+| Monument Valley 2 | `010078C021280000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH | `010078D000F88000` | 1.26.01 (v2621440) | Profilo presente, non verificato su telefono |
+| Curious Expedition | `010079500E0DA000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | Bayonetta 2 | `01007960049A0000` | 1.2 (v131072) | Giocabile su iPhone (upstream) |
 | Trails in the Sky 2nd Chapter | `01007A2027548000` | 1.0.4 (v393216) | Profilo presente, non verificato su telefono |
 | Princess Peach: Showtime! | `01007A3009184000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Sifu | `01007B5017A12000` | 0.1 (v393216) | Profilo presente, non verificato su telefono |
 | Devil May Cry 3 Special Edition | `01007B600D5BC000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Portal | `01007BB017812000` | 1.0.3 (v196608) | Giocabile su iPhone (upstream) |
 | Ace Angler: Fishing Spirits | `01007C50132C8000` | 1.2.3 (v589824) | Profilo presente, non verificato su telefono |
+| Minecraft Legends | `01007C6012CC8000` | 1.18.19068.0 (v720896) | Profilo presente, non verificato su telefono |
 | Volcano Princess | `01007CB025C58000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Oceanhorn: Monster of Uncharted Seas | `01007D7001D0E000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Rogue Legacy 2 | `01007DA0134C0000` | 1.2.2 (v196608) | Profilo presente, non verificato su telefono |
 | Guacamelee! 2 | `01007E100456C000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | Kirby Star Allies | `01007E3006DDA000` | 4.0.0a (v393216) | Profilo presente, non verificato su telefono |
+| Spelunky 2 | `01007EC013ABC000` | 1.28.0 (v524288) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Breath of the Wild | `01007EF00011E000` | 1.9.0 (v1114112) | Giocabile su iPhone (upstream) |
 | Assassin's Creed III Remastered | `01007F600B134000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| The LEGO NINJAGO Movie Video Game | `01007FC00206E000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Persona 5 Strikers | `0100801011C3E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| Boomerang Fu | `010081A00EE62000` | 1.3.7 (v1441792) | Profilo presente, non verificato su telefono |
+| Danganronpa: Trigger Happy Havoc Anniversary Edition | `0100812014172000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Boomerang Fu | `010081A00EE62000` | 1.3.7 (v1441792) | Giocabile su iPhone (upstream) |
+| Ticket to Ride | `010081D01E246000` | 1.10.0 (v655360) | Profilo presente, non verificato su telefono |
+| Untitled Goose Game | `010082400BCC6000` | 1.1.2 (v458752) | Profilo presente, non verificato su telefono |
 | L.A. Noire | `0100830004FB6000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
+| Shadowrun: Dragonfall - Director's Cut | `01008310154C4000` | 1.3.0 (v196608) | Profilo presente, non verificato su telefono |
+| Danganronpa 2: Goodbye Despair Anniversary Edition | `010083A014174000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | BALL x PIT | `010086A022444000` | 1.293 (v393216) | Giocabile su iPhone (upstream) |
+| Yo-kai Watch 4 PuraPura | `010086C00AF7C000` | 2.2.0 (v917504) | Profilo presente, non verificato su telefono |
 | Persona 5 Tactica | `010087701B092000` | 1.1.0 (v262144) | Profilo presente, non verificato su telefono |
+| Vampire Survivors | `010089A0197E4000` | 1.14.111 (v1572864) | Profilo presente, non verificato su telefono |
 | AI: THE SOMNIUM FILES | `010089B00D09C000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | SteamWorld Heist II | `010089C01E9CA000` | 1.5.1 (v262144) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY VIII Remastered | `01008B900DC0A000` | 1.0.1_5 (v196608) | Profilo presente, non verificato su telefono |
-| STEINS;GATE RE:BOOT | `01008BC024FDE000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
+| Dispatch | `01008BA02525A000` | 1.0.19657 (v720896) | Profilo presente, non verificato su telefono |
+| STEINS·GATE RE:BOOT | `01008BC024FDE000` | 1.0.3 (v131072) | Giocabile su iPhone (upstream) |
 | Sea of Stars | `01008C0016544000` | 2.0.59001 (v786432) | Giocabile su iPhone (upstream) |
+| Bluey: The Videogame | `01008C2019598000` | 1.0.13 (v851968) | Profilo presente, non verificato su telefono |
+| Plants vs. Zombies: Replanted | `01008C50239BE000` | 1.5.1 (v393216) | Profilo presente, non verificato su telefono |
 | The Legend of Heroes: Trails into Reverie | `01008CB0156BC000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
+| DOOM + DOOM II | `01008CB01E52E000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
+| DREDGE | `01008CD0172D6000` | 1.5.3 (v786432) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Echoes of Wisdom | `01008CF01BAAC000` | 1.1.0 (v196608) | Giocabile su iPhone (upstream) |
-| Super Nintendo Entertainment System – Nintendo Classics | `01008D300C50C000` | 6.0.0 (v1966080) | Profilo presente, non verificato su telefono |
+| Super Nintendo Entertainment System – Nintendo Classics | `01008D300C50C000` | 6.0.0 (v1966080) | Giocabile su iPhone (upstream) |
 | 13 Sentinels: Aegis Rim (Asia) | `01008D7016438000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
 | The Rogue Prince of Persia | `01008D9022462000` | 1.1.0 (v262144) | Profilo presente, non verificato su telefono |
 | Pokémon Scudo (Pokémon Shield) | `01008DB008C2C000` | 1.3.2 (v458752) | Giocabile su iPhone (upstream) |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 (v196608) | Profilo presente, non verificato su telefono |
+| Darkest Dungeon | `01008F1008DA6000` | 1.3.0 (v393216) | Profilo presente, non verificato su telefono |
 | South Park: The Fractured But Whole | `01008F2005154000` | 1.05 (v327680) | Profilo presente, non verificato su telefono |
-| UnMetal | `01008F4014A74000` | 1.2.0 (v262144) | Profilo presente, non verificato su telefono |
+| UnMetal | `01008F4014A74000` | 1.2.0 (v262144) | Giocabile su iPhone (upstream) |
 | Pokémon Violet | `01008F6008C5E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Sonic Superstars | `01008F701C074000` | 1.1.8 (v327680) | Profilo presente, non verificato su telefono |
+| Wolfenstein II: The New Colossus | `01009040091E0000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
+| Kingdom Hearts HD 1.5 + 2.5 ReMIX | `010090C022978000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| NEEDY STREAMER OVERLOAD | `0100918018510000` | 1.4.0 (v393216) | Profilo presente, non verificato su telefono |
+| Night in the Woods | `0100921006A04000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| The Talos Principle | `010092A00D43C000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | It Takes Two | `010092A0172E4000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Team Sonic Racing | `010092B0091D0000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
 | SteamWorld Dig | `01009320084A4000` | 1.12.0 (v65536) | Profilo presente, non verificato su telefono |
 | Metroid Dread | `010093801237C000` | 2.1.0 (v327680) | Giocabile su iPhone (upstream) |
+| CAPCOM BEAT 'EM UP BUNDLE | `010094E00B52E000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | South Park: The Stick of Truth | `010095300B6A4000` | 1.01 (v65536) | Profilo presente, non verificato su telefono |
 | Atelier Ryza 3: Alchemist of the End & the Secret Key | `010095E018944000` | 1.6.0 (v524288) | Profilo presente, non verificato su telefono |
 | Super Mario Party Jamboree | `0100965017338000` | 2.3.0 (v458752) | Profilo presente, non verificato su telefono |
+| Borderlands 2: Game of the Year Edition | `010096F00FF22000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Little Nightmares II | `010097100EDD6000` | 1.4 (v262144) | Profilo presente, non verificato su telefono |
 | CAPTAIN TSUBASA 2: WORLD FIGHTERS | `01009720213B0000` | 1.0.6 (v327680) | Profilo presente, non verificato su telefono |
 | DAVE THE DIVER | `010097F018538000` | 1.0.6.1267 (v3080192) | Profilo presente, non verificato su telefono |
+| Aokana - Four Rhythms Across the Blue | `0100990011866000` | 1.01 (v65536) | Giocabile su iPad (upstream) |
+| Borderlands 3 | `01009970122E4000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | METAL GEAR SOLID: Peace Walker - Master Collection Version | `010099801C4FA000` | 1.3.0 (v131072) | Profilo presente, non verificato su telefono |
 | Super Mario Galaxy | `010099C022B96000` | 1.3.1 (v327680) | Giocabile su iPhone (upstream) |
 | Atelier Ryza 2: Lost Legends & the Secret Fairy | `01009A9012022000` | 1.0.7 (v458752) | Profilo presente, non verificato su telefono |
+| Overcooked! Special Edition | `01009B900401E000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
 | The Binding of Isaac: Rebirth | `01009BC00C38A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 (v393216) | Profilo presente, non verificato su telefono |
+| Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 (v393216) | Giocabile su iPhone (upstream) |
+| LIMBO | `01009C8009026000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Donkey Kong Country Returns HD | `01009D901BC56000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | Hades II | `0100A00019DE0000` | 1.0.137848 (v1) | **Verificato qui** — compila, si installa e gira su un iPhone, 33-file archive |
-| The Witcher 3: Wild Hunt — Complete Edition | `0100A0800E9C4000` | 4.04b (v458752) | Profilo presente, non verificato su telefono |
+| The Witcher 3: Wild Hunt — Complete Edition | `0100A0800E9C4000` | 4.04b (v458752) | Giocabile su iPhone (upstream) |
+| SpongeBob SquarePants: Titans of the Tide | `0100A0902789A000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
+| Monument Valley | `0100A0D02127E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| SONIC PICO PARK | `0100A1A029580000` | 1.0.1a (v131072) | Profilo presente, non verificato su telefono |
+| TowerFall | `0100A1C00359C000` | 1.4.1.6 (v262144) | Profilo presente, non verificato su telefono |
+| Another Crab's Treasure | `0100A21017C42000` | 2.0.001.6 (v655360) | Profilo presente, non verificato su telefono |
+| DRAGON BALL FighterZ | `0100A250097F0000` | 01.50 (v1703936) | Profilo presente, non verificato su telefono |
 | OCTOPATH TRAVELER II | `0100A3501946E000` | 1.1.1 (v131072) | Giocabile su iPhone (upstream) |
 | Paper Mario: The Origami King | `0100A3900C3E2000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Pokémon Scarlatto (Pokémon Scarlet) | `0100A3D008C5C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| Cuphead | `0100A5C00D162000` | 1.3.7 (v655360) | Profilo presente, non verificato su telefono |
+| MIYAMOTO | `0100A3E015E2C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| FINAL FANTASY VII | `0100A5B00BDC6000` | 1.0.3_5 (v393216) | Profilo presente, non verificato su telefono |
+| Cuphead | `0100A5C00D162000` | 1.3.7 (v655360) | Giocabile su iPhone (upstream) |
 | Fire Emblem Engage | `0100A6301214E000` | 2.0.0 (v327680) | Giocabile su iPhone (upstream) |
+| DRAGON QUEST MONSTERS: The Dark Prince | `0100A77018EA0000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 (v131072) | Profilo presente, non verificato su telefono |
-| Absolum | `0100A83022A22000` | 1.1.2 (v458752) | Profilo presente, non verificato su telefono |
-| Kirby's Dream Buffet | `0100A8E016236000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| DRAGON QUEST VII Reimagined | `0100A9D01C446000` | 1.2.0 (v131072) | Profilo presente, non verificato su telefono |
+| Absolum | `0100A83022A22000` | 1.1.2 (v458752) | Giocabile su iPhone (upstream) |
+| Kirby's Dream Buffet | `0100A8E016236000` | 1.0.0a (v65536) | Profilo presente, non verificato su telefono |
+| DRAGON QUEST VII Reimagined | `0100A9D01C446000` | 1.2.0 (v131072) | Giocabile su iPhone (upstream) |
 | FINAL FANTASY VI | `0100AA001415E000` | 1.2.1_5 (v458752) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY V | `0100AA201415C000` | 1.2.0_5 (v393216) | Profilo presente, non verificato su telefono |
+| Risk of Rain | `0100AAA00ACBE000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Portal 2 | `0100ABD01785C000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Pokémon Spada (Pokémon Sword) | `0100ABF008968000` | 1.3.2 (v458752) | Giocabile su iPhone (upstream) |
+| CHRONO CROSS: THE RADICAL DREAMERS EDITION | `0100AC20128AC000` | 1.0.3 (v262144) | Profilo presente, non verificato su telefono |
 | Batman: Arkham Knight | `0100ACD0163D0000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | BioShock Remastered | `0100AD10102B2000` | 1.0.2 (v65536) | Profilo presente, non verificato su telefono |
+| Wargroove 2 | `0100AD401A2F0000` | 1.2.12 (v983040) | Profilo presente, non verificato su telefono |
+| Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 | `0100AD80208A8000` | 2.01 (v1114112) | Profilo presente, non verificato su telefono |
+| Shantae: Risky's Revenge - Director's Cut | `0100ADA012370000` | 1.01 (v65536) | Profilo presente, non verificato su telefono |
+| Shantae: Half-Genie Hero | `0100AE0003424000` | 1.05 (v327680) | Profilo presente, non verificato su telefono |
 | Hyrule Warriors: Definitive Edition | `0100AE00096EA000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
-| Monster Hunter Rise | `0100B04011742000` | 16.0.2 (v2228224) | Profilo presente, non verificato su telefono |
+| Monster Hunter Rise | `0100B04011742000` | 16.0.2 (v2228224) | Giocabile su iPhone (upstream) |
+| DOOM Eternal | `0100B1A00D8CE000` | 1.15 (v983040) | Profilo presente, non verificato su telefono |
+| Frostpunk | `0100B1C0249B4000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| SEGA Genesis – Nintendo Switch Online | `0100B3C014BDA000` | 3.1.1 (v851968) | Profilo presente, non verificato su telefono |
+| Pokkén Tournament DX | `0100B3F000BE2000` | 1.3.3 (v458752) | Profilo presente, non verificato su telefono |
+| The Game of Life 2 | `0100B620139D8000` | 1.0.2 (v1048576) | Profilo presente, non verificato su telefono |
+| Shovel Knight Dig | `0100B62017E68000` | 2.0.3 (v458752) | Profilo presente, non verificato su telefono |
+| My Time at Sandrock | `0100B63016916000` | 1.4.2.0 (v851968) | Profilo presente, non verificato su telefono |
+| Graveyard Keeper | `0100B6800B5C8000` | 1.0.0.4633 (v393216) | Profilo presente, non verificato su telefono |
 | Pikmin 4 | `0100B7C00933A000` | 1.1.1 (v262144) | Giocabile su iPhone (upstream) |
-| FINAL FANTASY RESONANCE (edizione asiatica) | `0100B8A026F14000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| SUPER BOMBERMAN R 2 | `0100B87017D94000` | 1.3.1 (v327680) | Profilo presente, non verificato su telefono |
+| FINAL FANTASY RESONANCE (edizione asiatica) | `0100B8A026F14000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | NieR:Automata The End of YoRHa Edition | `0100B8E016F76000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
 | Mario vs. Donkey Kong | `0100B99019412000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | Castlevania: Belmont's Curse | `0100BA4026E94000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | Super Mario RPG | `0100BC0018138000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY X/X-2 HD Remaster | `0100BC300CB48000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Iconoclasts | `0100BC60099FE000` | 1.15p (v65536) | Profilo presente, non verificato su telefono |
-| Catherine: Full Body | `0100BF00112C0000` | 1.0.1a (v131072) | Profilo presente, non verificato su telefono |
+| Opus Magnum: Complete Edition | `0100BE1025DA8000` | 1.4.1 (v327680) | Profilo presente, non verificato su telefono |
+| Ni no Kuni II: Revenant Kingdom PRINCE’S EDITION | `0100BE7013E06000` | 1.10 (v65536) | Profilo presente, non verificato su telefono |
+| Catherine: Full Body | `0100BF00112C0000` | 1.0.1a (v131072) | Giocabile su iPhone (upstream) |
 | Bloodstained: Ritual of the Night | `0100BF500207C000` | 1.60 (v851968) | Profilo presente, non verificato su telefono |
+| Baten Kaitos I & II HD Remaster | `0100C07018CA6000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| The World Ends with You -Final Remix- | `0100C1500B82E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Donkey Kong Country: Tropical Freeze | `0100C1F0051B6000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Splatoon 3 | `0100C2500FC20000` | 12.0.0 (v2818048) | Profilo presente, non verificato su telefono |
 | ROMANCE OF THE THREE KINGDOMS 8 REMAKE | `0100C2A01A730000` | 1.1.3 (v851968) | Playable on an iPhone with a controller (upstream) |
 | Sid Meier's Civilization VII | `0100C3601518C000` | 1.5.0.1 (v1638400) | Profilo presente, non verificato su telefono |
+| Voice of Cards: The Forsaken Maiden | `0100C39012E2A000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Grand Theft Auto III – The Definitive Edition | `0100C3C012718000` | 1.0.8 (v524288) | Profilo presente, non verificato su telefono |
 | EA SPORTS FC 27 | `0100C49025D3E000` | 1.8d.310c (v393216) | Profilo presente, non verificato su telefono |
 | Chained Echoes | `0100C510166F0000` | 1.1.1 (v131072) | Profilo presente, non verificato su telefono |
+| Shadowrun: Hong Kong - Extended Edition | `0100C610154CA000` | 1.3.0 (v196608) | Profilo presente, non verificato su telefono |
+| Game Boy – Nintendo Classics | `0100C62011050000` | 3.1.0 (v1376256) | Profilo presente, non verificato su telefono |
+| METAL GEAR SOLID: Peace Walker - Master Collection Version, Japanese release | `0100C6F01C4F8000` | 1.3.0 (v131072) | Profilo presente, non verificato su telefono |
+| Yakuza Kiwami | `0100C9801FEE6000` | 1.01 (v65536) | Profilo presente, non verificato su telefono |
+| Nintendo 64 – Nintendo Classics | `0100C9A00ECE6000` | 4.2.0 (v1769472) | Profilo presente, non verificato su telefono |
 | Mario Golf: Super Rush | `0100C9C00E25C000` | 4.0.0 (v262144) | Profilo presente, non verificato su telefono |
+| Xenoblade Chronicles 2: Torna - The Golden Country | `0100C9F009F7A000` | 2.0.1 (v262144) | Profilo presente, non verificato su telefono |
 | SteamWorld Dig 2 | `0100CA9002322000` | 4.1.1 (v196608) | Profilo presente, non verificato su telefono |
 | Warhammer Survivors | `0100CAA026246000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Phoenix Wright: Ace Attorney Trilogy | `0100CB000A142000` | 1.1.0 (v196608) | Profilo presente, non verificato su telefono |
+| Avatar Legends: The Fighting Game | `0100CBB027BA4000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| NBA 2K26 | `0100CBF022E18000` | 1.10 (v655360) | Profilo presente, non verificato su telefono |
+| Tony Hawk's Pro Skater 1 + 2 | `0100CC00102B4000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | TRIANGLE STRATEGY | `0100CC80140F8000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
 | ENDER LILIES: Quietus of the Knights | `0100CCF012E9A000` | 1.1.5c (v458752) | Profilo presente, non verificato su telefono |
+| ROMANCE OF THE THREE KINGDOMS XIV with Power-Up Kit (Asia) | `0100CD4012DCA000` | 1.1.1 (v786432) | Giocabile su iPad (upstream) |
 | Twelve Minutes | `0100CD701434C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Balatro | `0100CD801CE5E000` | 1.1.3 (v851968) | Giocabile su iPhone (upstream) |
 | FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition | `0100CE4010AAC000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Bayonetta Origins: Cereza and the Lost Demon | `0100CF5010FEC000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Romancing SaGa 3 | `0100D0400D27A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | XCOM 2 Collection | `0100D0B00FB74000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
+| Risk of Rain Returns | `0100D1801A0F4000` | 1.0.5 (v196608) | Profilo presente, non verificato su telefono |
+| Love Is All Around 2 | `0100D2C024D06000` | 1.16.0.223 (v131072) | Profilo presente, non verificato su telefono |
+| INSIDE | `0100D2D009028000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `0100D2D0190A4000` | 1.7.1 (v720896) | Profilo presente, non verificato su telefono |
+| Nintendo Switch Sports | `0100D2F00D5C0000` | 1.5.0 (v589824) | Profilo presente, non verificato su telefono |
 | Farming Simulator 26: Nintendo Switch Edition | `0100D440269E8000` | 1.0.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | Metro 2033 Redux | `0100D4900E82C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Two Point Campus | `0100D4A012FF2000` | 10.2.144623 (v1900544) | Profilo presente, non verificato su telefono |
 | Sam & Max: The Devil's Playhouse | `0100D5501857E000` | 1.8.0 (v524288) | Profilo presente, non verificato su telefono |
+| BioShock Infinite: The Complete Edition | `0100D560102C8000` | 1.0.2 (v65536) | Profilo presente, non verificato su telefono |
 | Silver Pines | `0100D5B026844000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Minecraft for Nintendo Switch | `0100D71004694000` | 1.26.62 (v10747904) | Profilo presente, non verificato su telefono |
 | DRAGON QUEST I & II HD-2D Remake | `0100D7C01F254000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `0100D800117F4000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
-| Rhythm Heaven Groove | `0100D9F01D474000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Nintendo Entertainment System – Nintendo Classics | `0100D870045B6000` | 9.1.0 (v2621440) | Profilo presente, non verificato su telefono |
+| Rhythm Heaven Groove | `0100D9F01D474000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
 | TUNIC | `0100DA801624E000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| STORY OF SEASONS: Grand Bazaar | `0100DAE01E4C8000` | 1.5.0 (v655360) | Profilo presente, non verificato su telefono |
+| BLUE REFLECTION Quartet | `0100DBD024EF6000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Burnout Paradise Remastered | `0100DBF01000A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Capcom Arcade 2nd Stadium | `0100DC60167B4000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Dungeons of Dreadrock - The Dead King's Secret | `0100DC601B96E000` | 1.07 (v196608) | Profilo presente, non verificato su telefono |
+| GRID Autosport | `0100DC800A602000` | 1.10.1_70328 (v655360) | Profilo presente, non verificato su telefono |
 | Luigi's Mansion 3 | `0100DCA0064A6000` | 1.4.0 (v327680) | Giocabile su iPhone (upstream) |
-| Patrick's Parabox | `0100E44016C22000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Persona 3 Portable | `0100DCD01525A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Tetris Effect: Connected | `0100DE501433A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Danganronpa S: Ultimate Summer Camp | `0100DF3014170000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Rune Factory 3 Special | `0100E000191B4000` | 1.0.4 (v131072) | Profilo presente, non verificato su telefono |
+| The Wolf Among Us Remastered | `0100E000276F6000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Wingspan | `0100E05011350000` | 1.7.723 (v4063232) | Profilo presente, non verificato su telefono |
+| Beyond Good & Evil - 20th Anniversary Edition | `0100E0A01DD20000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Tactics Ogre: Reborn | `0100E12013C1A000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
+| NINJA GAIDEN Σ | `0100E2F014F46000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
+| ACE COMBAT 7: SKIES UNKNOWN DELUXE EDITION | `0100E3401D660000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Patrick's Parabox | `0100E44016C22000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
+| Darkest Dungeon II | `0100E5E01C098000` | 1.1.0 (v655360) | Profilo presente, non verificato su telefono |
 | Stardew Valley | `0100E65002BB8000` | 1.6.15.13 (v1310720) | Giocabile su iPhone (upstream) |
-| Xenoblade Chronicles 2 | `0100E95004038000` | 2.1.0 (v983040) | Profilo presente, non verificato su telefono |
-| Réussir : Code de la route | `0100EA300DE6E000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
-| FINAL FANTASY XII THE ZODIAC AGE | `0100EB100AB42000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
+| The Witcher 3: Wild Hunt | `0100E67012924000` | 4.04b (v262144) | Profilo presente, non verificato su telefono |
+| Library Of Ruina | `0100E7A019246000` | 1.03 (v262144) | Profilo presente, non verificato su telefono |
+| Batman: Arkham Asylum | `0100E870163CA000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Thronebreaker: The Witcher Tales | `0100E910103B4000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Xenoblade Chronicles 2 | `0100E95004038000` | 2.1.0 (v983040) | Giocabile su iPad (upstream) |
+| Réussir : Code de la route | `0100EA300DE6E000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
+| FINAL FANTASY XII THE ZODIAC AGE | `0100EB100AB42000` | 1.1.0 (v65536) | Giocabile su iPhone (upstream) |
+| STAR OCEAN First Departure R | `0100EBF00E702000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Monument Valley 3 | `0100EC70226F0000` | 1.5.20461 (v393216) | Profilo presente, non verificato su telefono |
 | Streets of Rage 4 | `0100EC9010258000` | 1.0.9 (v458752) | Profilo presente, non verificato su telefono |
-| Paper Mario: Il Portale Millenario (The Thousand-Year Door) | `0100ECD018EBE000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
+| Paper Mario: Il Portale Millenario (The Thousand-Year Door) | `0100ECD018EBE000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | STORY OF SEASONS: Friends of Mineral Town | `0100ED400EEC2000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack | `0100ED7012DB2000` | 1.0.10 (v458752) | Profilo presente, non verificato su telefono |
+| Bluey's Quest For The Gold Pen | `0100EF802631A000` | 1.0.4 (v196608) | Profilo presente, non verificato su telefono |
+| ENDER MAGNOLIA: Bloom in the Mist | `0100EF901E552000` | 1.1.1 (v393216) | Profilo presente, non verificato su telefono |
+| Uncharted Waters IV with Power-Up Kit HD Version | `0100F0E0136BE000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Mortal Kombat 11 | `0100F2200C984000` | 1.0.26 (v1703936) | Profilo presente, non verificato su telefono |
 | Overcooked! All You Can Eat | `0100F28011892000` | 1.0.12 (v786432) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Tears of the Kingdom | `0100F2C0115B6000` | 1.4.3 (v720896) | **Verificato qui** — compila, si installa e gira su un iPhone, byte-verified |
-| Leggende Pokémon: Z-A (Pokémon Legends: Z-A) | `0100F43008C44000` | 2.0.2 (v393216) | Profilo presente, non verificato su telefono |
-| Brain Memory Training Academy | `0100F5D01DA3A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| GRIME | `0100F300169B6000` | 1.3.9 (v458752) | Profilo presente, non verificato su telefono |
+| Leggende Pokémon: Z-A (Pokémon Legends: Z-A) | `0100F43008C44000` | 2.0.2 (v393216) | Giocabile su iPhone (upstream) |
+| StarVaders | `0100F57028F40000` | 1.0.3 (v65536) | Profilo presente, non verificato su telefono |
+| Brain Memory Training Academy | `0100F5D01DA3A000` | Nessuno (v0) | Giocabile su iPhone (upstream) |
+| Sega Mega Drive Classics | `0100F7300B24E000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
+| Dungeons 4 - Nintendo Switch™ Edition | `0100F7901971C000` | v1.11 (v589824) | Profilo presente, non verificato su telefono |
+| Hogwarts Legacy | `0100F7E00C70E000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | ESP Ra.De. Ψ | `0100F9600E746000` | 1.4.1 (v327680) | Profilo presente, non verificato su telefono |
-| Super Mario Galaxy 2 | `0100FD8022DAA000` | 1.4.0 (v393216) | Profilo presente, non verificato su telefono |
+| Crash Team Racing Nitro-Fueled | `0100F9F00C696000` | 1.0.15 (v983040) | Profilo presente, non verificato su telefono |
+| Castlevania Dominus Collection | `0100FA501AF90000` | 1.3.1 (v196608) | Profilo presente, non verificato su telefono |
+| PARANORMASIGHT: The Mermaid's Curse | `0100FA801DB0A000` | 1.1.1 (v131072) | Profilo presente, non verificato su telefono |
+| Tetris Forever | `0100FAA020246000` | 1.0.7 (v458752) | Profilo presente, non verificato su telefono |
+| SnowRunner | `0100FBD013AB6000` | 1.0.42 (v2490368) | Profilo presente, non verificato su telefono |
+| Super Mario Galaxy 2 | `0100FD8022DAA000` | 1.4.0 (v393216) | Giocabile su iPhone (upstream) |
 | Teenage Mutant Ninja Turtles: Shredder's Revenge | `0100FE701475A000` | 1.0.9 (v589824) | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles: Definitive Edition | `0100FF500E34A000` | 1.1.2 (v196608) | Profilo presente, non verificato su telefono |
+| Red Dead Redemption: Nintendo Switch 2 Edition | `040000B0196AA000` | v458752 | Profilo presente, non verificato su telefono |
+| Kunitsu-Gami: Path of the Goddess | `04000470212CE000` | 4.1.0 (v0) | Profilo presente, non verificato su telefono |
+| Resident Evil 7 Biohazard Gold Edition | `0400101024F7A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition | `040012F028BC2000` | 5.01 (v0) | Profilo presente, non verificato su telefono |
+| Hollow Knight: Silksong – Nintendo Switch 2 Edition | `040013C00E930000` | 1.0.30000 (v0) | Profilo presente, non verificato su telefono |
 | Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park | `040015100B514001` | 1.2.1 (v0) | Profilo presente, non verificato su telefono |
 | Yoshi and the Mysterious Book (Switch 2) | `0400245021D2C000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Orbitals (Switch 2) | `040032B023CA4000` | 1.1.2.0 (v327680) | Profilo presente, non verificato su telefono |
+| Stellar Blade Complete Edition | `0400341027E14000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Splatoon Raiders (Switch 2) | `0400380020056000` | v65536 | Profilo presente, non verificato su telefono |
 | Hyrule Warriors: Age of Imprisonment (Switch 2) | `04003F40232DE000` | v196608 | Profilo presente, non verificato su telefono |
 | Fast Fusion (Switch 2) | `040041E0212AE000` | v262144 | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition | `0400453019AA8001` | 2.0.0 (v0) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | `0400486024DEC000` | v131072 | **Verificato qui** — gira sul Mac, completato fino ai titoli di coda (462.601 frame fino al Castello di Ganon, 584.242 frame da lì alla fine) |
+| Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World | `04004D300C5AE001` | 1.1.0 (v0) | Profilo presente, non verificato su telefono |
 | Resident Evil 4 (Switch 2) | `0400569027BF4000` | v131072 | Profilo presente, non verificato su telefono |
 | Nintendo Switch 2 Welcome Tour | `040057C02159A000` | v262144 | Profilo presente, non verificato su telefono |
 | Donkey Kong Bananza (Switch 2) | `040074A01BF12000` | v458752 | **Verificato qui** — compila, si installa e gira su un iPhone |
+| Xenoblade Chronicles 3 – Nintendo Switch 2 Edition | `040074F013262001` | 3.0.0 (v786432) | Profilo presente, non verificato su telefono |
 | Kirby Air Riders (Switch 2) | `040077201BE50000` | 1.3.3 (v458752) | Profilo presente, non verificato su telefono |
 | Fire Emblem Fortune's Weave (Switch 2) | `04007EF01F8AE000` | v131072 | **Verificato** — gira su iPhone 18 Pro Max a 60 fps (#1143) |
+| The Elder Scrolls V: Skyrim Anniversary Edition | `04008C6024BB4000` | 1.7.86.0 (v0) | Profilo presente, non verificato su telefono |
 | Nintendo Switch Sports Resort (Switch 2) | `04008E001F098000` | v65536 | Profilo presente, non verificato su telefono |
 | Sonic Frontiers Definitive Edition (Switch 2) | `0400921025B32000` | 1.0.0 (v65536) | Profilo presente, non verificato su telefono |
+| Hogwarts Legacy (Switch 2) | `04009570209F8000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Pokémon Pokopia (Switch 2) | `0400A3A01EE4C000` | v655360 | Profilo presente, non verificato su telefono |
 | Mario Kart World (Switch 2) | `0400C3F00006E000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| PRAGMATA (Switch 2) | `0400C76024710000` | v196608 | Profilo presente, non verificato su telefono |
+| PRAGMATA (Switch 2) | `0400C76024710000` | v196608 | Giocabile su iPhone (upstream) |
+| Devil May Cry 5 | `0400CA902660C000` | 1.1.0 (v0) | Profilo presente, non verificato su telefono |
 | Mario Tennis Fever (Switch 2) | `0400D4201C6EA000` | v327680 | Profilo presente, non verificato su telefono |
+| Cyberpunk 2077 | `0400DDB020648000` | v262144 | Profilo presente, non verificato su telefono |
 | Star Fox (Switch 2) | `0400E88025B1A000` | v131072 | Profilo presente, non verificato su telefono |
-| Xenoblade Chronicles 2 – Nintendo Switch 2 Edition | `0400E95004038001` | 3.0.1 (v0) | Profilo presente, non verificato su telefono |
+| Xenoblade Chronicles 2 – Nintendo Switch 2 Edition | `0400E95004038001` | 3.0.1 (v0) | Giocabile su iPhone (upstream) |
+| The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition | `0400F2C0115B6001` | 1.4.3 (v0) | Profilo presente, non verificato su telefono |
+| ELDEN RING Tarnished Edition | `0400F5802371E000` | 1.0.1 (v0) | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition | `0400FF500E34A001` | 2.0.0 (v0) | Profilo presente, non verificato su telefono |
 
 ## Verificati su
