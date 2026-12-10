@@ -22,9 +22,13 @@ package struct BuildSpace: Equatable, Sendable {
     }
 
     /// Estimated peak space needed on the output volume: 1.0x for uncompressed inputs and 3.5x for `.nsz` / `.xcz` archives.
+    /// A path counts once: one `.nup` can sit in the base, update and DLC slots at the same time (#1849).
     package static func estimatedNeeded(for paths: [String], fm: FileManager = .default) -> Int64 {
         var total: Int64 = 0
+        var seen = Set<String>()
         for path in paths where !path.isEmpty {
+            let key = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardized.path
+            guard seen.insert(key).inserted else { continue }
             let bytes = size(of: [path], fm: fm)
             guard bytes > 0 else { continue }
             let scaled: Int64
