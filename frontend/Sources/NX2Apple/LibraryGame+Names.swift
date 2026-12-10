@@ -51,6 +51,10 @@ extension LibraryGame {
         if let tid = TitleID.parse(raw) { return String(format: "%016llX", tid) }
         return raw
     }
+    /// True when this entry's Mac `.app` carries authoritative `DMTitleNames` in its `Info.plist`.
+    var appHasPackedTitleNames: Bool {
+        !appPath.isEmpty && !((try? MacGameBundle.read(URL(fileURLWithPath: appPath)))?.titleNames.isEmpty ?? true)
+    }
 }
 
 extension GameLibrary {
@@ -68,13 +72,16 @@ extension GameLibrary {
         upsert(game)
     }
 
-    /// Names (when still empty) and source package version read off-thread by `TitleNameLookup`.
+    /// Names (when empty or upgraded by an update package) and source package version read off-thread by `TitleNameLookup`.
     func setPackageMetadata(names: [String: String]?, sourceVersion: String?, for id: UUID) {
         guard var game = games.first(where: { $0.id == id }) else { return }
         var changed = false
-        if let names, !names.isEmpty, game.titleNames.isEmpty {
-            game.titleNames = names
-            changed = true
+        if let names, !names.isEmpty, game.titleNames.isEmpty || !game.appHasPackedTitleNames {
+            let merged = game.titleNames.merging(names) { _, newer in newer }
+            if merged != game.titleNames {
+                game.titleNames = merged
+                changed = true
+            }
         }
         if let sourceVersion, game.sourceVersion != sourceVersion {
             game.sourceVersion = sourceVersion
