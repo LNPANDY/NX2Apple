@@ -249,5 +249,26 @@ class ShellBuild(unittest.TestCase):
         self.assertIn('_dm_shell_return_to_library', exported, 'the shell executable must export _dm_shell_return_to_library for front_ios.m dlsym')
 
 
+class ShellCpuTarget(unittest.TestCase):
+    """The shell is compiled for the oldest chip it runs on (frontend-ios/Shell/project-shell.yml).
+
+    A newer target promises dav1d the I8MM instructions, which dav1d then uses on an M1 iPad that has none: the app quits with
+    SIGILL at the first AV1 movie (LNPANDY/NX2Apple#1847).
+    """
+    def targets(self, text):
+        return set(re.findall(r'-mcpu=([A-Za-z0-9_-]+)', text))
+
+    def test_the_shell_targets_apple_m1_only(self):
+        text = (ROOT / 'frontend-ios/Shell/project-shell.yml').read_text(encoding='utf-8')
+        self.assertEqual(self.targets(text), {'apple-m1'},
+                         'the shell must build for apple-m1, the oldest chip it runs on')
+
+    @unittest.skipUnless((ENGINE / 'dm/ios/project.yml').is_file(), 'engine/ is not synced (python3 tools/engine.py sync)')
+    def test_the_shell_targets_what_the_engine_app_targets(self):
+        shell = self.targets((ROOT / 'frontend-ios/Shell/project-shell.yml').read_text(encoding='utf-8'))
+        app = self.targets((ENGINE / 'dm/ios/project.yml').read_text(encoding='utf-8'))
+        self.assertEqual(shell, app)
+
+
 if __name__ == '__main__':
     unittest.main()
