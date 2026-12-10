@@ -96,20 +96,6 @@ package enum SupportedGames {
             notes: "Supported by MacNativeGames for macOS native builds."
         ),
         SupportedGame(
-            titleID: "01002DA013484000",
-            name: "The Legend of Zelda: Skyward Sword HD",
-            edition: .switch1,
-            version: nil,
-            notes: "Supported by MacNativeGames for macOS native builds."
-        ),
-        SupportedGame(
-            titleID: "010048900CF64000",
-            name: "WORLDEND SYNDROME",
-            edition: .switch1,
-            version: nil,
-            notes: "Supported by MacNativeGames for macOS native builds."
-        ),
-        SupportedGame(
             titleID: "0100FE701475A000",
             name: "Teenage Mutant Ninja Turtles: Shredder's Revenge",
             edition: .switch1,
