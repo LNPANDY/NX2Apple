@@ -187,6 +187,12 @@ package enum AccountUsersRegistry {
     /// Whether the engine embedded in the game app at `appPath` reads the v2 registry format. Scans `Contents/MacOS/dmhost`
     /// for the v2 header string (cached per path, modification date and size). Returns true when there is no such binary (iOS and other apps), so behaviour is unchanged there.
     package static func engineSupportsV2(appPath: String) -> Bool {
+        // Specialized nxnative forks (Kid with Sword, No Lag Kart) only read v1 (#1868).
+        if !appPath.isEmpty,
+           let bundle = try? MacGameBundle.read(URL(fileURLWithPath: appPath)),
+           bundle.upstream.isNxnativeVariant {
+            return false
+        }
         let host = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/MacOS/dmhost").path
         // Keyed by modification date and size, so a rebuilt game with a newer engine is scanned again.
         let attrs = try? FileManager.default.attributesOfItem(atPath: host)
@@ -228,10 +234,11 @@ package enum AccountUsersRegistry {
             merged = current
             existedOnDisk = true
         }
+        // Taken before the nicknames are dropped, so a v2 file with an unchanged mask is still rewritten as v1.
+        let before = merged
         // An engine that only reads v1 treats a v2 file as unreadable and mounts no save, so drop the nicknames (mask and folders stay).
         if !supportsNicknames { merged.nicknames = [:] }
 
-        let before = merged
         for profile in profiles {
             let slot = profile.effectiveSlot
             guard (1...maxUsers).contains(slot) else { continue }
