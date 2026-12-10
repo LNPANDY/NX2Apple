@@ -433,7 +433,15 @@ package struct LauncherDropdown: View {
                   kind: LauncherDropdownKind = .popUp, fill: Bool = false, leading: Bool = false, disabledValues: Set<String> = [],
                   choose: @escaping (String) -> Void) {
         self.options = options; self.selection = selection; self.label = label; self.style = style; self.fill = fill; self.leading = leading
-        self.kind = kind; self.disabledValues = disabledValues; self.choose = choose
+        self.kind = kind; self.disabledValues = disabledValues; self.choose = choose; self.customFace = nil
+    }
+    /// A dropdown with a custom trigger face (for example the top bar's glass PlayerPicker pill) that shares the same
+    /// host overlay, popover fallback, keyboard/gamepad navigation and selection checkmark list.
+    package init<Face: View>(options: [(value: String, label: String)], selection: String, label: String = "",
+                              kind: LauncherDropdownKind = .popUp, disabledValues: Set<String> = [],
+                              choose: @escaping (String) -> Void, @ViewBuilder face: @escaping (_ open: Bool) -> Face) {
+        self.options = options; self.selection = selection; self.label = label; self.kind = kind
+        self.disabledValues = disabledValues; self.choose = choose; self.customFace = { AnyView(face($0)) }
     }
     package let options: [(value: String, label: String)]
     package let selection: String
@@ -446,6 +454,7 @@ package struct LauncherDropdown: View {
     package var leading = false
     package var disabledValues: Set<String> = []
     package let choose: (String) -> Void
+    private let customFace: ((Bool) -> AnyView)?
     @Environment(\.launcherDropdownHost) private var host
     @State private var id = UUID()
 
@@ -495,6 +504,14 @@ package struct LauncherDropdown: View {
         .launcherMeasured(label: Text(current).font(.manrope(rounded ? 13 : 12.5, .semibold)), room: LauncherControl.choiceWidth)
     }
 
+    @ViewBuilder fileprivate func triggerFace(open: Bool, rowWidth: CGFloat?) -> some View {
+        if let customFace {
+            customFace(open)
+        } else {
+            face(open: open, rowWidth: rowWidth)
+        }
+    }
+
     fileprivate func accessible<V: View>(_ view: V) -> some View {
         view.accessibilityLabel(label.isEmpty ? current : label).accessibilityValue(label.isEmpty || kind == .pullDown ? "" : current)
     }
@@ -510,10 +527,11 @@ package struct LauncherDropdown: View {
                 Button {
                     host.request = open ? nil : LauncherDropdownRequest(id: dropdown.id, options: dropdown.options, selection: dropdown.selection,
                                                                         label: dropdown.label, disabledValues: dropdown.disabledValues, choose: dropdown.choose)
-                } label: { dropdown.face(open: open, rowWidth: rowWidth) }
+                } label: { dropdown.triggerFace(open: open, rowWidth: rowWidth) }
                 .buttonStyle(.plain)
                 .opacity(enabled ? 1 : 0.55)
                 .anchorPreference(key: LauncherDropdownAnchorKey.self, value: .bounds) { [dropdown.id: $0] }
+                .onDisappear { if host.request?.id == dropdown.id { host.close() } }
             )
         }
     }
@@ -526,7 +544,7 @@ package struct LauncherDropdown: View {
         @Environment(\.launcherControlWidth) private var rowWidth
         var body: some View {
             dropdown.accessible(
-                Button { open.toggle() } label: { dropdown.face(open: open, rowWidth: rowWidth) }
+                Button { open.toggle() } label: { dropdown.triggerFace(open: open, rowWidth: rowWidth) }
                     .buttonStyle(.plain)
                     .opacity(enabled ? 1 : 0.55)
                     .popover(isPresented: $open, arrowEdge: .bottom) {

@@ -297,6 +297,141 @@ import XCTest
         XCTAssertEqual(stores.players.activeID, first)
     }
 
+    func testHeaderPlayerPickerOpensLauncherDropdownAndSwitchesPlayer() throws {
+        let stores = LauncherStores(defaults: testDefaults), focus = PadFocus(), dropdowns = LauncherDropdownState()
+        let first = stores.players.activeID
+        stores.players.rename(first, to: "jackhanyuan")
+        let second = try XCTUnwrap(stores.players.create(name: "p1"))
+        stores.players.select(first)
+        let window = OffscreenWindow(size: .init(width: 420, height: 220))
+        let host = NSHostingView(rootView: VStack {
+            HStack {
+                Spacer()
+                PlayerPicker(players: stores.players)
+            }.padding(.top, 16)
+            Spacer()
+        }
+        .frame(width: 420, height: 220)
+        .environmentObject(stores.localizer)
+        .environmentObject(focus)
+        .padScope("main", focus)
+        .launcherDropdownHost(dropdowns, pad: focus))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.contentView = nil; window.orderOut(nil) }
+        settle(0.4)
+        let frame = try XCTUnwrap(focus.frames["main"]?.first { $0.id == "top.player" }?.frame)
+        XCTAssertGreaterThan(frame.width, LauncherControl.height + 24, "full pill shows the active player's name and chevron")
+        let point = CGPoint(x: frame.midX, y: host.bounds.height - frame.midY)
+        func click() throws {
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            settle(0.3)
+        }
+        try click()
+        let request = try XCTUnwrap(dropdowns.request, "clicking the player pill opens the launcher dropdown")
+        XCTAssertEqual(request.selection, first)
+        XCTAssertEqual(request.options.map(\.label), ["jackhanyuan", "p1"])
+        request.choose(second.id)
+        dropdowns.close()
+        settle(0.2)
+        XCTAssertEqual(stores.players.activeID, second.id)
+        try click()
+        XCTAssertEqual(dropdowns.request?.selection, second.id)
+        try click()
+        XCTAssertNil(dropdowns.request, "clicking the open pill closes the dropdown")
+    }
+
+    func testHeaderPlayerPickerCompactShowsCircularChip() throws {
+        let stores = LauncherStores(defaults: testDefaults), focus = PadFocus(), dropdowns = LauncherDropdownState()
+        _ = try XCTUnwrap(stores.players.create(name: "p1"))
+        let window = OffscreenWindow(size: .init(width: 240, height: 80))
+        window.contentView = NSHostingView(rootView: PlayerPicker(players: stores.players, compact: true)
+            .environmentObject(stores.localizer).environmentObject(focus)
+            .padScope("main", focus).launcherDropdownHost(dropdowns, pad: focus))
+        window.orderFront(nil)
+        defer { window.contentView = nil; window.orderOut(nil) }
+        settle(0.3)
+        let frame = try XCTUnwrap(focus.frames["main"]?.first { $0.id == "top.player" }?.frame)
+        XCTAssertEqual(frame.width, LauncherControl.height, accuracy: 2)
+        XCTAssertEqual(frame.height, LauncherControl.height, accuracy: 2)
+    }
+
+    /// Opt-in visual QA (`NX_LAUNCHER_CAPTURE_DIR=<dir> swift test --filter testRenderPlayerPickerForVisualQA`):
+    /// captures the top bar with the active player pill closed, open (showing checkmark & selection highlight), and with a long name.
+    func testRenderPlayerPickerForVisualQA() throws {
+        guard let directory = ProcessInfo.processInfo.environment["NX_LAUNCHER_CAPTURE_DIR"] else {
+            throw XCTSkip("Set NX_LAUNCHER_CAPTURE_DIR to capture native views")
+        }
+        let output = URL(fileURLWithPath: directory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let stores = LauncherStores(defaults: testDefaults), focus = PadFocus(), dropdowns = LauncherDropdownState()
+        let first = stores.players.activeID
+        stores.players.rename(first, to: "jackhanyuan")
+        _ = try XCTUnwrap(stores.players.create(name: "p1"))
+        stores.players.select(first)
+
+        let width: CGFloat = 520, height: CGFloat = 220
+        let root = ZStack(alignment: .top) {
+            LauncherPalette.background
+            HStack(spacing: 8) {
+                Spacer()
+                LauncherGlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        PlayerPicker(players: stores.players)
+                        Button {} label: { Image(systemName: "magnifyingglass") }.buttonStyle(LauncherIconButtonStyle())
+                        Button {} label: { Image(systemName: "arrow.clockwise") }.buttonStyle(LauncherIconButtonStyle())
+                        Button {} label: { Image(systemName: "gearshape.fill") }.buttonStyle(LauncherIconButtonStyle())
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(height: 64)
+            .launcherGlassLayer()
+        }
+        .frame(width: width, height: height)
+        .environmentObject(stores.localizer)
+        .environmentObject(focus)
+        .padScope("main", focus)
+        .launcherDropdownHost(dropdowns, pad: focus)
+        .preferredColorScheme(.dark)
+
+        let host = NSHostingView(rootView: root)
+        let window = OffscreenWindow(size: NSSize(width: width, height: height))
+        window.contentView = host
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.orderFront(nil)
+        defer { window.contentView = nil; window.orderOut(nil) }
+
+        func snap(_ name: String) throws {
+            settle(0.4)
+            host.layoutSubtreeIfNeeded()
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent(name))
+        }
+
+        try snap("player-picker-closed.png")
+
+        let frame = try XCTUnwrap(focus.frames["main"]?.first { $0.id == "top.player" }?.frame)
+        let point = CGPoint(x: frame.midX, y: host.bounds.height - frame.midY)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        try snap("player-picker-open.png")
+
+        dropdowns.close()
+        stores.players.rename(first, to: "AlexanderTheGreatPlayerProfile")
+        try snap("player-picker-long-name.png")
+
+        let second = try XCTUnwrap(stores.players.profiles.first { $0.id != first })
+        stores.players.select(second.id)
+        try snap("player-picker-short-name.png")
+    }
+
     func testFreeSpaceQuestionCancelsWithinItsParentWithoutRemovingFiles() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
