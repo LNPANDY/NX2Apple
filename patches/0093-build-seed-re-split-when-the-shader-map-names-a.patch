@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: PYXL <72852241+pyxl-dev@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:57:26 +0100
+Subject: [PATCH] build seed: re-split when the shader map names a key the
+ package lacks
+
+_seed_pkg_resplit_reason checked only that every package key is in
+shader_map.tsv. dmsh_build.py also needs the other way: it looks up every
+key the map names and stops with "holds no record of shader" when the
+package lacks one. A fast refresh of Ocarina of Time staged a seed whose
+shader_map.tsv still had 3,051 vs_shader.bin rows, including
+ce0eba6c3584814d, which the record-based split no longer reads as a
+shader, beside a package of 3,050 records. The registered profile has no
+committed map to compare with, so map_mismatch could not fire, and the Mac
+shaders failed instead of the seed being split again.
+
+Upstream-Status: fork-only
+Reason: the build seed and fast refresh exist only in NX2Apple
+Issue: none
+---
+ dm/tools/build_seed_hooks.py                | 15 +++++++++++
+ dm/tools/tests/test_build_seed_1818_1820.py | 29 +++++++++++++++++++++
+ 2 files changed, 44 insertions(+)
+
+diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
+index 9d39a16..1fb99c0 100644
+--- a/dm/tools/build_seed_hooks.py
++++ b/dm/tools/build_seed_hooks.py
+@@ -587,6 +587,12 @@ def _seed_pkg_resplit_reason(work, g, seed_dir, seed_meta, prep):
+         missing_in_map = pkg_keys - map_keys
+         if missing_in_map:
+             return 'stale_shader_map', f'{len(missing_in_map)} pkg key(s) missing from shader_map.tsv'
++        # The other way too: dmsh_build.py looks up every key the map names in the package and stops on the first one it lacks ('holds no
++        # record of shader'). A seed package from an earlier split beside a map that gained a row (Ocarina of Time: vs_shader.bin with
++        # 3,050 records, a map with 3,051 rows) passed the check above and failed in the Mac shaders instead of being split again.
++        missing_in_pkg = map_keys - pkg_keys
++        if missing_in_pkg:
++            return 'stale_shader_pkg', f'{len(missing_in_pkg)} shader_map.tsv key(s) missing from the package'
+     for req_name, reason_code in (('shader_facts.tsv', 'missing_shader_facts'), ('shader_pairs.tsv', 'missing_shader_pairs')):
+         cands = (
+             g.table(req_name),
+@@ -636,6 +642,15 @@ def _seed_resplit_messages(pkg_dir, g, reason, detail):
+             'Rebuild the game from game packages to regenerate the build seed',
+             f'build seed shader_map.tsv for {g.id} is stale ({detail}): will re-split shader package from available RomFS and refresh the seed',
+         )
++    if reason == 'stale_shader_pkg':
++        return (
++            f'build seed shader package ({pkg_dir}) for {g.id} lacks shader key(s) named in shader_map.tsv ({detail}), '
++            'and no matching RomFS image is available to re-split it. '
++            'Pass --romfs-from with the game RomFS image or rebuild from game packages to refresh the build seed',
++            f'build seed shader package ({pkg_dir}) for {g.id} lacks shader key(s) named in shader_map.tsv ({detail}) and needs a full GLSLC capture. '
++            'Rebuild the game from game packages to regenerate the build seed',
++            f'build seed shader package for {g.id} is stale ({detail}): will re-split shader package from available RomFS and refresh the seed',
++        )
+     if reason in ('missing_shader_map', 'missing_shader_facts', 'missing_shader_pairs'):
+         table_name = {
+             'missing_shader_map': 'shader_map.tsv',
+diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
+index cc17c18..a6e4505 100644
+--- a/dm/tools/tests/test_build_seed_1818_1820.py
++++ b/dm/tools/tests/test_build_seed_1818_1820.py
+@@ -356,6 +356,35 @@ class BuildSeed1818And1820Tests(unittest.TestCase):
+         self.assertFalse((dst_tables / 'c1_full.tsv').exists())
+         self.assertFalse((dst_tables / 'cb_extent.tsv').exists())
+ 
++    def test_seed_pkg_missing_a_map_key_triggers_resplit(self):
++        # The package lacks a key the map names (a seed split before the map gained a row): dmsh_build.py would stop with
++        # 'holds no record of shader', so the seed must be split again, or the build stop here without a RomFS
++        nsp = _load_nsp_script()
++        tid = '0100E65002BB8000'
++        seed_root = self.root / 'seeds_stale_pkg'
++        self._make_valid_seed(
++            seed_root,
++            tid,
++            pkg_keys=('0011223344556677',),
++            map_keys=('0011223344556677', '8899aabbccddeeff'),
++            omit_chain_tables=True,
++        )
++        args = nsp.parse_args([
++            '--from-seed', 'auto',
++            '--title-id', tid,
++            '--seed-cache-dir', str(seed_root),
++            '--work-dir', str(self.root / 'work_stale_pkg'),
++            '--romfs', 'separate',
++        ])
++        with (
++            mock.patch.object(nsp, 'check_prereqs', return_value=None),
++            mock.patch.object(nsp, 'check_metal', return_value=None),
++            mock.patch.object(nsp, 'rewrite', side_effect=AssertionError('must fail before rewrite')),
++        ):
++            with self.assertRaises(nsp.BuildError) as exc_ctx:
++                nsp.main(args)
++        self.assertIn('lacks shader key(s) named in shader_map.tsv', str(exc_ctx.exception))
++
+     def test_1820_pkg_vs_shader_map_missing_key_triggers_resplit_and_clears_profile_tables(self):
+         nsp = _load_nsp_script()
+         tid = '0100E65002BB8000'
