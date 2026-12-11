@@ -1215,6 +1215,13 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                         env = dict(env)
                         env.pop('DM_EXPERIMENTAL_BUILDER', None)
                 else:
+                    if oodle_emu.find_native_oodle_dll() is None:
+                        try:
+                            cur_j = int(env.get('J') or 8)
+                        except ValueError:
+                            cur_j = 8
+                        if cur_j > 8:
+                            env = dict(env, J='8')
                     _orig_oodle = oodle
 
                     def _win_oodle():
