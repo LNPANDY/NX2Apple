@@ -356,15 +356,65 @@ import XCTest
         let game = try XCTUnwrap(lib.games.first)
         let artStore = ArtworkStore(directory: root.appendingPathComponent("shot-art-\(lang.code)"))
 
+        let focus = PadFocus()
+        let dropdowns = LauncherDropdownState()
         let launcher = LauncherView(
             stores: stores,
             library: lib,
             performStartupChecks: false,
+            padFocus: focus,
+            dropdowns: dropdowns,
             artworkStore: artStore
         )
         .environmentObject(stores.localizer)
-        .environmentObject(PadFocus())
+        .environmentObject(focus)
         try renderPNG(launcher, size: CGSize(width: 1180, height: 760), file: "hero_multibuild_\(lang.code).png")
+
+        // Also capture the hero engine menu open (play icons, divider, and active default checkmark).
+        do {
+            let wasStatic = LauncherGlass.forceStatic
+            LauncherGlass.forceStatic = true
+            defer { LauncherGlass.forceStatic = wasStatic }
+            let openFocus = PadFocus()
+            let openDropdowns = LauncherDropdownState()
+            let size = CGSize(width: 1180, height: 760)
+            let openLauncher = LauncherView(
+                stores: stores,
+                library: lib,
+                performStartupChecks: false,
+                padFocus: openFocus,
+                dropdowns: openDropdowns,
+                artworkStore: artStore
+            )
+            .frame(width: size.width, height: size.height)
+            .launcherAppearance()
+            let host = NSHostingView(rootView: openLauncher)
+            host.frame = NSRect(origin: .zero, size: size)
+            let window = OffscreenWindow(size: size)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = host
+            window.orderFront(nil)
+            defer { window.contentView = nil; window.orderOut(nil); window.close() }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+            host.layoutSubtreeIfNeeded()
+            if let engineFrame = openFocus.frames["main"]?.first(where: { $0.id == "hero.engine" })?.frame {
+                let point = CGPoint(x: engineFrame.midX, y: host.bounds.height - engineFrame.midY)
+                for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let event = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0,
+                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                        window.sendEvent(event)
+                    }
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                host.layoutSubtreeIfNeeded()
+            }
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try png.write(to: outURL.appendingPathComponent("hero_multibuild_open_\(lang.code).png"))
+                }
+            }
+        }
 
         let plan = GameDeletion(
             titleID: botwTID,
@@ -460,5 +510,70 @@ import XCTest
         XCTAssertFalse(identifiers.contains("hero.nxkit"))
         XCTAssertFalse(texts.contains("Built with nxkit (Beta)"))
         XCTAssertTrue(texts.contains { $0.contains("nxkit (Beta)") && $0.contains("nxkit 0.10.3") })
+    }
+
+    func testDesktopTargetedLaunchPreservesRequestedEngineAppPathAndHeroDropdown() throws {
+        let defaults = TestDefaults.make("desktop-targeted-launch")
+        let stores = LauncherStores(localizer: Localizer(.en), defaults: defaults)
+        let nxURL = try makeBundle(name: "ACNH.app", titleID: "01006F8002326000", upstream: .nxnative)
+        let mngURL = try makeBundle(name: "ACNH [MacNativeGames].app", titleID: "01006F8002326000", upstream: .macNativeGames)
+        let lib = GameLibrary(file: root.appendingPathComponent("targeted-launch.json"), defaults: defaults)
+        let gameID = try lib.mergeDiscoveredApp(nxURL)
+        _ = try lib.mergeDiscoveredApp(mngURL)
+        lib.setPreferredMacUpstream(.macNativeGames, for: gameID)
+        lib.selectedID = gameID
+
+        let focus = PadFocus()
+        let dropdowns = LauncherDropdownState()
+        let artStore = ArtworkStore(directory: root.appendingPathComponent("targeted-art"))
+        let launcher = LauncherView(
+            stores: stores,
+            library: lib,
+            performStartupChecks: false,
+            padFocus: focus,
+            dropdowns: dropdowns,
+            artworkStore: artStore
+        )
+
+        let persisted = try XCTUnwrap(lib.games.first)
+        XCTAssertEqual(persisted.appPath, mngURL.standardizedFileURL.path)
+        XCTAssertEqual(LauncherView.resolvedLaunchGame(persisted, in: lib.games).appPath, mngURL.standardizedFileURL.path)
+
+        let targetedNX = try XCTUnwrap(persisted.targetingMacBuild(.nxnative))
+        XCTAssertEqual(
+            LauncherView.resolvedLaunchGame(targetedNX, in: lib.games).appPath,
+            nxURL.standardizedFileURL.path,
+            "Launch with nxnative must not overwrite targeted.appPath back to the persisted default engine"
+        )
+        XCTAssertEqual(lib.games.first?.activeMacUpstream(defaults: defaults), .macNativeGames)
+
+        let size = CGSize(width: 1180, height: 760)
+        let host = NSHostingView(rootView: launcher.frame(width: size.width, height: size.height).launcherAppearance())
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = OffscreenWindow(size: size)
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.contentView = nil; window.orderOut(nil); window.close() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        host.layoutSubtreeIfNeeded()
+
+        let engineFrame = try XCTUnwrap(focus.frames["main"]?.first(where: { $0.id == "hero.engine" })?.frame)
+        let point = CGPoint(x: engineFrame.midX, y: host.bounds.height - engineFrame.midY)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+        let request = try XCTUnwrap(dropdowns.request, "clicking hero engine pill opens LauncherDropdown")
+        XCTAssertEqual(request.selection, "default.macnativegames")
+        XCTAssertEqual(request.options.map(\.value), ["launch.nxnative", "launch.macnativegames", "default.nxnative", "default.macnativegames"])
+        XCTAssertEqual(request.symbols, ["launch.nxnative": "play.fill", "launch.macnativegames": "play.fill"])
+        XCTAssertEqual(request.dividersBefore, ["default.nxnative"])
+
+        request.choose("default.nxnative")
+        dropdowns.close()
+        XCTAssertEqual(lib.games.first?.activeMacUpstream(defaults: defaults), .nxnative)
+        XCTAssertEqual(lib.games.first?.appPath, nxURL.standardizedFileURL.path)
     }
 }
