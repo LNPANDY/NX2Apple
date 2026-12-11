@@ -17,41 +17,49 @@ extension LauncherView {
         library.setPreferredMacUpstream(upstream, for: game.id)
     }
 
-    /// Compact glass Menu placed beside Play on the hero when a game has 2+ Mac engine builds.
+    /// Compact glass dropdown placed beside Play on the hero when a game has 2+ Mac engine builds.
     @ViewBuilder func heroEngineMenu(_ game: LibraryGame) -> some View {
         let builds = game.sortedMacBuilds
         if game.isReady, builds.count > 1 {
             let active = game.activeMacUpstream(defaults: library.defaults) ?? builds.first?.upstream ?? .nxnative
-            Menu {
-                ForEach(builds, id: \.upstream) { build in
-                    Button {
-                        launchWithMacEngine(game, upstream: build.upstream)
-                    } label: {
-                        Label(String(format: loc.t("library.launchWithEngine"), build.upstream.displayName), systemImage: "play.fill")
-                    }
-                }
-                Divider()
-                ForEach(builds, id: \.upstream) { build in
-                    Button {
-                        setDefaultMacEngine(game, upstream: build.upstream)
-                    } label: {
-                        if build.upstream == active {
-                            Label(String(format: loc.t("library.setDefaultEngine"), build.upstream.displayName), systemImage: "checkmark")
-                        } else {
-                            Text(String(format: loc.t("library.setDefaultEngine"), build.upstream.displayName))
-                        }
-                    }
-                }
-            } label: {
-                heroEngineMenuLabel(title: active.displayName, symbol: "square.stack.3d.up.fill")
+            let enabled = !launching && artworkEditor == nil
+            let launchOptions = builds.map { build in
+                (value: "launch." + build.upstream.rawValue,
+                 label: String(format: loc.t("library.launchWithEngine"), build.upstream.displayName))
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(launching || artworkEditor != nil)
-            .opacity(!launching && artworkEditor == nil ? 1 : 0.45)
+            let defaultOptions = builds.map { build in
+                (value: "default." + build.upstream.rawValue,
+                 label: String(format: loc.t("library.setDefaultEngine"), build.upstream.displayName))
+            }
+            let symbols = Dictionary(uniqueKeysWithValues: builds.map { ("launch." + $0.upstream.rawValue, "play.fill") })
+            let dividers: Set<String> = defaultOptions.first.map { [$0.value] } ?? []
+            LauncherDropdown(
+                options: launchOptions + defaultOptions,
+                selection: "default." + active.rawValue,
+                label: loc.t("library.switchBuild.menu"),
+                symbols: symbols,
+                dividersBefore: dividers,
+                choose: { choice in
+                    if choice.hasPrefix("launch."),
+                       let upstream = EngineUpstreamKind(rawValue: String(choice.dropFirst("launch.".count))) {
+                        launchWithMacEngine(game, upstream: upstream)
+                    } else if choice.hasPrefix("default."),
+                              let upstream = EngineUpstreamKind(rawValue: String(choice.dropFirst("default.".count))) {
+                        setDefaultMacEngine(game, upstream: upstream)
+                    }
+                }
+            ) { open in
+                heroEngineMenuLabel(title: active.displayName, symbol: "square.stack.3d.up.fill", open: open)
+                    .launcherHover(enabled: enabled)
+            }
+            .disabled(!enabled)
             .help(loc.t("library.switchBuild.menu"))
-            .accessibilityLabel(loc.t("library.switchBuild.menu"))
             .accessibilityIdentifier("hero.engineMenu")
+            .padTarget("hero.engine", scope: "main", enabled: enabled) {
+                if let index = builds.firstIndex(where: { $0.upstream == active }) {
+                    setDefaultMacEngine(game, upstream: builds[(index + 1) % builds.count].upstream)
+                }
+            }
         }
     }
 
