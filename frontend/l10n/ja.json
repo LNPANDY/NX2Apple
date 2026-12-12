@@ -2269,6 +2269,7 @@
   "launch.section.Performance": "パフォーマンス",
   "launch.set.DM_AUDIO_MIX": "ほかの音声とミックス",
   "launch.set.DM_AUDIO_MIX.note": "ほかのアプリを停止せず、ゲームの音声を同時に再生します。",
+  "launch.set.DM_AUDIO_MUTE": "サウンドをミュート",
   "launch.set.DM_BC6H_RGB9E5": "HDRテクスチャを縮小",
   "launch.set.DM_BC6H_RGB9E5.note": "ハードウェアBCテクスチャのない端末でメモリを節約します。HDRテクスチャの精度は少し下がります。",
   "launch.set.DM_DISPLAY_RES": "テレビ解像度",

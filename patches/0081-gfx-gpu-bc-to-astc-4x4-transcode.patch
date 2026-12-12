@@ -971,10 +971,10 @@ index e5e3ec8..42dc2ba 100644
          if (tex_need_pfv(t.pixelFormat, (MTLPixelFormat)vpf)) {
              id<MTLTexture> v = [t newTextureViewWithPixelFormat:(MTLPixelFormat)vpf];
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index e45758d..269518d 100644
+index 7cac48a..2bf8d58 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -323,8 +323,20 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -321,8 +321,20 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (int i = 0; i < POST_RING; i++) { free(g_postr[i].ops); g_postr[i].ops = NULL; g_postr[i].n = 0; }
      for (int i = 0; i < g_nup_blits; i++) { g_up_blits[i].src = nil; g_up_blits[i].dst = nil; }
      free(g_up_blits); g_up_blits = NULL; g_nup_blits = g_up_blitcap = 0;
@@ -995,7 +995,7 @@ index e45758d..269518d 100644
      free(g_sp_free); g_sp_free = NULL; g_sp_nfree = g_sp_freecap = 0;
      free(g_sp_late); g_sp_late = NULL; g_sp_nlate = g_sp_latecap = 0;
      free(g_sp_tl); g_sp_tl = NULL; g_sp_ntl = 0;
-@@ -608,7 +620,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -659,7 +671,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_arch_seq = 0; g_prewarm_open = nil; g_prewarm_files = 0;
      atomic_store(&g_pre_running, 0); atomic_store(&g_pre_flushing, 0); atomic_store(&g_pre_next, 0); atomic_store(&g_pre_done, 0);
      atomic_store(&g_pre_built, 0); atomic_store(&g_pre_archived, 0); atomic_store(&g_pre_skipped, 0); atomic_store(&g_pre_failed, 0);

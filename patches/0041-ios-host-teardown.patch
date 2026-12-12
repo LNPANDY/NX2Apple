@@ -28,7 +28,7 @@ Issue: none
  dm/gfx/nvn/nvn_queue.inc                    |  119 +-
  dm/gfx/nvn/nvn_raytrace_program.inc         |   10 +-
  dm/gfx/nvn/nvn_rec.h                        |  125 +-
- dm/gfx/nvn/nvn_teardown.inc                 |  695 ++++++++
+ dm/gfx/nvn/nvn_teardown.inc                 |  746 +++++++++
  dm/gfx/nvn/nvn_teardown_decl.inc            |   35 +
  dm/gfx/nvn/nvn_tess.inc                     |    5 +
  dm/gfx/nvn/nvn_wline.inc                    |    7 +
@@ -83,7 +83,7 @@ Issue: none
  dm/host/hle_uemalloc.c                      |   33 +-
  dm/host/hle_web.c                           |   15 +-
  dm/host/loader.c                            |   67 +-
- dm/host/loader_teardown.inc                 |   58 +
+ dm/host/loader_teardown.inc                 |   59 +
  dm/host/main.c                              |    2 +
  dm/host/net_socket.h                        |    1 +
  dm/host/pad_switch2_apple.h                 |    1 +
@@ -119,7 +119,7 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |   12 +-
  dm/ios/tools/compile_check.py               |   16 +-
  dm/ios/tools/gen_objc_namespace.py          |  381 +++++
- 109 files changed, 6517 insertions(+), 1077 deletions(-)
+ 109 files changed, 6569 insertions(+), 1077 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
@@ -5111,10 +5111,10 @@ index 51cc493..5598caa 100644
  // does not wait for the encode thread
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
 new file mode 100644
-index 0000000..6738f73
+index 0000000..5fa8697
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -0,0 +1,695 @@
+@@ -0,0 +1,746 @@
 +static void pair_cmp_init(void) {
 +    os_unfair_lock_lock(&g_pair_cmp_lk);
 +    if (!g_pair_cmp_done) {
@@ -5337,9 +5337,7 @@ index 0000000..6738f73
 +    nvn_hm_clear(&g_pool_ds_loc, NULL); g_pool_ds_gen = 0;
 +    nvn_hm_clear(&g_arch_ix, NULL);
 +
-+    os_unfair_lock_lock(&g_fn4_lock); g_fn4 = nil; os_unfair_lock_unlock(&g_fn4_lock);
-+    os_unfair_lock_lock(&g_fn_dev_lock); g_fn_dev = nil; os_unfair_lock_unlock(&g_fn_dev_lock);
-+    os_unfair_lock_lock(&g_fn_off_lock); g_fn_off = nil; os_unfair_lock_unlock(&g_fn_off_lock);
++    // g_fn4, g_fn_dev and g_fn_off are associated objects on the functions now: they go with the functions
 +    os_unfair_lock_lock(&g_mfx_word_lock); g_mfx_word = nil; os_unfair_lock_unlock(&g_mfx_word_lock);
 +    g_bc_alias_st = nil; g_bc_alias_n = 0;
 +    os_unfair_lock_lock(&g_bcp_lk); nvn_hm_clear(&g_bcp_idx, free); os_unfair_lock_unlock(&g_bcp_lk);   // the compressed-alias pairs' index (bcp_idx)
@@ -5511,6 +5509,59 @@ index 0000000..6738f73
 +        for (mtl_b2tq *t = b2tq_a, *nx; t; t = nx) { nx = t->active_next; free(t->ent); free(t->slabs); free(t); }
 +        for (mtl_b2tq *t = b2tq_f, *nx; t; t = nx) { nx = t->free_next; free(t->ent); free(t->slabs); free(t); }
 +    }
++    {
++        pthread_mutex_lock(&g_ubq_mu);
++        sbq_slab *sbq_drop = g_sbq_pool;
++        g_sbq_pool = NULL; g_sbq_cur = NULL;
++        g_sbq_slabs_live = 0; g_sbq_live_bytes = 0; g_sbq_slabs_made = 0;
++        g_sbq_used = 0; g_sbq_gpu = 0;
++        mtl_sbq *sbq_a = g_sbq_active; g_sbq_active = NULL;
++        mtl_sbq *sbq_f = g_sbq_free; g_sbq_free = NULL; g_sbq_nfree = 0;
++        g_sbq_cur_tab = NULL;
++        pthread_mutex_unlock(&g_ubq_mu);
++        sbq_drop_list(sbq_drop);
++        for (mtl_sbq *t = sbq_a, *nx; t; t = nx) { nx = t->active_next; free(t->slot); free(t->slabs); free(t); }
++        for (mtl_sbq *t = sbq_f, *nx; t; t = nx) { nx = t->free_next; free(t->slot); free(t->slabs); free(t); }
++    }
++    {
++        os_unfair_lock_lock(&g_cs_ro_lk);
++        free(g_cs_ro); g_cs_ro = NULL; g_cs_ro_cap = 0; atomic_store(&g_cs_ro_n, 0);
++        os_unfair_lock_unlock(&g_cs_ro_lk);
++    }
++    {
++        // the split-write sub-region slabs: release the idle ones, then drop what is left
++        wt_trim(1);
++        pthread_mutex_lock(&g_wt_mu);
++        wt_patch_t *wt_list = g_wt_patches; size_t wt_n = g_nwt_patches;
++        g_wt_patches = NULL; g_nwt_patches = g_cwt_patches = 0;
++        g_wt_cur = NULL; g_wt_trim_last = 0;
++        atomic_store(&g_wt_pending, 0); atomic_store(&g_wt_alias_va, 0);
++        atomic_store(&g_wt_blits_total, 0); atomic_store(&g_wt_bytes_total, 0);
++        void *wt_slabs[WT_SLAB_MAX]; int wt_ns = g_nwt_slabs;
++        for (int i = 0; i < wt_ns; i++) { wt_slabs[i] = g_wt_slabs[i]; g_wt_slabs[i] = NULL; }
++        g_nwt_slabs = 0;
++        [g_wt_alias_pkgs removeAllObjects];
++        pthread_mutex_unlock(&g_wt_mu);
++        for (size_t i = 0; i < wt_n; i++) wt_patch_release(&wt_list[i]);
++        free(wt_list);
++        for (int i = 0; i < wt_ns; i++) CFRelease(wt_slabs[i]);
++    }
++    {
++        os_unfair_lock_lock(&g_warm_seen_lock); nvn_hm_clear(&g_warm_seen, NULL); os_unfair_lock_unlock(&g_warm_seen_lock);
++        atomic_store(&g_warm_compile_only, 0); atomic_store(&g_warm_arch_hits, 0); atomic_store(&g_warm_compiled, 0);
++    }
++    {
++        vrange_tab *vt[2] = { &g_vbuf, &g_vtex };
++        for (int i = 0; i < 2; i++) {
++            free(vt[i]->ent); free(vt[i]->idx); nvn_hm_clear(&vt[i]->map, NULL);
++            vt[i]->ent = NULL; vt[i]->idx = NULL; vt[i]->n = vt[i]->cap = vt[i]->idx_n = vt[i]->idx_cap = 0; vt[i]->dirty = 0;
++        }
++        atomic_store(&g_vbuf_n, 0); atomic_store(&g_vtex_n, 0);
++        free(g_vtouch); g_vtouch = NULL; g_nvtouch = g_vtouch_cap = 0;
++        g_gmem_active = 0;
++    }
++    g_link_hold_tick = 0; g_budget_trim_last = 0; g_seg_work = 0; g_fsm_drain = 0;
++    g_fg_owe_tick = 0; atomic_store(&g_vrr_no_link, 0);
 +    g_arch4 = nil; g_arch4p = nil; g_arch_ixf = nil; g_arch_run = nil; g_compact_files = nil; g_arch_opened = nil;
 +    atomic_store(&g_pkg_edge_allocs, 0); atomic_store(&g_pkg_edge_bytes, 0); atomic_store(&g_pkg_edge_peak_bytes, 0);
 +    atomic_store(&g_pkg_edge_fails, 0); atomic_store(&g_pkg_edge_fail_bytes, 0);
@@ -9380,7 +9431,7 @@ index febef8d..4df5b54 100644
 +#include "hle_svc_teardown.inc"
 diff --git a/dm/host/hle_svc_teardown.inc b/dm/host/hle_svc_teardown.inc
 new file mode 100644
-index 0000000..601c7d7
+index 0000000..3849336
 --- /dev/null
 +++ b/dm/host/hle_svc_teardown.inc
 @@ -0,0 +1,66 @@
@@ -9430,7 +9481,7 @@ index 0000000..601c7d7
 +    g_as = g_heap = g_alias = g_stack = NULL;
 +    g_reserve = g_heap_cur = g_heap_cap = g_heap_seen = g_alias_cap = g_stack_cap = 0;
 +    g_nmap = 0;
-+    g_shared_maps = 0;
++    atomic_store(&g_monolith_calls, 0); atomic_store(&g_monolith_reserved, 0);
 +    pthread_mutex_lock(&g_dshare_mu);
 +    free(g_dshare); g_dshare = NULL; g_ndshare = g_cdshare = 0;
 +    pthread_mutex_unlock(&g_dshare_mu);
@@ -10122,10 +10173,10 @@ index a359a3c..bede41e 100644
 +#include "loader_teardown.inc"
 diff --git a/dm/host/loader_teardown.inc b/dm/host/loader_teardown.inc
 new file mode 100644
-index 0000000..4138ed8
+index 0000000..5999010
 --- /dev/null
 +++ b/dm/host/loader_teardown.inc
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,59 @@
 +#ifndef DM_GATES_TEARDOWN_DEFINED
 +__attribute__((weak)) void dm_gates_teardown(void) {}
 +#endif
@@ -10172,6 +10223,7 @@ index 0000000..4138ed8
 +    }
 +#endif
 +    g_sdk_major = -1; g_sdk_ounce = -1;
++    g_arm32_next_base = ARM32_MOD_START;
 +    g_nvn2_table = NULL; g_nvn2_cases = NULL; g_nvn2_last = 0; g_nvn2_found = -1;
 +    g_fstep_variable = 0;
 +#if TARGET_OS_IPHONE

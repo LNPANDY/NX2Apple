@@ -917,10 +917,10 @@ index f7443e6..ecd572e 100644
  static void install_key_page(module_t *m) {
      if (m->key_page_off + m->key_page_size > m->size) die("%s: key page out of range", m->name);
 diff --git a/dm/host/loader_teardown.inc b/dm/host/loader_teardown.inc
-index 4138ed8..7c9f111 100644
+index 5999010..1642ca0 100644
 --- a/dm/host/loader_teardown.inc
 +++ b/dm/host/loader_teardown.inc
-@@ -52,7 +52,7 @@ void dm_modules_teardown(void) {
+@@ -53,7 +53,7 @@ void dm_modules_teardown(void) {
      free(g_fidx); g_fidx = NULL; g_fmask = 0;
      free(g_force_hits); g_force_hits = NULL;
      g_force = NULL; g_nforce = 0;

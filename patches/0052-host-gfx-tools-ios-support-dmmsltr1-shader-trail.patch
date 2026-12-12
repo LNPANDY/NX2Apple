@@ -1845,10 +1845,10 @@ index 5f108b5..b9dcab6 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 6738f73..4ff7488 100644
+index 5fa8697..80ab6df 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -367,11 +367,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -365,11 +365,12 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_mdx_runs = g_mdx_splits = g_mdx_draws = g_mdx_fast = g_mdx_pre = 0; g_mdx_wr = ~0ull; g_mdx_range = NULL; g_mdx_stop = NULL; g_mdx_epoch = 0;
  
      msl_image_reset();

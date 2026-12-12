@@ -2270,6 +2270,7 @@
   "launch.section.Performance": "Prestanda",
   "launch.set.DM_AUDIO_MIX": "Blanda med annat ljud",
   "launch.set.DM_AUDIO_MIX.note": "Spelar upp spelljud tillsammans med andra appar i stället för att stoppa dem.",
+  "launch.set.DM_AUDIO_MUTE": "Stäng av ljudet",
   "launch.set.DM_BC6H_RGB9E5": "Förminska HDR-texturer",
   "launch.set.DM_BC6H_RGB9E5.note": "Sparar minne på enheter utan hårdvaru-BC-texturer, med något mindre exakta HDR-texturer.",
   "launch.set.DM_DISPLAY_RES": "TV-upplösning",

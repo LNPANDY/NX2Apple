@@ -526,10 +526,10 @@ index 7255800..087a86d 100644
      bcp_geo g;
      if (!bc || !bcp_geom(s, sl, (NSUInteger)c->sr.xoffset, (NSUInteger)c->sr.yoffset, (NSUInteger)c->sr.width, (NSUInteger)c->sr.height, bc, dl, (NSUInteger)c->dr.xoffset, (NSUInteger)c->dr.yoffset, &g)
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index fe00895..e45758d 100644
+index 226fbf3..7cac48a 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -694,6 +694,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -745,6 +745,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      g_pq_used_q4 = 1;
      g_q4 = nil; g_q = nil; g_dev = nil;
      g_feedback_q = nil;

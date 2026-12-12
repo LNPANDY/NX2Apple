@@ -94,6 +94,7 @@ MetalFX
 Microphone
 Microphone gain
 Mix with other audio
+Mute sound
 Negative moves left; positive moves right.
 Negative moves up; positive moves down.
 No limit
