@@ -31,7 +31,7 @@ Issue: LNPANDY/NX2Apple#1269
  create mode 100644 dm/ios/tests/test_audio_session_policy.py
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 10883b421..8cba30b9a 100644
+index 10883b4..8cba30b 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -38,6 +38,7 @@ DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Nega
@@ -43,7 +43,7 @@ index 10883b421..8cba30b9a 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 9de5719cb..756150aeb 100644
+index 9de5719..756150a 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -19,6 +19,8 @@ enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, STAGED
@@ -414,7 +414,7 @@ index 9de5719cb..756150aeb 100644
      pthread_mutex_unlock(&a->m);
      if (more) *more = rem;
 diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
-index 15978d40a..3a5438b95 100644
+index 15978d4..3a5438b 100644
 --- a/dm/host/hle_audio_teardown.inc
 +++ b/dm/host/hle_audio_teardown.inc
 @@ -29,6 +29,7 @@ void dm_audio_stop_all(void) {
@@ -426,7 +426,7 @@ index 15978d40a..3a5438b95 100644
      if (g_wd_on) { wd_th = g_wd_th; g_wd_on = 0; join_wd = 1; }
      for (int i = 0; i < AOMAX; i++) {
 diff --git a/dm/host/tests/t_audio_stats.c b/dm/host/tests/t_audio_stats.c
-index 8ff38f000..24270ba28 100644
+index 8ff38f0..24270ba 100644
 --- a/dm/host/tests/t_audio_stats.c
 +++ b/dm/host/tests/t_audio_stats.c
 @@ -181,12 +181,228 @@ static void check_staging_limit(unsigned channels) {
@@ -659,7 +659,7 @@ index 8ff38f000..24270ba28 100644
      report_done = dispatch_semaphore_create(0); released_event = dispatch_semaphore_create(0);
      uint32_t out[16] = {0}; uint8_t prm[8] = {0}, ev[64] = {0};
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 05e6f3ea5..9a1ea64aa 100644
+index 05e6f3e..9a1ea64 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -179,6 +179,7 @@ enum Symbols {
@@ -672,7 +672,7 @@ index 05e6f3ea5..9a1ea64aa 100644
          "DM_PSO_PREBUILD": "hammer",
 diff --git a/dm/ios/Sources/audio_session_policy.h b/dm/ios/Sources/audio_session_policy.h
 new file mode 100644
-index 000000000..90bbb287c
+index 0000000..90bbb28
 --- /dev/null
 +++ b/dm/ios/Sources/audio_session_policy.h
 @@ -0,0 +1,41 @@
@@ -718,7 +718,7 @@ index 000000000..90bbb287c
 +#endif
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 9f3eb1411..2a666bdf0 100644
+index 9f3eb14..2a666bd 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -27,6 +27,7 @@
@@ -786,7 +786,7 @@ index 9f3eb1411..2a666bdf0 100644
  // The channels the route takes now (hle_audio.c decides the output from it: six only when the session has six)
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
 new file mode 100644
-index 000000000..8ead55317
+index 0000000..8ead553
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsAudioMix.m
 @@ -0,0 +1,3 @@
@@ -794,7 +794,7 @@ index 000000000..8ead55317
 +
 +void dm_audio_io_buffer_hint(unsigned frames) { (void)frames; }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 0b52649fc..3c1b69250 100644
+index 0b52649..3c1b692 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -1,4 +1,5 @@
@@ -872,7 +872,7 @@ index 0b52649fc..3c1b69250 100644
      [root.view layoutIfNeeded];
 diff --git a/dm/ios/tests/test_audio_session_policy.py b/dm/ios/tests/test_audio_session_policy.py
 new file mode 100644
-index 000000000..270855c9a
+index 0000000..270855c
 --- /dev/null
 +++ b/dm/ios/tests/test_audio_session_policy.py
 @@ -0,0 +1,108 @@
@@ -985,7 +985,7 @@ index 000000000..270855c9a
 +if __name__ == "__main__":
 +    unittest.main()
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 467fb86d0..df52c08b8 100644
+index 467fb86..df52c08 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -249,7 +249,7 @@ class LauncherSettingsTests(unittest.TestCase):
@@ -998,7 +998,7 @@ index 467fb86d0..df52c08b8 100644
          self.assertEqual((menu['section'], menu['kind'], menu['default']), ('Controls', 'choice', 'dim'))
          self.assertEqual(menu['options'], [['dim', 'Dimmed'], ['fade', 'Auto-hide'], ['off', 'Off']])
 diff --git a/dm/tools/tests/test_player_env.py b/dm/tools/tests/test_player_env.py
-index c5c58c015..e7a599ec7 100644
+index c5c58c0..e7a599e 100644
 --- a/dm/tools/tests/test_player_env.py
 +++ b/dm/tools/tests/test_player_env.py
 @@ -15,7 +15,7 @@ int main(void) {

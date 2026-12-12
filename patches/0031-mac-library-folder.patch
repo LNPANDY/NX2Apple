@@ -15,7 +15,7 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 41c58cf8a..759bafc77 100644
+index 41c58cf..759bafc 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -24,8 +24,12 @@
@@ -295,10 +295,10 @@ index 41c58cf8a..759bafc77 100644
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
      snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 096398e9d..742c635c1 100644
+index 9c8fc9f..af27848 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1302,6 +1302,150 @@ int main(void) { @autoreleasepool {
+@@ -1359,6 +1359,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  

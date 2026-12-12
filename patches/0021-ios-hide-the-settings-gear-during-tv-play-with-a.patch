@@ -19,7 +19,7 @@ Issue: LNPANDY/NX2Apple#1869
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsProfile.m
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 837a297ee..46d55839c 100644
+index 837a297..46d5583 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -658,9 +658,10 @@ - (void)arrange:(DmLayout)layout {
@@ -53,7 +53,7 @@ index 837a297ee..46d55839c 100644
  - (BOOL)keyboardAllowed {
      if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index f2070e4f6..d0dfb39f2 100644
+index f2070e4..d0dfb39 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -78,7 +78,7 @@ static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOp
@@ -67,7 +67,7 @@ index f2070e4f6..d0dfb39f2 100644
  // fractions of the available travel on each axis (-1 left/top, 0 center, 1 right/bottom), keeping its aspect ratio and the overlay controls in place.
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsProfile.m b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
 new file mode 100644
-index 000000000..5f777bf3f
+index 0000000..5f777bf
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
 @@ -0,0 +1,7 @@
@@ -79,7 +79,7 @@ index 000000000..5f777bf3f
 +    return &profile;
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index a05f603eb..5dc7a1e9a 100644
+index a05f603..5dc7a1e 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -1718,6 +1718,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
@@ -121,10 +121,10 @@ index a05f603eb..5dc7a1e9a 100644
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index 5295bb34f..4c22fdd53 100644
+index ba44810..b2b2311 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3486,7 +3486,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3517,7 +3517,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.

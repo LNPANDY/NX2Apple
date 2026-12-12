@@ -29,7 +29,7 @@ Issue: LNPANDY/NX2Apple#1110
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 131c9b6cd..10883b421 100644
+index 131c9b6..10883b4 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -39,6 +39,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
@@ -51,7 +51,7 @@ index 131c9b6cd..10883b421 100644
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index fb9c363a3..9c1a9e6d7 100644
+index fb9c363..9c1a9e6 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -2,6 +2,7 @@
@@ -110,7 +110,7 @@ index fb9c363a3..9c1a9e6d7 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b9abc08e2..4c92fefa5 100644
+index b9abc08..4c92fef 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
@@ -386,7 +386,7 @@ index b9abc08e2..4c92fefa5 100644
 +}
 diff --git a/dm/ios/Sources/GameMenuCheats.swift b/dm/ios/Sources/GameMenuCheats.swift
 new file mode 100644
-index 000000000..258902218
+index 0000000..2589022
 --- /dev/null
 +++ b/dm/ios/Sources/GameMenuCheats.swift
 @@ -0,0 +1,1165 @@
@@ -1556,7 +1556,7 @@ index 000000000..258902218
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 1d15e3bc1..05e6f3ea5 100644
+index 1d15e3b..05e6f3e 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -162,6 +162,8 @@ enum Symbols {
@@ -1569,7 +1569,7 @@ index 1d15e3bc1..05e6f3ea5 100644
          "DM_SCREEN_ASPECT": "aspectratio",
          "DM_RUMBLE": "water.waves",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 82f256658..1925fd324 100644
+index 82f2566..1925fd3 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -331,6 +331,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
@@ -1686,7 +1686,7 @@ index 82f256658..1925fd324 100644
 +    [host presentViewController:panel animated:YES completion:nil];
 +}
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 1a9326e56..323bd24f0 100644
+index 1a9326e..323bd24 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
 @@ -160,6 +160,7 @@ targets:
@@ -1698,7 +1698,7 @@ index 1a9326e56..323bd24f0 100644
        - path: Sources/CloudSaves.m
        - path: Sources/DataBookmark.m
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index 9d0d779c6..d50cd72e0 100644
+index 9d0d779..d50cd72 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -38,4 +38,23 @@ int dm_opmode(void);
@@ -1726,7 +1726,7 @@ index 9d0d779c6..d50cd72e0 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 5abc0f477..5dbfb978f 100644
+index 5abc0f4..5dbfb97 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -1751,7 +1751,7 @@ index 5abc0f477..5dbfb978f 100644
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsCheats.m b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 new file mode 100644
-index 000000000..82f9fe4dc
+index 0000000..82f9fe4
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsCheats.m
 @@ -0,0 +1,128 @@
@@ -1884,7 +1884,7 @@ index 000000000..82f9fe4dc
 +    duo_harness_register_clear_hook(duo_harness_cheats_clear);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
-index f578afa17..d24695f52 100644
+index f578afa..d24695f 100644
 --- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 +++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
 @@ -1,34 +1,303 @@
@@ -2200,14 +2200,14 @@ index f578afa17..d24695f52 100644
  }
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 new file mode 100644
-index 000000000..dfa426e74
+index 0000000..dfa426e
 --- /dev/null
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 @@ -0,0 +1,2 @@
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 5dc7a1e9a..0b52649fc 100644
+index 5dc7a1e..0b52649 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -2718,6 +2718,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
@@ -2240,7 +2240,7 @@ index 5dc7a1e9a..0b52649fc 100644
          // 5. Explicit 1.43 and 0 stay unchanged in portrait and keep the standard 4:3 frame below the Dynamic Island.
          setenv("DM_SCREEN_ASPECT", "1.43", 1);
 diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
-index 1e6d48c92..409965541 100644
+index 1e6d48c..4099655 100644
 --- a/dm/ios/tests/duo/project.yml
 +++ b/dm/ios/tests/duo/project.yml
 @@ -11,6 +11,7 @@ targets:
@@ -2260,7 +2260,7 @@ index 1e6d48c92..409965541 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index a8b60a466..467fb86d0 100644
+index a8b60a4..467fb86 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -220,6 +220,13 @@ class LauncherSettingsTests(unittest.TestCase):

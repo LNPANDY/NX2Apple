@@ -51,7 +51,7 @@ Issue: LNPANDY/NX2Apple#421
  create mode 100644 dm/ios/tests/test_quit_prompt.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 2422aca5e..7da20b40f 100644
+index 2422aca..7da20b4 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -23,7 +23,8 @@ void dm_pad_opacity_set(int pct);
@@ -65,7 +65,7 @@ index 2422aca5e..7da20b40f 100644
  }
  #endif
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 3a04c3bf2..5e12da707 100644
+index 3a04c3b..5e12da7 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -2,6 +2,7 @@
@@ -148,7 +148,7 @@ index 3a04c3bf2..5e12da707 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e39..b9abc08e2 100644
+index b15849e..b9abc08 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -72,6 +72,7 @@ private func gameMenuItems() -> [UIMenuElement] {
@@ -160,7 +160,7 @@ index b15849e39..b9abc08e2 100644
  }
  
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 6602d9960..a8d41c0b1 100644
+index 6602d99..a8d41c0 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -22,10 +22,15 @@
@@ -391,7 +391,7 @@ index 6602d9960..a8d41c0b1 100644
 +}
 diff --git a/dm/ios/Sources/quit_prompt.h b/dm/ios/Sources/quit_prompt.h
 new file mode 100644
-index 000000000..66cd9042c
+index 0000000..66cd904
 --- /dev/null
 +++ b/dm/ios/Sources/quit_prompt.h
 @@ -0,0 +1,211 @@
@@ -608,7 +608,7 @@ index 000000000..66cd9042c
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsQuit.m b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
 new file mode 100644
-index 000000000..06e08a704
+index 0000000..06e08a7
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
 @@ -0,0 +1,3 @@
@@ -617,7 +617,7 @@ index 000000000..06e08a704
 +void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/quit_prompt/quit_prompt_check.m b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 new file mode 100644
-index 000000000..04c85b363
+index 0000000..04c85b3
 --- /dev/null
 +++ b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 @@ -0,0 +1,130 @@
@@ -753,7 +753,7 @@ index 000000000..04c85b363
 +}
 diff --git a/dm/ios/tests/test_quit_prompt.py b/dm/ios/tests/test_quit_prompt.py
 new file mode 100644
-index 000000000..3f409e9fe
+index 0000000..3f409e9
 --- /dev/null
 +++ b/dm/ios/tests/test_quit_prompt.py
 @@ -0,0 +1,37 @@

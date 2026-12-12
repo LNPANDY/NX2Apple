@@ -35,10 +35,10 @@ Issue: LNPANDY/NX2Apple#708
  create mode 100644 dm/tools/tests/test_nsp_romfs_reuse.py
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 722dc5274..e4c6a4734 100755
+index 9a04b37..23de91c 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -528,7 +528,7 @@ def pack(a):
+@@ -539,7 +539,7 @@ def pack(a):
          commit = source_commit()   # The reuse key and Info.plist name the same checkout snapshot.
          # where the record is kept (--key) is not an input of the app
          inputs = {'options': {k: v for k, v in vars(a).items() if k != 'key'}, 'source_commit': commit, 'files': [as_packed(file_row(p, True), last.get(str(p)), moved) if p in large else file_row(p) for p in files + sources],
@@ -47,7 +47,7 @@ index 722dc5274..e4c6a4734 100755
                    'runtime_python': inventory(runtime_python) if runtime_python else None,
                    'tools': [[str(c), c.stat().st_mode, c.stat().st_size, c.stat().st_mtime_ns, c.stat().st_ctime_ns, run([c, '--version']).strip()] for c in (clang, swiftc)] + [
                              str(sdk), run(['xcrun', '--sdk', 'macosx', '--show-sdk-version']).strip(),
-@@ -609,6 +609,8 @@ def pack(a):
+@@ -620,6 +620,8 @@ def pack(a):
      if pso: place('PipelineArchive', 'pso', 'pipeline archive', [took[str(p)] for p in pso], lambda d: (d.mkdir(parents=True), copy(pso, d, clone['pso'])))
      rtop = 'romfs.img' if romfs.is_file() else 'romfs'
      place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
@@ -57,10 +57,10 @@ index 722dc5274..e4c6a4734 100755
      if has_html: copy([Path(a.html)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
      if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 5a336a24e..41676dc59 100644
+index 3a95022..970bf27 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -382,6 +382,18 @@ class PackReuse(unittest.TestCase):
+@@ -439,6 +439,18 @@ class PackReuse(unittest.TestCase):
          (source / 'marker').write_text('new bytes'); romfs_image.pack(source, image)
          self.assert_repacked()
  
@@ -81,7 +81,7 @@ index 5a336a24e..41676dc59 100644
          for name, value in [('name', 'New Game'), ('version', '2.0'), ('bundle_id', 'org.test.new'), ('category', 'public.app-category.action-games'),
 diff --git a/dm/tools/tests/test_nsp_romfs_reuse.py b/dm/tools/tests/test_nsp_romfs_reuse.py
 new file mode 100644
-index 000000000..bb199d5c0
+index 0000000..bb199d5
 --- /dev/null
 +++ b/dm/tools/tests/test_nsp_romfs_reuse.py
 @@ -0,0 +1,146 @@
@@ -232,7 +232,7 @@ index 000000000..bb199d5c0
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 856e8e5ed..8557e18c9 100755
+index 7257846..3297e58 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -107,6 +107,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt
@@ -350,7 +350,7 @@ index 856e8e5ed..8557e18c9 100755
      return dst
  
  
-@@ -4224,6 +4310,8 @@ def parse_args(argv):
+@@ -4244,6 +4330,8 @@ def parse_args(argv):
      ap.add_argument('--xcode-workspace', help='workspace collecting prepared games (default: NxNative.xcworkspace beside the NSP folder; use with --prepare-xcode)')
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
@@ -359,7 +359,7 @@ index 856e8e5ed..8557e18c9 100755
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
      ap.add_argument('--work-dir', help='the game\'s build folder, used as it is (default: the WORK_DIR setting, else <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA or Mac app defaults to the folder holding it')
      ap.add_argument('--build-root', metavar='DIR', help='one folder for every game\'s build folders, in place of the NSP folder: DIR/<title ID>_build '
-@@ -4451,6 +4539,7 @@ def _main(args, cleanup):
+@@ -4471,6 +4559,7 @@ def _main(args, cleanup):
      PROG.mode = progress_mode(args.progress or PROGRESS)
      global ALLOW_DAMAGED; ALLOW_DAMAGED = args.allow_damaged or ALLOW_DAMAGED
      global PROGRAM_INDEX; PROGRAM_INDEX = args.program if args.program is not None else PROGRAM_INDEX
