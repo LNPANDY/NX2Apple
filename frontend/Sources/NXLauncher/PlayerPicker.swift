@@ -61,7 +61,8 @@ package struct PlayerPicker: View {
         .foregroundStyle(LauncherPalette.text)
     }
 
-    private var icon: some View { Image(systemName: "person.crop.circle").font(.system(size: 15, weight: .medium)) }
+    /// The player in use, in their colour, so a wrong player shows before Play.
+    private var icon: some View { PlayerAvatar(name: players.displayName(players.active), color: PlayerColors.color(players.active)) }
 
     private func chip<Content: View>(open: Bool, square: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         content()

@@ -47,7 +47,7 @@ enum GalleryCoverage {
     static let views: [String: [GalleryScene]] = [
         // the launcher's window, the library and its hero
         "LauncherView": [.libraryGames], "CardPages": [.buildsIdle, .settings], "LauncherGlassGroup": [.libraryGames],
-        "LauncherIconButton": [.libraryGames], "LauncherTopBarRule": [.libraryGames], "PlayerPicker": [.libraryGames],
+        "LauncherIconButton": [.libraryGames], "LauncherTopBarRule": [.libraryGames], "PlayerPicker": [.libraryGames], "PlayerAvatar": [.libraryGames],
         "LauncherDropdownLayer": [.libraryGames], "LibraryCardKeyboardActions": [.libraryGames], "LauncherActionButton": [.libraryGames],
         "LauncherHeroActionLabel": [.libraryGames, .desktop(D.heroPlay)], "ArtworkFill": [.libraryGames, .consoleHome],
         "LibraryGameCard": [.libraryGames, .cardStates], "DSCardButton": [.cardStates], "DSCard": [.cardStates],
