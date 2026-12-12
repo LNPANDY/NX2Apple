@@ -186,7 +186,7 @@ index 0d24a92..0dc31a2 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 4ea6159..44e1eb5 100644
+index 39cc29f..b3544cd 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -198,7 +198,7 @@ index 4ea6159..44e1eb5 100644
  // Cheats (hle_cheats.c): the Cheats menu's rows toggle, reload (⌘R) and open the cheats folder; its first item "Show Cheats
  // Window" (⌘⇧C, or DM_CHEATS_WINDOW=1 at launch) opens a Cheats panel beside the game: sections, search, the master switch,
  // safe mode, values, details and the import of cheat files (see the code below).
-@@ -395,8 +395,11 @@ static int fn_shortcut(NSEvent *e) {
+@@ -421,8 +421,11 @@ static int fn_shortcut(NSEvent *e) {
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
  int front_cp_poll(void);
@@ -211,7 +211,7 @@ index 4ea6159..44e1eb5 100644
      unsigned short c = e.keyCode;
      if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
          if (down && g_cp.phase == CP_OPEN) {
-@@ -462,19 +465,36 @@ static void input_modal_end(void) {
+@@ -488,19 +491,36 @@ static void input_modal_end(void) {
  }
  // Quit with the Home button (home_quit.h, LNPANDY/NX2Apple#336): held for 2 s it opens the prompt (home_quit_mac.h) over the game's view, A quits through the same path as ⌘Q
  // (NSApp terminate, so the save writer and the other exit handlers run as there), B or Home closes it. While the prompt is open the game is told it lost the focus, as the
@@ -254,7 +254,7 @@ index 4ea6159..44e1eb5 100644
  }
  // The Home button setting for apps (macOS 27), once, when the first controller is there (GameController reads it only while one is connected): "system" in the log
  // explains a hold that does nothing, since the system keeps Home whatever the host asks. A front end reads the setting itself (GCControllerHomeButtonSettingsManager)
-@@ -498,58 +518,339 @@ static void hq_fade(NSView *v, int in) {
+@@ -524,59 +544,340 @@ static void hq_fade(NSView *v, int in) {
      [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) { ctx.duration = 0.18; v.animator.alphaValue = in ? 1 : 0; }
                          completionHandler:^{ if (!in) [v removeFromSuperview]; }];
  }
@@ -267,6 +267,7 @@ index 4ea6159..44e1eb5 100644
 +}
 +static void hq_hide_hold(void) { [g_hq_hold removeFromSuperview]; g_hq_hold = nil; g_hq_ring = nil; }
  static void hq_hide_prompt(void) { hq_fade(g_hq_prompt, 0); g_hq_prompt = nil; }
+ static void request_app_terminate(void);
 +static void hq_hide_menu(void) { hq_fade(g_hq_menu, 0); g_hq_menu = nil; g_hq_menu_sel = -1; }
 +static NSString *hq_a_symbol(GCController *holder) {
 +    GCExtendedGamepad *g = holder.extendedGamepad;
@@ -350,7 +351,7 @@ index 4ea6159..44e1eb5 100644
      case HQ_QUIT:
 +        if (g_dc.paused || g_dc_suspended) { hq_disconnect_resume(&g_dc); dc_suspend_set(0); }
          LOG("front end: quit from the Home button prompt");
-         [NSApp terminate:nil];   // as ⌘Q
+         request_app_terminate();   // as ⌘Q, outside any main-queue callback
          break;
 +    case HQ_PAUSED:
 +        hq_hide_menu();
@@ -522,7 +523,7 @@ index 4ea6159..44e1eb5 100644
 +        (void)n;
 +        LOG("front end: quit asked by the launcher%s", (g_bg || g_dc_suspended) ? " (paused: audio and graphics resumed for the exit)" : "");
 +        if (g_bg || g_dc_suspended) { g_dc_suspended = 0; hq_disconnect_resume(&g_dc); dm_gfx_suspend(0); dm_audio_suspend(0); }   // the exit handlers run as after ⌘Q, with nothing held suspended
-+        [NSApp terminate:nil];
++        request_app_terminate();   // as ⌘Q, outside any main-queue callback
 +    }];
 +    LOG("front end: launcher requests: org.nxnative.resume.%d and org.nxnative.quit.%d", pid, pid);
 +}
@@ -605,7 +606,7 @@ index 4ea6159..44e1eb5 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are GameController's buttonA and buttonB on any controller, as the Home prompt's (a raw HID pad's A and B,
-@@ -1788,14 +2089,18 @@ void front_run(void (*guest)(void)) {
+@@ -1891,14 +2192,18 @@ void front_run(void (*guest)(void)) {
          }
          // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
          // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
@@ -625,10 +626,10 @@ index 4ea6159..44e1eb5 100644
          __block int hold = FRONT_MAC_WINDOW_RUNNING;
          void (^sync_hold)(BOOL, BOOL, BOOL) = ^(BOOL pause_on_focus_loss, BOOL key, BOOL minimized) {
 +            if (g_bg || g_dc.paused) return;
-             int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box);
+             int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box, atomic_load(&g_quit_waiting));
              if (next == hold) return;
              int old = hold;
-@@ -1911,7 +2216,7 @@ void front_run(void (*guest)(void)) {
+@@ -2014,7 +2319,7 @@ void front_run(void (*guest)(void)) {
          [[bar addItemWithTitle:@"Window" action:nil keyEquivalent:@""] setSubmenu:wm];
          [wm addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
          NSMenuItem *pause_item = [wm addItemWithTitle:@"Pause When Unfocused"
@@ -636,8 +637,8 @@ index 4ea6159..44e1eb5 100644
 +                                               action:strict_focus_keep ? nil : @selector(togglePauseOnFocusLoss:) keyEquivalent:@""];
          pause_item.target = v;
          pause_item.state = v.pauseOnFocusLoss ? NSControlStateValueOn : NSControlStateValueOff;
-         {   // HDR (DmHdrMenu above): ⌃⌘H is free (⌘H hides the app, ⌥⌘H the others, ⌃⌘F is full screen)
-@@ -1990,8 +2295,10 @@ void front_run(void (*guest)(void)) {
+         NSMenuItem *mute_item = [wm addItemWithTitle:@"Mute Sound" action:@selector(toggleMuteSound:) keyEquivalent:@"m"];
+@@ -2096,8 +2401,10 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
@@ -648,7 +649,7 @@ index 4ea6159..44e1eb5 100644
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -2019,16 +2326,17 @@ void front_run(void (*guest)(void)) {
+@@ -2130,16 +2437,17 @@ void front_run(void (*guest)(void)) {
          [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
              hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
@@ -669,7 +670,7 @@ index 4ea6159..44e1eb5 100644
          }];
          [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
-@@ -2039,11 +2347,13 @@ void front_run(void (*guest)(void)) {
+@@ -2150,11 +2458,13 @@ void front_run(void (*guest)(void)) {
          }];
          [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
@@ -1256,7 +1257,7 @@ index 0b716c4..0aa2164 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 816c83b..657f08f 100644
+index 6fcba75..0e0caba 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -62,7 +62,9 @@ A Mac app shows its own settings window before the game, drawn from its `launche
@@ -1271,7 +1272,7 @@ index 816c83b..657f08f 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index b40459c..09c766e 100644
+index 45f6ae6..cc5498b 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -73,7 +73,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett

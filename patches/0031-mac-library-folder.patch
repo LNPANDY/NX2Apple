@@ -15,7 +15,7 @@ Issue: none
  2 files changed, 386 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 41c58cf..759bafc 100644
+index 778b0d8..2663118 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -24,8 +24,12 @@
@@ -193,7 +193,7 @@ index 41c58cf..759bafc 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -287,17 +446,100 @@ int main(int argc, char **argv) {
+@@ -309,17 +468,100 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -295,10 +295,10 @@ index 41c58cf..759bafc 100644
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
      snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 9c8fc9f..af27848 100644
+index e0e33ad..965127a 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1359,6 +1359,150 @@ int main(void) { @autoreleasepool {
+@@ -1380,6 +1380,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  

@@ -316,7 +316,7 @@ index 513914b..84c716e 100644
                      )
                  }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index d08801e..6602d99 100644
+index 13f818e..e7cf256 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -38,6 +38,7 @@
@@ -327,7 +327,7 @@ index d08801e..6602d99 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -110,6 +111,7 @@ @interface DmRootVC : UIViewController
+@@ -111,6 +112,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -335,7 +335,7 @@ index d08801e..6602d99 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -171,6 +173,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -172,6 +174,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
@@ -351,7 +351,7 @@ index d08801e..6602d99 100644
      const char *net = getenv("DM_NETWORK");
      if (net && !strcmp(net, "lan")) {
          dm_lan_apply_saved_peers();
-@@ -269,7 +280,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -272,7 +283,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -362,7 +362,7 @@ index d08801e..6602d99 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index cd86825..4b242bc 100644
+index fc63580..392bd69 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -9,9 +9,10 @@
@@ -570,9 +570,9 @@ index cd86825..4b242bc 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
-@@ -298,18 +415,9 @@ static int boot_env(void) {
-         if ([rows writeToFile:ptsv atomically:YES encoding:NSUTF8StringEncoding error:nil]) setenv("DM_PROGRAMS", ptsv.fileSystemRepresentation, 0);
-         fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
+@@ -309,18 +426,9 @@ static int boot_env(void) {
+             fprintf(stderr, "[RED] boot: cannot consume restart parameter (errno %d)\n", errno);
+         }
      }
 -    NSString *romfs = romfs_locate(prog);
 -    if (!romfs) return nil;

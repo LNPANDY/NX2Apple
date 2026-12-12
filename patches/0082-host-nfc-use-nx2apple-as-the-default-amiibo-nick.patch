@@ -13,10 +13,10 @@ Issue: none
  2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index fc361a3..d01e63d 100644
+index 37d0f68..f5f5f38 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
-@@ -441,7 +441,7 @@ static void nfp_today(uint8_t *out) {
+@@ -440,7 +440,7 @@ static void nfp_today(uint8_t *out) {
      uint16_t y = (uint16_t)(tm.tm_year + 1900); memcpy(out, &y, 2); out[2] = (uint8_t)(tm.tm_mon + 1); out[3] = (uint8_t)tm.tm_mday;
  }
  static void nfp_register_info(uint8_t *out) {
@@ -25,7 +25,7 @@ index fc361a3..d01e63d 100644
  }
  
  HLE_FORCE("_ZN2nn3nfp10InitializeEv", "amiibo library init; the host has one NFC device, which finds the amiibo file the player scans", void, h_nfp_Init, void) {
-@@ -505,11 +505,21 @@ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeENS0_11MountTarge
+@@ -504,11 +504,21 @@ HLE_FORCE("_ZN2nn3nfp5MountERKNS0_12DeviceHandleENS0_9ModelTypeENS0_11MountTarge
  // Breath of the Wild (SDK 20) attaches the tag events and polls them: bound here, signalled when a scanned amiibo is found or taken away (unbound, the SDK's code reads a null pointer at sdk+0x3f2a78)
  HLE_FORCE("_ZN2nn3nfp19AttachActivateEventEPNS_2os15SystemEventTypeERKNS0_12DeviceHandleE", "tag placed event: signalled when a scanned amiibo is found", Result, h_nfp_AttachAct, void *ev, const NfpDeviceHandle *h) { (void)h;
      hle_bind_system_event(ev, 0); uint64_t b = hle_system_event_binding(ev);

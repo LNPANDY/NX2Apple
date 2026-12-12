@@ -258,7 +258,7 @@ index 0000000..e49f785
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 970bf27..7e41176 100644
+index ce72a68..1ccca86 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -220,7 +220,7 @@ class PackReuse(unittest.TestCase):
@@ -322,7 +322,7 @@ index 970bf27..7e41176 100644
  
      def test_library_given_as_its_image(self):
          lib = self.tmp / 'packed/b-0123456789ab'
-@@ -1633,6 +1644,7 @@ class Script(unittest.TestCase):
+@@ -1654,6 +1665,7 @@ class Script(unittest.TestCase):
          self.assertNotIn('--aoc', o); self.assertNotIn('--icon', o)
          self.assertNotIn('--pso', o)   # no shader pairs: no pipeline archive
          self.assertEqual(o['--settings'], str(tmp / 'app/launcher.json'))   # the launcher settings the Mac front end reads, without the iPhone's own switches
@@ -331,10 +331,10 @@ index 970bf27..7e41176 100644
          self.assertEqual((self.settings_env['SETTINGS_PLATFORM'], self.settings_env['GFXAPI'], self.settings_env['DM_LANG']), ('mac', 'nvn', 'en-US'))
          o, tmp = self.pack_cmd('vulkan', aoc=Path('/x/aoc'), sign='Developer ID Application: X (T)')
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 3297e58..ce8d6c4 100755
+index ff0bda9..cadb83f 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -4231,7 +4231,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+@@ -4388,7 +4388,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
      for opt, v in (('--version', version), ('--category', g.get('app_category')), ('--marker', g.get('romfs_marker')), ('--aoc', aoc), ('--icon', icon),
                     ('--pso', pso), ('--pso-pairs', split_pairs if gfx == 'nvn' and not g.table('pso_pairs.tsv').is_file() and split_pairs.is_file() else None),
                     ('--env-file', Path(os.path.expanduser(env_file)).resolve() if env_file else None), ('--settings', settings), ('--runtime-python', runtime_python),
