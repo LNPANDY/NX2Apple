@@ -19,7 +19,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/ios/tests/test_bundle_id.py                |    2 +-
  dm/ios/tools/build_ipa.sh                     |   72 +-
  dm/tools/build_seed.py                        | 4357 +++++++++++++++++
- dm/tools/build_seed_hooks.py                  | 1166 +++++
+ dm/tools/build_seed_hooks.py                  | 1167 +++++
  dm/tools/romfs.py                             |   45 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
@@ -33,7 +33,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
  scripts/build_ipa_from_nsp.py                 |  194 +-
- 17 files changed, 10304 insertions(+), 78 deletions(-)
+ 17 files changed, 10305 insertions(+), 78 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed.py
@@ -4534,10 +4534,10 @@ index 0000000..e1b4650
 +    sys.exit(main())
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
 new file mode 100644
-index 0000000..5752851
+index 0000000..7ab1d8c
 --- /dev/null
 +++ b/dm/tools/build_seed_hooks.py
-@@ -0,0 +1,1166 @@
+@@ -0,0 +1,1167 @@
 +"""Decoupled --from-seed helpers and build pipeline hooks for scripts/build_ipa_from_nsp.py.
 +
 +All references to symbols on build_ipa_from_nsp go through late-bound `_nsp.<attr>`
@@ -5560,6 +5560,7 @@ index 0000000..5752851
 +        'play': play, 'use_nvn_runtime': use_nvn_runtime, 'runtime_python': runtime_python, 'glslc': glslc,
 +        'vkcap': vkcap, 'glcap': glcap, 'nvn_gl': nvn_gl, 'uedec': uedec, 'aoc': aoc, 'dlc_roms': dlc_roms,
 +        'base': base, 'app_name': app_name, 'xcode_projects': None,
++        'game_romfs': _nsp.rfs.source(game), 'split_romfs': _nsp.rfs.source(game),   # a seed has no upgrade add-on to split: the game's own image is both
 +        'seed_dir': seed_dir, 'seed_meta': seed_meta, 'seed_romfs_id': seed_romfs_id,
 +        'resplit_unkeyed_seed_pkg': resplit_unkeyed_seed_pkg,
 +    }
@@ -8753,7 +8754,7 @@ index 0000000..b858262
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_romfs_guard.py b/dm/tools/tests/test_build_seed_romfs_guard.py
 new file mode 100644
-index 0000000..a247864
+index 0000000..ec4fbae
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_romfs_guard.py
 @@ -0,0 +1,243 @@
@@ -8859,7 +8860,7 @@ index 0000000..a247864
 +        nsp.check_prereqs = lambda *a, **kw: None
 +        nsp.check_native_python = lambda *a, **kw: None
 +        nsp.apple_silicon = lambda: True
-+        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional: g
++        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional, **kw: g
 +        nsp.mac_host = lambda *a, **kw: (self.root / 'host_dummy', self.root / 'font_dummy')
 +        nsp.mac_app = lambda *a, **kw: None
 +        nsp.glslang_probe_bypass = True
@@ -8920,7 +8921,7 @@ index 0000000..a247864
 +            raise RuntimeError('REACHED_MAC_HOST_AFTER_ROMFS_REUSE')
 +
 +        nsp.mac_host = _stop_at_mac_host
-+        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional: g
++        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional, **kw: g
 +        nsp.uses_jit = lambda *a, **kw: False
 +
 +        out_work = self.root / 'refresh_ok_work'
@@ -8958,7 +8959,7 @@ index 0000000..a247864
 +        nsp = _load_nsp_script()
 +        nsp.check_prereqs = lambda *a, **kw: None
 +        nsp.check_native_python = lambda *a, **kw: None
-+        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional: g
++        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional, **kw: g
 +        nsp.uses_jit = lambda *a, **kw: False
 +        nsp.resolve_team_id = lambda *a, **kw: 'TEAM123456'
 +        nsp.layer_shaders = lambda py, repo, api, name, roots, sh, key, logs, env, mac, options=(), from_seed=False: sh if mac else (sh / 'ios')
@@ -10486,7 +10487,7 @@ index 566432e..5511181 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index fce80ec..f0c2d3b 100755
+index fce80ec..deb0010 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -57,6 +57,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10791,7 +10792,7 @@ index fce80ec..f0c2d3b 100755
 +    from_seed_arg, seed_root, prefill_msl, nsp_dir, nup, aoc_dir, dump, existing, keys, user_icon, spare_icon,
 +    gamemod, lang_in, want_lang, env, py, app, fam, g, reg, provisional, shadowed, derived, pkg_ver, versions,
 +    work, out_ipa, project, workspace, saved_signing, xlate, logs, picks, nup_label, ex, heapck, nx, dirs, sv,
-+    game, src, gfx, play, use_nvn_runtime, runtime_python, glslc, vkcap, glcap, nvn_gl, uedec, aoc, dlc_roms,
++    game, src, gfx, play, use_nvn_runtime, runtime_python, glslc, vkcap, glcap, nvn_gl, uedec, aoc, dlc_roms, game_romfs, split_romfs, explicit_program,
 +    base, app_name, xcode_projects=None, out_file=None, out_home=None, seed_dir=None, seed_meta=(), seed_romfs_id=None, resplit_unkeyed_seed_pkg=False,
 +    raw_input=None, explicit_work=None, root=None, want='', exefs_spec='', overlay_spec='',
 +):

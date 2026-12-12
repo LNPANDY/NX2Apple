@@ -40,7 +40,7 @@ index e1b4650..8b5ab25 100755
  
          for tname in ('c1_full.tsv', 'cb_extent.tsv', 'shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'geo_pairs.tsv'):
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 5752851..b4becef 100644
+index 7ab1d8c..d04c479 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -526,6 +526,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env
@@ -100,7 +100,7 @@ index 5752851..b4becef 100644
          )
      return (
          f'build seed shader package ({pkg_dir}) is empty or missing required shader data ({detail}), '
-@@ -1059,17 +1083,18 @@ def call_pipeline(fn, scope, extra=None):
+@@ -1060,17 +1084,18 @@ def call_pipeline(fn, scope, extra=None):
  def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, provisional, derived, seed_dir):
      """Reuse seeded NVN shader/pkg and restore split tables when no re-split is required."""
      _nsp.PROG.stage('shader split', step='using build seed')
@@ -121,7 +121,7 @@ index 5752851..b4becef 100644
          _nsp._restore_seeded_split_tables((sh / 'tables', seed_dir / 'shader/tables' if seed_dir else None), g)
      if not _nsp.shader_keys(g):
          has_pkg_bins = (sh / 'pkg').is_dir() and any(f.endswith('.bin') for f, _ in _nsp.files_under(sh / 'pkg'))
-@@ -1083,6 +1108,12 @@ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, pr
+@@ -1084,6 +1109,12 @@ def seed_nvn_split(args, repo, work, game, sh, env, gamemod, app, g, pkg_ver, pr
              f'game profile {g.id} lists no shaders in {g.table("shader_map.tsv")}. '
              'Rebuild the game from game packages to split the shaders again'
          )

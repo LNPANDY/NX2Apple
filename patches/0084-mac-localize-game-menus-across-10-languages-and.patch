@@ -2366,7 +2366,7 @@ index 0000000..90b40f4
 +    }
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 2663118..a1c8461 100644
+index 33bc63f..470c56c 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -303,6 +303,16 @@ static void saved_controls(void) {

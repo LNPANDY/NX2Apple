@@ -10,12 +10,12 @@ Upstream-Status: fork-only (seedds/nxnative#460 is the upstream design, save mig
 Reason: Keep standalone Mac app saves and logs under the player's Library folder and bring along the latest played save
 Issue: none
 ---
- dm/mac/launcher.c                  | 242 +++++++++++++++++++++++++++++
+ dm/mac/launcher.c                  | 243 +++++++++++++++++++++++++++++
  dm/tools/tests/test_nsp_mac_app.py | 144 +++++++++++++++++
- 2 files changed, 386 insertions(+)
+ 2 files changed, 387 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 778b0d8..2663118 100644
+index 778b0d8..33bc63f 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -24,8 +24,12 @@
@@ -193,7 +193,7 @@ index 778b0d8..2663118 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -309,17 +468,100 @@ int main(int argc, char **argv) {
+@@ -309,22 +468,106 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -294,6 +294,12 @@ index 778b0d8..2663118 100644
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
      snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
+     setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1);
+     free(g_file_keys);
++    setenv("DM_SAVE", save, 0);   // the folder chosen above (the library's save, or <sup>/save): resolve_save_env defaults to <sup>/save and would lose the library
+     resolve_save_env(sup);   // before the window, account selection, cloud check and prewarm: anchors relative DM_SAVE to sup
+     int window = !(getenv("DM_LAUNCHER") && !strcmp(getenv("DM_LAUNCHER"), "0"));
+     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-launcher")) window = 0;
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
 index e0e33ad..965127a 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py

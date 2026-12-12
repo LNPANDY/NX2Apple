@@ -412,7 +412,7 @@ index 8b5ab25..f85b293 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index b4becef..9d39a16 100644
+index d04c479..74405e1 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -174,7 +174,17 @@ def _dedupe_paths(paths):
@@ -604,7 +604,7 @@ index b4becef..9d39a16 100644
          'user_icon': user_icon, 'spare_icon': spare_icon, 'gamemod': gamemod, 'lang_in': lang_in,
          'want_lang': want_lang, 'env': env, 'py': py, 'app': app, 'fam': {}, 'g': g, 'reg': reg,
          'provisional': provisional, 'shadowed': shadowed, 'derived': derived, 'pkg_ver': pkg_ver,
-@@ -1151,10 +1252,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
+@@ -1152,10 +1253,55 @@ def layer_seed_reuse(roots, out, api, name, stamp, key, note, mac, from_seed, co
      return None
  
  
@@ -1293,7 +1293,7 @@ index 0000000..cc17c18
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index a218e8e..4230dc8 100755
+index 41626db..2afd1fe 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -4728,7 +4728,8 @@ def parse_args(argv):

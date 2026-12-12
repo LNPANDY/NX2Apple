@@ -5455,7 +5455,7 @@ index d1dc3a9..85d5ac8 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index f0c2d3b..c9c3feb 100755
+index deb0010..f0b8237 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -2557,11 +2557,77 @@ def ensure_arm32_xlate(repo, dst_dir, logs):

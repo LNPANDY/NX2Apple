@@ -22,6 +22,13 @@ class RunHostTestsCITests(unittest.TestCase):
         ])
         self.assertEqual(H.extract_build_binaries(dry), ['build/t_cheats', 'build/t_svc_memory'])
 
+    def test_extract_build_binaries_includes_helper_tools_the_run_target_builds(self):
+        dry = '\n'.join([
+            'clang -O1 -g -Wall -Werror -Wno-unused-function -I.. -o build/t_arm32_xlate t_arm32_xlate.c ../arm32_entry.S',
+            'clang -O2 -Wall -Werror -Wno-unused-function -I.. -o build/arm32_xlate ../../tools/arm32_xlate.c',
+        ])
+        self.assertEqual(H.extract_build_binaries(dry), ['build/t_arm32_xlate', 'build/arm32_xlate'])
+
     def test_extract_external_prereqs_discovers_parent_make_artifacts_dynamically(self):
         dry = '\n'.join([
             '/usr/bin/make -C .. game_profile GAME=010015100B514000',
