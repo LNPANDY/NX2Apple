@@ -9472,7 +9472,7 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
             sc = (sd / 'sitecustomize.py').read_text(encoding='utf-8').replace("if os.name == 'nt'", "if True", 1)
             (sd / 'sitecustomize.py').write_text(sc, encoding='utf-8')
             probe_py = (
-                f"import sys; sys.path.insert(0, {str(sd)!r}); import sitecustomize\n"
+                f"import sys; sys.path.insert(0, {str(sd)!r}); sys.modules.pop('sitecustomize', None); import sitecustomize\n"
                 "from pathlib import Path\n"
                 "import toolchain as _tc\n"
                 "_tc.metal_tool = lambda tool, sdk='macosx': Path(f'C:/metal/{tool}.exe')\n"
