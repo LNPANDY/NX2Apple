@@ -88,7 +88,9 @@ public struct LauncherProfile: Decodable, Equatable, Sendable {
     }
 
     /// The shell draws Stretch itself (ShellMain.m: the game view is scaled so the engine's fitted 16:9 picture covers the
-    /// screen), so it adds the choice to the engine's Picture row (Fit, Fill) when the row doesn't have it yet.
+    /// screen), so it adds the choice to the engine's Picture row (Fit, Fill) when present, and supplies a Fit / Stretch
+    /// Picture row itself for newer engines whose `launcher.json` no longer emits `DM_PICTURE_FIT`.
+    public static let fitOption = ["fit", "Fit"]
     public static let stretchOption = ["stretch", "Stretch"]
     public static let stretchNote = "Stretch fills the screen without cropping, but the picture is stretched to the screen's shape."
 
@@ -100,6 +102,38 @@ public struct LauncherProfile: Decodable, Equatable, Sendable {
             copy.settings[i].options = options
             if !copy.settings[i].note.isEmpty { copy.settings[i].note += " " }
             copy.settings[i].note += Self.stretchNote
+        }
+        return copy
+    }
+
+    /// Ensures the shell's Picture (Fit / Stretch) setting exists even when the engine's `launcher.json` omits `DM_PICTURE_FIT`.
+    func withShellPictureRow() -> LauncherProfile {
+        var copy = withShellPictureFit()
+        if copy.settings.contains(where: { $0.env == "DM_PICTURE_FIT" }) {
+            return copy
+        }
+        let row = LauncherSetting(
+            env: "DM_PICTURE_FIT",
+            kind: "choice",
+            section: "Game",
+            label: "Picture",
+            note: Self.stretchNote,
+            def: Self.fitOption[0],
+            needs: nil,
+            level: nil,
+            options: [Self.fitOption, Self.stretchOption],
+            min: nil,
+            max: nil,
+            step: nil,
+            on: nil,
+            off: nil
+        )
+        if let anchor = copy.settings.firstIndex(where: { $0.env == "DM_VIEWPORT_CUSTOM" || $0.env == "DM_ROTATION" }) {
+            copy.settings.insert(row, at: anchor)
+        } else if let lastGame = copy.settings.lastIndex(where: { $0.sectionTitle == "Game" }) {
+            copy.settings.insert(row, at: lastGame + 1)
+        } else {
+            copy.settings.insert(row, at: 0)
         }
         return copy
     }

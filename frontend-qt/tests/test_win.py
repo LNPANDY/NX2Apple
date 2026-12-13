@@ -461,6 +461,31 @@ class HostSourcesTest(unittest.TestCase):
         self.assertIn('libvpx', inc_str.replace('\\', '/'))
         self.assertIn('third_party/opus/include', inc_str.replace('\\', '/'))
 
+    def test_arm32_bridges_header_generated_and_cached(self) -> None:
+        # dm/host/hle_arm32.c unconditionally includes arm32_bridges_gen.h; the Windows iOS
+        # builder must generate it into Gen/profile/ (which host_sources() puts on -I) and
+        # pass PYTHONUTF8=1 so UTF-8 comments never fail on non-UTF-8 Windows locales.
+        files, incs = build_app.host_sources(self.repo, self.gen)
+        names = {p.name for p in files}
+        self.assertIn('hle_arm32.c', names)
+        self.assertIn('arm32_entry.S', names)
+        self.assertIn(self.gen.resolve(), [p.resolve() for p in incs])
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td) / 'profile'
+            hdr = build_app.ensure_arm32_bridges_header(self.repo, out_dir)
+            self.assertIsNotNone(hdr)
+            assert hdr is not None
+            self.assertTrue(hdr.is_file())
+            text = hdr.read_text(encoding='utf-8')
+            self.assertIn('g_gen_bridges', text)
+            self.assertIn('g_ngen_bridges', text)
+
+            # Second call with unchanged inputs must hit the SHA-256 cache without re-running py().
+            with mock.patch.object(build_app, 'py', side_effect=AssertionError('cache miss')):
+                cached = build_app.ensure_arm32_bridges_header(self.repo, out_dir)
+            self.assertEqual(cached, hdr)
+
     def test_libvpx_sources_are_included(self) -> None:
         files, _ = build_app.host_sources(self.repo, self.gen)
         vpx = [p for p in files if 'third_party/libvpx' in p.as_posix()]
