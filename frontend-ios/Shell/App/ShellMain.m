@@ -604,33 +604,71 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     return NULL;
 }
 
-// Picture: Stretch (DM_PICTURE_FIT=stretch). The engine knows Fit and Fill; for any other value it draws Fit, a 16:9 picture
-// fitted inside the drawable with black bars. Stretch scales the game's Metal view, non-uniformly, so that fitted picture covers
-// the whole screen and the bars fall outside it. Only the Metal view is scaled; overlays (touch controls, menus) are not.
-// Landscape only (portrait has its own 4:3 frame, DM_SCREEN_ASPECT). It is re-checked twice a second so a change from the in-game menu, a rotation or a new screen shape applies at once.
+// Picture: Stretch (DM_PICTURE_FIT=stretch). The engine draws Fit: on current engines front_ios.m sizes the game's Metal
+// view itself to the centered 16:9 aspect-fit rectangle inside its superview, whereas older engines kept the Metal view
+// full-screen and letterboxed inside Metal. Stretch scales the Metal view non-uniformly so that fitted 16:9 picture covers
+// the whole landscape container without cropping. Overlays (touch controls, menus) stay unscaled.
+// Portrait, split/Duo half-open layouts, off-center layouts and Custom viewport (DM_VIEWPORT_CUSTOM=1) keep their own frame.
 static UIView *shell_find_metal_view(UIView *v) {
     if ([v.layer isKindOfClass:[CAMetalLayer class]]) return v;
     for (UIView *sub in v.subviews) { UIView *m = shell_find_metal_view(sub); if (m) return m; }
     return nil;
 }
+static CGAffineTransform shell_picture_stretch_transform(CGSize gameBounds, CGPoint gameCenter, CGSize containerSize,
+                                                         BOOL stretchEnabled, BOOL customViewport) {
+    if (!stretchEnabled || customViewport) return CGAffineTransformIdentity;
+    if (containerSize.width <= containerSize.height || containerSize.height <= 0) return CGAffineTransformIdentity;
+    if (gameBounds.width <= 0 || gameBounds.height <= 0) return CGAffineTransformIdentity;
+    // Leave split / Duo half-open / off-center layouts alone so Stretch only covers centered fullscreen landscape play.
+    if (fabs(gameCenter.x - containerSize.width * 0.5) > 2.0 ||
+        fabs(gameCenter.y - containerSize.height * 0.5) > 2.0) {
+        return CGAffineTransformIdentity;
+    }
+    if (gameBounds.width < containerSize.width * 0.98 && gameBounds.height < containerSize.height * 0.98) {
+        return CGAffineTransformIdentity;
+    }
+    CGFloat aspect = 16.0 / 9.0;
+    CGFloat fw = gameBounds.width, fh = gameBounds.width / aspect;
+    if (fh > gameBounds.height) { fh = gameBounds.height; fw = gameBounds.height * aspect; }
+    if (fw <= 0 || fh <= 0) return CGAffineTransformIdentity;
+    CGFloat sx = containerSize.width / fw;
+    CGFloat sy = containerSize.height / fh;
+    if (!isfinite(sx) || !isfinite(sy) || sx < 0.99 || sy < 0.99 || sx > 4.0 || sy > 4.0) {
+        return CGAffineTransformIdentity;
+    }
+    if (fabs(sx - 1.0) < 0.005 && fabs(sy - 1.0) < 0.005) return CGAffineTransformIdentity;
+    return CGAffineTransformMakeScale(sx, sy);
+}
 static NSTimer *g_stretch_timer;
 static CGAffineTransform g_stretch_set;   // the last transform this code set (zero before the first)
+static CGSize g_stretch_container;
 static void shell_apply_picture_stretch(UIWindow *window) {
     UIView *game = shell_find_metal_view(window.rootViewController.view ?: window);
     if (!game) return;
     // An engine that draws Stretch itself (seedds/nxnative: front_ios.m scales its game view) owns the transform: leave it alone
     if (!CGAffineTransformIsIdentity(game.transform) && !CGAffineTransformEqualToTransform(game.transform, g_stretch_set)) return;
-    const char *fit = getenv("DM_PICTURE_FIT");
-    CGAffineTransform want = CGAffineTransformIdentity;
-    CGSize b = game.bounds.size;
-    if (fit && strcmp(fit, "stretch") == 0 && b.width > b.height && b.height > 0) {   // landscape only: portrait keeps its own frame
-        CGFloat aspect = 16.0 / 9.0;
-        CGFloat fw = b.width, fh = b.width / aspect;              // the engine's Fit rectangle inside the view
-        if (fh > b.height) { fh = b.height; fw = b.height * aspect; }
-        want = CGAffineTransformMakeScale(b.width / fw, b.height / fh);
+    UIView *container = game.superview ?: window;
+    CGSize cs = container.bounds.size;
+    // If container size changed while our non-identity transform was active, reset to Identity first so UIKit lays out
+    // front_ios.m's `self.game.frame = layout.game` cleanly without transform distortion.
+    if (!CGAffineTransformIsIdentity(game.transform) &&
+        (fabs(cs.width - g_stretch_container.width) > 1.0 || fabs(cs.height - g_stretch_container.height) > 1.0 ||
+         game.bounds.size.width > cs.width + 1.0 || game.bounds.size.height > cs.height + 1.0)) {
+        game.transform = CGAffineTransformIdentity;
+        g_stretch_set = CGAffineTransformIdentity;
+        g_stretch_container = CGSizeZero;
+        [container setNeedsLayout];
+        [container layoutIfNeeded];
+        cs = container.bounds.size;
     }
+    const char *fit = getenv("DM_PICTURE_FIT");
+    const char *custom = getenv("DM_VIEWPORT_CUSTOM");
+    BOOL stretchOn = (fit && strcmp(fit, "stretch") == 0);
+    BOOL customOn = (custom && atoi(custom) != 0);
+    CGAffineTransform want = shell_picture_stretch_transform(game.bounds.size, game.center, cs, stretchOn, customOn);
     if (!CGAffineTransformEqualToTransform(game.transform, want)) {
         game.transform = want; g_stretch_set = want;
+        g_stretch_container = CGAffineTransformIsIdentity(want) ? CGSizeZero : cs;
         fprintf(stderr, "shell: picture %s (scale %.3f x %.3f)\n", CGAffineTransformIsIdentity(want) ? "as drawn" : "stretched", want.a, want.d);
     }
 }
@@ -638,6 +676,7 @@ static void shell_disarm_picture_stretch(void) {
     [g_stretch_timer invalidate];
     g_stretch_timer = nil;
     g_stretch_set = CGAffineTransformIdentity;
+    g_stretch_container = CGSizeZero;
 }
 static void shell_arm_picture_stretch(UIWindow *window) {
     shell_disarm_picture_stretch();

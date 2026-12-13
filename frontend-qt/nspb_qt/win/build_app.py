@@ -1010,6 +1010,52 @@ def build_pso_archive(repo: Path, w: Path, game: str, gd: Path, gp, gfx: str,
     return pso
 
 
+def ensure_arm32_bridges_header(repo: Path, out_dir: Path) -> Path | None:
+    """Generate `arm32_bridges_gen.h` into `out_dir` (cached by input SHA-256) when the engine ships `gen_arm32_bridges.py`."""
+    script = repo / 'dm/tools/gen_arm32_bridges.py'
+    if not script.is_file():
+        return None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    host_dir = repo / 'dm/host'
+    gfx_dir = repo / 'dm/gfx'
+    inputs: list[Path] = [script]
+    inputs += sorted(p for p in host_dir.glob('hle_*.c') if p.name != 'hle_arm32.c')
+    inputs += sorted(gfx_dir.glob('*.c'))
+    inputs += sorted(gfx_dir.glob('*/*.c'))
+    inputs += sorted(gfx_dir.glob('*/*.m'))
+    h = hashlib.sha256()
+    for src in inputs:
+        try:
+            rel = src.relative_to(repo).as_posix()
+            h.update(rel.encode('utf-8') + b'\0' + src.read_bytes() + b'\0')
+        except OSError:
+            pass
+    digest = h.hexdigest()
+    out_h = out_dir / 'arm32_bridges_gen.h'
+    key_file = out_dir / 'arm32_bridges.sha256'
+    if out_h.is_file() and key_file.is_file():
+        try:
+            if key_file.read_text(encoding='utf-8', errors='replace').strip() == digest:
+                return out_h
+        except OSError:
+            pass
+    tmp_h = out_dir / 'arm32_bridges_gen.h.tmp'
+    run_env = dict(os.environ)
+    run_env['PYTHONUTF8'] = '1'
+    py(script, tmp_h, env=run_env)
+    if out_h.is_file():
+        try:
+            if out_h.read_bytes() == tmp_h.read_bytes():
+                tmp_h.unlink(missing_ok=True)
+                key_file.write_text(digest + '\n', encoding='utf-8')
+                return out_h
+        except OSError:
+            pass
+    ag.safe_replace(tmp_h, out_h)
+    key_file.write_text(digest + '\n', encoding='utf-8')
+    return out_h
+
+
 def resolve_bundle_id(game: str, env: Mapping[str, str]) -> str:
     """Resolve the iOS bundle ID for a single-game build or DmGame framework."""
     explicit = env.get('DM_BUNDLE_ID')
@@ -1238,6 +1284,8 @@ def main(argv: list[str] | None = None) -> int:
                '--min', msl_min, msl_h_tmp, *msl_srcs)
             _replace_if_changed(msl_h_tmp, msl_h)
             msl_key_file.write_text(msl_digest + '\n', encoding='utf-8')
+
+    ensure_arm32_bridges_header(repo, gen / 'profile')
 
     es = gen / 'embed.S'
     es_tmp = gen / 'embed.S.tmp'

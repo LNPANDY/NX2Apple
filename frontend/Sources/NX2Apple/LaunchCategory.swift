@@ -12,7 +12,7 @@ enum LaunchCategory: String, CaseIterable, Identifiable {
     /// Language, display, picture and input: what a player sets once for how the game looks and answers.
     static let gameEnvs: Set<String> = ["DM_NVN_TEX_MIP_SKIP", "DM_NVN_ANISO", "DM_LANG", "DM_FULLSCREEN", MacGameMode.optionEnv, "DM_SCREEN_ASPECT",
                                         "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y", "DM_ROTATION",
-                                        "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_TOUCH_HAPTICS", "DM_TOUCH_SIZE", "DM_TOUCH_STICK", "DM_MENU_BUTTON",
+                                        "DM_SHOW_FPS", "DM_AUDIO_MUTE", "DM_AUDIO_MIX", "DM_TOUCH_HAPTICS", "DM_TOUCH_SIZE", "DM_TOUCH_STICK", "DM_MENU_BUTTON",
                                         "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN",
                                         "DM_PAD_PRESS_TO_JOIN", "DM_KBD_PLAYER", "DM_PAD_BACKGROUND", "DM_STICK_DEADZONE_L", "DM_STICK_DEADZONE_R",
                                         "DM_SW2", "DM_NETWORK", "DM_MIC", "DM_MIC_GAIN"]

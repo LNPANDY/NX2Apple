@@ -241,5 +241,40 @@ import ShellUI
         let localizedStretchOnly = ShellStrings.setting(LauncherProfile.stretchNote, bundle: zhBundle)
         #expect(localizedStretchOnly != LauncherProfile.stretchNote)
         #expect(localizedStretchOnly.contains("拉伸"))
+        #expect(ShellStrings.setting("Picture", bundle: zhBundle) == "画面")
+        #expect(ShellStrings.setting("Fit", bundle: zhBundle) == "适应")
+    }
+
+    @Test func missingPictureRowFromNewEngineIsSuppliedByShellWithFitAndStretch() async throws {
+        // Newer upstream engines (since 82890e3a6) omit DM_PICTURE_FIT from launcher.json.
+        // The shell must still offer Picture (Fit / Stretch) in the Game section and pass DM_PICTURE_FIT=stretch.
+        let box = try Sandbox()
+        try box.giveAppData()
+        let url = box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")
+        let rawProfile = try LauncherProfile.parse(Data(contentsOf: url))
+        #expect(!rawProfile.settings.contains { $0.env == "DM_PICTURE_FIT" }, "fixture mimics new engine without DM_PICTURE_FIT")
+
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher)
+        let row = try pictureRow(model)
+        #expect(row.label == "Picture")
+        #expect(row.value == "fit")
+        #expect(row.note == LauncherProfile.stretchNote)
+        guard case .choice(let options) = row.kind else { Issue.record("not a choice"); return }
+        #expect(options.map(\.id) == ["fit", "stretch"] && options.map(\.label) == ["Fit", "Stretch"])
+
+        model.change(Fixtures.orbit, setting: "DM_PICTURE_FIT", value: "stretch")
+        #expect(try pictureRow(model).value == "stretch")
+        await model.playNow(Fixtures.orbit)
+        let launched = try #require(launcher.launched.last)
+        #expect(launched.environment["DM_PICTURE_FIT"] == "stretch")
+        let plan = EngineLaunchPlan.make(game: launched, appResources: box.root, documents: box.root, envFileText: nil)
+        #expect(plan.environment["DM_PICTURE_FIT"] == "stretch")
+
+        // Resetting back to Fit clears the stored override and sends Fit so a prior game's Stretch never leaks.
+        model.change(Fixtures.orbit, setting: "DM_PICTURE_FIT", value: "fit")
+        #expect(box.defaults(Fixtures.orbit).object(forKey: "launcher.DM_PICTURE_FIT") == nil)
+        await model.playNow(Fixtures.orbit)
+        #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "fit")
     }
 }

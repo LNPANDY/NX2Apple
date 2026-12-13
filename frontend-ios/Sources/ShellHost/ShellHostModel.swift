@@ -909,7 +909,8 @@ public struct ShellHostConfig: Sendable {
     }
 
     private func profile(for entry: CatalogueEntry, data: DataResolution? = nil) -> LauncherProfile? {
-        guard let base = entry.profile, entry.problem == nil else { return nil }
+        guard let rawBase = entry.profile, entry.problem == nil else { return nil }
+        let base = rawBase.withShellPictureRow()
         // A DM_LANG row of the game's own list stays, except the all-languages row of a game with no language list (the engine's
         // fallback): the RomFS names the languages it really has (#668)
         if let row = base.settings.first(where: { $0.env == "DM_LANG" }), !RomfsLanguages.isFallbackRow(row) { return base }
