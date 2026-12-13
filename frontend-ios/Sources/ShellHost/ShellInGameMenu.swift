@@ -14,6 +14,7 @@ public enum ShellInGameMenu {
         "DM_ROTATION",
         "DM_SHOW_FPS",
         "DM_AUDIO_MIX",
+        "DM_AUDIO_MUTE",
         "DM_METAL_HUD",
     ]
 

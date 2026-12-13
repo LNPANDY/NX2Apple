@@ -10,7 +10,7 @@ Issue: LNPANDY/NX2Apple#1110
 ---
  dm/games/settings.tsv                         |    4 +-
  dm/ios/Sources/DmGameMenu.h                   |   39 +
- dm/ios/Sources/GameMenu.swift                 |  194 ++-
+ dm/ios/Sources/GameMenu.swift                 |  195 ++-
  dm/ios/Sources/GameMenuCheats.swift           | 1165 +++++++++++++++++
  dm/ios/Sources/LauncherRow.swift              |    2 +
  dm/ios/Sources/front_ios.m                    |   95 ++
@@ -23,7 +23,7 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      |    4 +
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |   31 +-
- 15 files changed, 1958 insertions(+), 20 deletions(-)
+ 15 files changed, 1959 insertions(+), 20 deletions(-)
  create mode 100644 dm/ios/Sources/GameMenuCheats.swift
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
@@ -51,7 +51,7 @@ index ba73372..fe3008f 100644
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index fb9c363..9c1a9e6 100644
+index 6df0684..9009ceb 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -2,6 +2,7 @@
@@ -110,7 +110,7 @@ index fb9c363..9c1a9e6 100644
  }
  #endif
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b9abc08..4c92fef 100644
+index b9abc08..be69358 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
 @@ -7,8 +7,9 @@ import UIKit
@@ -132,7 +132,7 @@ index b9abc08..4c92fef 100644
          }
      }
  
-@@ -29,11 +31,97 @@ enum GameMenuText: Int, CaseIterable {
+@@ -29,11 +31,98 @@ enum GameMenuText: Int, CaseIterable {
      }
  
      var text: String { Self.line(self, in: getenv("DM_GAME_MENU_TEXT").flatMap { String(validatingCString: $0) }) }
@@ -179,6 +179,7 @@ index b9abc08..4c92fef 100644
 +    "DM_ROTATION",
 +    "DM_SHOW_FPS",
 +    "DM_AUDIO_MIX",
++    "DM_AUDIO_MUTE",
 +    "DM_METAL_HUD",
 +]
 +
@@ -231,7 +232,7 @@ index b9abc08..4c92fef 100644
      let menu = UIMenu(title: title, children: [UIDeferredMenuElement.uncached { done in done(gameMenuItems()) }])   // built each time it opens, so it shows the current choices
      return Unmanaged.passRetained(menu).toOpaque()
  }
-@@ -60,6 +148,31 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -60,6 +149,31 @@ private func gameMenuItems() -> [UIMenuElement] {
              }
              if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
          }
@@ -263,7 +264,7 @@ index b9abc08..4c92fef 100644
      }
      if !placed && !controls.isEmpty { items.insert(UIMenu(options: .displayInline, children: controls), at: 0) }
      if PrewarmUpload.available {
-@@ -72,6 +185,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -72,6 +186,7 @@ private func gameMenuItems() -> [UIMenuElement] {
      // First, above the layout and the settings: it is the one mid-game action a player reaches for often
      let shot = UIAction(title: GameMenuText.screenshot.text, image: UIImage(systemName: "camera")) { _ in front_screenshot_take() }
      items.insert(UIMenu(options: .displayInline, children: [shot]), at: 0)
@@ -271,7 +272,7 @@ index b9abc08..4c92fef 100644
      items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
      return items
  }
-@@ -81,15 +195,20 @@ private func touchControlsMenu() -> UIMenu {
+@@ -81,15 +196,20 @@ private func touchControlsMenu() -> UIMenu {
      let scales = [80, 100, 120].map { pct in
          UIAction(title: "\(pct)%", state: curScale == pct ? .on : .off) { _ in dm_pad_scale_set(Int32(pct)) }
      }
@@ -296,7 +297,7 @@ index b9abc08..4c92fef 100644
          let on = dm_pad_control_shown(id)
          return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
      }
-@@ -99,7 +218,7 @@ private func touchControlsMenu() -> UIMenu {
+@@ -99,7 +219,7 @@ private func touchControlsMenu() -> UIMenu {
      ]
      if dm_pad_custom_changed() {
          groups.append(UIMenu(options: .displayInline, children: [
@@ -305,7 +306,7 @@ index b9abc08..4c92fef 100644
          ]))
      }
      return UIMenu(title: GameMenuText.touchControls.text, children: groups)
-@@ -117,7 +236,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
+@@ -117,7 +237,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
      let options = offeredOptions(s, current: now)
      let current = options.first { $0[0] == now }?[1] ?? now
      let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
@@ -314,7 +315,7 @@ index b9abc08..4c92fef 100644
  }
  
  private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
-@@ -126,7 +245,7 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+@@ -126,7 +246,7 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
      if m.fixed.contains(s.env) {
          let label = s.validRangeValue(now).map { m.rangeLabel(s, $0) } ?? now
          let action = UIAction(title: s.label, attributes: .disabled) { _ in }
@@ -323,7 +324,7 @@ index b9abc08..4c92fef 100644
          return action
      }
      let span = (spec.bounds.upperBound - spec.bounds.lowerBound) / spec.step
-@@ -143,3 +262,60 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+@@ -143,3 +263,60 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
      }
      return UIMenu(title: s.label, options: .singleSelection, children: actions)
  }
@@ -2207,10 +2208,10 @@ index 0000000..dfa426e
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index d661fcf..8d67efc 100644
+index d7ae90d..b439365 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2722,6 +2722,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2795,6 +2795,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          setenv("DM_SCREEN_ASPECT", "auto", 1);
          front_ios_resolve_auto_screen_aspect(pmPortrait, pmInsets, 0, NO);
          XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT")), @"1.333");
@@ -2218,7 +2219,7 @@ index d661fcf..8d67efc 100644
  
          // 2. DM_SCREEN_ASPECT=portrait-full resolves exact full-top slot ratio (440 / 478 = 0.921) even when window starts landscape.
          setenv("DM_SCREEN_ASPECT", "portrait-full", 1);
-@@ -2729,17 +2730,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2802,17 +2803,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          double resolved = atof(getenv("DM_SCREEN_ASPECT"));
          XCTAssertEqualWithAccuracy(resolved, 440.0 / 478.0, 0.002);
          XCTAssertGreaterThanOrEqual(resolved, 0.85);

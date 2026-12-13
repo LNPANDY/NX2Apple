@@ -13,7 +13,7 @@ Issue: LNPANDY/NX2Apple#1314
  dm/gfx/gl/hle_gl.m                        |  45 ++-
  dm/gfx/gl/hle_gl_teardown.inc             |   3 +-
  dm/host/dm.h                              |   7 +-
- dm/host/hle_audio.c                       | 382 +++++++++++++++++-----
+ dm/host/hle_audio.c                       | 383 +++++++++++++++++-----
  dm/host/hle_audio_teardown.inc            |  33 +-
  dm/host/hle_audren.c                      |  85 ++++-
  dm/host/hle_bigstack.c                    |  52 ++-
@@ -35,13 +35,13 @@ Issue: LNPANDY/NX2Apple#1314
  dm/ios/Sources/front_ios.m                |  47 ++-
  dm/ios/framework/ShellGlue.h              |   1 +
  dm/ios/framework/ShellGlue.m              |   4 +
- 25 files changed, 1192 insertions(+), 142 deletions(-)
+ 25 files changed, 1192 insertions(+), 143 deletions(-)
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 5a64a8f..2e4569c 100644
+index e1ddf5e..8641d52 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
-@@ -413,7 +413,12 @@ static void dev_init_once(void) {
+@@ -414,7 +414,12 @@ static void dev_init_once(void) {
          GLOG("Metal device %s; %d shader table entries", g_dev.name.UTF8String, g_nsh);
      }
  }
@@ -55,7 +55,7 @@ index 5a64a8f..2e4569c 100644
  
  // ---------- Command buffers ----------
  // Transient memory (converted indices, staging for blits, large uniform blocks): bump allocation in 4 MB shared buffers, each reused once the command buffer that last used it completed
-@@ -2662,7 +2667,15 @@ static int sync_wait(id<MTLSharedEvent> event, uint64_t serial, uint64_t timeout
+@@ -2712,7 +2717,15 @@ static int sync_wait(id<MTLSharedEvent> event, uint64_t serial, uint64_t timeout
      if (event.signaledValue >= serial) return 1;
      if (!timeout_ns || !event) return 0;
      uint64_t ms = timeout_ns / 1000000;
@@ -72,7 +72,7 @@ index 5a64a8f..2e4569c 100644
  }
  int dm_gl_wait_serial(uint64_t serial, uint64_t timeout_ns) { return sync_wait(g_ev, serial, timeout_ns); }
  GLB(glFenceSync, void *, GLenum cond, GLbitfield flags) {
-@@ -5166,25 +5179,33 @@ static void renderprogs_job(void) {
+@@ -5308,25 +5321,33 @@ static void renderprogs_job(void) {
  static uint64_t g_next_swap;   // pacing without the display link: the earliest time of the next swap
  EGL(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
      (void)d; (void)s;
@@ -154,7 +154,7 @@ index b8ec0b0..24bcf27 100644
 +int  dm_teardown_is_guest_thread(void);
 +void dm_teardown_park_self(void);
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 8b06460..8b4f093 100644
+index 2d19e3e..0f11b43 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -72,6 +72,9 @@ typedef struct {
@@ -192,7 +192,7 @@ index 8b06460..8b4f093 100644
  // the call site as "module+offset"; "host" when the host itself calls (in-process audio renderer)
  static const char *site(void *lr, char *buf, size_t n) {
      module_t *m = lr ? module_of(lr) : NULL;
-@@ -701,12 +715,35 @@ static void au_replace(aout *a, int route) {
+@@ -712,12 +726,35 @@ static void au_replace(aout *a, int route) {
      a->reset_pending = 0;
  }
  static void aout_free(aout *a) {
@@ -234,7 +234,7 @@ index 8b06460..8b4f093 100644
  }
  static void au_request_start(aout *a);
  // A HAL stop can block for seconds just like start (issue #1030): when an AudioUnit stalls, calling
-@@ -768,7 +805,7 @@ static void au_start_device(void *p) {
+@@ -779,7 +816,7 @@ static void au_start_device(void *p) {
      pthread_mutex_unlock(&g_aos_lock);
  }
  static void au_request_start(aout *a) {
@@ -243,7 +243,7 @@ index 8b06460..8b4f093 100644
      a->start_phase = AU_STARTING;
      dispatch_async_f(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), a, au_start_device);
  }
-@@ -856,8 +893,8 @@ static void *au_watchdog(void *p) {
+@@ -867,8 +904,8 @@ static void *au_watchdog(void *p) {
          ts.tv_nsec += WD_TICK_MS * 1000000L;
          if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
          pthread_mutex_lock(&g_aos_lock);
@@ -254,7 +254,7 @@ index 8b06460..8b4f093 100644
          uint64_t t = now_ns(), gap = t - last; last = t;
          for (int i = 0; i < AOMAX; i++) {
              aout *a = g_aos[i]; if (!a || !a->au) continue;
-@@ -889,7 +926,7 @@ static int os_rate_ok(int rate) {
+@@ -900,7 +937,7 @@ static int os_rate_ok(int rate) {
          default: return 0;
      }
  }
@@ -263,7 +263,7 @@ index 8b06460..8b4f093 100644
      static _Atomic int nopen;
      int ch = *(const uint16_t *)(param + 4); int rate = *(const int32_t *)param;
      if (!ch) ch = 2;
-@@ -908,9 +945,11 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
+@@ -919,9 +956,11 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
      pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch; a->rate = rate ? rate : RATE; a->dev_ch = ch;
      a->sink_pcm = source == AU_DEVICE_SINK;
      a->allow_early_release = source == AU_GUEST_AUDIO_OUT;
@@ -275,7 +275,7 @@ index 8b06460..8b4f093 100644
      atomic_init(&a->state, STATE_STOPPED); atomic_init(&a->vol, 0x3f800000u);
      atomic_init(&a->q_head, 0); atomic_init(&a->q_tail, 0); atomic_init(&a->q_played, 0);
      atomic_init(&a->played_bytes, 0);
-@@ -920,15 +959,24 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
+@@ -931,15 +970,24 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
      atomic_init(&a->null_run, 0); atomic_init(&a->notify_run, 0);
      atomic_init(&a->notify_pending, 0); atomic_init(&a->notify_armed, 0);
      atomic_init(&a->st_pending, 0);
@@ -300,7 +300,7 @@ index 8b06460..8b4f093 100644
              free(a->owned_pcm); pthread_mutex_destroy(&a->m); free(a);
              return RES_FAIL;
          }
-@@ -943,19 +991,21 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
+@@ -954,19 +1002,21 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
      if (use_au) au_open(a);
      // Latch the dump channel count before publication: DeviceSink blocks pack 6 surround channels plus their 2-channel stereo fold, so audio_dump picks the opening route's representation
      a->dump_ch = a->sink_pcm ? (a->au && a->dev_ch == 6 ? 6 : 2) : a->ch;
@@ -325,7 +325,7 @@ index 8b06460..8b4f093 100644
  HLE_FORCE("_ZN2nn5audio12OpenAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventEPKcRKNS0_17AudioOutParameterE", "connect to the audout service; host AudioUnit / silent sink",
            Result, h_au_Open, void *g, void *ev, const char *name, const uint8_t *param) { return au_open_at(g, ev, name, param, dm_bigstack_caller(__builtin_return_address(0)), AU_GUEST_AUDIO_OUT); }
  // The two default-device overloads (Engage, SDK 12): as OpenAudioOut with the default device name; the overload without an event binds no release event (the game polls GetReleasedAudioOutBuffer)
-@@ -967,8 +1017,13 @@ HLE_FORCE("_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutEPNS_2os11SystemEvent
+@@ -978,8 +1028,13 @@ HLE_FORCE("_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutEPNS_2os11SystemEvent
  HLE_FORCE("_ZN2nn5audio19OpenDefaultAudioOutEPNS0_8AudioOutERKNS0_17AudioOutParameterE", "connect to the audout service (default device, no event); same as OpenAudioOut",
            Result, h_au_OpenDef0, void *g, const uint8_t *param) { return au_open_at(g, NULL, NULL, param, dm_bigstack_caller(__builtin_return_address(0)), AU_GUEST_AUDIO_OUT); }
  static Result au_start_at(void *g, void *lr) {
@@ -340,7 +340,7 @@ index 8b06460..8b4f093 100644
      int was = atomic_exchange_explicit(&a->state, STATE_STARTED, memory_order_acq_rel);
      au_sync_mix_hint(a);
      au_note(a, was == STATE_STARTED ? "Start (already playing)"
-@@ -1017,21 +1072,34 @@ static bool au_release_pending(aout *a) {
+@@ -1028,21 +1083,34 @@ static bool au_release_pending(aout *a) {
      if (released) { if (a->event) notify_release(a); if (a->rel_sem) dispatch_semaphore_signal(a->rel_sem); }
      return flushed;
  }
@@ -379,7 +379,7 @@ index 8b06460..8b4f093 100644
      bool flushed = false;
      if (atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED && queued_pcm_blocks(a)) {
          au_halt(a);
-@@ -1046,19 +1114,24 @@ HLE_FORCE("_ZN2nn5audio20FlushAudioOutBuffersEPNS0_8AudioOutE", "flush queued au
+@@ -1057,19 +1125,24 @@ HLE_FORCE("_ZN2nn5audio20FlushAudioOutBuffersEPNS0_8AudioOutE", "flush queued au
      return flushed;
  }
  static void au_close(void *g, void *lr) {
@@ -410,7 +410,7 @@ index 8b06460..8b4f093 100644
      // A start or stop the driver still holds keeps using the unit. Waiting for it here held the game's thread as long as the driver blocked: hand the output to that worker instead
      int in_flight = a->start_phase == AU_CANCELED || a->start_phase == AU_STOPPING;
      a->closed = in_flight; a->reset_pending = 0;
-@@ -1068,32 +1141,82 @@ static void au_close(void *g, void *lr) {
+@@ -1079,32 +1152,82 @@ static void au_close(void *g, void *lr) {
      au_info(g, ch, STATE_STOPPED);
  }
  HLE_FORCE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output", void, h_au_Close, void *g) { au_close(g, dm_bigstack_caller(__builtin_return_address(0))); }
@@ -507,7 +507,7 @@ index 8b06460..8b4f093 100644
  }
  
  // The buffer descriptor functions (both SetAudioOutBufferInfo overloads, GetAudioOutBufferDataPointer / BufferSize / DataSize) only fill and read the game's own struct and run in
-@@ -1131,8 +1254,7 @@ static void audio_dump(aout *a, const aout_buf *b) {
+@@ -1142,8 +1265,7 @@ static void audio_dump(aout *a, const aout_buf *b) {
          src += n * DM_AUDIO_SINK_CHANNELS; frames -= n;
      }
  }
@@ -517,7 +517,7 @@ index 8b06460..8b4f093 100644
      int early = 0;
      pthread_mutex_lock(&a->m);
      uint32_t qt = atomic_load_explicit(&a->q_tail, memory_order_relaxed);
-@@ -1174,6 +1296,14 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
+@@ -1185,6 +1307,14 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
      }
      return ok;      // bool: false when QMAX descriptors are already in flight (pending + unreleased)
  }
@@ -532,7 +532,7 @@ index 8b06460..8b4f093 100644
  static aout_buf *au_pop_released(aout *a, int *more) {
      aout_buf *b = NULL;
      int rem = 0;
-@@ -1193,12 +1323,16 @@ static aout_buf *au_pop_released(aout *a, int *more) {
+@@ -1204,12 +1334,16 @@ static aout_buf *au_pop_released(aout *a, int *more) {
      return b;
  }
  HLE_FORCE("_ZN2nn5audio25GetReleasedAudioOutBufferEPNS0_8AudioOutE", "get a played buffer; NULL if none", aout_buf *, h_au_Released, void *g) {
@@ -552,7 +552,7 @@ index 8b06460..8b4f093 100644
      return b;
  }
  
-@@ -1498,12 +1632,42 @@ HLE_FORCE("_ZN2nn5audio21ContainsAudioInBufferEPKNS0_7AudioInEPKNS0_13AudioInBuf
+@@ -1509,12 +1643,42 @@ HLE_FORCE("_ZN2nn5audio21ContainsAudioInBufferEPKNS0_7AudioInEPKNS0_13AudioInBuf
  // (main+0xad1310: a started stream is stopped, then purged and closed). Without these the SDK connected to auddmg:u itself and aborted with 0xa99 (sdk+0x221520)
  enum { OS_NONE = 0, OS_STOPPED = 1, OS_STARTED = 2, OS_FLOAT = 5, OS_PCM16 = 2 };
  typedef struct { int32_t format, channels, rate; } os_format;   // nn::audio::StreamFormat, 12 bytes
@@ -599,7 +599,7 @@ index 8b06460..8b4f093 100644
  }
  enum { VDEV_NAME = 0x100 };   // nn::audio::AudioDeviceName
  static const char VDEV_OUT[] = "AudioVirtualOutput";   // the host's one virtual output device, a name of the host's
-@@ -1543,15 +1707,25 @@ static Result os_open(void *g, void *ev, const int32_t *fmt, int frames, void *l
+@@ -1554,15 +1718,25 @@ static Result os_open(void *g, void *ev, const int32_t *fmt, int frames, void *l
      if (!os_rate_ok(rate_eff)) { LOG("[RED] OutputStream sample rate %d: not supported, the open fails", rate); return RES_FAIL; }
      if (ch <= 0 || frames <= 0) return RES_FAIL;
      ostream *o = calloc(1, sizeof *o); if (!o) die("OutputStream calloc");
@@ -628,29 +628,38 @@ index 8b06460..8b4f093 100644
  }
  HLE_FORCE("_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEiiNS_4util10BitFlagSetILi32ENS0_16OutputStreamFlagEEE",
            "connect to auddmg:u; an AudioOut of the host's", Result, h_os_Open, void *g, void *ev, void *buf, size_t size, const char *dev, const int32_t *fmt, int frames, int threshold, uint32_t flags) {
-@@ -1575,48 +1749,75 @@ HLE_FORCE("_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPvmRKNS0_15Aud
-     return os_open(g, NULL, fmt, frames, dm_bigstack_caller(__builtin_return_address(0)));
+@@ -1588,20 +1762,26 @@ HLE_FORCE("_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPvmRKNS0_15Aud
+ // A started stream with free room fires its event immediately rather than waiting for a played block to release
+ // (eFootball Kick-Off! starts three empty 6-channel streams and waits on their events before its first write).
+ static void os_signal_if_room(ostream *o) {
+-    aout *a = ao(o->key);
+-    if (!a->event) return;
++    pthread_mutex_lock(&g_aos_lock);
++    aout *a = ao_find_locked(o->key);
++    void *ev = a ? a->event : NULL;
++    pthread_mutex_unlock(&g_aos_lock);
++    if (!ev) return;
+     pthread_mutex_lock(&o->m);
+     os_reclaim(o);
+     int room = o->nblk < QMAX - 1 && o->queued < o->cap;
+     pthread_mutex_unlock(&o->m);
+-    if (room) hle_signal_bound_system_event(a->event);
++    if (room) hle_signal_bound_system_event(ev);
+ }
+ static Result os_start_one(void *g, void *lr) {
+-    ostream *o = os_of(g);
++    ostream *o = ostream_acquire(g); if (!o) return RES_OK;
++    pthread_mutex_lock(&o->m);
+     int was = o->state;
+     o->state = OS_STARTED;
++    pthread_mutex_unlock(&o->m);
+     Result r = au_start_at(o->key, lr);
+     if (!r && was != OS_STARTED) os_signal_if_room(o);
++    ostream_release(o);
+     return r;
  }
  HLE_FORCE("_ZN2nn5audio17StartOutputStreamEPNS0_16OutputStreamTypeE", "start the stream's output", Result, h_os_Start, void *g) {
--    ostream *o = os_of(g); o->state = OS_STARTED; return au_start_at(o->key, dm_bigstack_caller(__builtin_return_address(0)));
-+    ostream *o = ostream_acquire(g); if (!o) return RES_OK;
-+    pthread_mutex_lock(&o->m); o->state = OS_STARTED; pthread_mutex_unlock(&o->m);
-+    Result r = au_start_at(o->key, dm_bigstack_caller(__builtin_return_address(0)));
-+    ostream_release(o);
-+    return r;
- }
- // Star Fox (Wwise 2024.1, main+0xbce9294) starts its main and passthrough streams together
- HLE_FORCE("_ZN2nn5audio18StartOutputStreamsEPKPNS0_16OutputStreamTypeEi", "start several streams' outputs", Result, h_os_StartN, void *const *gs, int n) {
-     void *lr = dm_bigstack_caller(__builtin_return_address(0));
-     for (int i = 0; i < n; i++) {
--        ostream *o = os_of(gs[i]); o->state = OS_STARTED;
--        Result r = au_start_at(o->key, lr); if (r) return r;
-+        ostream *o = ostream_acquire(gs[i]); if (!o) continue;
-+        pthread_mutex_lock(&o->m); o->state = OS_STARTED; pthread_mutex_unlock(&o->m);
-+        Result r = au_start_at(o->key, lr);
-+        ostream_release(o);
-+        if (r) return r;
-     }
+@@ -1617,36 +1797,56 @@ HLE_FORCE("_ZN2nn5audio18StartOutputStreamsEPKPNS0_16OutputStreamTypeEi", "start
      return RES_OK;
  }
  HLE_FORCE("_ZN2nn5audio16StopOutputStreamEPNS0_16OutputStreamTypeE", "stop the stream's output", void, h_os_Stop, void *g) {
@@ -719,7 +728,7 @@ index 8b06460..8b4f093 100644
      size_t n = (size_t)frames * o->fmt.channels;
      oblock *k = malloc(sizeof *k + n * 2); if (!k) die("OutputStream block malloc");
      if (o->fmt.format == OS_FLOAT) {
-@@ -1627,17 +1828,26 @@ HLE_FORCE("_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi", "frame
+@@ -1657,17 +1857,26 @@ HLE_FORCE("_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi", "frame
          }
      } else memcpy(k->pcm, data, n * 2);
      k->b.ptr = k->pcm; k->b.cap = k->b.size = n * 2; k->frames = frames;
@@ -749,7 +758,7 @@ index 8b06460..8b4f093 100644
      return n;
  }
  // The statistics, returned by value through x8, 24 bytes: Star Fox keeps them at sp with its stack canary right behind them at sp+0x18 (main+0xbce9b90), so a larger result ends in
-@@ -1870,18 +2080,44 @@ HLE_FORCE("_ZN2nn5audio18GetInputStreamNameEPNS0_15InputStreamNameEPKNS0_15Input
+@@ -1910,18 +2119,44 @@ HLE_FORCE("_ZN2nn5audio18GetInputStreamNameEPNS0_15InputStreamNameEPKNS0_15Input
  // Host-internal PCM output (used by the in-process audio renderer, see hle_audren.c): the same AudioOut machinery (real output / silent sink / background take-over), keyed by a host-allocated dummy object
  static void *pcmout_open(int ch, int sink_pcm) {
      void *key = calloc(1, 64); uint8_t param[8] = {0}; *(uint16_t *)(param + 4) = (uint16_t)ch;
@@ -1204,10 +1213,10 @@ index a454106..1b16ba1 100644
      dm_switch2_teardown();
      dm_audren_teardown_post();
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 4df5b54..ff19a73 100644
+index d274a5b..a5d2f0d 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
-@@ -1429,6 +1429,9 @@ static void *regions_thread(void *arg) {
+@@ -1466,6 +1466,9 @@ static void *regions_thread(void *arg) {
  }
  
  int svc_thread(int num, uint64_t *regs);   // hle_thread.c: thread and synchronization kind
@@ -1217,7 +1226,7 @@ index 4df5b54..ff19a73 100644
  
  uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
      { void hlecount_svc(int); hlecount_svc(num); }   // DM_HLECOUNT: svc counts by number
-@@ -1760,6 +1763,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1797,6 +1800,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          // Returning success let nro6's Sys_Error → Plat_ExitProcess → _exit fall through into nn::diag::Abort and crash the host; a guest exit ends the process cleanly
          LOG("svcExitProcess: the guest ended the process");
          dm_host_shutdown("svcExitProcess");
@@ -1225,7 +1234,7 @@ index 4df5b54..ff19a73 100644
          for (;;) pause();   // dm_host_shutdown does not return
      }
      case 0x26: {  // Break(reason, ptr, size): SDK fatal abort
-@@ -1770,6 +1774,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1807,6 +1811,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          dm_backtrace(regs[29]);
          if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
          dm_session_events_end_crash_exit(42);
@@ -1275,7 +1284,7 @@ index e7b8eba..f2933a9 100644
  // "system" (the system keeps Home whatever the app asks), "app" (the app decides), "off" (the system does nothing with Home in apps),
  // "unavailable" (could not be read)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 5bd9275..5f92836 100644
+index 18e1b02..1483bc3 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -251,7 +251,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
@@ -1902,10 +1911,10 @@ index b904d9b..6431357 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
-index 60f04d1..ad641d3 100644
+index 918149f..669ba77 100644
 --- a/dm/host/tests/t_output_stream.c
 +++ b/dm/host/tests/t_output_stream.c
-@@ -79,10 +79,14 @@ int main(void) {
+@@ -91,10 +91,14 @@ int main(void) {
      for (int i = 0; i < FRAMES; i++) { pcm[2 * i] = (float)i / FRAMES; pcm[2 * i + 1] = i == 1 ? 2.0f : -0.5f; }
      if (h_os_Write(stream, pcm, FRAMES) != FRAMES) FAIL("write");
      if (h_os_Free(stream) != CAP - FRAMES) FAIL("free after one write: %d", h_os_Free(stream));
@@ -1923,10 +1932,10 @@ index 60f04d1..ad641d3 100644
      if (h_os_Free(stream) != 0 || h_os_Write(stream, pcm, FRAMES) != 0) FAIL("a full stream took more frames");
  
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index e920ba8..9d52566 100644
+index 70b2d9e..9a6ac3f 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -324,6 +324,8 @@ @implementation DmGamepad {
+@@ -326,6 +326,8 @@ @implementation DmGamepad {
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
@@ -1935,7 +1944,7 @@ index e920ba8..9d52566 100644
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
      BOOL _menuIsOpen, _menuDragging;               // keep the gear visible while it or its menu is in use
      NSTimeInterval _menuRevealedAt;                // timestamp of the touch event that revealed an auto-hidden gear: that touch does not open it
-@@ -448,6 +450,14 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -451,6 +453,14 @@ - (instancetype)initWithFrame:(CGRect)f {
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf showMenu]; }] forControlEvents:UIControlEventTouchDown];
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; kbd_reset(); }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
          [self addSubview:_menu];
@@ -1950,7 +1959,7 @@ index e920ba8..9d52566 100644
          const char *menuMode = getenv("DM_MENU_BUTTON");
          if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
          else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
-@@ -633,9 +643,109 @@ - (void)willMoveToSuperview:(UIView *)newSuperview {
+@@ -636,9 +646,109 @@ - (void)willMoveToSuperview:(UIView *)newSuperview {
      [super willMoveToSuperview:newSuperview];
      if (!newSuperview) [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(fadeMenu) object:nil];
  }
@@ -2061,7 +2070,7 @@ index e920ba8..9d52566 100644
      if (_menu.alpha < 1) [UIView animateWithDuration:0.15 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
                                          animations:^{ self->_menu.alpha = 1; } completion:nil];
      if (!_menuIsOpen && !_menuDragging) [self performSelector:@selector(fadeMenu) withObject:nil afterDelay:K_MENU_SHOWN];
-@@ -644,7 +754,12 @@ - (void)fadeMenu {   // dim to 25% in Dimmed mode; fade to 0% in Auto-hide mode
+@@ -647,7 +757,12 @@ - (void)fadeMenu {   // dim to 25% in Dimmed mode; fade to 0% in Auto-hide mode
      if (_menu.hidden || _menuIsOpen || _menuDragging) return;
      CGFloat target = _menuMode == DmMenuModeFade ? 0 : K_MENU_IDLE_ALPHA;
      [UIView animateWithDuration:0.4 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
@@ -2075,7 +2084,7 @@ index e920ba8..9d52566 100644
  }
  - (BOOL)menuRevealedBy:(UIEvent *)e { return e && _menuRevealedAt > 0 && e.timestamp == _menuRevealedAt; }
  - (void)menuOpen:(BOOL)open { _menuIsOpen = open; if (open) kbd_reset(); [self showMenu]; }
-@@ -1018,6 +1133,8 @@ - (void)layoutSubviews {
+@@ -1034,6 +1149,8 @@ - (void)layoutSubviews {
      in.frame = _knob.bounds; in.path = ip; CGPathRelease(ip);
      [CATransaction commit];
      [self placeHint];
@@ -2084,16 +2093,16 @@ index e920ba8..9d52566 100644
      [self refresh];
  }
  
-@@ -1075,6 +1192,8 @@ - (void)updateControlsVisibility {
+@@ -1091,6 +1208,8 @@ - (void)updateControlsVisibility {
      _padOff = hidden;
      _controls.hidden = hidden;
      _menu.hidden = _menuMode == DmMenuModeOff;
 +    if (_menu.hidden || !_padConnected) [self hidePadHintNow];
 +    else if (changed) [self showMenu];
      if (changed) {
-         [self reset];
+         if (hidden && !_tap) [self reset];
          [self setNeedsLayout];   // recheck the movable gear against visible/hidden controls
-@@ -1231,7 +1350,7 @@ static void read_pad(GCController *c) {
+@@ -1251,7 +1370,7 @@ static void read_pad(GCController *c) {
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {

@@ -35,10 +35,10 @@ Issue: LNPANDY/NX2Apple#708
  create mode 100644 dm/tools/tests/test_nsp_romfs_reuse.py
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 9a04b37..23de91c 100755
+index 4135c1a..b934b66 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -539,7 +539,7 @@ def pack(a):
+@@ -556,7 +556,7 @@ def pack(a):
          commit = source_commit()   # The reuse key and Info.plist name the same checkout snapshot.
          # where the record is kept (--key) is not an input of the app
          inputs = {'options': {k: v for k, v in vars(a).items() if k != 'key'}, 'source_commit': commit, 'files': [as_packed(file_row(p, True), last.get(str(p)), moved) if p in large else file_row(p) for p in files + sources],
@@ -47,7 +47,7 @@ index 9a04b37..23de91c 100755
                    'runtime_python': inventory(runtime_python) if runtime_python else None,
                    'tools': [[str(c), c.stat().st_mode, c.stat().st_size, c.stat().st_mtime_ns, c.stat().st_ctime_ns, run([c, '--version']).strip()] for c in (clang, swiftc)] + [
                              str(sdk), run(['xcrun', '--sdk', 'macosx', '--show-sdk-version']).strip(),
-@@ -620,6 +620,8 @@ def pack(a):
+@@ -637,6 +637,8 @@ def pack(a):
      if pso: place('PipelineArchive', 'pso', 'pipeline archive', [took[str(p)] for p in pso], lambda d: (d.mkdir(parents=True), copy(pso, d, clone['pso'])))
      rtop = 'romfs.img' if romfs.is_file() else 'romfs'
      place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
@@ -57,7 +57,7 @@ index 9a04b37..23de91c 100755
      if has_html: copy([Path(a.html)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
      if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 28291ec..ce72a68 100644
+index 07dacf1..aa8d287 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -439,6 +439,18 @@ class PackReuse(unittest.TestCase):
@@ -232,7 +232,7 @@ index 0000000..bb199d5
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 4938466..ff0bda9 100755
+index 89ba213..b2b14c2 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -107,6 +107,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt

@@ -43,7 +43,7 @@ Issue: none
  create mode 100644 dm/ios/tools/gen_manifest.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 7da20b4..fb9c363 100644
+index e10df6d..6df0684 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
 @@ -25,6 +25,7 @@ void dm_pad_custom_reset(void);   // restores all touch customizations to defaul
@@ -2560,7 +2560,7 @@ index a47bd0a..566432e 100644
  if __name__ == '__main__':
      unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 3ccadfd..fce80ec 100755
+index 8563a82..d50e5ce 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -73,7 +73,7 @@ WORK_DIR = ''                           # the game's build folder (empty = <titl

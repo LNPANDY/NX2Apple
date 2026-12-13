@@ -94,10 +94,10 @@ index 95aa77b..8bc3fa7 100644
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index dabae0d..3718b8b 100755
+index 7415e50..d658567 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -148,6 +148,12 @@ def make_icns(jpg, out):   # the icon at every size an .icns holds: the game's o
+@@ -149,6 +149,12 @@ def make_icns(jpg, out):   # the icon at every size an .icns holds: the game's o
          run(['iconutil', '-c', 'icns', s, '-o', out])
  
  
@@ -110,7 +110,7 @@ index dabae0d..3718b8b 100755
  def info_plist(a, minos, icon):
      # LSSupportsGameMode off: macOS's Game Mode holds the GPU at its lowest clock while it is busy (docs/reference/frame-rate.md, macOS Game Mode holds the GPU at its lowest clock)
      p = {'CFBundleName': a.name, 'CFBundleDisplayName': a.name, 'CFBundleIdentifier': a.bundle_id or f'org.nxnative.{a.title_id.lower()}',
-@@ -158,7 +164,8 @@ def info_plist(a, minos, icon):
+@@ -159,7 +165,8 @@ def info_plist(a, minos, icon):
           'NSBonjourServices': ['_http._tcp'],   # lan_discovery.m: HTTP discovery on Wi-Fi (dm_lan_peers.h)
           'LSApplicationCategoryType': a.category or 'public.app-category.games', 'LSSupportsGameMode': False, 'DMTitleID': a.title_id.upper(), 'DMRomfsMarker': a.marker or '', 'DMLanguage': a.lang or 'en-US', 'DMSaveSyncChoice': 1,
           # the launcher's commands for a front end (launcher.c; docs/frontends.md): an app without the key starts the game whatever it is given, so a front end asks only an app that lists one
