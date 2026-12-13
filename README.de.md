@@ -30,7 +30,7 @@
 - **Zero-JIT-iOS-Cheats, In-Game-Speicherscanner und virtuelle Amiibo-Bibliothek**: Lade öffentliche Cheats online auf Mac, Windows und iOS mit ARM64-Sicherheitsprüfung, schnellem ~10-Sekunden-`--cheat-dir`-Baking und In-Game-Speicherscanner auf iOS (`u8` bis `f32`). Integrierte virtuelle Amiibo-Manager auf Mac und Windows erzeugen und synchronisieren 540-Byte-NTAG215-`.bin`-Karten für Ein-Tipp-Scans im Spiel.
 - **Mehrbenutzerkonten, Cloud-Spielstände und 3DS-Aktivitätslog**: Wechsle Spielerprofile (`DM_USER`) auf Mac und iOS mit nutzergetrennter `save_user<N>.dmsync`-Synchronisation, intelligentem JKSV-/Checkpoint-Import und -Export sowie Spielzeitkalendern auf Mac, iOS und iPadOS.
 - **Frame-Generation, LAN-Mehrspieler, HDR-Screenshots und schlanke Shared-Shell**: Neu dabei sind 30-auf-60-MetalFX-Frame-Generation (`DM_FRAMEGEN`), LDN-LAN-Netzwerk (`DM_NETWORK`), GPU-BC-zu-ASTC-Transkodierung, `portrait-full` (über die Dynamic Island hinaus) und `Stretch`, iOS-HDR-Screenshots in Fotos, Hot-Loading von `DmGame.framework` mit lokaler `.p12`-Signierung, anpassbare Shared-Shell-Bundle-IDs und **10 Sprachen**.
-- **Komprimierte Build-Seeds, Warteschlangen-Bearbeitung und 503 Spieleprofile (36 Switch 2)**: Zstd-komprimierte `build-seeds` sparen rund 90 % Speicherplatz bei Erhalt aller DLCs, ergänzt durch direkte Bearbeitung der Mac-Build-Warteschlange, Windows-`BuildQueue` mit bis zu 2 GiB emuliertem Oodle-Heap sowie **503 Spieleprofile**, davon **36 Switch-2-Spiele** (ohne `prod.keys`).
+- **Komprimierte Build-Seeds, Warteschlangen-Bearbeitung und 621 Spieleprofile (49 Switch 2)**: Zstd-komprimierte `build-seeds` sparen rund 90 % Speicherplatz bei Erhalt aller DLCs, ergänzt durch direkte Bearbeitung der Mac-Build-Warteschlange, Windows-`BuildQueue` mit bis zu 2 GiB emuliertem Oodle-Heap sowie **621 Spieleprofile**, davon **49 Switch-2-Spiele** (ohne `prod.keys`).
 
 Alle Versionen stehen im [Changelog](CHANGELOG.md).
 
@@ -165,7 +165,7 @@ gehört zu [seedds/nxnative](https://github.com/seedds/nxnative/issues). Hänge 
 
 ## Spiele
 
-503 Spiele haben ein Profil. Einige gelten upstream auf einem iPhone als spielbar, und die meisten haben
+621 Spiele haben ein Profil. Einige gelten upstream auf einem iPhone als spielbar, und die meisten haben
 ein Profil, das noch nicht auf einem Handy ausprobiert wurde. Einige davon:
 
 | Spiel | Wo es läuft | Status |

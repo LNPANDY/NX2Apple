@@ -40,11 +40,14 @@ README_ID_RE = re.compile(r'/([0-9A-Fa-f]{16})/README\.md(?:$|[?#])', re.I)
 APP_VERSION_RE = re.compile(r'static\s+let\s+appVersion\s*=\s*"([^"]+)"')
 FPS_RE = re.compile(r'(?:^|\b)(?:60|120)\s*fps\b', re.I)
 IOS_NEG_RE = re.compile(
-    r'not verified on a phone|未在手机上验证|no ipa built|没有构建过\s*ipa|mac only|目前仅\s*mac|not tried|没有试过|exceeds current ios limits|over ios(?:\x27s)? limit|超出.*ios.*限制',
+    r'not verified on a phone|未在手机上验证|no ipa built|没有构建过\s*ipa|mac only|目前仅\s*mac|not tried|没有试过|exceeds current ios limits|over ios(?:\x27s)? limit|超出.*ios.*限制|(?<![A-Za-z])(?:unverified|untested)(?![A-Za-z])|尚未验证|未测试|未验证',
     re.I,
 )
-IOS_POS_TARGET_RE = re.compile(r'(?:iphone|ipad|ios)', re.I)
-IOS_POS_VERB_RE = re.compile(r'(?:playable|verified|builds,\s*installs|runs|played|可玩|已验证|运行|玩过)', re.I)
+IOS_POS_TARGET_RE = re.compile(r'(?<![A-Za-z])(?:iphone|ipad|ios)(?![A-Za-z])', re.I)
+IOS_POS_VERB_RE = re.compile(
+    r'(?:(?<![A-Za-z])(?:playable|verified|builds,\s*installs|runs|played)(?![A-Za-z])|可玩|已验证|运行|玩过)',
+    re.I,
+)
 HTML_TAG_RE = re.compile(r'<[^>]+>')
 CF_BEACON_TOKEN_RE = re.compile(
     r'^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'

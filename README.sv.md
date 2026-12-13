@@ -30,7 +30,7 @@
 - **Zero-JIT iOS-fusk, minnesskanner i spelet och virtuellt Amiibo-bibliotek**: Hämta publika fusk online på Mac, Windows och iOS med ARM64-säkerhetskontroll, snabb ~10-sekunders `--cheat-dir`-bakning och en minnesskanner i iOS-spelet (`u8` till `f32`). Inbyggda virtuella Amiibo-hanterare på Mac och Windows skapar och synkar 540-byte NTAG215 `.bin`-kort för skanning med ett tryck i spelet.
 - **Flera användarkonton, molnsparfiler och 3DS-liknande aktivitetslogg**: Växla mellan spelare (`DM_USER`) på Mac och iOS med molnsynkning per användare (`save_user<N>.dmsync`), smart import/export för JKSV och Checkpoint samt speltidskalender på Mac, iOS och iPadOS.
 - **Bildgenerering, LAN-spel, HDR-skärmdumpar och slank delad skal-app**: Lägger till 30-till-60 MetalFX-bildgenerering (`DM_FRAMEGEN`), LDN-nätverk (`DM_NETWORK`), GPU BC-till-ASTC-omkodning, `portrait-full` (förbi Dynamic Island) och `Stretch`, HDR-skärmdumpar till Bilder, snabböverföring av `DmGame.framework` med lokal `.p12`-signering, anpassat Bundle ID vid export och **10 gränssnittsspråk**.
-- **Komprimerade byggfrön, köredigering och 503 spelprofiler (36 Switch 2)**: Zstd-komprimerade `build-seeds` sparar cirka 90 % lagring samtidigt som DLC bevaras, med redigering av byggkön på Mac, `BuildQueue` och upp till 2 GiB emulerad Oodle-heap på Windows samt **503 spelprofiler**, varav **36 Switch 2-spel** (utan `prod.keys`).
+- **Komprimerade byggfrön, köredigering och 621 spelprofiler (49 Switch 2)**: Zstd-komprimerade `build-seeds` sparar cirka 90 % lagring samtidigt som DLC bevaras, med redigering av byggkön på Mac, `BuildQueue` och upp till 2 GiB emulerad Oodle-heap på Windows samt **621 spelprofiler**, varav **49 Switch 2-spel** (utan `prod.keys`).
 
 Alla versioner finns i [ändringsloggen](CHANGELOG.md).
 
@@ -159,7 +159,7 @@ Bifoga aldrig nycklar, spelfiler eller något som extraherats ur ett spel.
 
 ## Spel
 
-503 spel har en profil. Flera rapporteras som spelbara på en iPhone uppströms, och de flesta har en
+621 spel har en profil. Flera rapporteras som spelbara på en iPhone uppströms, och de flesta har en
 profil som ännu inte har prövats på en telefon. Några av dem:
 
 | Spel | Var det körs | Status |

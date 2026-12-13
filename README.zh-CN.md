@@ -30,7 +30,7 @@
 - **零 JIT iOS 金手指、局内内存修改器与内置虚拟 Amiibo 库**：Mac、Windows 与 iOS 三端支持在线抓取公开金手指库、ARM64 旁路安全体检、约 10 秒 `--cheat-dir` 跳板快烘以及 iOS 局内实时内存搜索修改器（`u8` 至 `f32`）。Mac 与 Windows 内置虚拟 Amiibo 管理器，自动生成并同步 540 字节 NTAG215 `.bin` 卡片，支持 iOS 与 Mac 局内免弹窗一键刷卡
 - **多用户账号体系、跨端云存档与 3DS 风格活动日志**：Mac 与 iOS 双端集成多玩家切换（`DM_USER`）与按用户隔离的 `save_user<N>.dmsync` 云存档同步，支持 JKSV / Checkpoint 智能导入导出及跨端 3DS 风格游玩时长日历
 - **30→60 帧补帧、局域网联机、HDR 截图与瘦身热加载壳**：新增 MetalFX 光流补帧（`DM_FRAMEGEN`）、LDN 局域网联机（`DM_NETWORK`）、GPU BC 转 ASTC、竖框全面屏（`portrait-full`，越过灵动岛）与拉伸模式（`Stretch`）、iOS 局内 HDR 截图直存相册、`DmGame.framework` 热加载与 `.p12` 本机签名、导出共享壳自定义 Bundle ID，全面支持 **10 种界面语言**
-- **zstd 种子压缩、队列原地编辑与 503 款游戏配置（含 36 款 Switch 2）**：构建种子采用 zstd 流式压缩节省约 90% 空间且快刷自动保留 DLC，配套 Mac 队列原地编辑、Windows 多游戏批量构建队列（`BuildQueue`）与 2 GiB 动态模拟堆，目前已收录 **503 款游戏配置**，含 **36 款 Switch 2 游戏**（无需 `prod.keys`）
+- **zstd 种子压缩、队列原地编辑与 621 款游戏配置（含 49 款 Switch 2）**：构建种子采用 zstd 流式压缩节省约 90% 空间且快刷自动保留 DLC，配套 Mac 队列原地编辑、Windows 多游戏批量构建队列（`BuildQueue`）与 2 GiB 动态模拟堆，目前已收录 **621 款游戏配置**，含 **49 款 Switch 2 游戏**（无需 `prod.keys`）
 
 所有版本见[更新日志](CHANGELOG.zh-CN.md)。
 
@@ -141,7 +141,7 @@ iPhone 上在「文件」App 里该 App 名字下：`save/` 和 `log.txt`（上�
 
 ## 游戏
 
-共有 503 个游戏 profile。部分游戏上游报告 iPhone 可玩，其余的 profile 还没在手机上试过。其中几款：
+共有 621 个游戏 profile。部分游戏上游报告 iPhone 可玩，其余的 profile 还没在手机上试过。其中几款：
 
 | 游戏 | 运行于 | 状态 |
 |---|---|---|
