@@ -30,7 +30,7 @@
 - **Zero-JIT iOS cheats, in-game Memory Scanner, and virtual Amiibo library**: Fetch public cheats online on Mac, Windows, and iOS with ARM64 safety screening, ~10-second `--cheat-dir` trampoline baking, and an in-game iOS Memory Scanner (`u8` to `f32`). Built-in Mac and Windows virtual Amiibo managers generate and sync 540-byte NTAG215 `.bin` cards for one-tap in-game scanning across iOS and Mac.
 - **Multi-user accounts, cloud saves, and 3DS-style Activity Log**: Switch players (`DM_USER`) across Mac and iOS with per-user `save_user<N>.dmsync` cloud sync, smart JKSV/Checkpoint import and export, and playtime calendars across Mac, iOS, and iPadOS.
 - **Frame generation, LAN play, HDR screenshots, and slim hot-loaded iOS shell**: Adds 30-to-60 MetalFX optical-flow frame generation (`DM_FRAMEGEN`), LDN local wireless/LAN networking (`DM_NETWORK`), GPU BC-to-ASTC transcoding, `portrait-full` (past Dynamic Island) and `Stretch` picture modes, iOS HDR Photos screenshots, hot-loaded `DmGame.framework` with `.p12` on-device signing, custom shared-shell Bundle IDs, and **10 UI languages**.
-- **Compressed build seeds, queue editing, and 503 game profiles (36 Switch 2)**: Zstd-compressed `build-seeds` cut refresh storage by ~90% while preserving DLCs, paired with in-place Mac build queue editing, Windows multi-game `BuildQueue` with up to 2 GiB emulated Oodle heap, and **503 game profiles** including **36 Switch 2 games** (no `prod.keys` needed).
+- **Compressed build seeds, queue editing, and 621 game profiles (49 Switch 2)**: Zstd-compressed `build-seeds` cut refresh storage by ~90% while preserving DLCs, paired with in-place Mac build queue editing, Windows multi-game `BuildQueue` with up to 2 GiB emulated Oodle heap, and **621 game profiles** including **49 Switch 2 games** (no `prod.keys` needed).
 
 Every release is in the [changelog](CHANGELOG.md).
 
@@ -188,7 +188,7 @@ anything extracted from a game.
 
 ## Games
 
-503 games have a profile. Many are reported playable on an iPhone upstream, and most have a
+621 games have a profile. Many are reported playable on an iPhone upstream, and most have a
 profile that has not been tried on a phone yet. A few of them:
 
 | Game | Where it runs | Status |

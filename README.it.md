@@ -32,7 +32,7 @@ Follows [README.md](README.md) as of v1.5.4
 - **Cheat iOS zero-JIT, scanner di memoria in gioco e libreria Amiibo virtuale**: scarica cheat pubblici online su Mac, Windows e iOS con controllo di sicurezza ARM64, baking rapido `--cheat-dir` in circa 10 secondi e scanner di memoria in gioco su iOS (`u8` fino a `f32`). I gestori Amiibo virtuali su Mac e Windows generano e sincronizzano schede NTAG215 `.bin` da 540 byte per la scansione rapida in gioco.
 - **Account multi-utente, salvataggi cloud e Diario attività in stile 3DS**: cambia profilo giocatore (`DM_USER`) su Mac e iOS con sincronizzazione cloud per utente (`save_user<N>.dmsync`), importazione ed esportazione JKSV/Checkpoint e calendari del tempo di gioco su Mac, iOS e iPadOS.
 - **Frame generation, gioco in LAN, screenshot HDR e app condivisa leggera**: aggiunge frame generation ottica MetalFX da 30 a 60 fps (`DM_FRAMEGEN`), rete locale LDN (`DM_NETWORK`), transcodifica GPU da BC ad ASTC, modalità immagine `portrait-full` (oltre la Dynamic Island) e `Stretch`, screenshot HDR su Foto in iOS, caricamento a caldo di `DmGame.framework` con firma `.p12` su dispositivo, Bundle ID personalizzato per la shell condivisa e **10 lingue**.
-- **Seed compressi in zstd, modifica coda sul posto e 503 profili di gioco (36 Switch 2)**: i `build-seeds` compressi in zstd riducono lo spazio di circa il 90 % preservando i DLC, affiancati dalla modifica sul posto della coda su Mac, dalla `BuildQueue` Windows con heap Oodle emulato fino a 2 GiB e da **503 profili di gioco**, inclusi **36 titoli Switch 2** (senza `prod.keys`).
+- **Seed compressi in zstd, modifica coda sul posto e 621 profili di gioco (49 Switch 2)**: i `build-seeds` compressi in zstd riducono lo spazio di circa il 90 % preservando i DLC, affiancati dalla modifica sul posto della coda su Mac, dalla `BuildQueue` Windows con heap Oodle emulato fino a 2 GiB e da **621 profili di gioco**, inclusi **49 titoli Switch 2** (senza `prod.keys`).
 
 Ogni versione è elencata nel [changelog](CHANGELOG.it.md).
 
@@ -178,7 +178,7 @@ qualsiasi elemento estratto da un gioco.
 
 ## Giochi
 
-503 giochi dispongono di un profilo. Diversi sono segnalati come giocabili su iPhone nel progetto upstream e la maggior
+621 giochi dispongono di un profilo. Diversi sono segnalati come giocabili su iPhone nel progetto upstream e la maggior
 parte ha un profilo che non è ancora stato provato su un telefono. Eccone alcuni:
 
 | Gioco | Dove gira | Stato |
