@@ -290,7 +290,7 @@ index 4c92fef..39ddeba 100644
      let now = m.values[s.env] ?? s.def, fixed = m.fixed.contains(s.env)
      let attributes: UIMenuElement.Attributes = fixed ? .disabled : []
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index e65dbaa..4ce3daa 100644
+index 7d6e620..9227bc4 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -12,6 +12,7 @@
@@ -301,7 +301,7 @@ index e65dbaa..4ce3daa 100644
  #include <stdatomic.h>   // g_screen_hz: read on the main thread, used from the render thread (front_screen_max_fps)
  #include <unistd.h>
  #include "front.h"
-@@ -346,6 +347,7 @@ - (void)viewDidDisappear:(BOOL)animated {
+@@ -349,6 +350,7 @@ - (void)viewDidDisappear:(BOOL)animated {
  }
  - (void)dealloc {
      dm_cheat_scanner_teardown();
@@ -309,7 +309,7 @@ index e65dbaa..4ce3daa 100644
  }
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
-@@ -1192,6 +1194,7 @@ static void front_ios_teardown(void) {
+@@ -1207,6 +1209,7 @@ static void front_ios_teardown(void) {
      [g_prog removeFromSuperview]; g_prog = nil; g_prog_count = nil; g_prog_bar = nil; g_prog_title = nil;
      [g_hq_view removeFromSuperview]; g_hq_view = nil;
      [g_hq_hold removeFromSuperlayer]; g_hq_hold = nil; g_hq_ring = nil;
@@ -317,7 +317,7 @@ index e65dbaa..4ce3daa 100644
      if (g_tv) tv_detach();
      if (g_root) {
          [g_root.fps removeFromSuperview]; g_root.fps = nil;
-@@ -1223,6 +1226,8 @@ void dm_shell_quit_from_guest(const char *why) {
+@@ -1238,6 +1241,8 @@ void dm_shell_quit_from_guest(const char *why) {
  
  static void quit_now(void) {
      if (atomic_exchange(&g_quitting, 1)) return;
@@ -326,7 +326,7 @@ index e65dbaa..4ce3daa 100644
      dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
      LOG("front end: quit from the quit prompt, %s", shell_return ? "returning to the shell library" : "the app closes (one game per process)");
      g_hq_view.userInteractionEnabled = NO;
-@@ -1405,9 +1410,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
+@@ -1420,9 +1425,7 @@ bool dm_menu_scan_append_cheat(const char *name, uint8_t region, uint64_t offset
  }
  void dm_menu_scan_reset(void) { dm_cheat_scan_reset(); }
  
@@ -337,7 +337,7 @@ index e65dbaa..4ce3daa 100644
      UIViewController *host = g_root;
      if (!host) {
          for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-@@ -1418,10 +1421,551 @@ void dm_menu_present_view_controller(void *view_controller) {
+@@ -1433,10 +1436,551 @@ void dm_menu_present_view_controller(void *view_controller) {
              }
          }
      }

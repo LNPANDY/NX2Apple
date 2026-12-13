@@ -23,7 +23,7 @@ import tempfile
 import time
 from pathlib import Path
 
-BUILD_BIN_RE = re.compile(r'-o\s+(build/t_[A-Za-z0-9_]+)(?=$|\s)')
+BUILD_BIN_RE = re.compile(r'-o\s+(build/[A-Za-z0-9_]+)(?=$|\s)')   # the t_* tests, and a helper a test runs (build/arm32_xlate)
 EXTERNAL_MAKE_RE = re.compile(r'^(?:/[^\s]*/)?make\s+-C\s+\.\.\s+(.+)$')
 TMPDIR_PREFIX_RE = re.compile(r'TMPDIR=(?:"[^"]*"|\'[^\']*\'|\S+)')
 GUEST_DIR_RE = re.compile(r'DM_GUEST_FILE_DIR=(?:"[^"]*"|\'[^\']*\'|\S+)')
@@ -61,7 +61,7 @@ SERIAL_TOKEN_RE = re.compile(
 
 
 def extract_build_binaries(dry_run_output: str) -> list[str]:
-    """Extract all `build/t_*` binaries compiled during `make -n run`."""
+    """Extract all binaries linked into build/ during `make -n run`: the t_* tests and helpers such as arm32_xlate."""
     bins: list[str] = []
     seen: set[str] = set()
     for line in dry_run_output.splitlines():

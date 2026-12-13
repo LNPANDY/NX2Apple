@@ -2270,6 +2270,7 @@
   "launch.section.Performance": "性能",
   "launch.set.DM_AUDIO_MIX": "与其他音频混音",
   "launch.set.DM_AUDIO_MIX.note": "让游戏声音与其他 App 的音频同时播放，而不是中断它们。",
+  "launch.set.DM_AUDIO_MUTE": "静音",
   "launch.set.DM_BC6H_RGB9E5": "降采样 HDR 贴图",
   "launch.set.DM_BC6H_RGB9E5.note": "在不支持硬件 BC 贴图的设备上节省内存，HDR 贴图的精度会略有下降。",
   "launch.set.DM_DISPLAY_RES": "电视分辨率",

@@ -8,7 +8,6 @@
 0011-ios-apply-controller-button-mappings-to-physical.patch
 0012-ios-quit-a-game-from-the-in-game-menu-or-by-hold.patch
 0013-nsp-script-hand-the-extraction-and-the-shader-sp.patch
-0016-keep-the-selected-python-when-generating-the-mac.patch
 0017-support-steam-controller-and-shared-mac-control.patch
 0018-tests-update-fixtures-for-shader-progress-and-romfs-validation.patch
 0019-build-ipa-from-nsp-reuse-the-other-platform-s-ro.patch

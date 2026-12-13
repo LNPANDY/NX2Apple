@@ -29,10 +29,10 @@ Issue: LNPANDY/NX2Apple#1110
  create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 131c9b6..10883b4 100644
+index ba73372..fe3008f 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -39,6 +39,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
+@@ -40,6 +40,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
  DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
  DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
  DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
@@ -41,7 +41,7 @@ index 131c9b6..10883b4 100644
  DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
  DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
  DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
-@@ -53,7 +55,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+@@ -54,7 +56,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
  DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
  DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
  DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
@@ -1556,10 +1556,10 @@ index 0000000..2589022
 +    }
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 1d15e3b..05e6f3e 100644
+index e1784ba..553e58f 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -162,6 +162,8 @@ enum Symbols {
+@@ -163,6 +163,8 @@ enum Symbols {
          "DM_ROTATION": "rotate.right",
          "DM_SHOW_FPS": "gauge.with.dots.needle.67percent",
          "DM_TOUCH_HAPTICS": "hand.tap",
@@ -1569,10 +1569,10 @@ index 1d15e3b..05e6f3e 100644
          "DM_SCREEN_ASPECT": "aspectratio",
          "DM_RUMBLE": "water.waves",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 82f2566..1925fd3 100644
+index 1622880..8719e6d 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -331,6 +331,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -334,6 +334,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1586,7 +1586,7 @@ index 82f2566..1925fd3 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -1143,6 +1150,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1158,6 +1165,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1594,7 +1594,7 @@ index 82f2566..1925fd3 100644
          quit_now();
          break;
      }
-@@ -1212,3 +1220,90 @@ void front_ios_quit_controllers(void) {
+@@ -1227,3 +1235,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }
@@ -1726,7 +1726,7 @@ index 9d0d779..d50cd72 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index 5abc0f4..5dbfb97 100644
+index dce1e0e..afb4eec 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -2207,10 +2207,10 @@ index 0000000..dfa426e
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 5dc7a1e..0b52649 100644
+index d661fcf..8d67efc 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2718,6 +2718,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2722,6 +2722,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          setenv("DM_SCREEN_ASPECT", "auto", 1);
          front_ios_resolve_auto_screen_aspect(pmPortrait, pmInsets, 0, NO);
          XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT")), @"1.333");
@@ -2218,7 +2218,7 @@ index 5dc7a1e..0b52649 100644
  
          // 2. DM_SCREEN_ASPECT=portrait-full resolves exact full-top slot ratio (440 / 478 = 0.921) even when window starts landscape.
          setenv("DM_SCREEN_ASPECT", "portrait-full", 1);
-@@ -2725,17 +2726,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2729,17 +2730,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          double resolved = atof(getenv("DM_SCREEN_ASPECT"));
          XCTAssertEqualWithAccuracy(resolved, 440.0 / 478.0, 0.002);
          XCTAssertGreaterThanOrEqual(resolved, 0.85);
@@ -2240,10 +2240,10 @@ index 5dc7a1e..0b52649 100644
          // 5. Explicit 1.43 and 0 stay unchanged in portrait and keep the standard 4:3 frame below the Dynamic Island.
          setenv("DM_SCREEN_ASPECT", "1.43", 1);
 diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
-index 1e6d48c..4099655 100644
+index 53ed1df..f76ecb0 100644
 --- a/dm/ios/tests/duo/project.yml
 +++ b/dm/ios/tests/duo/project.yml
-@@ -11,6 +11,7 @@ targets:
+@@ -14,6 +14,7 @@ targets:
        - path: ../../Sources/DmHostingController.swift
        - path: ../../Sources/GameMenu.swift
        - path: ../../Sources/PrewarmUpload.swift
@@ -2251,7 +2251,7 @@ index 1e6d48c..4099655 100644
        - path: ../../Sources/LauncherSettings.swift
        - path: ../../Sources/DmGamepad.m
        - path: ../../Sources/front_ios.m
-@@ -90,6 +91,7 @@ targets:
+@@ -93,6 +94,7 @@ targets:
            - $(SRCROOT)/Sources
          TEST_HOST: $(BUILT_PRODUCTS_DIR)/DuoHarness.app/DuoHarness
          BUNDLE_LOADER: $(TEST_HOST)

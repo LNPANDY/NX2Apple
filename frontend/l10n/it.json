@@ -2270,6 +2270,7 @@
   "launch.section.Performance": "Prestazioni",
   "launch.set.DM_AUDIO_MIX": "Mixa con altro audio",
   "launch.set.DM_AUDIO_MIX.note": "Riproduce l’audio del gioco insieme ad altre app invece di interromperle.",
+  "launch.set.DM_AUDIO_MUTE": "Disattiva audio",
   "launch.set.DM_BC6H_RGB9E5": "Riduci le texture HDR",
   "launch.set.DM_BC6H_RGB9E5.note": "Risparmia memoria sui dispositivi senza texture BC hardware, con texture HDR un po' meno precise.",
   "launch.set.DM_DISPLAY_RES": "Risoluzione TV",

@@ -12,8 +12,6 @@ Issue: none
  dm/host/front_mac.m                     |  117 +-
  dm/host/front_mac_live_settings_mac.inc |  376 ++++++
  dm/host/front_mac_settings.h            |   86 ++
- dm/host/hle.h                           |    2 +
- dm/host/hle_audio.c                     |    7 +-
  dm/host/hle_audio_teardown.inc          |    1 +
  dm/host/mac_menu_l10n.h                 |  856 +++++++++++++
  dm/host/tests/Makefile                  |    7 +-
@@ -23,7 +21,7 @@ Issue: none
  dm/mac/mac_menu_l10n.json               | 1552 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |   84 +-
  dm/tools/tests/test_nsp_mac_app.py      |   17 +-
- 15 files changed, 3694 insertions(+), 77 deletions(-)
+ 13 files changed, 3686 insertions(+), 76 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -74,7 +72,7 @@ index 0dc31a2..ccedc10 100644
  int front_controllers_kbd_slot_of(const void *owner) {
      return g_merge ? 0 : pad_slot_of(&g_slots, owner);
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index d26663c..4dae37f 100644
+index 31e69c7..8b7307a 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -17,11 +17,16 @@
@@ -94,8 +92,8 @@ index d26663c..4dae37f 100644
  #include "dm_input.h"
  #include "front.h"
  #include "hle.h"
-@@ -195,21 +200,7 @@ static int hdr_listed(const char *list) {   // DM_HDR in a space-separated list
-     return 0;
+@@ -221,21 +226,7 @@ static void mute_save_choice(int muted) {
+     else LOG("front end: sound %s kept as the saved choice for the next start", state);
  }
  // the launcher's saved choice (dm/mac/launcher.c saved_choices), when the app's settings (Info.plist DMSettings) list this value of DM_HDR: the launcher ignores any other
 -static void hdr_save_choice(int mode) {
@@ -117,7 +115,7 @@ index d26663c..4dae37f 100644
  static void hdr_menu_log(const char *why) {   // the menu's state, logged when it changes while an HDR mode is chosen (DM_HDR=0 logs nothing new)
      if (!mtl_hdr_requested()) return;
      static int last = -1; int nat = mtl_hdr_game_native(), edr = hdr_screen_edr(), shown = mtl_hdr_mode_shown(mtl_hdr_requested(), nat);
-@@ -500,6 +491,7 @@ static void hq_start(void) {
+@@ -526,6 +517,7 @@ static void hq_start(void) {
      const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel", "Resume", "Back to console mode", dm_profile()->name};
      const char *text = getenv("DM_HOME_QUIT_TEXT");   // a front end's, in the player's language: one line per text, in home_quit.h's order
      for (int i = 0; i < HQ_TEXTS; i++) hq_text_line(text, i, def[i], g_hq_text[i], sizeof g_hq_text[i]);
@@ -125,7 +123,7 @@ index d26663c..4dae37f 100644
      LOG("front end: hold the Home button to quit %s", !g_hq.no_hold ? "is on" : "is off (DM_HOME_QUIT=0)");
      LOG("front end: a short press of Home opens the Home menu %s%s", g_hq.menu ? "(on)" : "is off (DM_HOME_MENU=0)",
          g_hq.menu ? (g_hq.launcher ? ", with Back to console mode (DM_HOME_MENU_LAUNCHER=1)" : ", without Back to console mode") : "");
-@@ -1056,7 +1048,7 @@ - (void)windowDidFailToEnterFullScreen:(NSWindow *)w { (void)w; if (g_fs_failed)
+@@ -1129,7 +1121,7 @@ - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
  }
  
  // Metal reads MTL_HUD_ENABLED when the process makes its first device, which can be before the window: set from DM_METAL_HUD before main (set in front_run, the HUD did not show)
@@ -134,7 +132,7 @@ index d26663c..4dae37f 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -1263,6 +1255,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1336,6 +1328,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      NSMenuItem *op = [menu addItemWithTitle:@"Open cheats folder" action:dir && *dir ? @selector(openCheatsFolder:) : nil keyEquivalent:@""];
      op.target = self;
      op.enabled = dir && *dir != 0;
@@ -142,7 +140,7 @@ index d26663c..4dae37f 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1299,21 +1292,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1372,21 +1365,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
@@ -221,7 +219,7 @@ index d26663c..4dae37f 100644
  }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
-@@ -1583,6 +1619,7 @@ - (void)makePanel {
+@@ -1656,6 +1692,7 @@ - (void)makePanel {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -229,7 +227,7 @@ index d26663c..4dae37f 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1746,6 +1783,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1819,6 +1856,7 @@ - (void)findCheats:(NSButton *)b {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -237,7 +235,7 @@ index d26663c..4dae37f 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1765,6 +1803,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1838,6 +1876,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -245,7 +243,7 @@ index d26663c..4dae37f 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1776,6 +1815,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1849,6 +1888,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -253,7 +251,7 @@ index d26663c..4dae37f 100644
      BOOL r = [a runModal] == NSAlertFirstButtonReturn;
      [self giveKeyBack];
      return r;
-@@ -1922,6 +1962,7 @@ - (void)rebuildRows {
+@@ -2023,6 +2063,7 @@ - (void)rebuildRows {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -261,7 +259,7 @@ index d26663c..4dae37f 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -1944,6 +1985,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -2045,6 +2086,7 @@ - (void)copyCompile:(NSButton *)b {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -269,7 +267,7 @@ index d26663c..4dae37f 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -1955,12 +1997,12 @@ - (void)updateRows {
+@@ -2056,12 +2098,12 @@ - (void)updateRows {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -286,7 +284,7 @@ index d26663c..4dae37f 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -2016,6 +2058,7 @@ - (void)fillHeader {
+@@ -2117,6 +2159,7 @@ - (void)fillHeader {
      _header.toolTip = engine_str(dm_cheats_report());
      _copyBuild.hidden = !(bid && *bid);
      if (bid && *bid) _copyBuild.toolTip = [NSString stringWithFormat:@"Copy %@", engine_str(bid)];
@@ -294,7 +292,7 @@ index d26663c..4dae37f 100644
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
  }
-@@ -2180,7 +2223,7 @@ void front_run(void (*guest)(void)) {
+@@ -2283,7 +2326,7 @@ void front_run(void (*guest)(void)) {
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          // Apple's HUD over the game (frame rate, frame and GPU time, memory): front_hud_env turns it on before the first device. The layer's developerHUDProperties
          // stay unset: mode=default forces this layer's HUD on, so the Metal HUD menu's Hide HUD left it on screen
@@ -303,7 +301,7 @@ index d26663c..4dae37f 100644
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
          // DM_SCREEN: the screen the window opens on (and goes fullscreen on), by CGDirectDisplayID (NSScreenNumber), #<n> for its 0-based index in
-@@ -2217,6 +2260,7 @@ void front_run(void (*guest)(void)) {
+@@ -2320,6 +2363,7 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -311,7 +309,7 @@ index d26663c..4dae37f 100644
          // Activated once the run loop below runs, not here: an app that takes the front while its main thread is still busy with the setup below can show
          // the pointer for a frame although it hid it (DM_CURSOR_HIDDEN, issue #380)
          dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; });
-@@ -2288,6 +2332,7 @@ void front_run(void (*guest)(void)) {
+@@ -2395,6 +2439,7 @@ void front_run(void (*guest)(void)) {
          ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
          [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
          [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
@@ -319,7 +317,7 @@ index d26663c..4dae37f 100644
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2537,3 +2582,5 @@ void front_gpu_lost(void) {
+@@ -2648,3 +2693,5 @@ void front_gpu_lost(void) {
          [win toggleFullScreen:nil];
      });
  }
@@ -327,7 +325,7 @@ index d26663c..4dae37f 100644
 +#include "front_mac_live_settings_mac.inc"
 diff --git a/dm/host/front_mac_live_settings_mac.inc b/dm/host/front_mac_live_settings_mac.inc
 new file mode 100644
-index 0000000..e43e299
+index 0000000..ce2e0ee
 --- /dev/null
 +++ b/dm/host/front_mac_live_settings_mac.inc
 @@ -0,0 +1,376 @@
@@ -604,7 +602,7 @@ index 0000000..e43e299
 +- (void)toggleMuteAudio:(NSMenuItem *)item {
 +    (void)item;
 +    int next = !dm_audio_muted();
-+    dm_audio_set_muted(next);
++    dm_audio_mute_set(next);
 +    LOG("front end: game audio %s (in-game menu)", next ? "muted" : "unmuted");
 +}
 +@end
@@ -799,55 +797,15 @@ index 0000000..5a03be7
 +    id stored = (default_value && [value isEqualToString:default_value]) ? nil : value;
 +    return input_preference_write(dom, key, stored);
 +}
-diff --git a/dm/host/hle.h b/dm/host/hle.h
-index bcdcea7..6465236 100644
---- a/dm/host/hle.h
-+++ b/dm/host/hle.h
-@@ -148,6 +148,8 @@ void dm_movie_stopped(const void *dec);   // hle_movie.c: dec was stopped or des
- void dm_audio_suspend(int on);
- void dm_audio_pause(int on);
- void dm_audren_pause(int on);
-+int dm_audio_muted(void);
-+void dm_audio_set_muted(int muted);
- uint64_t dm_audio_render_calls(void);   // Cumulative sound card callback count (the silent sink is not counted)
- void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnits (hle_audio.c)
- // nn::audio::AudioOutBuffer in the SDK's own layout, the audout service's buffer format (the same from SDK 8 to Switch 2's). The game fills and reads it through the SDK's own
-diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 9e4b709..e7f7f45 100644
---- a/dm/host/hle_audio.c
-+++ b/dm/host/hle_audio.c
-@@ -88,8 +88,12 @@ static int g_wd_on;
- static int g_wd_stop;
- static int g_suspended;
- static int g_paused;   // No device or silent sink may consume queued PCM.
-+static _Atomic int g_audio_muted;
- static _Atomic uint32_t g_io_buffer_hint_frames;
- 
-+int dm_audio_muted(void) { return atomic_load_explicit(&g_audio_muted, memory_order_acquire); }
-+void dm_audio_set_muted(int muted) { atomic_store_explicit(&g_audio_muted, muted ? 1 : 0, memory_order_release); }
-+
- static int owned_slot(const aout *a, const aout_buf *b) {
-     return (b >= a->owned_buf && b < a->owned_buf + OWNED_N) ? (int)(b - a->owned_buf) : -1;
- }
-@@ -399,7 +403,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
-                 au_promote_pending(a);
-             }
-             atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
--            if (a->mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
-+            if (a->mute || atomic_load_explicit(&g_audio_muted, memory_order_relaxed))
-+                memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
-         }
-     }
-     return noErr;
 diff --git a/dm/host/hle_audio_teardown.inc b/dm/host/hle_audio_teardown.inc
-index 755d1ff..9faaf22 100644
+index 755d1ff..098611a 100644
 --- a/dm/host/hle_audio_teardown.inc
 +++ b/dm/host/hle_audio_teardown.inc
 @@ -96,5 +96,6 @@ void dm_audio_stop_all(void) {
      dm_audio_input_teardown();
      dispatch_sync_f(route_queue_get(), NULL, route_drain_noop);
      atomic_store_explicit(&g_route_queued, 0, memory_order_release);
-+    atomic_store_explicit(&g_audio_muted, 0, memory_order_release);
++    atomic_store_explicit(&g_muted, -1, memory_order_release);   // the next dm_audio_muted() reads DM_AUDIO_MUTE again
      atomic_store_explicit(&g_audio_stopping, 0, memory_order_release);
  }
 diff --git a/dm/host/mac_menu_l10n.h b/dm/host/mac_menu_l10n.h
@@ -1713,7 +1671,7 @@ index 0000000..fbf3dc1
 +}
 +#endif
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 301e906..96ed502 100644
+index 9e0960f..4d877d6 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -112,6 +112,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
@@ -1724,7 +1682,7 @@ index 301e906..96ed502 100644
  	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
  	$(B)/t_fs_archive
  	$(B)/t_nro
-@@ -468,9 +469,11 @@ run: $(B)/t_front_present
+@@ -474,9 +475,11 @@ run: $(B)/t_front_present
  $(B)/t_front_present: t_front_present.c ../front_mac_present.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_front_present.c
  # Apple CAMetalLayer SDR <-> HDR color-space round trip (front_hdr_apple.h).
@@ -1737,7 +1695,7 @@ index 301e906..96ed502 100644
  $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
  $(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h ../pad_jc1.h ../pad_pro.h | $(B)
-@@ -738,5 +741,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
+@@ -744,5 +747,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
@@ -1745,7 +1703,7 @@ index 301e906..96ed502 100644
 +$(B)/t_controllers_mac: t_controllers_mac.m ../home_quit.h ../mac_menu_l10n.h ../pad_hid.h ../pad_hid_mac.h ../pad_gip.h ../pad_gip_mac.h ../pad_pro.h ../pad_apple.h ../input_map.h ../input_preferences_mac.h ../controllers_mac.m ../controllers_mac.h ../pad_jc1.h ../pad_jc1_mac.h ../pad_map.h ../pad_motion.h ../steam_input.h ../pad_slots.h ../front.h ../dm_input.h ../haptics_apple.h ../hle_haptics.h ../dm.h ../motion_apple.h ../motion_pro_mac.h ../motion_pro.h $(GAME_H) | $(B)
  	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_audio_spsc.c b/dm/host/tests/t_audio_spsc.c
-index d9d288b..84c215d 100644
+index d9d288b..dd7b9d8 100644
 --- a/dm/host/tests/t_audio_spsc.c
 +++ b/dm/host/tests/t_audio_spsc.c
 @@ -253,8 +253,47 @@ static int pcmout_teardown_while_waiting(void) {
@@ -1767,14 +1725,14 @@ index d9d288b..84c215d 100644
 +
 +    AudioTimeStamp ts = {0};
 +    AudioBufferList bl = {.mNumberBuffers = 1, .mBuffers = {{.mNumberChannels = 2, .mDataByteSize = sizeof dst, .mData = dst}}};
-+    dm_audio_set_muted(1);
++    dm_audio_mute_set(1);
 +    int failed = !dm_audio_muted();
 +    memset(dst, 0x5a, sizeof dst);
 +    au_render(a, NULL, &ts, 0, 8, &bl);
 +    for (int i = 0; i < 16; i++) failed |= dst[i] != 0;
 +    failed |= h_au_Released(out) != &gb0;
 +
-+    dm_audio_set_muted(0);
++    dm_audio_mute_set(0);
 +    failed |= dm_audio_muted() != 0;
 +    memset(dst, 0, sizeof dst);
 +    au_render(a, NULL, &ts, 0, 8, &bl);
@@ -1782,7 +1740,7 @@ index d9d288b..84c215d 100644
 +    for (int i = 0; i < 16; i++) any_nonzero |= dst[i] != 0;
 +    failed |= !any_nonzero || h_au_Released(out) != &gb1;
 +
-+    dm_audio_set_muted(1);
++    dm_audio_mute_set(1);
 +    dm_audio_stop_all();
 +    failed |= dm_audio_muted() != 0;
 +    h_au_Close(out);
@@ -2408,7 +2366,7 @@ index 0000000..90b40f4
 +    }
 +}
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 759bafc..34f4bd5 100644
+index 33bc63f..470c56c 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
 @@ -303,6 +303,16 @@ static void saved_controls(void) {
@@ -2428,7 +2386,7 @@ index 759bafc..34f4bd5 100644
  }
  
  // Local account (LauncherUsers.swift AccountUserRow, account.user in the app's preferences): selects DM_USER (1..8) for
-@@ -541,6 +551,10 @@ int main(int argc, char **argv) {
+@@ -563,6 +573,10 @@ int main(int argc, char **argv) {
      if (*moved) fprintf(stderr, "%s\n", moved);
      if (*library_not_apfs) fprintf(stderr, "[RED] launcher: the game library %s is not on an APFS volume, which saves need: saves stay in %s\n", library_not_apfs, save);
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
@@ -4205,7 +4163,7 @@ index 70c3149..f5d9756 100755
      replace_app(tmp, out)
      # The large inputs as the keys took them, each with the SHA-256 of its bytes where one is known (as_packed): the app's copy's for a clone (the RomFS image, the pipeline
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 3812506..dec4c57 100644
+index 329514e..588979f 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -219,7 +219,7 @@ class PackReuse(unittest.TestCase):
@@ -4244,7 +4202,7 @@ index 3812506..dec4c57 100644
  
      def test_control_metadata_packed_for_cache_limits(self):
          with tempfile.TemporaryDirectory(dir=TEST_ROOT) as d, mock.patch.object(pack_app, "sign", lambda *a: None), mock.patch("sys.stdout"):
-@@ -1206,6 +1210,15 @@ class App(unittest.TestCase):
+@@ -1210,6 +1214,15 @@ class App(unittest.TestCase):
              r, text = run()
              self.assertNotIn('DM_PAD_MAP', r)
              self.assertIn('saved choice for DM_PAD_MAP ignored: not a string', text)

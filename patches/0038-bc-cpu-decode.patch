@@ -75,7 +75,7 @@ index 81c54eb..1cb7feb 100644
  # 60 fps (30 on the Switch): the host decides each frame's step in whole vsyncs and holds the frame that long (rewriter stubs at FPSLocker's sites, patches.py FRAME_STEP);
  # 30 when 60 does not hold, game time = real time. DM_FPS_TARGET=30 (Documents/env.txt on the iPhone) saves power, 0 = the game's own step. Until the host has decided a step
 diff --git a/dm/games/game.py b/dm/games/game.py
-index f23cb9d..4bf24cb 100644
+index 276396f..227b7e2 100644
 --- a/dm/games/game.py
 +++ b/dm/games/game.py
 @@ -261,6 +261,8 @@ def header_one(g):
@@ -96,10 +96,10 @@ index f23cb9d..4bf24cb 100644
           f'#define DM_GAME_UPSCALER_KEYS {q(",".join(ups))}', f'#define DM_GAME_UPSCALER_N {len(ups)}',
           f'#define DM_GAME_VCONV_RANGE {int(vcr == "on")}',
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 8ab0806..131c9b6 100644
+index 9781834..ba73372 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -60,5 +60,6 @@ DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first st
+@@ -61,5 +61,6 @@ DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first st
  DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
  DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
  DM_NVN_PREFETCH	toggle	-	DM_GAME_NVN_PREFETCH|1	gfxapi:nvn	Performance	Shader prefetch	Loads each program's shader libraries in the background, whether a draw uses them or not.
@@ -107,7 +107,7 @@ index 8ab0806..131c9b6 100644
  DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
  DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index c57487c..ac8b0a1 100644
+index e015d14..c34766f 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -34,6 +34,7 @@
@@ -127,7 +127,7 @@ index c57487c..ac8b0a1 100644
  static NSMutableArray *g_l3_gpu_leaks;
  static int g_nvn_deswz_gpu;
  static id<MTLCommandQueue> g_q;
-@@ -1345,6 +1348,11 @@ static void mtl_init_once(void) {
+@@ -1359,6 +1362,11 @@ static void mtl_init_once(void) {
      if (!g_dev) MDIE("no Metal device");
      if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
      mem_pressure_start();
@@ -139,7 +139,7 @@ index c57487c..ac8b0a1 100644
      g_q = [g_dev newCommandQueue];
      g_present_readbacks = dispatch_group_create();
      // A device without Metal 4 (the paravirtualized GPU of a virtual Mac, such as GitHub's macos-26 runner: no residency set, no MTL4CommandQueue) cannot run the NVN layer. The GL and
-@@ -1385,8 +1393,9 @@ static void mtl_init_once(void) {
+@@ -1399,8 +1407,9 @@ static void mtl_init_once(void) {
          return;
      }
      // BC textures are created and uploaded as BC, with no decompression path (dm/gfx/tex/README.md); without BC the first one aborts in Metal's descriptor validation mid-game
@@ -151,7 +151,7 @@ index c57487c..ac8b0a1 100644
      { void crash_set_wait_dump(void (*fn)(void)); void mtl_wait_state_dump(void); crash_set_wait_dump(mtl_wait_state_dump); }
      g_alloc_n = 3;
      for (int i = 0; i < 3; i++) {
-@@ -5247,9 +5256,22 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
+@@ -6098,9 +6107,22 @@ static int tex_2d_size_exceeds_limit(const tex_t *t) {
      // Apple10 raised the 2D limit to 32768. Keep the existing bounds for other targets.
      return size > 32768 || t->d.target != NVN_TEXTURE_TARGET_2D || ![g_dev supportsFamily:MTLGPUFamilyApple10];
  }
@@ -175,7 +175,7 @@ index c57487c..ac8b0a1 100644
      // Catch dimensions that would cause Metal's descriptor validation to abort.
      if (tex_2d_size_exceeds_limit(t) || t->d.depth > 2048) { RED_ONCE(71, "texture size exceeds Metal limits: %u×%u×%u levels %u format %#x target %d (first case ser=%llu)", t->d.width, t->d.height, t->d.depth, t->d.levels, t->d.format, t->d.target, (unsigned long long)t->serial); return nil; }
      MTLTextureDescriptor *d = [MTLTextureDescriptor new];
-@@ -6080,9 +6102,11 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6942,9 +6964,11 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      if (!d) return nil;
      d.usage |= keep & (MTLTextureUsageRenderTarget | MTLTextureUsagePixelFormatView);
      int rb_shift = rb_packed_shift(t->d.format);   // the RGB565 family is repacked into Metal's order on the CPU (rb_packed_shift)
@@ -188,7 +188,7 @@ index c57487c..ac8b0a1 100644
      if (direct) d.usage |= MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView;
      id<MTLTexture> mt = reuse && reuse.pixelFormat == d.pixelFormat && reuse.width == d.width && reuse.height == d.height && reuse.mipmapLevelCount == d.mipmapLevelCount && reuse.textureType == d.textureType
                          && (reuse.usage & d.usage) == d.usage
-@@ -6118,19 +6142,19 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -6980,19 +7004,19 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
      void *mb; uint64_t mo;
      // A texture in a large pool (BIG_MIN) or one that holds only textures is read through a buffer of its own, held by the upload batch: a one-time read must not leave that memory wired for good
      id<MTLBuffer> upsrc = nil; unsigned src_batch = 0;   // the upload batch that holds upsrc (g_up_seq)
@@ -212,7 +212,7 @@ index c57487c..ac8b0a1 100644
      if (use_gpu) {
          // The GPU reads the memory pool at execution time, which is closer to a real Switch than a snapshot at CPU upload time; the dirty-page stamp is still taken before encoding, and later writes still trigger a re-upload.
          up_begin();
-@@ -6208,16 +6232,43 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7070,16 +7094,43 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
          if (!(part = malloc(t->L.size ? t->L.size : 1))) MDIE("sparse texture copy of %llu bytes failed", (unsigned long long)t->L.size);
          sp_store_wait(t); nvn_sparse_copy(t->pool, part, (uint64_t)(uintptr_t)t->mem, t->L.size); src = part;
      }
@@ -257,7 +257,7 @@ index c57487c..ac8b0a1 100644
              if (linear) {   // one 2D level (linear_fit): rows of the storage's stride, the same pitch GetStorageSize counts
                  size_t srow = tex_linear_row(t);
                  if (l || y || z != 1 || !srow || rows > t->L.size / srow) { RED_ONCE(153, "linear texture upload: %ux%u format %#x target %d levels %u is not one 2D level of rows (stride %zu)", t->d.width, t->d.height, t->d.format, t->d.target, t->d.levels, srow); break; }
-@@ -6232,6 +6283,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
+@@ -7094,6 +7145,7 @@ static void linear_copy_row(uint8_t *dst, const uint8_t *src, size_t size, size_
              off += mpitch * rows * z;
          }
      }
@@ -265,7 +265,7 @@ index c57487c..ac8b0a1 100644
      free(part); free(need);
      up_flush();
      return mt;
-@@ -9932,7 +9984,7 @@ static int bc_block_bytes(MTLPixelFormat f) {   // bytes per 4x4 block of a BC f
+@@ -10928,7 +10980,7 @@ static int bc_block_bytes(MTLPixelFormat f) {   // bytes per 4x4 block of a BC f
  // The shadow's format: the view's, when the base is BC (or a depth format, above) and the view is an uncompressed colour format with one block's bytes per pixel
  static int bcrt_view(id<MTLTexture> base, const view_t *v, MTLPixelFormat *pf_out) {
      uint32_t pf = 0; uint8_t swz[4]; int bw = 0, bh = 0, side = 0, bb = base ? shrt_block(base.pixelFormat, &side) : 0;
@@ -274,7 +274,7 @@ index c57487c..ac8b0a1 100644
      if (nvn_fmt_bpb(v->format, &bw, &bh) != bb || bw != 1 || bh != 1) return 0;
      *pf_out = (MTLPixelFormat)pf; return 1;
  }
-@@ -9987,7 +10039,7 @@ static MTLPixelFormat rt_view_fmt(id<MTLTexture> base, const view_t *v, int has_
+@@ -10983,7 +11035,7 @@ static MTLPixelFormat rt_view_fmt(id<MTLTexture> base, const view_t *v, int has_
      }
      if (!base || !has_v || !v->set_format) return base.pixelFormat;
      uint32_t pf = 0; uint8_t swz[4];
@@ -283,7 +283,7 @@ index c57487c..ac8b0a1 100644
      if (tex_need_pfv(base.pixelFormat, (MTLPixelFormat)pf) && !(base.usage & MTLTextureUsagePixelFormatView)) return base.pixelFormat;
      return (MTLPixelFormat)pf;
  }
-@@ -10148,7 +10200,7 @@ static void attach(MTLRenderPassAttachmentDescriptor *a, const tex_t *t, const v
+@@ -11144,7 +11196,7 @@ static void attach(MTLRenderPassAttachmentDescriptor *a, const tex_t *t, const v
              if (vw) { a.texture = vw; defer_obj_unref(vw); }
              else { RED_ONCE(67, "cannot create the render target view: format %#x (base texture Metal format %lu)", v->format, (unsigned long)base.pixelFormat); rtv_note_bad_pair(base.pixelFormat, pf); }
          } else { uint32_t want = 0; uint8_t swz[4];
@@ -292,7 +292,7 @@ index c57487c..ac8b0a1 100644
                  RED_ONCE(68, "render target view format %#x cannot be attached (base texture Metal format %lu was created without the format-view usage): drawing in the base format", v->format, (unsigned long)base.pixelFormat); }
      }
      if (is_color && a.texture && !pso_color_valid((uint32_t)a.texture.pixelFormat)) a.texture = nil;
-@@ -12677,7 +12729,7 @@ static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
+@@ -13694,7 +13746,7 @@ static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
  static int treg_swizzle(const treg_t *r, MTLPixelFormat base_pf, int in_place, uint8_t sw[4], uint32_t *view_pf) {
      uint8_t fsw[4]; int need_sw = 0; *view_pf = 0;
      sw[0] = MTLTextureSwizzleRed; sw[1] = MTLTextureSwizzleGreen; sw[2] = MTLTextureSwizzleBlue; sw[3] = MTLTextureSwizzleAlpha;
@@ -301,7 +301,7 @@ index c57487c..ac8b0a1 100644
      if (!in_place) for (int c = 0; c < 4; c++) if (fsw[c] >= MTLTextureSwizzleRed) fsw[c] = (uint8_t)(MTLTextureSwizzleRed + c);
      // Metal cannot cast a depth texture to its single-channel colour equivalent. Use the same depth storage,
      // but present (R, 0, 0, 1) to the NVN swizzle: a float shader reading Metal depth can see depth in G and B too.
-@@ -27755,6 +27807,10 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
+@@ -29009,6 +29061,10 @@ static void copy_t2b(const p_copy_b2t *c, uint32_t size) {
      int is3d = c->tex->d.target == 2, nz = c->r.depth ? c->r.depth : 1;
      void *mb; uint64_t mo;
      if (!mtl_addr(c->src, img * nz, &mb, &mo)) { RED_ONCE(31, "texture→buffer copy destination is in no memory pool"); return; }
@@ -312,9 +312,9 @@ index c57487c..ac8b0a1 100644
      if (__builtin_expect(g_nrtmd != 0, 0) && (rtmd_overlaps_alias(c->tex) || rtmd_hits_range(c->src, c->src + img * nz))) rt_mirror_drain();
      sbw_note(c->src, img * nz, SBW_GPU);
      if (!fam_is_valid(t)) { mtl_sub_fill(c->src, img * nz, 0); return; }   // cross-size read of a compressed family: zero without decoding another size's blocks or disturbing the live size
-@@ -27888,7 +27944,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
+@@ -29141,7 +29197,10 @@ void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
      int in_storage = 0; AP_B;
-     id<MTLTexture> mt = wt_pk ? wt_pk->tex : tex_mtl_(t, &in_storage); AP_E(4);
+     id<MTLTexture> mt = tex_mtl_(t, &in_storage); AP_E(4);
      if (in_storage) { read_texels_storage(t, level, layer0, r, dst, row, img); return; }
 -    if (!mt || !tex_level_ok(mt, level, "CPU readback") || !fam_is_valid(mt)) { memset(dst, 0, img * nz); return; }
 +    if (!mt || !tex_level_ok(mt, level, "CPU readback") || !fam_is_valid(mt) || (g_bc_cpu && nvn_fmt_bc(t->d.format))) {
@@ -324,7 +324,7 @@ index c57487c..ac8b0a1 100644
      mtl_finish_gpu_at(WS_READTEX);
      int rgb3 = rgb3_comp_bytes(t->d.format);
      size_t mwb = rgb3 ? (size_t)r->width * (size_t)rgb3 * 4u : wb;
-@@ -27988,6 +28047,8 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -29240,6 +29299,8 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
      if (is3d && passdump()) { const char *dd = getenv("DM_NVN_CBDUMP"); if (dd) {   // the source bytes of a 3D upload, beside the uniform dumps (F<frame>_c3d_<serial>.bin)
          char p[1024]; snprintf(p, sizeof p, "%s/F%llu_c3d_%llu.bin", dd, (unsigned long long)atomic_load(&g_cur_frame), (unsigned long long)c->tex->serial);
          FILE *f = fopen(p, "wb"); if (f) { fwrite((const uint8_t *)sb.contents + mo, 1, img * nz, f); fclose(f); } } }
@@ -333,7 +333,7 @@ index c57487c..ac8b0a1 100644
      int rgb3 = rgb3_comp_bytes(c->tex->d.format);
      uint64_t gsrc = sb.gpuAddress + mo; size_t grow = row, gimg = img;   // the guest's bytes, the storage's order (gsb_store_buf)
      if (rgb3) {
-@@ -27999,6 +28060,25 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
+@@ -29251,6 +29312,25 @@ static void copy_b2t(const p_copy_b2t *c, uint32_t size) {
              return;
          }
          sb = ab; mo = ao; row = drow; img = dimg;
@@ -359,7 +359,7 @@ index c57487c..ac8b0a1 100644
      } else {
          size_t align = copy_buf_align(t, bpb);
          int bad_off = align > 1 && (mo % align != 0);
-@@ -29842,7 +29922,7 @@ static void clear_tex(const p_clear_tex *c) {
+@@ -31182,7 +31262,7 @@ static void clear_tex(const p_clear_tex *c) {
          t = tex_upgrade(c->tex, t, MTLTextureUsageRenderTarget, t.pixelFormat);   // a clear of a texture made without render-target use (packaged): give it that use
      if (c->has_view && c->view.set_format) {   // View with changed format: the clear value is interpreted in the view format (all 5 of the game's calls are the ui version with an integer view), and the clear is done on a view of the same format
          uint32_t vpf = 0; uint8_t swz[4];
@@ -369,10 +369,10 @@ index c57487c..ac8b0a1 100644
          if (tex_need_pfv(t.pixelFormat, (MTLPixelFormat)vpf)) {
              id<MTLTexture> v = [t newTextureViewWithPixelFormat:(MTLPixelFormat)vpf];
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 27229c7..840725c 100644
+index bd80d5a..f932f2a 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -1403,6 +1403,10 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
+@@ -1422,6 +1422,10 @@ t_yaz0_asan: t_yaz0.c ../tools/yaz0.c
  yaz0-asan: t_yaz0_asan
  	ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./t_yaz0_asan
  
@@ -997,7 +997,7 @@ index 0000000..222630e
 +    return 0;
 +}
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index efb21b5..1d15e3b 100644
+index 53b5bf1..e1784ba 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
 @@ -151,6 +151,7 @@ enum Symbols {
@@ -1006,10 +1006,10 @@ index efb21b5..1d15e3b 100644
          "DM_NVN_ANISO": "square.grid.3x3",
 +        "DM_BC6H_RGB9E5": "photo",
          "DM_LANG": "globe",
+         "DM_AUDIO_MUTE": "speaker.slash",
          "DM_FULLSCREEN": "macwindow",
-         "DM_PAUSE_ON_FOCUS_LOSS": "pause.circle",
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index d9c8f88..b8d2518 100644
+index 9104818..f07fdc3 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -10,6 +10,7 @@
@@ -2646,14 +2646,13 @@ index 9b09c68..a8b60a4 100644
          s = build(BOTW, 'nvn')['DM_FPS_HOLD']
          self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index b2b2311..278bc56 100644
+index e28d8ed..98b3104 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3569,3 +3569,12 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
- - **Fix:** `gl_shaders.py` marks the fragment depth output with a Metal function constant and records it in the GL shader table. `hle_gl.m` specializes the output away for pipelines with no depth attachment. The shader still computes its color normally, and pipelines with a depth attachment retain the output.
+@@ -3616,6 +3616,15 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  - **Check:** `make -C dm/gfx/tests GAME=<id> gl-arguments` draws from a translated GLSL shader into both configurations, checks its color with no depth attachment, and verifies the written depth with a subsequent depth test.
  - **Found on:** [FINAL FANTASY VII](../../dm/games/0100A5B00BDC6000/README.md) ([issue #3499](https://github.com/seedds/nxnative/issues/3499)), `hq4x_p.glsl`.
-+
+ 
 +### CPU-decoded BC uploads and format views
 +
 +- **Symptom:** with `tex_bc_cpu` enabled on an A15, Wonder's character-selection screen has striped rectangles and noise around otherwise readable characters. Metal can also abort when a BC view is requested on the decoded R8, RG8 or RGBA8 backing texture.
@@ -2662,3 +2661,7 @@ index b2b2311..278bc56 100644
 +- **Checked:** `make -C dm/gfx/tests GAME=010015100B514000 check_t_bc_cpu` forces the decoded path on a Mac GPU through the production implementation. It checks pooled uploads and reuploads, partial blocks, three mip levels, two array layers, both direct-upload settings, all sixteen BC format views, attachments and clears. Before the fix the upload and sampled-view cases abort under Metal validation. Historical iPhone 13 Pro Max / A15 evidence on iOS 27.0.1 shows Wonder 1.0.0 character selection before and after the equivalent fix. The current engine revision has not been installed on that phone.
 +- **Limits:** this does not implement raw compressed-block views, GPU BC block encoding, or decoded-to-compressed readback. It keeps the existing compatibility opt-in and does not change the supported-device check.
 +- **Found on:** [Super Mario Bros. Wonder](../../dm/games/010015100B514000/README.md).
++
+ ### OpenGL pixel pack buffers, glMapBuffer and half-float readbacks
+ 
+ - **Symptom:** `[RED] glBindBuffer target 0x88eb not implemented`, `[RED] glBufferData with no buffer bound to 0x88eb`, followed by `CRASH sig=11 addr=0 pc=0` with `x0=0x88eb x1=0x88b8` when the game locks a framebuffer readback PBO; or `[RED] glEnable(0xb20) not implemented`; or a `GL_GEOMETRY_SHADER` (`0x8dd9`) captured as `.frag` failing `gl_shaders.py` with `'points' : unrecognized layout identifier` and overwriting the program's fragment shader slot.

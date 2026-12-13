@@ -207,10 +207,10 @@ index ba5f041..fb129da 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 8d25742..deb49d9 100644
+index 27a2cd5..a359a3c 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -605,6 +605,8 @@ static void install_fps_state(module_t *m) {
+@@ -663,6 +663,8 @@ static void install_fps_state(module_t *m) {
  }
  static int g_fps_cut_active;
  int dm_fps_cut_active(void) { return g_fps_cut_active; }
@@ -219,7 +219,7 @@ index 8d25742..deb49d9 100644
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -657,22 +659,25 @@ void dm_fps_state_apply(void) {
+@@ -715,22 +717,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +253,7 @@ index 8d25742..deb49d9 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -690,7 +695,7 @@ void dm_fps_state_apply(void) {
+@@ -748,7 +753,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
@@ -1455,10 +1455,10 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index a8d41c0..a15e9d2 100644
+index b418f42..6cd32c1 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -103,6 +103,7 @@ - (void)updateConstraints {
+@@ -104,6 +104,7 @@ - (void)updateConstraints {
  @end
  
  @interface DmRootVC : UIViewController
@@ -1466,7 +1466,7 @@ index a8d41c0..a15e9d2 100644
  @property (nonatomic, strong) DmGameView *game;
  @property (nonatomic, strong) UIView *pad;
  @property (nonatomic, strong) UILabel *fps;
-@@ -110,6 +111,7 @@ @interface DmRootVC : UIViewController
+@@ -111,6 +112,7 @@ @interface DmRootVC : UIViewController
  @property (nonatomic, strong) id tv;   // the TV scene accessory's registration (iOS 27)
  @property (nonatomic) BOOL customPicture;   // DM_VIEWPORT_CUSTOM: custom landscape viewport (DmLayout.h dm_layout_custom_picture)
  @property (nonatomic) CGFloat pictureScale, pictureX, pictureY;
@@ -1474,7 +1474,7 @@ index a8d41c0..a15e9d2 100644
  @property (nonatomic) BOOL partiallyOpen;   // an iPhone Duo's hinge half open (UIHingeInteraction, iOS 27.1)
  @property (nonatomic) NSInteger hingeStatus;
  @property (nonatomic, copy) NSString *layoutLog;   // the last layout line logged
-@@ -175,6 +177,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
+@@ -176,6 +178,33 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
      [self.view setNeedsLayout];
  }
  #endif
@@ -1508,7 +1508,7 @@ index a8d41c0..a15e9d2 100644
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
  - (void)startGame {
      if (self.game) return;
-@@ -205,26 +234,24 @@ - (void)startGame {
+@@ -206,26 +235,24 @@ - (void)startGame {
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
      const char *dev = front_ios_device_check();
      if (dev) { dm_session_events_end_boot_failed(); [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
@@ -1545,7 +1545,7 @@ index a8d41c0..a15e9d2 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -255,12 +282,20 @@ - (void)viewDidLayoutSubviews {
+@@ -258,12 +285,20 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1569,7 +1569,7 @@ index a8d41c0..a15e9d2 100644
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -351,7 +386,11 @@ static void tv_attach(void) {
+@@ -354,7 +389,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1582,7 +1582,7 @@ index a8d41c0..a15e9d2 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -535,7 +574,8 @@ void front_edr_poll(void) {
+@@ -547,7 +586,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;
@@ -1593,10 +1593,10 @@ index a8d41c0..a15e9d2 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index a7c5ca8..a05f603 100644
+index ddf73f2..31bda29 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2517,4 +2517,247 @@ - (void)testControlsScaleOpacityAndResetContract {
+@@ -2521,4 +2521,247 @@ - (void)testControlsScaleOpacityAndResetContract {
      XCTAssertEqualObjects([defaults objectForKey:@"DmPadOpacity"], @50);
  }
  

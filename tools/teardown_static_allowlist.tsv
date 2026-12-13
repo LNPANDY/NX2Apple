@@ -280,6 +280,7 @@ dm/gfx/nvn/nvn_mtl.m	g_direct_upload_on	readonly	environment or profile configur
 dm/gfx/nvn/nvn_mtl.m	g_direct_uploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_dispatch_dim	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_dlss_has_queue	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_dlss_no_native_subout	process_lifetime	test hook set by t_dlss_mfx.m, not game state
 dm/gfx/nvn/nvn_mtl.m	g_done	process_lifetime	monotonic GPU completion fence value
 dm/gfx/nvn/nvn_mtl.m	g_dr_hi	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_dr_lo	readonly	environment or profile configuration cache initialized once per process
@@ -342,9 +343,15 @@ dm/gfx/nvn/nvn_mtl.m	g_first_dummy	process_lifetime	diagnostic counter, monotoni
 dm/gfx/nvn/nvn_mtl.m	g_first_dummy_big	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_first_stale	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_first_stand	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_fn4_lock	lock	process-wide synchronization primitive kept initialized across game switches
+dm/gfx/nvn/nvn_mtl.m	g_fn4_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_fn_busy	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_fn_dev_lock	lock	process-wide synchronization primitive kept initialized across game switches
+dm/gfx/nvn/nvn_mtl.m	g_fn_dev_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_fn_guard	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fn_nbusy	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_fn_off_lock	lock	process-wide synchronization primitive kept initialized across game switches
+dm/gfx/nvn/nvn_mtl.m	g_fn_off_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_fn_plain	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fn_wait_ms	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fn_waits	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

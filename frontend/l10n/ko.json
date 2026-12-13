@@ -2270,6 +2270,7 @@
   "launch.section.Performance": "성능",
   "launch.set.DM_AUDIO_MIX": "다른 오디오와 믹싱",
   "launch.set.DM_AUDIO_MIX.note": "다른 앱을 멈추지 않고 게임 오디오를 함께 재생합니다.",
+  "launch.set.DM_AUDIO_MUTE": "소리 끄기",
   "launch.set.DM_BC6H_RGB9E5": "HDR 텍스처 축소",
   "launch.set.DM_BC6H_RGB9E5.note": "하드웨어 BC 텍스처가 없는 기기에서 메모리를 아끼며, HDR 텍스처의 정밀도가 약간 낮아집니다.",
   "launch.set.DM_DISPLAY_RES": "TV 해상도",

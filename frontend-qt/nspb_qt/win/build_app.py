@@ -167,7 +167,7 @@ WANT_SRC = ('SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save
             'session_events.c memstat.m '
             'haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m '
             'dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m '
-            '$(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S')
+            '$(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S arm32_entry.S')
 WANT_GFX = ('GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S '
             '../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/vk/*.cpp ../gfx/gl/*.m))')
 _GFX_PATS = ('../gfx/*.c', '../gfx/nvn/*.c', '../gfx/nvn/*.m', '../gfx/nvn/*.S',
@@ -210,7 +210,8 @@ def host_sources(repo: Path, game_h_dir: Path) -> tuple[list[Path], list[Path]]:
                             'audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m '
                             'hle_ssl_apple.m'.split()]
     src += sorted(host.glob('hle_*.c'), key=lambda p: p.name)
-    src += [host / 'front_mac.m', host / 'controllers_mac.m', host / 'web_apple.m', host / 'entry.S']
+    src += [host / 'front_mac.m', host / 'controllers_mac.m', host / 'web_apple.m', host / 'entry.S',
+            host / 'arm32_entry.S']
     gfx: list[Path] = []
     for pat in _GFX_PATS:
         d, g = pat.rsplit('/', 1)
