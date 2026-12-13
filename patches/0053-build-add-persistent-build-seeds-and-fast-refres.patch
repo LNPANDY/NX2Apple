@@ -10487,7 +10487,7 @@ index 566432e..5511181 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index fce80ec..deb0010 100755
+index d50e5ce..06a8731 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -57,6 +57,9 @@ import tree_tar   # one file in place of a build's folders of many small files

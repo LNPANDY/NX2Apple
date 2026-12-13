@@ -34,10 +34,10 @@ Issue: LNPANDY/NX2Apple#953
  6 files changed, 65 insertions(+), 12 deletions(-)
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index b550ca7..70c3149 100755
+index 95e9648..63eb3f3 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -168,6 +168,9 @@ def info_plist(a, minos, icon):
+@@ -169,6 +169,9 @@ def info_plist(a, minos, icon):
           # the launcher's commands for a front end (launcher.c; docs/frontends.md): an app without the key starts the game whatever it is given, so a front end asks only an app that lists one
           'DMLauncherCommands': ['update-prewarm'],
           'DMForkPatches': fork_patches(), 'DMControllerMappings': 1}
@@ -47,7 +47,7 @@ index b550ca7..70c3149 100755
      if icon: p['CFBundleIconFile'] = 'AppIcon'
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
-@@ -707,7 +710,9 @@ def parse(argv):
+@@ -724,7 +727,9 @@ def parse(argv):
      endpoint = HERE.parent / 'services/prewarm-inbox/endpoint.txt'
      ap.add_argument('--prewarm-upload-url', default=os.environ.get('DM_PREWARM_UPLOAD_URL',
                      endpoint.read_text(encoding='utf-8').strip() if endpoint.is_file() else None))
@@ -59,10 +59,10 @@ index b550ca7..70c3149 100755
      ap.add_argument('--control', help='the game\'s control data (control.nacp): its title in each language goes into Info.plist as DMTitleNames')
      ap.add_argument('--sign', default='-', help='codesign identity (default: - = ad-hoc)')
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 1ccca86..e0e33ad 100644
+index aba4fab..f1c5165 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -939,7 +939,7 @@ class App(unittest.TestCase):
+@@ -1003,7 +1003,7 @@ class App(unittest.TestCase):
          cls.app = t / 'Game - Test.app'
          cls.args = pack_app.parse([str(cls.app), '--host', str(t / 'dmhost'), '--patched', str(t / 'patched'), '--romfs', str(t / 'romfs'), '--msl', str(t / 'cache/b-0123456789ab'),
                                     '--tables', str(t / 'profile'), '--font', str(t / 'font'), '--aoc', str(t / 'aoc'), '--pso', str(t / 'pso'), '--env-file', str(t / 'env.txt'), '--settings', str(t / 'launcher.json'), '--title-id', TID.lower(),
@@ -71,7 +71,7 @@ index 1ccca86..e0e33ad 100644
                                     '--category', 'public.app-category.games', '--control', str(t / 'control.nacp')])
          # Bundle variants share the launcher sources. Keep the linker output so each pack can still sign its own copy.
          build_launcher = pack_app.build_launcher
-@@ -1014,11 +1014,20 @@ class App(unittest.TestCase):
+@@ -1078,11 +1078,20 @@ class App(unittest.TestCase):
              a.out = str(self.tmp / 'Own.app'); a.tables = self.args.tables; pack_app.pack(a)
              self.assertEqual((self.tmp / 'Own.app/Contents/Resources/dm/pso_pairs.tsv').read_text(), 'other-vertex\tother-pixel\n')
  
@@ -121,7 +121,7 @@ index b7bf63d..62f1ecd 100644
          self.assertIn('CONTROL=str(control)', (REPO / 'scripts/build_ipa_from_nsp.py').read_text(encoding='utf-8'))
          script = (REPO / 'dm/ios/tools/build_ipa.sh').read_text(encoding='utf-8')
 diff --git a/docs/development.md b/docs/development.md
-index f132787..9c82992 100644
+index 9cb29d6..a2c8de4 100644
 --- a/docs/development.md
 +++ b/docs/development.md
 @@ -632,7 +632,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
@@ -147,7 +147,7 @@ index 6ba00e9..6fcba75 100644
  A Mac app shows its own settings window before the game, drawn from its `launcher.json` and keeping its choices in the same store ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). It shows a variable the launch environment or an `env.txt` sets as fixed. A front end that draws the settings itself starts the app with `DM_LAUNCHER=0` in its environment (or `--no-launcher` on its command line) to skip the window. The saved choices still apply, so a front end that writes them gets the same game as the window would. A front end that runs the app's `Contents/MacOS/nxnative` as its own child process is the app macOS asks for the game's Bluetooth, microphone and local network, and needs their usage strings in its own `Info.plist` ([Privacy permissions on Mac](#privacy-permissions-on-mac)). With `DM_PREFLIGHT` set in its environment the app exits at once, before it reads anything, rolls its log or touches the saves: a front end opens a new build that way (through LaunchServices, `NSWorkspace.openApplication`), so macOS runs its first-start check of the bundle then, not when the player starts the game. The check scans every file of an ad hoc signed app and takes minutes with a RomFS of several GB, and macOS remembers it until the app changes.
  
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index cadb83f..3ccadfd 100755
+index 89f62d1..8563a82 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -1497,6 +1497,25 @@ def frame_step_builds(path, table='FRAME_STEP'):   # the keys of a table of a pa

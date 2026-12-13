@@ -78,10 +78,10 @@ index 24bcf27..bcb66e7 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 0e52fa7..75ad906 100644
+index e4308af..8bd9b48 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
-@@ -131,3 +131,29 @@ void dm_web_failed(const char *why);
+@@ -133,3 +133,29 @@ void dm_web_failed(const char *why);
  // again, when the player allowed notifications (else it asks on screen to open the app again); it returns when the notification is scheduled. With no DM_EXEC_OUT (an app of one program, which asks to start itself again) it asks the player on
  // screen to open the app again. The default (hle_oe.c, weak) returns at once
  void front_program_handoff(int index, const char *name);
@@ -1193,7 +1193,7 @@ index a402e04..3d4278b 100644
  // GetNpadStates(out, n, id): newest first, n entries: the current state repeated with consecutive sampling numbers. The host keeps no history, but on hardware the
  // 16-entry history is always full, and games read all of it whatever count comes back: Super Mario Odyssey (main+0x93fc20) polls every controller slot each frame, which advances
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index bede41e..f7443e6 100644
+index dc7ea38..288d069 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -576,6 +576,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1204,7 +1204,7 @@ index bede41e..f7443e6 100644
          else if (!strcmp(key, "RENDER_SCALE")) m->render_scale_max = (uint32_t)v;
          else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
-@@ -772,6 +773,14 @@ static void install_key_page(module_t *m) {
+@@ -775,6 +776,14 @@ static void install_key_page(module_t *m) {
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
      if (m->fps_state_off) install_fps_state(m);
@@ -5455,7 +5455,7 @@ index d1dc3a9..85d5ac8 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index deb0010..f0b8237 100755
+index 06a8731..fef7473 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -2557,11 +2557,77 @@ def ensure_arm32_xlate(repo, dst_dir, logs):

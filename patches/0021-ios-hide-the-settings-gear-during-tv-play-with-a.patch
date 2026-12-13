@@ -19,10 +19,10 @@ Issue: LNPANDY/NX2Apple#1869
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsProfile.m
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 837a297..46d5583 100644
+index 6f7e2e0..430f079 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -658,9 +658,10 @@ - (void)arrange:(DmLayout)layout {
+@@ -661,9 +661,10 @@ - (void)arrange:(DmLayout)layout {
      if (CGRectEqualToRect(_layout.controls, layout.controls) && CGRectEqualToRect(_layout.game, layout.game)
          && CGRectEqualToRect(_layout.gameClip, layout.gameClip) && _layout.separated == layout.separated
          && _layout.topSafeOnly == layout.topSafeOnly && _layout.customPicture == layout.customPicture
@@ -34,19 +34,19 @@ index 837a297..46d5583 100644
      [self setNeedsLayout];
  }
  - (const DmPadGeo *)geo {   // DmPadGeometry.h, computed again whenever the bounds, the safe area, the split or the scale changed
-@@ -1070,11 +1071,14 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
+@@ -1086,11 +1087,14 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
  
  - (void)updateControlsVisibility {
-     BOOL hidden = _padConnected || _keyboard != nil;
+     BOOL hidden = _padConnected || _kbHidden;
 -    if (_padOff == hidden) return;
 +    BOOL changed = _padOff != hidden;
      _padOff = hidden;
      _controls.hidden = hidden;
--    [self reset];
+-    if (hidden && !_tap) [self reset];
 -    [self setNeedsLayout];   // recheck the movable gear against visible/hidden controls
 +    _menu.hidden = _menuMode == DmMenuModeOff;
 +    if (changed) {
-+        [self reset];
++        if (hidden && !_tap) [self reset];
 +        [self setNeedsLayout];   // recheck the movable gear against visible/hidden controls
 +    }
  }
@@ -79,10 +79,10 @@ index 0000000..5f777bf
 +    return &profile;
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 31bda29..d661fcf 100644
+index f50dabc..d7ae90d 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1722,6 +1722,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
+@@ -1725,6 +1725,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
      [self endTouches:@[video, button] onPad:pad cancelled:NO];
  }
  
@@ -121,10 +121,10 @@ index 31bda29..d661fcf 100644
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index c06ad72..e28d8ed 100644
+index b26d9c4..0d66543 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3563,7 +3563,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3578,7 +3578,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.

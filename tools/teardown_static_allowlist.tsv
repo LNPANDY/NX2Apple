@@ -120,6 +120,7 @@ dm/gfx/nvn/nvn_mtl.m	g_allocprof	readonly	environment or profile configuration c
 dm/gfx/nvn/nvn_mtl.m	g_ap_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ap_fn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_asks	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_compat_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_deaths	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_discarded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_period_max	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -616,7 +617,6 @@ dm/gfx/nvn/nvn_mtl.m	g_present_alloc_wait_ns	process_lifetime	diagnostic counter
 dm/gfx/nvn/nvn_mtl.m	g_present_latency	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_present_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_present_qos	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_present_queue_mode	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_present_ser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_present_stall_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_progpf_loaded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

@@ -7,14 +7,14 @@ Upstream-Status: forwarded seedds/nxnative#955 (on #386, patch 0009)
 Reason: the iOS host ignores DM_PAD_MAP, so the shell's button mapping (global and per game) never reaches physical controllers. The Mac host applies it already
 Issue: LNPANDY/NX2Apple#494
 ---
- dm/ios/Sources/DmGamepad.m | 181 +++++++++++++++++++++++++------------
- 1 file changed, 123 insertions(+), 58 deletions(-)
+ dm/ios/Sources/DmGamepad.m | 184 +++++++++++++++++++++++++------------
+ 1 file changed, 125 insertions(+), 59 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index f45abd7..3a04c3b 100644
+index 36a1970..4e0e034 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -41,79 +41,141 @@
+@@ -41,80 +41,143 @@
  enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
  
  static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -176,12 +176,12 @@ index f45abd7..3a04c3b 100644
 +    }
 +    g_keymap_ready = 1;
  }
- static void kbd_key(GCKeyCode code, BOOL pressed, BOOL shift) {
+ static BOOL kbd_key(GCKeyCode code, BOOL pressed, BOOL shift) {
 -    int down = pressed ? 1 : 0;
 -    uint64_t button = kbd_button(code);
 -    int *rs = kbd_rstick_axis(code);
 +    int vk = kbd_gc_to_mac_vk(code);
-+    if (vk < 0) return;
++    if (vk < 0) return NO;
      pthread_mutex_lock(&g_mu);
 -    if (code == GCKeyCodeKeyW) g_kbd_w = down;
 -    else if (code == GCKeyCodeKeyA) g_kbd_a = down;
@@ -196,13 +196,16 @@ index f45abd7..3a04c3b 100644
 -        g_kbd_btn = down ? (g_kbd_btn | button) : (g_kbd_btn & ~button);
 -    } else {
 -        pthread_mutex_unlock(&g_mu);
--        return;
+-        return NO;
 -    }
 +    if (!g_keymap_ready) kbd_load_keymap_locked();
++    BOOL mapped = key_map_fn(&g_keymap, (unsigned)vk) >= 0;
 +    int changed = key_state_event(&g_kstate, &g_keymap, (unsigned)vk, pressed ? 1 : 0, shift ? 1 : 0);
      pthread_mutex_unlock(&g_mu);
 -    publish();
+-    return YES;
 +    if (changed) publish();
++    return mapped;
  }
  static BOOL kbd_clear_locked(void) {
 -    BOOL had = g_kbd_btn || g_kbd_w || g_kbd_a || g_kbd_s || g_kbd_d || g_kbd_rl || g_kbd_ru || g_kbd_rr || g_kbd_rd;
@@ -214,7 +217,7 @@ index f45abd7..3a04c3b 100644
      return had;
  }
  static void kbd_reset(void) {
-@@ -1135,6 +1197,9 @@ static void pad_lights(GCController *c, int p) {
+@@ -1154,6 +1217,9 @@ static void pad_lights(GCController *c, int p) {
  static const dm_switch2_front g_s2front;
  static int g_s2_off;   // the app is in the background or resigning: no Switch 2 input reaches the game
  static void pads_start(void) {
