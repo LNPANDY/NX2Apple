@@ -105,10 +105,12 @@ class BuildPagesRealRepoTests(unittest.TestCase):
             [
                 'https://lnpandy.github.io/NX2Apple/',
                 'https://lnpandy.github.io/NX2Apple/zh/',
+                'https://lnpandy.github.io/NX2Apple/10k/',
+                'https://lnpandy.github.io/NX2Apple/zh/10k/',
             ],
         )
         lastmods = [el.text for el in sitemap_root.findall('sm:url/sm:lastmod', ns)]
-        self.assertEqual(len(lastmods), 2)
+        self.assertEqual(len(lastmods), 4)
         for lm in lastmods:
             self.assertRegex(lm or '', r'^\d{4}-\d{2}-\d{2}$')
 
