@@ -567,6 +567,10 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 return _orig_tf.mkdtemp(suffix=suffix, prefix=prefix, dir=dir)
 
         mod.tempfile = _PchTempfile()
+        if hasattr(mod, 'spawn_run'):
+            from nspb_qt.win.metal_jobs import wrap_spawn, wrap_unlink
+            mod.spawn_run = wrap_spawn(mod.spawn_run, getattr(mod, '_spawn_lock', None))
+            os.unlink = wrap_unlink(os.unlink)
 
     def _patch_dmsh_mtlcache_module(mod):
         if getattr(mod, '_nspb_patched', False) or not hasattr(mod, 'Cache'):
@@ -1298,10 +1302,16 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
     if with_lib:
         env['METALLIB_EXE'] = str(with_lib)
 
-    # the shader build spawns one metal.exe per shader and each start costs ~0.1 s on Windows,
-    # so keep every core busy rather than the upstream default of 8 (capped at 61, CPython's
-    # ProcessPoolExecutor _MAX_WINDOWS_WORKERS limit for WaitForMultipleObjects)
-    env.setdefault('J', str(min(61, max(8, 2 * (os.cpu_count() or 4)))))
+    # Keep the existing Windows pool limit except on Windows on Arm, where each
+    # emulated Apple tool can launch a second process. An explicit J always wins.
+    if 'J' not in env:
+        limit = 61
+        if _IS_WINDOWS:
+            import platform
+            # PROCESSOR_ARCHITECTURE can describe the emulated x64 process instead.
+            if platform.machine().upper() in ('ARM64', 'AARCH64'):
+                limit = 12
+        env['J'] = str(min(limit, max(8, 2 * (os.cpu_count() or 4))))
     # dmsh_build.py spawns worker processes with multiprocessing.get_context('fork') when
     # DMSH_PROCS != 0, which raises ValueError on Windows. 0 keeps its in-process thread pool.
     env.setdefault('DMSH_PROCS', '0')
