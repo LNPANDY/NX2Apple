@@ -403,7 +403,7 @@ UI_10K_STRINGS: dict[str, dict[str, str]] = {
         'studio_status_pioneer': '已签发专属星标印章 · Pioneer #{num}',
         'studio_copied': '分享文案已复制',
         'studio_saved': '高清 PNG 纪念卡已保存',
-        'studio_share_text': '见证 NX2Apple 冲刺 10,000 Stars（{tag}）！跨 Mac、Windows、iPhone 与 iPad 的原生 Metal 开源体验：https://lnpandy.github.io/NX2Apple/zh/10k/',
+        'studio_share_text': '见证 NX2Apple 突破 10,000 Stars（{tag}）！跨 Mac、Windows、iPhone 与 iPad 的原生 Metal 开源体验：https://lnpandy.github.io/NX2Apple/zh/10k/',
         'footer_back': '返回兼容检索门户',
         'footer_notice': '独立开源构建前端 · 不分发或托管任何游戏文件、固件与加密密钥',
     },
@@ -1717,12 +1717,31 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
   }}
 
   const goldenAngle = Math.PI * (3 - Math.sqrt(5))
+  const heroSlots = {{
+    v0lumehi: [0.46, -0.24, 0.85],
+    lnpandy: [-0.46, -0.28, 0.84],
+    seedds: [0.02, 0.24, 0.94]
+  }}
+  const restTotal = Math.max(1, CONTRIBUTORS.length - Object.keys(heroSlots).length)
+  let restIdx = 0
   const nebulaNodes = CONTRIBUTORS.map((c, idx) => {{
-    const y = 1 - (idx / Math.max(1, CONTRIBUTORS.length - 1)) * 2
-    const radius = Math.sqrt(Math.max(0, 1 - y * y))
-    const theta = goldenAngle * idx
-    const x = Math.cos(theta) * radius
-    const z = Math.sin(theta) * radius
+    const key = String(c.login || '').toLowerCase()
+    let x = 0
+    let y = 0
+    let z = 0
+    if (heroSlots[key]) {{
+      x = heroSlots[key][0]
+      y = heroSlots[key][1]
+      z = heroSlots[key][2]
+    }} else {{
+      const u = (restIdx + 0.5) / restTotal
+      y = (1 - u * 2) * 0.92
+      const radius = Math.sqrt(Math.max(0, 1 - y * y))
+      const theta = goldenAngle * restIdx + 0.75
+      x = Math.cos(theta) * radius
+      z = Math.sin(theta) * radius
+      restIdx += 1
+    }}
     const weight = Math.log2(Number(c.contributions || 1) + 1)
     return {{
       index: idx,
@@ -1732,7 +1751,7 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
       y: y,
       z: z,
       baseR: 3.4 + Math.min(7.4, weight * 0.92),
-      isGold: idx < 2 || Number(c.contributions || 0) >= 40 || String(c.login || '').toLowerCase() === 'seedds',
+      isGold: idx < 2 || Number(c.contributions || 0) >= 40 || key === 'seedds',
       sx: 0,
       sy: 0,
       sz: 0,
@@ -1740,8 +1759,8 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
     }}
   }})
 
-  let rotY = 0.35
-  let rotX = 0.18
+  let rotY = 0.08
+  let rotX = 0.06
   let velY = 0.0024
   let velX = 0
   let zoomLevel = 1.0
@@ -1900,12 +1919,40 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
         ctx.stroke()
       }}
 
-      if (isSelected || isHovered || (n.sz > 0.25 && n.index < 8)) {{
-        ctx.font = (isSelected ? '700 ' : '600 ') + Math.round((isSelected ? 12.5 : 11) * dpr) + 'px monospace'
-        ctx.textAlign = 'left'
-        ctx.fillStyle = isSelected ? '#FDE68A' : 'rgba(248, 250, 252, ' + (0.86 * frontFade).toFixed(3) + ')'
-        ctx.fillText('@' + n.data.login, n.sx + n.sr * 1.5 + 4 * dpr, n.sy + 4 * dpr)
+    }}
+
+    const labelCandidates = projected
+      .filter((n) => n.index === selectedIdx || n.index === hoveredIdx || (n.sz > 0.15 && (n.isGold || n.index < 10)))
+      .sort((a, b) => {{
+        const pa = a.index === selectedIdx ? 3 : (a.index === hoveredIdx ? 2 : (a.isGold ? 1 : 0))
+        const pb = b.index === selectedIdx ? 3 : (b.index === hoveredIdx ? 2 : (b.isGold ? 1 : 0))
+        if (pb !== pa) return pb - pa
+        return b.sz - a.sz
+      }})
+    const placedBoxes = []
+    for (const n of labelCandidates) {{
+      const isSelected = n.index === selectedIdx
+      const isHovered = n.index === hoveredIdx
+      const frontFade = Math.max(0.42, Math.min(1.0, (n.sz + 1.15) / 1.9))
+      const fontPx = Math.round((isSelected ? 12.5 : 11) * dpr)
+      ctx.font = (isSelected ? '700 ' : '600 ') + fontPx + 'px monospace'
+      const text = '@' + n.data.login
+      const tw = ctx.measureText(text).width
+      const tx = n.sx + n.sr * 1.5 + 5 * dpr
+      const ty = n.sy + 4 * dpr
+      const bx1 = tx - 4 * dpr
+      const by1 = ty - fontPx - 2 * dpr
+      const bx2 = tx + tw + 6 * dpr
+      const by2 = ty + 4 * dpr
+      if (bx2 > w - 12 * dpr || by1 < 12 * dpr || by2 > h - 42 * dpr) {{
+        if (!isSelected && !isHovered) continue
       }}
+      const collides = placedBoxes.some((b) => !(bx2 < b.x1 || bx1 > b.x2 || by2 < b.y1 || by1 > b.y2))
+      if (collides && !isSelected && !isHovered) continue
+      placedBoxes.push({{ x1: bx1, y1: by1, x2: bx2, y2: by2 }})
+      ctx.textAlign = 'left'
+      ctx.fillStyle = isSelected ? '#FDE68A' : 'rgba(248, 250, 252, ' + (0.90 * frontFade).toFixed(3) + ')'
+      ctx.fillText(text, tx, ty)
     }}
   }}
 
@@ -2367,11 +2414,11 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
   if (MILESTONES.length > 0) setTimelineActive(MILESTONES.length - 1)
   if (nebulaNodes.length > 0) selectContributor(0, false)
   renderCardWithHandle()
-  renderCompareVisual(compareSplit)
+  renderNebulaFrame()
   requestAnimationFrame(nebulaLoop)
 
   window.addEventListener('resize', () => {{
-    renderCompareVisual(compareSplit)
+    if (nebulaVisible) renderNebulaFrame()
   }})
 }})()
 """
