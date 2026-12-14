@@ -6,8 +6,9 @@
 
 Renders self-contained HTML with inline base64 font (frontend/fonts/Manrope.ttf) and
 compiled app icon (frontend/AppIcon.icon) via headless Google Chrome at 2x scale
-(2400x920 for the feature banners). Game profile and language counts are read from the
-repository on every run so the artwork stays in sync with the tree.
+(2400x848 for the feature banners). Game profile and language counts are read from
+GAMES.md (matching .github/badges/games.json) or an explicit --engine tree so the
+artwork stays in sync with the repository.
 """
 import argparse
 import base64
@@ -22,17 +23,45 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+TITLE_ID_RE = re.compile(r'`([0-9A-Fa-f]{16})`')
 
 
-def repo_numbers(engine_dir: Path) -> tuple[int, int, int]:
+def _parse_games_md_counts(games_md: Path) -> tuple[int, int]:
+    """Return (total_profiles, switch2_profiles) from GAMES.md tables."""
+    all_ids: set[str] = set()
+    sw2_ids: set[str] = set()
+    in_sw2 = False
+    for line in games_md.read_text(encoding='utf-8').splitlines():
+        if line.startswith('## '):
+            in_sw2 = 'switch 2' in line.lower()
+            continue
+        if not line.startswith('|'):
+            continue
+        m = TITLE_ID_RE.search(line)
+        if not m:
+            continue
+        tid = m.group(1).upper()
+        all_ids.add(tid)
+        if in_sw2 or tid.startswith('0400'):
+            sw2_ids.add(tid)
+    return len(all_ids), len(sw2_ids)
+
+
+def repo_numbers(engine_dir: Path | None) -> tuple[int, int, int]:
     """Return (total_profiles, switch2_profiles, ui_languages) from the tree."""
-    games_dir = engine_dir / 'dm/games'
+    l10n_dir = REPO / 'frontend/l10n'
+    langs = sum(1 for p in l10n_dir.glob('*.json') if p.is_file()) if l10n_dir.is_dir() else 10
+    games_md = REPO / 'GAMES.md'
+    if engine_dir is None and games_md.is_file():
+        total, sw2 = _parse_games_md_counts(games_md)
+        if total > 0:
+            return total, sw2, langs
+    target = engine_dir or (REPO / 'engine')
+    games_dir = target / 'dm/games'
     if not games_dir.is_dir():
         sys.exit(f'missing {games_dir}: run `python3 tools/engine.py sync` first or pass --engine')
     ids = [d.name for d in games_dir.iterdir() if d.is_dir() and re.fullmatch(r'[0-9A-F]{16}', d.name)]
     sw2 = sum(1 for tid in ids if tid.startswith('0400'))
-    l10n_dir = REPO / 'frontend/l10n'
-    langs = sum(1 for p in l10n_dir.glob('*.json') if p.is_file()) if l10n_dir.is_dir() else 10
     return len(ids), sw2, langs
 
 
@@ -48,13 +77,13 @@ TEXT = {
         'platforms': 'macOS  \u00b7  Windows  \u00b7  iPhone  \u00b7  iPad',
         'cards': [
             ('01', 'BUILD', 'sky', 'Multi-Engine & Fast Seeds',
-             'Switch across nxnative, nxkit, and game-tuned forks. Refresh builds in minutes with zstd seeds.'),
-            ('02', 'IOS SHELL', 'emerald', 'Hot-Load & .p12 Signing',
-             'Slim shared iOS shell. Push new games over USB or AirDrop and sign on-device without reinstalling.'),
-            ('03', 'METAL', 'emerald', 'MetalFX, HDR & ASTC',
-             'Optional 60 fps framegen, HDR output, portrait full-screen, and GPU BC-to-ASTC transcoding for A15+.'),
-            ('04', 'PLAY', 'sky', 'Zero-JIT Cheats & Console',
-             'In-game cheats, live memory scanner, cloud save sync, Activity Log, and full controller console mode.'),
+             'Switch across nxnative, nxkit, and tuned engines. Zstd seeds save ~90% space with DLCs and batch queues.'),
+            ('02', 'IOS SHELL', 'emerald', 'Hot-Load, .p12 & Users',
+             'Slim shared shell with custom Bundle IDs, on-device .p12 signing, multi-user cloud saves, and JKSV sync.'),
+            ('03', 'METAL & LAN', 'emerald', 'MetalFX, HDR & LDN LAN',
+             '60 fps framegen, HDR Photos capture, portrait-full & Stretch modes, BC-to-ASTC, and LDN local LAN play.'),
+            ('04', 'PLAY', 'sky', 'Zero-JIT Cheats & Amiibo',
+             'Online cheats, live iOS memory scanner, built-in virtual Amiibo library, 3DS Activity Log, and full controller UI.'),
         ],
     },
     'zh': {
@@ -68,13 +97,13 @@ TEXT = {
         'platforms': 'macOS  \u00b7  Windows  \u00b7  iPhone  \u00b7  iPad',
         'cards': [
             ('01', '\u6784\u5efa\u5f15\u64ce', 'sky', '\u591a\u5f15\u64ce\u4e0e zstd \u5feb\u5237',
-             '\u4e00\u952e\u5207\u6362 nxnative\u3001nxkit \u4e0e\u7279\u8c03\u4e13\u7248\uff0czstd \u79cd\u5b50\u7f13\u5b58\u5b9e\u73b0\u5206\u949f\u7ea7\u589e\u91cf\u5237\u65b0'),
-            ('02', 'iOS \u58f3\u5e94\u7528', 'emerald', '\u70ed\u52a0\u8f7d\u4e0e .p12 \u7b7e\u540d',
-             '\u6570\u5341 MB \u8f7b\u91cf\u5171\u4eab\u58f3\u5e94\u7528\uff0c\u514d\u91cd\u88c5\u63a8\u9001\u65b0\u6e38\u620f\uff0c\u652f\u6301\u4fa7\u8f7d\u8bc1\u4e66\u8bbe\u5907\u7aef\u81ea\u52a8\u7b7e\u540d'),
-            ('03', '\u56fe\u5f62\u589e\u5f3a', 'emerald', '\u8865\u5e27 \u00b7 HDR \u00b7 \u7ad6\u6846\u5168\u9762\u5c4f',
-             '\u652f\u6301 60 \u5e27\u5149\u6d41\u8865\u5e27\u3001HDR \u8f93\u51fa\u4e0e\u7ad6\u5c4f\u5168\u9762\u5c4f\uff0cGPU \u7eb9\u7406\u8f6c\u7801\u89e3\u9501 A15+ \u673a\u578b'),
-            ('04', '\u6e38\u73a9\u4f53\u9a8c', 'sky', '\u96f6 JIT \u91d1\u624b\u6307\u4e0e\u4e3b\u673a\u6a21\u5f0f',
-             '\u5c40\u5185\u91d1\u624b\u6307\u3001\u5b9e\u65f6\u5185\u5b58\u641c\u7d22\u4e0e\u5728\u7ebf\u6293\u53d6\uff0c\u914d\u4e91\u5b58\u6863\u540c\u6b65\u3001\u6d3b\u52a8\u65e5\u5fd7\u4e0e\u5168\u624b\u67c4\u754c\u9762'),
+             '\u4e00\u952e\u5207\u6362 nxnative\u3001nxkit \u4e0e\u7279\u8c03\u5f15\u64ce\uff0czstd \u79cd\u5b50\u7701\u7ea6 90% \u7a7a\u95f4\uff0c\u652f\u6301\u53cc\u7aef\u961f\u5217\u4e0e DLC \u5feb\u5237'),
+            ('02', 'iOS \u58f3\u5e94\u7528', 'emerald', '\u70ed\u52a0\u8f7d \u00b7 .p12 \u00b7 \u591a\u7528\u6237',
+             '\u8f7b\u91cf\u5171\u4eab\u58f3\u652f\u6301\u81ea\u5b9a\u4e49 Bundle ID\u3001\u672c\u673a .p12 \u7b7e\u540d\u3001\u591a\u7528\u6237\u4e91\u5b58\u6863\u4e0e JKSV \u4e92\u901a'),
+            ('03', '\u56fe\u5f62\u4e0e\u8054\u673a', 'emerald', '\u8865\u5e27 \u00b7 HDR \u00b7 \u5c40\u57df\u7f51\u8054\u673a',
+             '60 \u5e27\u5149\u6d41\u8865\u5e27\u3001HDR \u76f8\u518c\u622a\u56fe\u3001\u7ad6\u6846\u5168\u9762\u5c4f\u4e0e\u62c9\u4f38\u3001BC \u8f6c ASTC \u4e0e LDN \u8054\u673a'),
+            ('04', '\u6e38\u73a9\u4f53\u9a8c', 'sky', '\u96f6 JIT \u91d1\u624b\u6307\u4e0e Amiibo',
+             '\u5728\u7ebf\u91d1\u624b\u6307\u3001\u5185\u5b58\u4fee\u6539\u5668\u3001\u865a\u62df Amiibo \u4e00\u952e\u5237\u5361\u30013DS \u6d3b\u52a8\u65e5\u5fd7\u4e0e\u5168\u624b\u67c4\u64cd\u63a7'),
         ],
     },
 }
@@ -337,8 +366,8 @@ def render(page: str, out: Path, w: int, h: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Render NX2Apple README hero banners.')
-    parser.add_argument('--engine', type=Path, default=REPO / 'engine',
-                        help='Path to synced engine/ directory (default: <repo>/engine)')
+    parser.add_argument('--engine', type=Path, default=None,
+                        help='Optional path to synced engine/ directory (defaults to GAMES.md counts)')
     parser.add_argument('--with-logos', action='store_true',
                         help='Also regenerate logo-dark.png and logo-light.png')
     args = parser.parse_args()
