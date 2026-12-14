@@ -153,6 +153,8 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertNotIn('ios', by_id['0400F43008C44001']['tags'])
         self.assertNotIn('ios', by_id['040012F028BC2000']['tags'])
         self.assertNotIn('ios', by_id['0400CA902660C000']['tags'])
+        self.assertIn('href="./10k/"', (self.out / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn('href="./10k/"', (self.out / 'zh/index.html').read_text(encoding='utf-8'))
         self.assertFalse(bp.text_confirms_ios('Mac opening and Lumiose Station verified at 60 fps.'))
         self.assertFalse(bp.text_confirms_ios('iOS remains unverified'))
         self.assertTrue(bp.text_confirms_ios('已在iPhone上验证可玩'))

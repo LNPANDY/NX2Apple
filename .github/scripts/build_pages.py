@@ -390,6 +390,11 @@ UI_STRINGS = {
         'meta_desc': 'Technical compatibility matrix for static binary translation and Metal shader pipelines across {all} indexed profiles on Apple silicon.',
         'brand_sub': 'by nxnative',
         'nav_catalog': 'All Profiles',
+        'nav_10k': '10K Milestone',
+        'nav_10k_short': '10K',
+        'banner_10k_badge': '10,000 Stars',
+        'banner_10k_text': 'Explore the 3D Contributor Nebula and mint your keepsake card',
+        'link_10k': '10K Milestone & Card Studio',
         'lang_en': 'EN',
         'lang_zh': '中文',
         'star_cta': 'Star on GitHub',
@@ -441,6 +446,11 @@ UI_STRINGS = {
         'meta_desc': '面向 Apple 芯片的静态指令转译与 Metal 着色器管线技术兼容性索引，收录 {all} 个实测配置条目。',
         'brand_sub': '基于 nxnative',
         'nav_catalog': '全部配置',
+        'nav_10k': '10K 纪念页',
+        'nav_10k_short': '10K',
+        'banner_10k_badge': '10,000 Stars 达成',
+        'banner_10k_text': '探索 3D 贡献者星云并生成专属万星纪念卡',
+        'link_10k': '万星纪念页与纪念卡',
         'lang_en': 'EN',
         'lang_zh': '中文',
         'star_cta': 'Star 支持项目',
@@ -568,6 +578,18 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   transition: color 150ms ease, background 150ms ease;
 }
 .nav-link:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.nav-10k {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, rgba(255, 199, 61, 0.16), rgba(255, 199, 61, 0.07));
+  border: 1px solid rgba(255, 199, 61, 0.36);
+  font-size: 12.5px; font-weight: 700; color: var(--cream-hi);
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+  white-space: nowrap;
+}
+.nav-10k:hover { transform: translateY(-1px); border-color: var(--amber); background: rgba(255, 199, 61, 0.22); }
+.nav-10k-star { color: var(--amber); font-size: 12px; line-height: 1; }
+.nav-10k-short { display: none; }
 
 .lang-switch {
   display: inline-flex; align-items: center; padding: 3px;
@@ -620,6 +642,28 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   background: rgba(64, 214, 120, 0.11); border: 1px solid rgba(64, 214, 120, 0.32);
   color: #b9f5cf; font-size: 12px; font-weight: 700; letter-spacing: 0.01em;
 }
+.hero-10k-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 14px; border-radius: 13px;
+  background: linear-gradient(90deg, rgba(255, 199, 61, 0.14), rgba(103, 214, 255, 0.08));
+  border: 1px solid rgba(255, 199, 61, 0.34);
+  font-size: 12.5px; color: var(--cream);
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+.hero-10k-banner:hover {
+  transform: translateY(-1px); border-color: var(--amber);
+  background: linear-gradient(90deg, rgba(255, 199, 61, 0.20), rgba(103, 214, 255, 0.12));
+}
+.hero-10k-left { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; min-width: 0; }
+.hero-10k-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 9px; border-radius: var(--radius-pill);
+  background: rgba(255, 199, 61, 0.20); color: #ffe599;
+  font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+.hero-10k-copy { color: var(--text); font-weight: 600; }
+.hero-10k-arrow { color: var(--amber); font-weight: 800; flex-shrink: 0; transition: transform 150ms ease; }
+.hero-10k-banner:hover .hero-10k-arrow { transform: translateX(3px); }
 .hero-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
 .hero h1 { font-size: clamp(28px, 3.6vw, 42px); font-weight: 800; line-height: 1.09; letter-spacing: -0.03em; }
 .cream-grad {
@@ -852,7 +896,7 @@ footer {
   .brand-text b { font-size: 14.5px; }
   .brand-text span { display: none; }
   .top-actions { gap: 6px; }
-  .nav-link { display: none; }
+  .nav-link, .nav-10k { display: none; }
   .lang-btn { padding: 4px 8px; font-size: 11.5px; }
   .star-btn { padding: 5px 10px; font-size: 11.5px; gap: 5px; }
   .star-btn svg { width: 13px; height: 13px; }
@@ -1310,6 +1354,7 @@ def render_page(
       <span class="brand-text"><b>NX2Apple</b><span>{html.escape(strings['brand_sub'])}</span></span>
     </a>
     <nav class="top-actions" aria-label="Primary">
+      <a class="nav-10k" href="./10k/"><span class="nav-10k-star" aria-hidden="true">★</span><span class="nav-10k-full">{html.escape(strings['nav_10k'])}</span><span class="nav-10k-short">{html.escape(strings['nav_10k_short'])}</span></a>
       <a class="nav-link" href="#catalog">{html.escape(strings['nav_catalog'])}</a>
       <div class="lang-switch">
         <a id="lang-switch-en" class="lang-btn{' active' if lang == 'en' else ''}" href="{html.escape(en_href, quote=True)}">{html.escape(strings['lang_en'])}</a>
@@ -1328,6 +1373,13 @@ def render_page(
   <section class="hero wrap">
     <div class="hero-grid">
       <div class="hero-main">
+        <a class="hero-10k-banner" href="./10k/">
+          <span class="hero-10k-left">
+            <span class="hero-10k-tag">★ {html.escape(strings['banner_10k_badge'])}</span>
+            <span class="hero-10k-copy">{html.escape(strings['banner_10k_text'])}</span>
+          </span>
+          <span class="hero-10k-arrow" aria-hidden="true">→</span>
+        </a>
         <div class="hero-pill"><span class="hero-dot" aria-hidden="true"></span><span>{html.escape(hero_badge)}</span></div>
         <div>
           <h1>{html.escape(strings['hero_title_1'])}<br><span class="cream-grad">{html.escape(strings['hero_title_2'])}</span></h1>
@@ -1338,6 +1390,7 @@ def render_page(
           <a class="btn-secondary" href="{html.escape(WIN_DOWNLOAD_URL, quote=True)}">{dl_svg}<span>{html.escape(strings['dl_win'])}</span></a>
         </div>
         <div class="sub-links">
+          <a href="./10k/">{html.escape(strings['link_10k'])} →</a>
           <a href="{html.escape(RELEASES_URL, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(strings['all_releases'])} ↗</a>
           <a href="{html.escape(REPO_URL, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(strings['repo_home'])} ↗</a>
         </div>
@@ -1419,7 +1472,7 @@ def render_page(
 
 <footer>
   <div class="wrap footer-inner">
-    <div>{html.escape(strings['footer_source'])} <a href="{html.escape(pin_url, quote=True)}" target="_blank" rel="noopener noreferrer"><code>{html.escape(pin_short)}</code></a></div>
+    <div>{html.escape(strings['footer_source'])} <a href="{html.escape(pin_url, quote=True)}" target="_blank" rel="noopener noreferrer"><code>{html.escape(pin_short)}</code></a> · <a href="./10k/">{html.escape(strings['nav_10k'])}</a></div>
     <div>{html.escape(strings['footer_notice'])}</div>
   </div>
 </footer>

@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-14T12:21:52Z",
+  "generated_at": "2026-12-14T13:35:46Z",
   "repo": {
     "full_name": "LNPANDY/NX2Apple",
     "url": "https://github.com/LNPANDY/NX2Apple",
-    "stars": 10148,
+    "stars": 10154,
     "target_stars": 10000,
-    "forks": 1211,
-    "commits": 2647,
+    "forks": 1212,
+    "commits": 2649,
     "releases_count": 112,
-    "desktop_downloads": 299604,
-    "mac_downloads": 242545,
-    "win_downloads": 57059,
+    "desktop_downloads": 300192,
+    "mac_downloads": 242956,
+    "win_downloads": 57236,
     "latest_version": "1.5.4",
     "upstream_profiles": 621,
     "upstream_repo": "seedds/nxnative",
@@ -184,7 +184,7 @@
     },
     {
       "date": "2026-12-14",
-      "stars": 10148
+      "stars": 10154
     }
   ],
   "milestones": [
