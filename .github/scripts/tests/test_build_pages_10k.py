@@ -179,9 +179,13 @@ class BuildPages10kRealRepoTests(unittest.TestCase):
         self.assertIn('href="../"', zh_raw)
         self.assertNotIn('href="../../"', zh_raw)
 
-        # Optional video slot exists and is hidden by default
-        self.assertIn('id="optional-video-slot" class="optional-video-slot" hidden', en_raw)
-        self.assertIn('id="optional-video-slot" class="optional-video-slot" hidden', zh_raw)
+        # Optional video slot binds the pure open-source 26s milestone film URL
+        expected_slot = (
+            f'id="optional-video-slot" class="optional-video-slot"'
+            f' data-default-video="{bp10k.DEFAULT_MILESTONE_VIDEO_URL}" hidden'
+        )
+        self.assertIn(expected_slot, en_raw)
+        self.assertIn(expected_slot, zh_raw)
 
     def test_python_comments_ui_strings_and_js_have_no_semicolons(self) -> None:
         for py_path in (SCRIPTS_DIR / 'build_pages_10k.py', Path(__file__).resolve()):

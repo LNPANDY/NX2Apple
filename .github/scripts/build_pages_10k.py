@@ -18,6 +18,7 @@ import re
 import build_pages as bp
 
 MILESTONE_DATA_REL = Path('.github/scripts/data/milestone_10k.json')
+DEFAULT_MILESTONE_VIDEO_URL = 'https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0'
 
 EM_DASH = '\u2014'
 EN_DASH = '\u2013'
@@ -27,14 +28,14 @@ DEFAULT_FALLBACK_DATA: dict[str, object] = {
     'repo': {
         'full_name': 'LNPANDY/NX2Apple',
         'url': 'https://github.com/LNPANDY/NX2Apple',
-        'stars': 10148,
+        'stars': 10154,
         'target_stars': 10000,
-        'forks': 1211,
+        'forks': 1212,
         'commits': 2647,
         'releases_count': 112,
-        'desktop_downloads': 299604,
-        'mac_downloads': 242545,
-        'win_downloads': 57059,
+        'desktop_downloads': 300192,
+        'mac_downloads': 242956,
+        'win_downloads': 57236,
         'latest_version': '1.5.4',
         'upstream_profiles': 621,
         'upstream_repo': 'seedds/nxnative',
@@ -330,7 +331,7 @@ UI_10K_STRINGS: dict[str, dict[str, str]] = {
         'lang_zh': '中文',
         'star_cta': 'Star 支持项目',
         'hero_title_sprint': '冲刺 10,000 颗星。',
-        'hero_title_celebrate': '10,000 ★ · 独立开源里程碑。',
+        'hero_title_celebrate': '10,000 ★ · 开源里程碑。',
         'hero_lead_sprint': '原生 Apple Silicon 与 Metal 零模拟器开销管线，由跨 macOS、Windows、iPhone 与 iPad 的社区同行者共同铸就。',
         'hero_lead_celebrate': '一个仓库，一万颗星，横跨 macOS、Windows、iPhone 与 iPad 的原生 Metal 体验。感谢每一位开发者与测试者。',
         'toggle_to_celebrate': '预览万星庆典完全体',
@@ -741,7 +742,7 @@ body[data-mode="celebrate"] .crest-star-mark { fill: var(--gold); }
 /* Optional Video Slot (hidden unless milestone_10k.mp4 or window.NX_10K_VIDEO_URL is present) */
 .optional-video-slot {
   position: relative;
-  margin-bottom: 24px;
+  margin: 22px 0 24px;
   border-radius: var(--radius-xl); overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.11);
   background: #06080C;
@@ -751,7 +752,7 @@ body[data-mode="celebrate"] .crest-star-mark { fill: var(--gold); }
   display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #050608;
 }
 .video-slot-bar {
-  position: absolute; right: 14px; bottom: 14px; z-index: 4;
+  position: absolute; right: 14px; top: 14px; z-index: 4;
   display: inline-flex; gap: 8px;
 }
 .video-slot-btn {
@@ -2264,7 +2265,7 @@ def build_js_10k(lang: str, strings: dict[str, str]) -> str:
       ctx.stroke()
 
       const cols = [
-        {{ v: fmtCompactK(REPO.desktop_downloads || 299604), l: COPY.lang === 'zh' ? '桌面端下载' : 'DOWNLOADS' }},
+        {{ v: fmtCompactK(REPO.desktop_downloads || 300192), l: COPY.lang === 'zh' ? '桌面端下载' : 'DOWNLOADS' }},
         {{ v: '-' + String(REPO.engine_shrink_pct || 60) + '%', l: COPY.lang === 'zh' ? '包体瘦身' : 'ENGINE SIZE' }},
         {{ v: String(REPO.languages_count || 10), l: COPY.lang === 'zh' ? '支持语言' : 'LANGUAGES' }}
       ]
@@ -2665,7 +2666,7 @@ def render_10k_page(
     </div>
 
     <div id="optional-video-slot" class="optional-video-slot"{video_attr} hidden>
-      <video id="stage-video" class="stage-video" controls muted playsinline></video>
+      <video id="stage-video" class="stage-video" controls muted playsinline preload="metadata"></video>
       <div class="video-slot-bar">
         <button id="video-sound-btn" type="button" class="video-slot-btn">{html.escape(video_sound_label)}</button>
         <button id="video-fs-btn" type="button" class="video-slot-btn">{html.escape(video_fs_label)}</button>
@@ -2921,8 +2922,8 @@ def build_10k_pages(
     zh_dir.mkdir(parents=True, exist_ok=True)
 
     has_video = (en_dir / 'milestone_10k.mp4').is_file()
-    en_video_href = 'milestone_10k.mp4' if has_video else ''
-    zh_video_href = '../../10k/milestone_10k.mp4' if has_video else ''
+    en_video_href = 'milestone_10k.mp4' if has_video else DEFAULT_MILESTONE_VIDEO_URL
+    zh_video_href = '../../10k/milestone_10k.mp4' if has_video else DEFAULT_MILESTONE_VIDEO_URL
 
     (en_dir / 'index.html').write_text(
         render_10k_page(
