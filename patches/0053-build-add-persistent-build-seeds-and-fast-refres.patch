@@ -23,7 +23,7 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/romfs.py                             |   45 +-
  dm/tools/romfs_image.py                       |  147 +-
  dm/tools/shader_lib.py                        |   59 +-
- dm/tools/tests/test_build_seed.py             |  588 +++
+ dm/tools/tests/test_build_seed.py             |  929 ++++
  dm/tools/tests/test_build_seed_gfx_api.py     |  153 +
  .../tests/test_build_seed_profile_version.py  | 1143 +++++
  .../tests/test_build_seed_rc2_regressions.py  |  769 +++
@@ -32,8 +32,8 @@ Issue: LNPANDY/NX2Apple#1652
  dm/tools/tests/test_build_seed_zstd.py        | 1155 +++++
  dm/tools/tests/test_nsp_multi_program.py      |    4 +-
  dm/tools/tests/test_nsp_progress.py           |    1 +
- scripts/build_ipa_from_nsp.py                 |  194 +-
- 17 files changed, 10305 insertions(+), 78 deletions(-)
+ scripts/build_ipa_from_nsp.py                 |  196 +-
+ 17 files changed, 10648 insertions(+), 78 deletions(-)
  create mode 100755 dm/tools/build_seed.py
  create mode 100644 dm/tools/build_seed_hooks.py
  create mode 100644 dm/tools/tests/test_build_seed.py
@@ -6077,10 +6077,10 @@ index 2c607a9..778b839 100644
  if __name__ == '__main__': sys.exit(main())
 diff --git a/dm/tools/tests/test_build_seed.py b/dm/tools/tests/test_build_seed.py
 new file mode 100644
-index 0000000..c35e768
+index 0000000..2810397
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed.py
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,929 @@
 +#!/usr/bin/env python3
 +"""AST scope contract and dynamic pipeline binding tests for persistent build seeds."""
 +
@@ -6464,6 +6464,211 @@ index 0000000..c35e768
 +    return False
 +
 +
++def _find_potentially_unbound_locals(module_tree: ast.Module, func_name: str) -> set[str]:
++    """Return local names of func_name that can be read (directly or by a nested closure) before definite assignment."""
++    func_node = _find_top_level_function(module_tree, func_name)
++    local_bound, _, _ = _collect_block_bindings(func_node.body)
++    func_locals = _arg_names(func_node.args) | local_bound
++    unbound: set[str] = set()
++
++    def scan_expr(expr: ast.AST | None, assigned: set[str], shadowed: set[str] = frozenset()) -> None:
++        if expr is None:
++            return
++        if isinstance(expr, ast.Name):
++            if isinstance(expr.ctx, ast.Load) and expr.id in func_locals and expr.id not in shadowed and expr.id not in assigned:
++                unbound.add(expr.id)
++            return
++        if isinstance(expr, ast.NamedExpr):
++            scan_expr(expr.value, assigned, shadowed)
++            if not shadowed:
++                assigned.update(_target_names(expr.target))
++            return
++        if isinstance(expr, ast.Lambda):
++            for d in expr.args.defaults:
++                scan_expr(d, assigned, shadowed)
++            for d in expr.args.kw_defaults:
++                scan_expr(d, assigned, shadowed)
++            scan_expr(expr.body, assigned, shadowed | _arg_names(expr.args))
++            return
++        if isinstance(expr, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
++            comp_shadowed = set(shadowed)
++            for idx, gen in enumerate(expr.generators):
++                scan_expr(gen.iter, assigned, shadowed if idx == 0 else comp_shadowed)
++                comp_shadowed.update(_target_names(gen.target))
++                for cond in gen.ifs:
++                    scan_expr(cond, assigned, comp_shadowed)
++            if isinstance(expr, ast.DictComp):
++                scan_expr(expr.key, assigned, comp_shadowed)
++                scan_expr(expr.value, assigned, comp_shadowed)
++            else:
++                scan_expr(expr.elt, assigned, comp_shadowed)
++            return
++        for child in ast.iter_child_nodes(expr):
++            scan_expr(child, assigned, shadowed)
++
++    def scan_nested_scope(stmts: list[ast.stmt], assigned_at_def: set[str], shadowed: set[str]) -> None:
++        for stmt in stmts:
++            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, assigned_at_def, shadowed)
++                for d in stmt.args.defaults:
++                    scan_expr(d, assigned_at_def, shadowed)
++                for d in stmt.args.kw_defaults:
++                    scan_expr(d, assigned_at_def, shadowed)
++                inner_bound, inner_globals, _ = _collect_block_bindings(stmt.body)
++                scan_nested_scope(stmt.body, assigned_at_def, shadowed | _arg_names(stmt.args) | inner_bound | inner_globals)
++                continue
++            if isinstance(stmt, ast.ClassDef):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, assigned_at_def, shadowed)
++                for base in stmt.bases:
++                    scan_expr(base, assigned_at_def, shadowed)
++                for kw in stmt.keywords:
++                    scan_expr(kw.value, assigned_at_def, shadowed)
++                cls_bound, cls_globals, _ = _collect_block_bindings(stmt.body)
++                scan_nested_scope(stmt.body, assigned_at_def, shadowed | cls_bound | cls_globals)
++                continue
++            for child in ast.iter_child_nodes(stmt):
++                if isinstance(child, ast.stmt):
++                    scan_nested_scope([child], assigned_at_def, shadowed)
++                elif isinstance(child, ast.ExceptHandler):
++                    scan_expr(child.type, assigned_at_def, shadowed)
++                    h_shadow = shadowed | ({child.name} if child.name else set())
++                    scan_nested_scope(child.body, assigned_at_def, h_shadow)
++                elif isinstance(child, ast.withitem):
++                    scan_expr(child.context_expr, assigned_at_def, shadowed)
++                elif isinstance(child, ast.match_case):
++                    c_shadow = shadowed | _pattern_names(child.pattern)
++                    scan_expr(child.guard, assigned_at_def, c_shadow)
++                    scan_nested_scope(child.body, assigned_at_def, c_shadow)
++                elif isinstance(child, ast.expr):
++                    scan_expr(child, assigned_at_def, shadowed)
++
++    def walk_stmts(stmts: list[ast.stmt], assigned: set[str]) -> set[str]:
++        cur = set(assigned)
++        for stmt in stmts:
++            if isinstance(stmt, ast.Assign):
++                scan_expr(stmt.value, cur)
++                for target in stmt.targets:
++                    cur.update(_target_names(target))
++            elif isinstance(stmt, ast.AnnAssign):
++                scan_expr(stmt.value, cur)
++                if stmt.value is not None:
++                    cur.update(_target_names(stmt.target))
++            elif isinstance(stmt, ast.AugAssign):
++                scan_expr(stmt.target, cur)
++                scan_expr(stmt.value, cur)
++                cur.update(_target_names(stmt.target))
++            elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, cur)
++                for d in stmt.args.defaults:
++                    scan_expr(d, cur)
++                for d in stmt.args.kw_defaults:
++                    scan_expr(d, cur)
++                cur.add(stmt.name)
++                inner_bound, inner_globals, _ = _collect_block_bindings(stmt.body)
++                scan_nested_scope(stmt.body, cur, _arg_names(stmt.args) | inner_bound | inner_globals)
++            elif isinstance(stmt, ast.ClassDef):
++                for dec in stmt.decorator_list:
++                    scan_expr(dec, cur)
++                for base in stmt.bases:
++                    scan_expr(base, cur)
++                for kw in stmt.keywords:
++                    scan_expr(kw.value, cur)
++                cur.add(stmt.name)
++                cls_bound, cls_globals, _ = _collect_block_bindings(stmt.body)
++                scan_nested_scope(stmt.body, cur, cls_bound | cls_globals)
++            elif isinstance(stmt, ast.If):
++                scan_expr(stmt.test, cur)
++                body_out = walk_stmts(stmt.body, cur)
++                else_out = walk_stmts(stmt.orelse, cur)
++                body_ends = _stmts_terminate(stmt.body)
++                else_ends = _stmts_terminate(stmt.orelse)
++                if body_ends and not else_ends:
++                    cur = else_out
++                elif else_ends and not body_ends:
++                    cur = body_out
++                elif not body_ends and not else_ends:
++                    cur = body_out & else_out
++            elif isinstance(stmt, (ast.For, ast.AsyncFor)):
++                scan_expr(stmt.iter, cur)
++                walk_stmts(stmt.body, cur | _target_names(stmt.target))
++                walk_stmts(stmt.orelse, cur)
++            elif isinstance(stmt, ast.While):
++                scan_expr(stmt.test, cur)
++                walk_stmts(stmt.body, cur)
++                walk_stmts(stmt.orelse, cur)
++            elif isinstance(stmt, (ast.With, ast.AsyncWith)):
++                for item in stmt.items:
++                    scan_expr(item.context_expr, cur)
++                    if item.optional_vars is not None:
++                        cur.update(_target_names(item.optional_vars))
++                cur = walk_stmts(stmt.body, cur)
++            elif isinstance(stmt, ast.Try) or (hasattr(ast, 'TryStar') and isinstance(stmt, ast.TryStar)):
++                try_out = walk_stmts(stmt.body, cur)
++                outs = []
++                if not _stmts_terminate(stmt.body):
++                    outs.append(try_out)
++                for handler in stmt.handlers:
++                    scan_expr(handler.type, cur)
++                    h_in = cur | ({handler.name} if handler.name else set())
++                    h_out = walk_stmts(handler.body, h_in)
++                    if handler.name:
++                        h_out.discard(handler.name)
++                    if not _stmts_terminate(handler.body):
++                        outs.append(h_out)
++                if stmt.orelse and not _stmts_terminate(stmt.body):
++                    else_out = walk_stmts(stmt.orelse, try_out)
++                    if outs:
++                        outs[0] = else_out
++                if outs:
++                    merged = set(outs[0])
++                    for candidate in outs[1:]:
++                        merged &= candidate
++                    cur = merged
++                if stmt.finalbody:
++                    cur = walk_stmts(stmt.finalbody, cur)
++            elif isinstance(stmt, ast.Match):
++                scan_expr(stmt.subject, cur)
++                case_outs = []
++                has_wildcard = False
++                for case in stmt.cases:
++                    c_in = cur | _pattern_names(case.pattern)
++                    scan_expr(case.guard, c_in)
++                    c_out = walk_stmts(case.body, c_in)
++                    if isinstance(case.pattern, ast.MatchAs) and case.pattern.pattern is None and case.guard is None:
++                        has_wildcard = True
++                    if not _stmts_terminate(case.body):
++                        case_outs.append(c_out)
++                if has_wildcard and case_outs:
++                    merged = set(case_outs[0])
++                    for candidate in case_outs[1:]:
++                        merged &= candidate
++                    cur = merged
++            elif isinstance(stmt, ast.Import):
++                for alias in stmt.names:
++                    cur.add(alias.asname or alias.name.split('.')[0])
++            elif isinstance(stmt, ast.ImportFrom):
++                for alias in stmt.names:
++                    if alias.name != '*':
++                        cur.add(alias.asname or alias.name)
++            elif isinstance(stmt, ast.Delete):
++                for target in stmt.targets:
++                    cur -= _target_names(target)
++            elif isinstance(stmt, (ast.Global, ast.Nonlocal, ast.Pass, ast.Break, ast.Continue)):
++                pass
++            else:
++                for child in ast.iter_child_nodes(stmt):
++                    scan_expr(child, cur)
++            if _stmts_terminate([stmt]):
++                break
++        return cur
++
++    walk_stmts(func_node.body, _arg_names(func_node.args))
++    return unbound
++
++
 +def _must_assigned_before_pipeline_calls(main_node: ast.FunctionDef) -> dict[str, set[str]]:
 +    """Compute locals guaranteed to be assigned before each call_pipeline() return in _main."""
 +    results: dict[str, set[str]] = {}
@@ -6542,6 +6747,14 @@ index 0000000..c35e768
 +            f'_run_build_pipeline references unbound variable(s): {sorted(free_vars)}',
 +        )
 +
++    def test_run_build_pipeline_has_zero_potentially_unbound_locals(self):
++        unbound = _find_potentially_unbound_locals(self.nsp_tree, '_run_build_pipeline')
++        self.assertEqual(
++            unbound,
++            set(),
++            f'_run_build_pipeline has branch-dependent local(s) that may raise UnboundLocalError: {sorted(unbound)}',
++        )
++
 +    def test_both_main_paths_cover_all_required_pipeline_params(self):
 +        pipeline_fn = _find_top_level_function(self.nsp_tree, '_run_build_pipeline')
 +        main_fn = _find_top_level_function(self.nsp_tree, '_main')
@@ -6617,6 +6830,35 @@ index 0000000..c35e768
 +            {'missing_in_nested', 'missing_in_comp'},
 +        )
 +
++    def test_negative_ast_audit_catches_branch_only_local_like_oodle(self):
++        broken_src = textwrap.dedent(
++            """\
++            def _run_build_pipeline(gfx, from_seed_arg, resplit_unkeyed_seed_pkg):
++                if gfx == 'gl':
++                    ios = 'gl'
++                elif from_seed_arg is not None and not resplit_unkeyed_seed_pkg:
++                    ios = 'seeded'
++                else:
++                    oodle = lambda: {'DM_OODLE_HOST': 'dmhost'}
++                    ios = 'split'
++                def make_trinity_overlay():
++                    return oodle()
++                trinity_overlay = make_trinity_overlay if gfx == 'nvn' and oodle else None
++                return ios, trinity_overlay
++            """
++        )
++        broken_tree = ast.parse(broken_src, filename='synthetic_branch_unbound.py')
++        # Pure lexical free-variable scan sees `oodle` bound in `else:` and misses UnboundLocalError:
++        self.assertEqual(_find_free_variables(broken_tree, '_run_build_pipeline'), set())
++        self.assertEqual(_find_potentially_unbound_locals(broken_tree, '_run_build_pipeline'), {'oodle'})
++
++        fixed_src = broken_src.replace(
++            "    if gfx == 'gl':",
++            "    oodle = None\n    if gfx == 'gl':",
++        )
++        fixed_tree = ast.parse(fixed_src, filename='synthetic_branch_fixed.py')
++        self.assertEqual(_find_potentially_unbound_locals(fixed_tree, '_run_build_pipeline'), set())
++
 +
 +class CallPipelineDynamicBindingTests(unittest.TestCase):
 +    def test_binds_required_ignores_extra_and_uses_function_defaults(self):
@@ -6665,6 +6907,105 @@ index 0000000..c35e768
 +        self.assertFalse(hasattr(build_seed_hooks, '_PIPELINE_OPTIONAL'))
 +        src = inspect.getsource(build_seed_hooks.call_pipeline)
 +        self.assertIn('inspect.signature', src)
++
++
++class SeededNvnTrinityOverlayPipelineTests(unittest.TestCase):
++    """Verify NVN --from-seed reaches packed_romfs without UnboundLocalError and supports lazy Trinity Oodle overlay."""
++
++    def test_from_seed_nvn_reaches_packed_romfs_with_and_without_trinity_match(self):
++        import importlib.util
++        import tempfile
++        from unittest import mock
++
++        spec = importlib.util.spec_from_file_location('build_ipa_from_nsp_trinity_seed_test', REPO / 'scripts' / 'build_ipa_from_nsp.py')
++        nsp = importlib.util.module_from_spec(spec)
++        assert spec.loader is not None
++        spec.loader.exec_module(nsp)
++
++        if str(REPO / 'dm' / 'games') not in sys.path:
++            sys.path.insert(0, str(REPO / 'dm' / 'games'))
++        import game as gamemod
++        import nacp
++        import profile_guess as pg
++        nsp.nacp = nacp
++        nsp.pg = pg
++
++        class _ReachedPackedRomfs(Exception):
++            pass
++
++        with tempfile.TemporaryDirectory(prefix='test_seed_nvn_oodle_') as tmp:
++            root = Path(tmp)
++            g = gamemod.load('0100E65002BB8000')
++            for trinity_matched in (False, True):
++                work = root / ('work_trinity' if trinity_matched else 'work_plain')
++                game = work / 'extract' / 'v0'
++                (game / 'ExeFS').mkdir(parents=True)
++                (game / 'ExeFS' / 'main').write_bytes(b'MAIN')
++                logs = work / 'logs'
++                logs.mkdir(parents=True)
++                patched = work / 'patched_v0'
++                patched.mkdir(parents=True)
++                if trinity_matched:
++                    (patched / 'main.match.tsv').write_text('patch\tTrinity 60 fps refresh rate\t0x1234\n', encoding='utf-8')
++
++                host_calls = []
++                run_calls = []
++                captured_overlay = {}
++
++                def _fake_packed_romfs(_repo, _game, _app, *, trinity_overlay=None, source=None):
++                    captured_overlay['fn'] = trinity_overlay
++                    if trinity_overlay is not None:
++                        trinity_overlay(Path('/fake/romfs.img'), work / 'overlay')
++                    raise _ReachedPackedRomfs()
++
++                args = nsp.parse_args([
++                    '--from-seed',
++                    '--platform', 'mac-app',
++                    '--work-dir', str(work),
++                    '-o', str(root / 'Out.app'),
++                ])
++                with (
++                    mock.patch.object(nsp, 'say', side_effect=lambda *_a, **_kw: None),
++                    mock.patch.object(nsp, 'rewrite', return_value=g),
++                    mock.patch.object(nsp, 'chain_header', return_value=None),
++                    mock.patch.object(nsp, 'capture_nro', return_value=g),
++                    mock.patch.object(nsp._seed_hooks, 'seed_nvn_shaders', return_value=(g, work / 'shader' / 'cache')),
++                    mock.patch.object(nsp, 'uses_jit', return_value=False),
++                    mock.patch.object(nsp, 'build_env_file', return_value=None),
++                    mock.patch.object(nsp, 'build_mac_host', side_effect=lambda *_a, **_kw: (host_calls.append(1), work / 'tools' / 'dmhost')[1]),
++                    mock.patch.object(nsp, 'run', side_effect=lambda cmd, _log, env=None, **_kw: (run_calls.append((cmd, env)), 0)[1]),
++                    mock.patch.object(nsp, 'packed_romfs', side_effect=_fake_packed_romfs),
++                ):
++                    with self.assertRaises(_ReachedPackedRomfs):
++                        nsp._run_build_pipeline(
++                            args=args, repo=REPO, prepare_xcode=False, platform='mac-app', mac=True, mac_pack=True,
++                            seen_shaders=False, shell_fw=None, keep=False, romfs_mode='bundle', shader_files=False,
++                            from_seed_arg='auto', seed_root=root / 'seeds', prefill_msl=(), nsp_dir=work, nup=None,
++                            aoc_dir=None, dump=None, existing=False, keys=None, user_icon=None, spare_icon=None,
++                            gamemod=gamemod, lang_in=None, want_lang='en-US', env={'PATH': ''}, py=sys.executable,
++                            app=int('0100E65002BB8000', 16), fam={}, g=g, reg=g, provisional=False, shadowed=False,
++                            derived=False, pkg_ver='v0', versions=['v0'], work=work, out_ipa=root / 'Out.app',
++                            project=work / 'xcode/DmIOS.xcodeproj', workspace=root / 'NxNative.xcworkspace',
++                            saved_signing={}, xlate=REPO / 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate', logs=logs,
++                            picks={'v0': (None, None)}, nup_label='', ex=work / 'extract', heapck=False, nx=None,
++                            dirs={'v0': game}, sv=['v0'], game=game,
++                            src={'graphics': ('nvn', 'build seed'), 'gl_fixed': (False, ''), 'oodle_packs': (False, ''), 'ue_legacy': (False, '')},
++                            gfx='nvn', play=(), use_nvn_runtime=False, runtime_python=None, glslc=False, vkcap=False,
++                            glcap=False, nvn_gl=False, uedec=False, aoc=None, dlc_roms=[], game_romfs=game / 'RomFS.img',
++                            split_romfs=game / 'RomFS.img', explicit_program=None, base=game, app_name='Test NVN',
++                            seed_dir=root / 'seeds/0100E65002BB8000', seed_meta={'langs_available': ['en-US']},
++                            seed_romfs_id=None, resplit_unkeyed_seed_pkg=False,
++                        )
++                if not trinity_matched:
++                    self.assertIsNone(captured_overlay['fn'])
++                    self.assertEqual(host_calls, [])
++                    self.assertEqual(run_calls, [])
++                else:
++                    self.assertIsNotNone(captured_overlay['fn'])
++                    self.assertEqual(len(host_calls), 1)
++                    self.assertEqual(len(run_calls), 1)
++                    self.assertEqual(run_calls[0][1]['DM_OODLE_HOST'], str(work / 'tools' / 'dmhost'))
++                    self.assertEqual(run_calls[0][1]['DM_OODLE_MODULES'], str(patched))
 +
 +
 +if __name__ == '__main__':
@@ -10487,7 +10828,7 @@ index 566432e..5511181 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index d50e5ce..06a8731 100755
+index d50e5ce..3d21c96 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -57,6 +57,9 @@ import tree_tar   # one file in place of a build's folders of many small files
@@ -10817,7 +11158,7 @@ index d50e5ce..06a8731 100755
      kept = False
      if mac_pack and getattr(args, 'in_programs', None) is None and not user_icon and not spare_icon and not any((d / 'icon.jpg').exists() for d in (game, base)) and out_ipa and Path(out_ipa).is_dir():
          spare_icon = kept_icon(Path(out_ipa), work)
-@@ -5277,24 +5334,27 @@ def _main(args, cleanup):
+@@ -5277,53 +5334,64 @@ def _main(args, cleanup):
          say_game(app, app_name, app_version or '1.0', bundle_id, None if prepare_xcode else out_ipa, icon, disposable_work)
      # the game language: Horizon gives the game one of the languages its control data lists (the packed version's, which an update may extend), so the one packed must be among them
      control = languages_control(game, base)
@@ -10851,7 +11192,9 @@ index d50e5ce..06a8731 100755
          PROG.add(1); g = region_check(repo, game, patched, work, env, logs, g, mac, aoc=aoc)
      observed_glslc = capture_glslc(repo, {v: dirs[v] for v in sv}, pkg_ver, patched, work, env, logs, g) if glslc else None
      if uedec: decode_ue_shaders(repo, {v: dirs[v] for v in sv}, pkg_ver, patched, work, env, logs, g)
-@@ -5303,27 +5363,33 @@ def _main(args, cleanup):
+     sh = work / 'shader'
++    oodle = None
+     if gfx == 'none':
          ios = sh
          say('shaderless program: no game shader library')
      elif gfx == 'vulkan':   # the packed version's merged RomFS holds the SPIR-V files the game loads; a capture holds those it generates. A damaged copy (ALLOW_DAMAGED) is keyed by its files' times, as split_shaders keys it
@@ -10888,12 +11231,13 @@ index d50e5ce..06a8731 100755
                  ios = build_gl_shaders(py, repo, roots + [cap], sh, env, logs, g, mac=mac, provisional=prov, fixed=fixed, dlc_roms=dlc_roms)
 +    elif from_seed_arg is not None and not resplit_unkeyed_seed_pkg:
 +        g, ios = _seed_hooks.seed_nvn_shaders(args, py, repo, xlate, work, game, patched, sh, env, logs, gamemod, app, g, pkg_ver, provisional, derived, seed_dir, prefill_msl, mac, seen_shaders, prepare_xcode, nvn_gl, aoc)
++        oodle = (lambda: {'DM_OODLE_HOST': str(build_mac_host(repo, work / 'tools/dmhost', env, logs, g)), 'DM_OODLE_MODULES': str(patched)}) if trinity_refresh_matched(patched) else None
      else:
 +        if resplit_unkeyed_seed_pkg: _seed_hooks.clear_resplit_shader_pkg(sh)
          # Decoder-backed archives (Trinity, PKZ, GFPAK, UE3, Frostbite, TT Games DAT, Anvil / Scimitar .forge, legacy Unreal paks):
          # the split decodes them with the packed version's own decoder (Oodle, LZ5), in the Mac host built for the profile.
          # Check DLC roots too when the program's own RomFS had none (The Ezio Collection's Brotherhood and Revelations keep their .forge files in DLC).
-@@ -5362,14 +5428,16 @@ def _main(args, cleanup):
+@@ -5362,14 +5430,16 @@ def _main(args, cleanup):
          pkey = split_shaders(py, repo, [split_romfs if v == pkg_ver else rfs.source(dirs[v]) for v in sv], [dirs[v] / 'ExeFS/main' for v in sv], sh / 'pkg', env, logs, g, own, oodle, dlc_roms, derive_dlc, derive_compute, glslc_play=play, write_tables=write_tables)
          if observed_glslc is not None: check_glslc_coverage(observed_glslc, g)
          seen = seen_keys(g, sh, seen_logs(work, app), seen_lists(work, app)) if seen_shaders else None
@@ -10912,7 +11256,7 @@ index d50e5ce..06a8731 100755
      env_file = build_env_file(work, args.env_file or DM_ENV_FILE, motion)
      def make_trinity_overlay(source, overlay):
          assert oodle is not None
-@@ -5380,23 +5448,25 @@ def _main(args, cleanup):
+@@ -5380,23 +5450,25 @@ def _main(args, cleanup):
      romfs = packed_romfs(repo, game, app, trinity_overlay=trinity_overlay, source=game_romfs)
      if not motion: say('motion (gyro): off, DM_MOTION=0 is built in (on the iPhone, DM_MOTION=1 in the app\'s Documents/env.txt turns it back on)')
      discovered = {}
@@ -10943,7 +11287,7 @@ index d50e5ce..06a8731 100755
              save_last_build(
                  app, raw_input, keys=keys, work_dir_path=explicit_work, build_root_path=root,
                  build_folder=disposable_work,
-@@ -5409,6 +5479,7 @@ def _main(args, cleanup):
+@@ -5409,6 +5481,7 @@ def _main(args, cleanup):
                  allow_shader_regressions=ALLOW_SHADER_REGRESSIONS, program=explicit_program,
              )
          rmtree(work / 'tmp')
@@ -10951,7 +11295,7 @@ index d50e5ce..06a8731 100755
          say(f'done: {out_ipa} ({tree_size(out_ipa)[1] / 2**30:.1f} GB); '
              f'open it from Finder. Its save is in ~/Library/Application Support/nxnative/{app:016X}/, its log in ~/Library/Logs/nxnative/{app:016X}.log')
          if seen_shaders: say('a partial shader library: where a shader is missing, the log says so in red and the draw goes without it. Run this script again with --seen-shaders to add what the log names, or without it for the whole map')
-@@ -5418,9 +5489,10 @@ def _main(args, cleanup):
+@@ -5418,9 +5491,10 @@ def _main(args, cleanup):
          nvn_runtime = (py, repo / 'dm/gfx/tools/dmsh_live.py') if use_nvn_runtime and gfx == 'nvn' else None
          if getattr(args, 'in_programs', None) is not None:   # a program packed with the application's first: finalized here, run command built after the combined host
              rmtree(work / 'tmp')
@@ -10963,7 +11307,7 @@ index d50e5ce..06a8731 100755
          g = finalize_provisional_programs(g, child_runs, provisional)
          merge_games_dir(env, [r.get('profile_dir') for r in child_runs.values()])
          host, font = mac_host(py, repo, work, env, logs, g)
-@@ -5434,6 +5506,7 @@ def _main(args, cleanup):
+@@ -5434,6 +5508,7 @@ def _main(args, cleanup):
                      partial=r['partial'], parts=cp, jit=r['jit'], nvn_runtime=r['nvn_runtime'], romfs=r['romfs'], program_index=n)
              child_parts[n] = cp
          programs = write_mac_programs(parts, child_parts)
@@ -10971,7 +11315,7 @@ index d50e5ce..06a8731 100755
          if programs: cmd = cmd.replace(' && ', f' && DM_PROGRAMS={shlex.quote(str(programs))} ', 1)
          say(f'done: the game runs on the Mac with this command (its save in {work / "run/save"}, kept from run to run; DM_WINDOW=1 opens a window, DM_AUDIO=1 plays sound):')
          PROG.say(cmd)
-@@ -5442,8 +5515,10 @@ def _main(args, cleanup):
+@@ -5442,8 +5517,10 @@ def _main(args, cleanup):
          return
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
@@ -10984,7 +11328,7 @@ index d50e5ce..06a8731 100755
      g = finalize_provisional_programs(g, programs, provisional)
      merge_games_dir(env, [r.get('profile_dir') for r in programs.values()])
      if programs and romfs_mode == 'separate': raise BuildError('a game of several programs keeps its files in the app (ROMFS / --romfs bundle): Documents holds one RomFS image, one program\'s')
-@@ -5459,11 +5534,11 @@ def _main(args, cleanup):
+@@ -5459,11 +5536,11 @@ def _main(args, cleanup):
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
@@ -10998,7 +11342,7 @@ index d50e5ce..06a8731 100755
      if env_file: ipa_env['DM_ENV_FILE'] = str(Path(os.path.expanduser(env_file)).resolve())
      show_fps = SHOW_FPS if args.show_fps is None else args.show_fps
      ipa_env['DM_SHOW_FPS'] = '1' if show_fps else '0'
-@@ -5485,8 +5560,9 @@ def _main(args, cleanup):
+@@ -5485,8 +5562,9 @@ def _main(args, cleanup):
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -11009,7 +11353,7 @@ index d50e5ce..06a8731 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -5497,6 +5573,7 @@ def _main(args, cleanup):
+@@ -5497,6 +5575,7 @@ def _main(args, cleanup):
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -11017,7 +11361,7 @@ index d50e5ce..06a8731 100755
          say(f'ready: {workspace}')
          say(f'game project: {project}')
          say(f'Xcode derived data: {work / "xcode-derived-data"}')
-@@ -5516,6 +5593,7 @@ def _main(args, cleanup):
+@@ -5516,6 +5595,7 @@ def _main(args, cleanup):
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
