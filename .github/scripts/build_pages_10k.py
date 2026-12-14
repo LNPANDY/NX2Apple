@@ -18,6 +18,7 @@ import re
 import build_pages as bp
 
 MILESTONE_DATA_REL = Path('.github/scripts/data/milestone_10k.json')
+DEFAULT_MILESTONE_VIDEO_URL = 'https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0'
 
 EM_DASH = '\u2014'
 EN_DASH = '\u2013'
@@ -741,7 +742,7 @@ body[data-mode="celebrate"] .crest-star-mark { fill: var(--gold); }
 /* Optional Video Slot (hidden unless milestone_10k.mp4 or window.NX_10K_VIDEO_URL is present) */
 .optional-video-slot {
   position: relative;
-  margin-bottom: 24px;
+  margin: 22px 0 24px;
   border-radius: var(--radius-xl); overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.11);
   background: #06080C;
@@ -751,7 +752,7 @@ body[data-mode="celebrate"] .crest-star-mark { fill: var(--gold); }
   display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #050608;
 }
 .video-slot-bar {
-  position: absolute; right: 14px; bottom: 14px; z-index: 4;
+  position: absolute; right: 14px; top: 14px; z-index: 4;
   display: inline-flex; gap: 8px;
 }
 .video-slot-btn {
@@ -2665,7 +2666,7 @@ def render_10k_page(
     </div>
 
     <div id="optional-video-slot" class="optional-video-slot"{video_attr} hidden>
-      <video id="stage-video" class="stage-video" controls muted playsinline></video>
+      <video id="stage-video" class="stage-video" controls muted playsinline preload="metadata"></video>
       <div class="video-slot-bar">
         <button id="video-sound-btn" type="button" class="video-slot-btn">{html.escape(video_sound_label)}</button>
         <button id="video-fs-btn" type="button" class="video-slot-btn">{html.escape(video_fs_label)}</button>
@@ -2921,8 +2922,8 @@ def build_10k_pages(
     zh_dir.mkdir(parents=True, exist_ok=True)
 
     has_video = (en_dir / 'milestone_10k.mp4').is_file()
-    en_video_href = 'milestone_10k.mp4' if has_video else ''
-    zh_video_href = '../../10k/milestone_10k.mp4' if has_video else ''
+    en_video_href = 'milestone_10k.mp4' if has_video else DEFAULT_MILESTONE_VIDEO_URL
+    zh_video_href = '../../10k/milestone_10k.mp4' if has_video else DEFAULT_MILESTONE_VIDEO_URL
 
     (en_dir / 'index.html').write_text(
         render_10k_page(
