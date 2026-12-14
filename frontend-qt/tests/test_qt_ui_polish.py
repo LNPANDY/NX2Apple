@@ -132,6 +132,18 @@ class QtUiPolishTests(unittest.TestCase):
             self.app.processEvents()
         return m, w
 
+    def test_cheatslips_dialog_opens_with_and_without_a_token(self) -> None:
+        from nspb_qt import cheatslips
+        from nspb_qt.sheets import CheatSlipsTokenDialog
+
+        model = mock.Mock(t=lambda key: key)
+        for configured, color in ((False, style.NEUTRAL_DOT), (True, style.GREEN)):
+            with self.subTest(configured=configured), mock.patch.object(cheatslips, 'has_token', return_value=configured):
+                dlg = CheatSlipsTokenDialog(model)
+                self.addCleanup(self._delete, dlg)
+                self.assertEqual(dlg.status_dot._color, color)
+                self.assertEqual(dlg.clear_btn.isEnabled(), configured)
+
     def test_drive_select_preflight_error_does_not_raise_attribute_error(self) -> None:
         from nspb_qt import library as lib
         from nspb_qt.i18n import Lang
