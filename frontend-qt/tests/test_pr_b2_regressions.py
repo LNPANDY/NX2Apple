@@ -1014,7 +1014,8 @@ class LibraryInputsAndModelTests(unittest.TestCase):
                         cmd_list = [str(c) for c in cmd]
                         seen_cmds.append(cmd_list)
                         if '--progress' in cmd_list and '-o' not in cmd_list:
-                            staged_in = Path(cmd_list[2])
+                            # Windows invokes -m nspb_qt.win.driver instead of a script path.
+                            staged_in = Path(cmd_list[3] if cmd_list[1] == '-m' else cmd_list[2])
                             if staged_in.is_dir():
                                 staged_ipa = staged_in / 'Zelda.ipa'
                                 with zipfile.ZipFile(staged_ipa, 'w') as zf:

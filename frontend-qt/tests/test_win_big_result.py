@@ -265,7 +265,12 @@ class OuterLifecycleCleanupTest(unittest.TestCase):
                 os.environ.pop('NSPB_SPOOL_DIR', None)
                 os.environ['NSPB_ALLOW_NON_WINDOWS'] = '1'
                 os.environ['NSPB_REPO'] = str(repo)
-                with mock.patch.object(shim, 'build_env', return_value=dict(os.environ)), \
+                # A previous test can leave a generated sitecustomize in LOCALAPPDATA.
+                # Loading it here would replace the real pool used by PoolTest process-wide.
+                with mock.patch.dict(sys.modules, {'sitecustomize': types.ModuleType('sitecustomize')}), \
+                        mock.patch.object(sys, 'path', sys.path.copy()), \
+                        mock.patch.object(sys, 'argv', sys.argv.copy()), \
+                        mock.patch.object(shim, 'build_env', return_value=dict(os.environ)), \
                         mock.patch.object(driver, 'check_cli'), \
                         mock.patch.object(driver, 'load_upstream', return_value=_FakeMod), \
                         mock.patch.object(driver, 'patch'):

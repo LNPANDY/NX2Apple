@@ -121,6 +121,26 @@ def _make_fake_python_script(
 
 
 class Pep668NszInstallTest(unittest.TestCase):
+    def setUp(self) -> None:
+        if os.name != 'nt':
+            return
+        # Windows CreateProcess cannot execute the fixtures' Python shebangs.
+        # Launch only those stubs through Python, retaining their argv, exit code,
+        # live pipes and cancellation. Avoid the venv redirector's extra process.
+        popen = subprocess.Popen
+        shebang = f'#!{sys.executable}'.encode('utf-8')
+
+        def launch(cmd, *args, **kwargs):
+            if isinstance(cmd, (list, tuple)) and cmd and Path(cmd[0]).is_file():
+                with open(cmd[0], 'rb') as script:
+                    if script.readline(len(shebang) + 2).rstrip(b'\r\n') == shebang:
+                        cmd = [sys._base_executable, '-I', *cmd]
+            return popen(cmd, *args, **kwargs)
+
+        launcher = mock.patch.object(subprocess, 'Popen', launch)
+        launcher.start()
+        self.addCleanup(launcher.stop)
+
     def test_external_pep668_python_switches_to_app_venv_and_skips_repeat(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -273,7 +293,7 @@ class Pep668NszInstallTest(unittest.TestCase):
             root = Path(td)
             py = _make_fake_python_script(root / 'bin' / 'python3', has_nsz_state=None)
             standalone = _write_exe(
-                root / 'tools' / 'nsz',
+                root / 'tools' / ('nsz.exe' if os.name == 'nt' else 'nsz'),
                 f'#!{sys.executable}\nimport sys\nprint("usage: nsz [--keys KEYS]")\n',
             )
             logs: list[str] = []
@@ -655,7 +675,7 @@ class Pep668NszInstallTest(unittest.TestCase):
                         target = Path(args[2])
                         (target / 'bin').mkdir(parents=True, exist_ok=True)
                         stub = target / 'bin' / 'python3'
-                        stub.write_text('#!{sys.executable}\\nimport sys, time\\nif sys.argv[1:2] == ["-c"]:\\n print("3.12"); sys.exit(0)\\nprint("Collecting...", flush=True)\\ntime.sleep(5)\\n', encoding='utf-8')
+                        stub.write_text('#!' + {sys.executable!r} + '\\nimport sys, time\\nif sys.argv[1:2] == ["-c"]:\\n print("3.12"); sys.exit(0)\\nprint("Collecting...", flush=True)\\ntime.sleep(5)\\n', encoding='utf-8')
                         stub.chmod(0o755)
                         sys.exit(0)
                     sys.exit(0)

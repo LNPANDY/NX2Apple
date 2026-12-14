@@ -123,7 +123,13 @@ class SixthLanguage(unittest.TestCase):
         listing = self.run_in_new_process('from nspb_qt.i18n import Lang\nprint([(l.code, l.name) for l in Lang.all()][-1], Lang.all()[-2].other.name)')
         self.assertEqual(listing, "('xx', 'Xenia') Xenia")
         self.assertEqual(self.run_in_new_process('from nspb_qt.i18n import Lang\nprint(Lang.initial().code)', NSPB_LANG='xx'), 'xx')
-        device = 'import locale\nlocale.getlocale = lambda *a: ("xx_YY", None)   # the device language\nfrom nspb_qt.i18n import Lang\nprint(Lang.initial().code)'
+        device = (
+            'import ctypes, locale\n'
+            'ctypes.windll = None  # use the simulated locale rather than the Windows display language\n'
+            'locale.getlocale = lambda *a: ("xx_YY", None)\n'
+            'from nspb_qt.i18n import Lang\n'
+            'print(Lang.initial().code)'
+        )
         self.assertEqual(self.run_in_new_process(device), 'xx')
         self.assertEqual(self.run_in_new_process('from nspb_qt.l10n import t\nfrom nspb_qt.i18n import Lang\nprint(t("onboarding.start", Lang("xx")))'), 'Go')
 

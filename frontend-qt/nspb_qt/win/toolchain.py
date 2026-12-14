@@ -1785,7 +1785,7 @@ def check_all(deep: bool = False, t=None) -> list[Probe]:
         if ver:
             out.append(Probe('llvm', 'LLVM (clang)', 'ok', str(clang), path=str(root), version=ver,
                              pinned=LLVM_MINGW_LLVM))
-        elif llvm_compile:
+        elif llvm_compile is not None and llvm_compile[0]:
             # the compiler works; only its self-report does not. Green, with the oddity said out
             # loud — a toolchain the build can use must not read as broken.
             out.append(Probe('llvm', 'LLVM (clang)', 'ok',

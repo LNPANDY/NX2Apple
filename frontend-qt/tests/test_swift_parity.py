@@ -1532,8 +1532,9 @@ class LibraryAndSpaceTests(unittest.TestCase):
                 return Path(s)
 
             gm.Path = map_win_path  # type: ignore[attr-defined]
-            # Without the fix, game.py's .split(':') splits 'D:\...' into 'D' and '\games\...', falling back to dm/games (KeyError: 'v0')
-            with mock.patch.dict(os.environ, {'DM_GAMES_DIR': win_dm_games_dir, 'DM_GAMES_FIRST': '1'}):
+            # Reproduce the legacy colon split even when game.py uses the native Windows separator.
+            with mock.patch.dict(os.environ, {'DM_GAMES_DIR': win_dm_games_dir, 'DM_GAMES_FIRST': '1'}), \
+                    mock.patch.object(gm, 'os', mock.Mock(wraps=os, pathsep=':', sep='/', environ=os.environ)):
                 fallback_g = gm.load('0100ABF008968000')
                 self.assertNotIn('v0', fallback_g.builds())
 

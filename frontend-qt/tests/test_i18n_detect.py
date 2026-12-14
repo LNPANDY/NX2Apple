@@ -27,7 +27,9 @@ from nspb_qt.i18n import Lang   # noqa: E402
 
 def detect(locale_name: str, platform: str = 'darwin', env: dict | None = None) -> Lang:
     """Lang.initial() with locale.getlocale() answering `locale_name` and only `env` set."""
-    with mock.patch.dict(os.environ, env or {}, clear=True), \
+    # These cases exercise the locale fallback, not the host's real Windows UI language.
+    with mock.patch('ctypes.windll', None, create=True), \
+         mock.patch.dict(os.environ, env or {}, clear=True), \
          mock.patch('locale.getlocale', return_value=(locale_name, None)), \
          mock.patch.object(sys, 'platform', platform):
         return Lang.initial()

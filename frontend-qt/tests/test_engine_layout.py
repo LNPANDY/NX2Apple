@@ -477,7 +477,14 @@ class BundledEngine(unittest.TestCase):
             seen_stale_during_load.append(stale.exists())
             return fake_mod
 
+        # driver.main normally runs in its own process. Do not install its global import,
+        # multiprocessing and subprocess hooks in the unittest interpreter.
+        from nspb_qt.win import shim
         with mock.patch.dict(os.environ, {'NSPB_REPO': str(eng), 'NSPB_ALLOW_NON_WINDOWS': '1'}), \
+                mock.patch.dict(sys.modules, {'sitecustomize': None}), \
+                mock.patch.object(sys, 'path', sys.path.copy()), \
+                mock.patch.object(sys, 'argv', sys.argv.copy()), \
+                mock.patch.object(shim, 'build_env', side_effect=lambda **kw: dict(os.environ)), \
                 mock.patch.object(driver, 'load_upstream', side_effect=fake_load), \
                 mock.patch.object(driver, 'patch', lambda _m, _r: None):
             rc = driver.main(['--help'])

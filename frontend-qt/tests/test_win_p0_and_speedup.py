@@ -419,7 +419,9 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
         self.addCleanup(_restore_pwd)
         driver._install_pwd_stub()
         pwd_mod = sys.modules['pwd']
-        env_clean = {k: v for k, v in os.environ.items() if k not in ('HOME', 'USERPROFILE')}
+        # ntpath.expanduser also falls back to HOMEDRIVE and HOMEPATH.
+        home_keys = ('HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH')
+        env_clean = {k: v for k, v in os.environ.items() if k not in home_keys}
         with mock.patch.dict(os.environ, env_clean, clear=True):
             entry = pwd_mod.getpwuid(0)
             self.assertEqual(entry.pw_dir, '')
@@ -484,7 +486,8 @@ class WindowsP0AndSpeedupTests(unittest.TestCase):
         spool = big_result.create_spool_dir(env={'LOCALAPPDATA': str(ascii_local)})
         try:
             self.assertTrue(Path(spool).is_dir())
-            self.assertEqual(Path(spool).parent, ascii_local / 'NS Port Builder' / 'tmp')
+            # Windows can spell the same existing directory with its 8.3 alias.
+            self.assertTrue(Path(spool).parent.samefile(ascii_local / 'NS Port Builder' / 'tmp'))
         finally:
             ag.safe_rmtree(spool, ignore_errors=False)
         self.assertFalse(Path(spool).exists())
