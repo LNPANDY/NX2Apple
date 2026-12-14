@@ -14,6 +14,7 @@
 [![Issues](https://img.shields.io/github/issues/LNPANDY/NX2Apple)](https://github.com/LNPANDY/NX2Apple/issues)
 [![License](https://img.shields.io/github/license/LNPANDY/NX2Apple)](LICENSE)
 [![Spel](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FLNPANDY%2FNX2Apple%2Fmain%2F.github%2Fbadges%2Fgames.json)](https://lnpandy.github.io/NX2Apple/)
+[![10K-milstolpe](https://img.shields.io/badge/%E2%98%85_10K_Stars-Milstolpe_%26_Kort-f5c451?style=flat)](https://lnpandy.github.io/NX2Apple/10k/)
 
 [![中文](https://img.shields.io/badge/🇨🇳_中文-available-green)](README.zh-CN.md)
 [![English](https://img.shields.io/badge/🇺🇸_English-available-green)](README.md)
@@ -22,7 +23,16 @@
 [![Français](https://img.shields.io/badge/🇫🇷_Français-available-green)](README.fr.md)
 [![Italiano](https://img.shields.io/badge/🇮🇹_Italiano-available-green)](README.it.md)
 
+🎉 **10 000+ stjärnor och 300 000+ nedladdningar** · Utforska **[10K-milstolpen och 3D-bidragsnebulosan](https://lnpandy.github.io/NX2Apple/10k/)** och skapa ditt minneskort
+
 <img src="frontend/screenshots/hero-features-en.png" width="100%" alt="NX2Apple: Switch-spel på iPhone och Mac">
+
+<details>
+<summary>🎬 Se 26-sekundersfilmen om 10K-milstolpen (60 fps)</summary>
+
+https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
+
+</details>
 
 #### 🆕 Senaste nyheterna
 
