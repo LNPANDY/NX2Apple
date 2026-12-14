@@ -206,6 +206,31 @@ class BuildPages10kRealRepoTests(unittest.TestCase):
             for bad in FORBIDDEN_SEMICOLONS + FORBIDDEN_DASHES:
                 self.assertNotIn(bad, script_text, f'Forbidden character {bad!r} in generated 10k JS')
 
+    def test_generated_js_has_no_undefined_top_level_calls_blocking_nebula(self) -> None:
+        js = bp10k.build_js_10k('zh', bp10k.UI_10K_STRINGS['zh'])
+        self.assertNotIn('renderCompareVisual', js)
+        self.assertNotIn('compareSplit', js)
+        self.assertIn('requestAnimationFrame(nebulaLoop)', js)
+
+        defined_funcs = set(re.findall(r'\bfunction\s+([A-Za-z_$][\w$]*)\s*\(', js))
+        defined_vars = set(re.findall(r'\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=', js))
+        known = defined_funcs | defined_vars | {
+            'Array', 'Boolean', 'Date', 'Error', 'Image', 'IntersectionObserver',
+            'JSON', 'Math', 'Number', 'Object', 'String', 'URL', 'URLSearchParams',
+            'clearTimeout', 'encodeURIComponent', 'fetch', 'parseFloat', 'parseInt',
+            'requestAnimationFrame', 'setTimeout', 'if', 'for', 'while', 'switch',
+            'catch', 'return', 'typeof', 'function',
+        }
+        # Every bare call at statement start (not a method call .foo()) must resolve
+        for line in js.splitlines():
+            stripped = line.strip()
+            if stripped.startswith(('/*', '*', '//', 'function ')):
+                continue
+            m = re.match(r'^([A-Za-z_$][\w$]*)\s*\(', stripped)
+            if m:
+                ident = m.group(1)
+                self.assertIn(ident, known, f'Undefined JS call blocking hydration: {ident}() in {stripped!r}')
+
     def test_workflow_tracks_10k_files(self) -> None:
         wf_text = (REPO_ROOT / '.github/workflows/pages.yml').read_text(encoding='utf-8')
         for token in (
