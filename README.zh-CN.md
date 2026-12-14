@@ -14,6 +14,7 @@
 [![Issues](https://img.shields.io/github/issues/LNPANDY/NX2Apple)](https://github.com/LNPANDY/NX2Apple/issues)
 [![License](https://img.shields.io/github/license/LNPANDY/NX2Apple)](LICENSE)
 [![游戏](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FLNPANDY%2FNX2Apple%2Fmain%2F.github%2Fbadges%2Fgames.json)](https://lnpandy.github.io/NX2Apple/zh/)
+[![10K 里程碑](https://img.shields.io/badge/%E2%98%85_10K_%E4%B8%87%E6%98%9F-%E7%BA%AA%E5%BF%B5%E9%A1%B5%E4%B8%8E%E7%BA%AA%E5%BF%B5%E5%8D%A1-f5c451?style=flat)](https://lnpandy.github.io/NX2Apple/zh/10k/)
 
 [![中文](https://img.shields.io/badge/🇨🇳_中文-current-blue)](README.zh-CN.md)
 [![English](https://img.shields.io/badge/🇺🇸_English-available-green)](README.md)
@@ -22,7 +23,16 @@
 [![Français](https://img.shields.io/badge/🇫🇷_Français-available-green)](README.fr.md)
 [![Italiano](https://img.shields.io/badge/🇮🇹_Italiano-available-green)](README.it.md)
 
+🎉 **突破 10,000 Stars 与 30 万+ 桌面下载** · 探索 **[万星里程碑与 3D 贡献者星云](https://lnpandy.github.io/NX2Apple/zh/10k/)** 并生成你的专属纪念卡
+
 <img src="frontend/screenshots/hero-features.png" width="100%" alt="NX2Apple — Switch 游戏装进 iPhone 和 Mac">
+
+<details>
+<summary>🎬 观看 26 秒万星里程碑纪念短片（60fps）</summary>
+
+https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
+
+</details>
 
 #### 🆕 最近重点更新
 
