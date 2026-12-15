@@ -40,6 +40,12 @@ public final class ShellSettingsStore: @unchecked Sendable {
     public static let touchModePortraitKey = "touchModePortrait"
     public static let touchOrientationMigratedKey = "touchOrientationMigrated"
     public static let touchLayoutKey = "touchLayout"             // the player's arrangement: DM_TOUCH_LAYOUT for every game
+    public static let landscapeLibraryModeKey = "landscapeLibraryMode"
+
+    public enum LandscapeLibraryMode: String, Equatable, Sendable {
+        case coverFlow
+        case grid
+    }
 
     public enum TouchOrientation: String, CaseIterable, Sendable {
         case landscape, portrait
@@ -429,6 +435,22 @@ public final class ShellSettingsStore: @unchecked Sendable {
             defaults.set(true, forKey: Self.audioMixKey)
         } else {
             defaults.removeObject(forKey: Self.audioMixKey)
+        }
+    }
+
+    /// The landscape library layout style: 3D cover flow (default) or a square-icon grid.
+    public var landscapeLibraryMode: LandscapeLibraryMode {
+        guard let raw = defaults.string(forKey: Self.landscapeLibraryModeKey),
+              let mode = LandscapeLibraryMode(rawValue: raw) else {
+            return .coverFlow
+        }
+        return mode
+    }
+    public func storeLandscapeLibraryMode(_ mode: LandscapeLibraryMode) {
+        if mode == .coverFlow {
+            defaults.removeObject(forKey: Self.landscapeLibraryModeKey)
+        } else {
+            defaults.set(mode.rawValue, forKey: Self.landscapeLibraryModeKey)
         }
     }
 

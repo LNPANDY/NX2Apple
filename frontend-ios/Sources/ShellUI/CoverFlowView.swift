@@ -18,6 +18,7 @@ struct CoverFlowView: View, Equatable {
     let openSettings: () -> Void
     let openControllers: () -> Void
     let openShellSettings: () -> Void
+    var toggleLayoutMode: (() -> Void)? = nil
     var openHomeScreen: ((String) -> Void)? = nil
     var openCoverPicker: ((String) -> Void)? = nil
     var resetCover: ((String) -> Void)? = nil
@@ -204,6 +205,9 @@ struct CoverFlowView: View, Equatable {
                 Spacer(minLength: 12)
             }
             if !nativeBars {
+                if let toggleLayoutMode {
+                    LandscapeModeToggleButton(mode: .coverFlow, floating: true, action: toggleLayoutMode)
+                }
                 ControllerChip(count: controllers, action: openControllers)
                 ShellSettingsChip(action: openShellSettings)
             }

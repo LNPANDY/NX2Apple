@@ -2019,6 +2019,8 @@
   "ios.ui.sticksAndRumble": "스틱 및 진동",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Switch 2 게임입니다. 메모리를 많이 사용하며 일부 기기에서는 시작되지 않을 수 있습니다.",
+  "ios.ui.switchToCoverFlow": "커버 플로우 보기로 전환",
+  "ios.ui.switchToGridView": "그리드 보기로 전환",
   "ios.ui.tagline": "모험을 위한 작은 공간",
   "ios.ui.titleId": "타이틀 ID %@",
   "ios.ui.touchArrange": "컨트롤 배치",

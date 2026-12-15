@@ -401,6 +401,92 @@ extension LibraryView {
         if shellSettingsOpen { return ShellStrings.text("Settings") }
         return settingsOpen && (horizontalDivision || !settingsHeroVisible) ? selected?.game.title ?? "" : ""
     }
+
+    var rootMenuToolbarActions: [ToolbarAction] {
+        guard hasRootMenu else { return toolbarActions }
+        if playersOpen && !settingsOpen && !controllersOpen && !shellSettingsOpen && !activityLogOpen {
+            return [.init(title: "Close", symbol: "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
+        }
+        if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
+        if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
+        if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
+        if settingsOpen { return [.init(title: "Close", symbol: "xmark", id: "library.back", target: "set.back", placement: .close, action: closeSettings)] }
+        return []
+    }
+
+    func secondaryToolbarActions(for route: MenuSecondaryRoute) -> [ToolbarAction] {
+        switch route {
+        case .buttonTest:
+            return [.init(title: "Controllers", symbol: "chevron.left", id: "buttonTest.close", target: "test.close", placement: .close, action: closeButtonTest)]
+        case .padMapping:
+            return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
+        case .keyMapping:
+            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
+        case .players:
+            return [.init(title: "Back", symbol: "chevron.left", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
+        case .choice:
+            return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)]
+        case .help:
+            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "help.done", target: "help.done", placement: .close, action: closeHelp)]
+        case .cheats:
+            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "cheats.close", target: "cht.close", placement: .close, action: closeCheats)]
+        case .homeScreen:
+            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "homeScreen.close", target: "hsc.close", placement: .close, action: closeHomeScreen)]
+        case .restoreBackup, .delete, .saveImport:
+            return []
+        }
+    }
+
+    var toolbarActions: [ToolbarAction] {
+        if buttonTestOpen { return [.init(title: "Controllers", symbol: "chevron.left", id: "buttonTest.close", target: "test.close", placement: .close, action: closeButtonTest)] }
+        if padMapping != nil {
+            return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
+        }
+        if keyMapping != nil {
+            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
+        }
+        if choice != nil { return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)] }
+        if touchLayout != nil {
+            return [.init(title: "Cancel", symbol: "xmark", id: "touchLayout.back", target: "lay.back", placement: .close, action: closeTouchLayout),
+                    .init(title: "Done", symbol: "checkmark", id: "touchLayout.done", target: "lay.done", placement: .done, action: confirmTouchLayout)]
+        }
+        if helpGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "help.done", target: "help.done", placement: .close, action: closeHelp)] }
+        if saveImportPrompt != nil { return [] }
+        if cheatsGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "cheats.close", target: "cht.close", placement: .close, action: closeCheats)] }
+        if homeScreenGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "homeScreen.close", target: "hsc.close", placement: .close, action: closeHomeScreen)] }
+        if restoreBackupGameID != nil { return [] }
+        if deleteGameID != nil { return [] }
+        if playersOpen {
+            let pushed = settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen
+            return [.init(title: pushed ? "Back" : "Close", symbol: pushed ? "chevron.left" : "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
+        }
+        if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
+        if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
+        if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
+        if settingsOpen { return [.init(title: "Close", symbol: "xmark", id: "library.back", target: "set.back", placement: .close, action: closeSettings)] }
+        return libraryActions
+    }
+
+    var libraryActions: [ToolbarAction] {
+        var items: [ToolbarAction] = []
+        if !games.isEmpty || players.count > 1 {
+            items.append(.init(title: "Players", symbol: "person.crop.circle", id: "players.picker", target: "lib.players", placement: .actions, action: openPlayers))
+        }
+        items.append(.init(title: "Activity log", symbol: "chart.bar.xaxis", id: "activityLog.open", target: "lib.activityLog", placement: .actions, action: openActivityLog))
+        if landscapeLibrary, !games.isEmpty {
+            items.append(.init(
+                title: landscapeMode == .coverFlow ? "Switch to grid view" : "Switch to cover flow",
+                symbol: landscapeMode == .coverFlow ? "square.grid.2x2" : "rectangle.stack",
+                id: "library.viewMode",
+                target: "lib.viewMode",
+                placement: .actions,
+                action: toggleLandscapeMode
+            ))
+        }
+        items.append(.init(title: "Controllers", symbol: controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill", id: "controllers.open", target: "lib.controllers", placement: .actions, action: openControllers))
+        items.append(.init(title: "Settings", symbol: "gearshape", id: "shellSettings.open", target: "lib.shellSettings", placement: .actions, action: openShellSettings))
+        return items
+    }
 }
 
 /// Restores left-edge swipe-to-pop on pushed secondary routes that keep custom toolbar buttons for controller focus

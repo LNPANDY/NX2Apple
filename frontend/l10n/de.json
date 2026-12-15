@@ -2020,6 +2020,8 @@
   "ios.ui.sticksAndRumble": "Sticks und Vibration",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Ein Switch-2-Spiel. Es braucht viel Speicher und startet vielleicht nicht auf jedem Gerät.",
+  "ios.ui.switchToCoverFlow": "Zur Cover-Flow-Ansicht wechseln",
+  "ios.ui.switchToGridView": "Zur Rasteransicht wechseln",
   "ios.ui.tagline": "Ein wenig Raum für Abenteuer",
   "ios.ui.titleId": "Title-ID %@",
   "ios.ui.touchArrange": "Tasten anordnen",

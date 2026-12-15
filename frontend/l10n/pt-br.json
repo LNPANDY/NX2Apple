@@ -2019,6 +2019,8 @@
   "ios.ui.sticksAndRumble": "Analógicos e vibração",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Um jogo de Switch 2. Ele precisa de muita memória e pode não iniciar em todos os dispositivos.",
+  "ios.ui.switchToCoverFlow": "Alternar para visualização em carrossel",
+  "ios.ui.switchToGridView": "Alternar para visualização em grade",
   "ios.ui.tagline": "Um pequeno espaço para a aventura",
   "ios.ui.titleId": "ID de título %@",
   "ios.ui.touchArrange": "Organizar controles",
