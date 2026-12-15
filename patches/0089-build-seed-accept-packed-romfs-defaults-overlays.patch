@@ -1,0 +1,439 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: jackhanyuan <jackhanyuan@foxmail.com>
+Date: Tue, 15 Dec 2026 09:15:44 +0800
+Subject: [PATCH] build-seed: accept packed_romfs defaults overlays against
+ seed romfs_identity
+
+Upstream-Status: fork-only
+Reason: Accept packed_romfs defaults overlays against build seed romfs_identity and update seed identity on refresh
+Issue: LNPANDY/NX2Apple#1652
+
+---
+ dm/tools/build_seed_hooks.py                  |  35 +++-
+ dm/tools/romfs_image.py                       | 158 ++++++++++++++++++
+ dm/tools/tests/test_build_seed_romfs_guard.py | 148 ++++++++++++++++
+ 3 files changed, 335 insertions(+), 6 deletions(-)
+
+diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
+index 74405e1..8d2002d 100644
+--- a/dm/tools/build_seed_hooks.py
++++ b/dm/tools/build_seed_hooks.py
+@@ -218,8 +218,8 @@ def _romfs_image_identity(img_path, title='', version='', build=''):
+     return _nsp.romfs_image.identity(str(img_path), title, version, build)
+ 
+ 
+-def _seed_romfs_candidate_matches(src_img, seed_romfs_id):
+-    """Verifies src_img is a valid RomFS.img (with or without a DMMSLTR1 trailer) and matches seed_romfs_id when set."""
++def _seed_romfs_candidate_matches(src_img, seed_romfs_id, defaults_img=None):
++    """Verifies src_img is a valid RomFS.img (with or without a DMMSLTR1 trailer or packed_romfs defaults overlay) and matches seed_romfs_id when set."""
+     try:
+         cand_id = _nsp._romfs_image_identity(src_img)
+     except (OSError, ValueError) as exc:
+@@ -230,6 +230,19 @@ def _seed_romfs_candidate_matches(src_img, seed_romfs_id):
+     try:
+         if _nsp.romfs_image.same_identity(cand_id, seed_romfs_id):
+             return True
++        overlay_fn = getattr(_nsp.romfs_image, 'overlay_matches_identity', None)
++        if overlay_fn is not None:
++            if overlay_fn(src_img, seed_romfs_id):
++                return True
++            if defaults_img is not None:
++                def_p = Path(defaults_img)
++                if def_p.is_file() and not def_p.is_symlink():
++                    try:
++                        def_id = _nsp._romfs_image_identity(def_p)
++                        if _nsp.romfs_image.same_identity(def_id, seed_romfs_id) and overlay_fn(def_p, cand_id):
++                            return True
++                    except (OSError, ValueError):
++                        pass
+         want = _nsp.romfs_image.parse_identity(seed_romfs_id)
+         got = _nsp.romfs_image.parse_identity(cand_id)
+         _nsp.say(
+@@ -252,7 +265,12 @@ def _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_na
+         romfs_id = None
+         if rom_src.is_file():
+             cand_romfs_id = _nsp._romfs_image_identity(rom_src, g.id, app_version or '', pkg_ver)
+-            if fallback_romfs_id and not _nsp.romfs_image.same_identity(cand_romfs_id, fallback_romfs_id):
++            overlay_fn = getattr(_nsp.romfs_image, 'overlay_matches_identity', None)
++            if (
++                fallback_romfs_id
++                and not _nsp.romfs_image.same_identity(cand_romfs_id, fallback_romfs_id)
++                and not (overlay_fn is not None and overlay_fn(rom_src, fallback_romfs_id))
++            ):
+                 _nsp.say(f'[RED] keeping existing build seed romfs_identity: {rom_src} does not match {fallback_romfs_id}')
+                 romfs_id = fallback_romfs_id
+             else:
+@@ -909,7 +927,8 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+     in_sub_prog = getattr(args, 'in_programs', None) is not None
+     rejected_romfs = False
+     existing_work_rom = game / 'RomFS.img'
+-    if existing_work_rom.is_file() and not _nsp._seed_romfs_candidate_matches(existing_work_rom, seed_romfs_id):
++    existing_defaults_rom = game / 'RomFS.defaults.img'
++    if existing_work_rom.is_file() and not _nsp._seed_romfs_candidate_matches(existing_work_rom, seed_romfs_id, defaults_img=existing_defaults_rom):
+         _nsp.rmtree(existing_work_rom)
+         _nsp.rmtree(game / 'RomFS.img.id')
+         rejected_romfs = True
+@@ -945,6 +964,8 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+                     app_rom = cand_p / rel_cand
+                     if app_rom.is_file():
+                         rom_cands.append(app_rom)
++        if existing_defaults_rom.is_file():
++            rom_cands.append(existing_defaults_rom)
+         seen_cands = set()
+         for src_img in rom_cands:
+             if not src_img.is_file():
+@@ -953,7 +974,7 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+             if real_src in seen_cands:
+                 continue
+             seen_cands.add(real_src)
+-            if not _nsp._seed_romfs_candidate_matches(src_img, seed_romfs_id):
++            if not _nsp._seed_romfs_candidate_matches(src_img, seed_romfs_id, defaults_img=existing_defaults_rom):
+                 rejected_romfs = True
+                 continue
+             if _nsp._clone_or_link_file(src_img, game / 'RomFS.img'):
+@@ -1033,6 +1054,8 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+                             resplit_cands.append(app_rom)
+                 elif not in_sub_prog and cand_p.is_file() and cand_p.suffix == '.img' and not cand_p.name.startswith('b-'):
+                     resplit_cands.append(cand_p)
++            if existing_defaults_rom.is_file():
++                resplit_cands.append(existing_defaults_rom)
+             seen_resplit = set()
+             for src_img in resplit_cands:
+                 if not src_img.is_file():
+@@ -1041,7 +1064,7 @@ def prepare_seed_context(args, from_seed_arg, seed_root, prefill_msl, repo, plat
+                 if real_src in seen_resplit:
+                     continue
+                 seen_resplit.add(real_src)
+-                if not _nsp._seed_romfs_candidate_matches(src_img, seed_romfs_id):
++                if not _nsp._seed_romfs_candidate_matches(src_img, seed_romfs_id, defaults_img=existing_defaults_rom):
+                     continue
+                 if _nsp._clone_or_link_file(src_img, game / 'RomFS.img'):
+                     id_side = _romfs_id_sidecar(src_img)
+diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
+index 5091d24..d8dcd3d 100755
+--- a/dm/tools/romfs_image.py
++++ b/dm/tools/romfs_image.py
+@@ -949,6 +949,164 @@ def same_identity(a, b):   # two lines name the same image when size and index a
+     return (x['size'], x['index']) == (y['size'], y['index'])
+ 
+ 
++MSL_OVERLAY_MAX_INDEX_BYTES = 256 << 20
++
++
++def _fnv1a_head_and_index(head_bytes, index_bytes):
++    def mix(h, data):
++        for w in struct.unpack(f'<{len(data) // 8}Q', data):
++            h = ((h ^ w) * _FNV_PRIME) & _MASK
++        return h
++    h = mix(_FNV_OFFSET, head_bytes)
++    if len(index_bytes) % 8:
++        index_bytes = index_bytes + b'\0' * (8 - len(index_bytes) % 8)
++    return mix(h, index_bytes)
++
++
++def overlay_matches_identity(img, expected):
++    """True when `img` is a valid DMROMFS1 image produced by overlaying replace_file/add_file/add_directory
++    onto a stock RomFS image whose DMROMFSID1 matches `expected`."""
++    try:
++        if os.path.islink(img) or not os.path.isfile(img):
++            return False
++        want = parse_identity(expected)
++        want_size = want['size']
++        want_index = str(want['index']).lower()
++        size = os.path.getsize(img)
++        with open(img, 'rb') as f:
++            head = f.read(HEAD.size)
++            if len(head) != HEAD.size:
++                return False
++            magic, ioff, isz, n = HEAD.unpack(head)
++            if magic != MAGIC or not 0 < n <= 0xffffffff or isz > MSL_OVERLAY_MAX_INDEX_BYTES:
++                return False
++            check_bounds_and_trailer(f, size, ioff, isz, img)
++            if ioff + isz <= want_size or isz < n * ENT.size:
++                return False
++            f.seek(ioff)
++            raw = f.read(isz)
++            if len(raw) != isz:
++                return False
++    except (OSError, ValueError, KeyError):
++        return False
++
++    pool_off = n * ENT.size
++    pool = raw[pool_off:]
++    ents = [ENT.unpack_from(raw, k * ENT.size) for k in range(n)]
++
++    # Stock layout() appends names to `pool` strictly in entry order k = 0..orig_n-1, while
++    # _add_entry() appends added names at the tail of `pool` (out of order relative to later stock entries).
++    seq_indices = []
++    cum_pool = [0]
++    expected_no = 0
++    for k, (_, _, no, nl, _, _) in enumerate(ents):
++        if no == expected_no:
++            seq_indices.append(k)
++            expected_no += nl
++            cum_pool.append(expected_no)
++    if not seq_indices:
++        return False
++
++    # Check full seq_indices first, plus trimming any trailing entries added at the very end of `ents`.
++    for m in range(len(seq_indices), 0, -1):
++        orig_pool_len = cum_pool[m]
++        orig_isz = m * ENT.size + orig_pool_len
++        orig_ioff = want_size - orig_isz
++        if orig_ioff < HEAD.size:
++            continue
++        if orig_ioff > ioff:
++            break
++        orig_indices = seq_indices[:m]
++        kept_set = set(orig_indices)
++        if any(
++            (ents[k][4] == 1 and ents[k][1] > 0 and ents[k][0] < orig_ioff) or ents[k][2] < orig_pool_len
++            for k in range(n) if k not in kept_set
++        ):
++            continue
++
++        old_to_new = {old_k: new_k for new_k, old_k in enumerate(orig_indices)}
++        rec = []
++        valid = True
++        for old_k in orig_indices:
++            a, b, no, nl, t, flags = ents[old_k]
++            if t == 0:
++                if a + b > n:
++                    valid = False
++                    break
++                orig_kids = [old_to_new[c] for c in range(a, a + b) if c in kept_set]
++                rec.append([orig_kids[0] if orig_kids else None, len(orig_kids), no, nl, 0, flags])
++            else:
++                if a >= orig_ioff and not (a == orig_ioff and b == 0):
++                    rec.append([None, b, no, nl, 1, flags])
++                else:
++                    if a < HEAD.size or a + b > orig_ioff:
++                        valid = False
++                        break
++                    rec.append([a, b, no, nl, 1, flags])
++        if not valid:
++            continue
++
++        next_alloc = 1
++        for r in rec:
++            if r[4] == 0:
++                if r[1] == 0:
++                    r[0] = next_alloc
++                elif r[0] == next_alloc:
++                    next_alloc += r[1]
++                else:
++                    valid = False
++                    break
++        if not valid or next_alloc != m:
++            continue
++
++        file_idxs = [i for i, r in enumerate(rec) if r[4] == 1]
++        pos = 0
++        prev_file_end = HEAD.size
++        while pos < len(file_idxs):
++            idx = file_idxs[pos]
++            if rec[idx][0] is not None:
++                if rec[idx][0] != prev_file_end:
++                    valid = False
++                    break
++                prev_file_end = rec[idx][0] + rec[idx][1]
++                pos += 1
++                continue
++            run_end = pos
++            while run_end < len(file_idxs) and rec[file_idxs[run_end]][0] is None:
++                run_end += 1
++            next_start = orig_ioff if run_end == len(file_idxs) else rec[file_idxs[run_end]][0]
++            gap = next_start - prev_file_end
++            if gap < 0:
++                valid = False
++                break
++            if run_end - pos == 1:
++                rec[idx][0] = prev_file_end
++                rec[idx][1] = gap
++            else:
++                cur_sum = sum(rec[file_idxs[j]][1] for j in range(pos, run_end))
++                if cur_sum != gap:
++                    valid = False
++                    break
++                off = prev_file_end
++                for j in range(pos, run_end):
++                    f_i = file_idxs[j]
++                    rec[f_i][0] = off
++                    off += rec[f_i][1]
++            prev_file_end = next_start
++            pos = run_end
++        if not valid or prev_file_end != orig_ioff:
++            continue
++
++        out_idx = bytearray(m * ENT.size + orig_pool_len)
++        for i, r in enumerate(rec):
++            ENT.pack_into(out_idx, i * ENT.size, *r)
++        out_idx[m * ENT.size:] = pool[:orig_pool_len]
++        out_head = HEAD.pack(MAGIC, orig_ioff, len(out_idx), m)
++        if f'{_fnv1a_head_and_index(out_head, bytes(out_idx)):016x}' == want_index:
++            return True
++    return False
++
++
+ def _order_trailer_args(first, second):
+     if os.path.isdir(first) and os.path.isfile(second):
+         return second, first
+diff --git a/dm/tools/tests/test_build_seed_romfs_guard.py b/dm/tools/tests/test_build_seed_romfs_guard.py
+index ec4fbae..1b806f2 100644
+--- a/dm/tools/tests/test_build_seed_romfs_guard.py
++++ b/dm/tools/tests/test_build_seed_romfs_guard.py
+@@ -238,6 +238,154 @@ class BuildSeedRomfsGuardTests(unittest.TestCase):
+         after_seed = json.loads((seed_dir / 'seed.json').read_text(encoding='utf-8'))
+         self.assertEqual(after_seed['romfs_identity'], v1_id)
+ 
++    def test_overlay_matches_identity_verifies_replaced_and_added_entries_and_rejects_foreign_images(self):
++        import shutil
++        from dm.tools import romfs as rfs
++
++        stock_img = self._pack_romfs('stock_kirby_sv', {
++            'arc/data.trpfd': b'STOCK_TRPFD_BYTES_1234',
++            'arc/data.trpfs': b'T' * 4096,
++            'basil/Scn.bin': b'XBIN_STOCK_FPS30_PAYLOAD',
++        })
++        stock_id = romfs_image.identity(str(stock_img), '01004D300C5AE000', '1.1.0', 'v65536')
++
++        # 1. Single-file replacement overlay (basil_defaults / feral_defaults / kt_defaults / ini_defaults)
++        basil_overlay = self.root / 'basil_defaults.img'
++        shutil.copy2(stock_img, basil_overlay)
++        img_obj = rfs.Image(basil_overlay)
++        romfs_image.replace_file(img_obj, img_obj.find('basil/Scn.bin'), b'XBIN_UPDATED_FPS60_PAYLOAD_LONGER')
++        self.assertFalse(romfs_image.same_identity(romfs_image.identity(str(basil_overlay)), stock_id))
++        self.assertTrue(romfs_image.overlay_matches_identity(str(basil_overlay), stock_id))
++
++        # 2. Trinity-style replace_file + nested add_directory + add_file + trailing root add_file + DMMSLTR1 trailer
++        trinity_overlay = self.root / 'trinity_defaults.img'
++        shutil.copy2(stock_img, trinity_overlay)
++        romfs_image.replace_file(rfs.Image(trinity_overlay), rfs.Image(trinity_overlay).find('arc/data.trpfd'), b'NEW_TRPFD_DESCRIPTOR')
++        for rel_dir in ('script', 'script/lua', 'script/lua/bin', 'script/lua/bin/release', 'script/lua/bin/release/main'):
++            cur = rfs.Image(trinity_overlay)
++            parent_p = Path(rel_dir).parent.as_posix()
++            parent_idx = 0 if parent_p == '.' else cur.find(parent_p)
++            romfs_image.add_directory(cur, parent_idx, Path(rel_dir).name)
++        cur = rfs.Image(trinity_overlay)
++        romfs_image.add_file(cur, cur.find('script/lua/bin/release/main'), 'main.blua', b'LUA_60FPS_STEP')
++        romfs_image.add_file(rfs.Image(trinity_overlay), 0, 'zzz_trailing.cfg', b'TRAILING_ADDED')
++
++        msl_dir = self.root / 'msl_nvn'
++        msl_dir.mkdir()
++        (msl_dir / 'dummy.metallib').write_bytes(b'NVN_LIB')
++        romfs_image.append_msl(str(trinity_overlay), str(msl_dir), gfx_api='nvn', chain='b-1c374d88f11f')
++        self.assertTrue(romfs_image.overlay_matches_identity(str(trinity_overlay), stock_id))
++
++        # 3. Foreign / wrong-version image even if larger must never match
++        foreign_img = self._pack_romfs('foreign_larger', {
++            'arc/data.trpfd': b'DIFFERENT_STOCK_TRPFD',
++            'arc/data.trpfs': b'Y' * 8192,
++            'basil/Scn.bin': b'DIFFERENT_SCN',
++        })
++        self.assertFalse(romfs_image.overlay_matches_identity(str(foreign_img), stock_id))
++
++    def test_from_seed_accepts_overlaid_app_romfs_heals_seed_and_preserves_keep_extracted_stock_romfs(self):
++        import shutil
++        from dm.tools import romfs as rfs
++
++        tid = '0100CD801CE5E000'
++        pkg_ver = 'v851968'
++        stock_img = self._pack_romfs('stock_v851968', {
++            'Content/Data/Achievements.xnb': b'v1.1.3-achievements',
++            'Content/Strings/1_6_Strings.xnb': b'new-content',
++        })
++        stock_id = romfs_image.identity(str(stock_img), tid, '1.1.3', pkg_ver)
++
++        overlaid_img = self.root / 'overlaid_v851968.img'
++        shutil.copy2(stock_img, overlaid_img)
++        romfs_image.replace_file(rfs.Image(overlaid_img), rfs.Image(overlaid_img).find('Content/Data/Achievements.xnb'), b'v1.1.3-overlaid-60fps')
++        overlaid_id = romfs_image.identity(str(overlaid_img), tid, '1.1.3', pkg_ver)
++        self.assertFalse(romfs_image.same_identity(stock_id, overlaid_id))
++
++        seed_work = self.root / 'balatro_seed_src'
++        (seed_work / 'extract' / pkg_ver / 'ExeFS').mkdir(parents=True)
++        (seed_work / 'extract' / pkg_ver / 'ExeFS' / 'main').write_bytes(b'BALATRO_MAIN')
++        (seed_work / 'extract' / pkg_ver / 'ExeFS' / 'sdk').write_bytes(b'BALATRO_SDK')
++        (seed_work / 'shader' / 'pkg').mkdir(parents=True)
++        (seed_work / 'shader' / 'ios' / 'gl').mkdir(parents=True)
++        (seed_work / 'shader' / 'ios' / 'gl' / 'gl_shaders.metallib').write_bytes(b'IOS_GL_LIB')
++        (seed_work / 'shader' / 'gl').mkdir(parents=True)
++        (seed_work / 'shader' / 'gl' / 'gl_shaders.metallib').write_bytes(b'MAC_GL_LIB')
++
++        seed_root = self.root / 'seeds_overlay'
++        info = build_seed.save_seed(
++            seed_root,
++            tid,
++            {
++                'title_id': tid,
++                'pkg_ver': pkg_ver,
++                'app_name': 'Balatro',
++                'app_version': '1.1.3',
++                'gfx_api': 'gl',
++                'romfs_identity': stock_id,
++            },
++            seed_work,
++        )
++        self.assertTrue(info['valid'], info.get('reason'))
++        seed_dir = Path(info['path'])
++
++        mac_app = self.root / 'Balatro.app'
++        app_res = mac_app / 'Contents' / 'PlugIns' / 'GameData.bundle' / 'Contents' / 'Resources'
++        app_res.mkdir(parents=True)
++        shutil.copy2(overlaid_img, app_res / 'romfs.img')
++        (mac_app / 'Contents' / 'MacOS').mkdir(parents=True)
++        (mac_app / 'Contents' / 'MacOS' / 'dmhost').write_bytes(b'HOST')
++
++        nsp = _load_nsp_script()
++        nsp.check_prereqs = lambda *a, **kw: None
++        nsp.check_native_python = lambda *a, **kw: None
++        nsp.apple_silicon = lambda: True
++        orig_which = nsp.shutil.which
++        nsp.shutil.which = lambda cmd, *a, **kw: '/usr/bin/true' if cmd == 'glslangValidator' else orig_which(cmd, *a, **kw)
++        nsp.layer_shaders = lambda py, repo, api, name, roots, sh, key, logs, env, mac, options=(), from_seed=False: sh if mac else (sh / 'ios')
++        nsp.rewrite = lambda py, repo, exe, patched, env, logs, g, provisional, **kw: g
++        nsp.capture_nro = lambda py, repo, exe, patched, nro_dir, env, logs, g, provisional, **kw: g
++        nsp.uses_jit = lambda *a, **kw: False
++        nsp.mac_host = lambda *a, **kw: (self.root / 'host_dummy', self.root / 'font_dummy')
++        nsp.mac_app = lambda *a, **kw: None
++
++        out_work = self.root / 'refresh_overlay_work'
++        buf = io.StringIO()
++        with contextlib.redirect_stdout(buf):
++            nsp.main(nsp.parse_args([
++                '--from-seed',
++                '--platform', 'mac-app',
++                '--title-id', tid,
++                '--seed-cache-dir', str(seed_root),
++                '--work-dir', str(out_work),
++                '--romfs-from', str(app_res / 'romfs.img'),
++                '-o', str(mac_app),
++                '--app-name', 'Balatro',
++            ]))
++        self.assertIn('reusing the RomFS image from', buf.getvalue())
++        healed_seed = json.loads((seed_dir / 'seed.json').read_text(encoding='utf-8'))
++        self.assertTrue(romfs_image.same_identity(healed_seed['romfs_identity'], overlaid_id))
++
++        # Reverse direction (--keep-extracted): stock RomFS.img alongside matching RomFS.defaults.img must not be deleted
++        keep_work = self.root / 'refresh_keep_extracted_work'
++        keep_ver = keep_work / 'extract' / pkg_ver
++        keep_ver.mkdir(parents=True)
++        shutil.copy2(stock_img, keep_ver / 'RomFS.img')
++        shutil.copy2(overlaid_img, keep_ver / 'RomFS.defaults.img')
++        buf2 = io.StringIO()
++        with contextlib.redirect_stdout(buf2):
++            nsp.main(nsp.parse_args([
++                '--from-seed',
++                '--platform', 'mac-app',
++                '--title-id', tid,
++                '--seed-cache-dir', str(seed_root),
++                '--work-dir', str(keep_work),
++                '-o', str(mac_app),
++                '--app-name', 'Balatro',
++            ]))
++        self.assertTrue((keep_ver / 'RomFS.img').is_file())
++        self.assertNotIn('identity mismatch', buf2.getvalue())
++
+ 
+ if __name__ == '__main__':
+     unittest.main()
