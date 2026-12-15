@@ -1530,7 +1530,7 @@ index 4bb97df..4582c5d 100644
          "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
        },
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index fef7473..47daa8e 100755
+index dbbd825..dfcceef 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -3687,6 +3687,13 @@ def seen_lists(work, app):   # the keys the hosts themselves kept of what their
@@ -1669,7 +1669,7 @@ index fef7473..47daa8e 100755
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
-@@ -5597,7 +5612,8 @@ def _run_build_pipeline(
+@@ -5599,7 +5614,8 @@ def _run_build_pipeline(
  
      if getattr(args, 'in_programs', None) is not None:   # a program of the game: the app its first program's build packs takes these
          rmtree(work / 'tmp')
@@ -1679,7 +1679,7 @@ index fef7473..47daa8e 100755
          return {'tid': app, 'profile': g.id, 'profile_dir': g.dir.parent, 'row': (PROGRAM_INDEX, g.id, patched, romfs, ios, gfx), 'ex': ex, 'keep': keep}
      programs = other_programs(args, g, provisional=provisional, discovered=discovered, app=app, base_version=(fam or {}).get('base_version', 0), parent_romfs=romfs)
      g = finalize_provisional_programs(g, programs, provisional)
-@@ -5612,6 +5628,9 @@ def _run_build_pipeline(
+@@ -5614,6 +5630,9 @@ def _run_build_pipeline(
      if overlay_spec: ipa_env['DM_IOS_ROMFS_OVERLAY'] = overlay_spec   # build_ipa.sh packs them as <App>/mods/<NNN>, which main.m layers over the RomFS
      else: ipa_env.pop('DM_IOS_ROMFS_OVERLAY', None)
      ipa_env.pop('FONT_PY', None)
@@ -1689,7 +1689,7 @@ index fef7473..47daa8e 100755
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
      if args.framework: ipa_env['DM_FRAMEWORK'] = '1'
      separate = romfs_mode == 'separate'
-@@ -5641,9 +5660,11 @@ def _run_build_pipeline(
+@@ -5643,9 +5662,11 @@ def _run_build_pipeline(
          if not (fw / 'game.manifest.json').is_file(): raise BuildError(f'no game framework at {fw}')
          PROG.end(fw.name)
          rmtree(work / 'tmp')
@@ -1702,7 +1702,7 @@ index fef7473..47daa8e 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'shell framework', patched)
          return
      if prepare_xcode:
-@@ -5654,12 +5675,14 @@ def _run_build_pipeline(
+@@ -5656,12 +5677,14 @@ def _run_build_pipeline(
          except ValueError as e: raise BuildError(str(e)) from e
          PROG.end()
          rmtree(work / 'tmp')
@@ -1718,7 +1718,7 @@ index fef7473..47daa8e 100755
          report_profile_status(g, reg, pkg_ver, derived, provisional, 'Xcode project', patched)
          return
      watch = IpaWatch(repo, ipa_work, out_ipa)
-@@ -5674,11 +5697,13 @@ def _run_build_pipeline(
+@@ -5676,11 +5699,13 @@ def _run_build_pipeline(
      tree_tar.pack(xcode_data, say)
      PROG.end(f'{out_ipa.name}, {amount(out_ipa.stat().st_size, "B")}')
      rmtree(work / 'tmp')
