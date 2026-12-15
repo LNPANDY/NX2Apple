@@ -50,6 +50,9 @@ class BuildQtWorkflowContractTests(unittest.TestCase):
     def test_workflow_bundles_arm32_xlate_and_zstd_wheel_without_bare_unzip(self) -> None:
         self.assertIn('arm32_xlate.exe', self.wf_text)
         self.assertIn('engine-tree/dm/tools/arm32_xlate_bin/arm32_xlate.exe', self.wf_text)
+        self.assertIn('cygpath -m', self.wf_text)
+        self.assertIn('-name "arm32_xlate.exe" -print -quit', self.wf_text)
+        self.assertNotIn('-name "arm32_xlate.exe" | head', self.wf_text)
         self.assertIn('backports.zstd', self.wf_text)
         for lineno, line in enumerate(self.wf_text.splitlines(), 1):
             stripped = line.lstrip()
@@ -292,10 +295,26 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             self.assertEqual(got2, root / 'dst' / 'arm32_xlate.exe')
             self.assertEqual(got3, got2)
             self.assertEqual(len(seen_cmds), 1)
-            self.assertTrue(seen_cmds[0][-1].endswith('arm32_xlate.partial.exe'))
+            self.assertRegex(seen_cmds[0][-1], r'arm32_xlate\.partial\.\d+\.exe$')
             self.assertEqual(got2.read_bytes(), b'MZ-built')
 
-            # 3) Negative: neither bundled nor clang -> BuildError.
+            # 3) Negative: compile failure cleans partial file and wraps BuildError with log path and hint.
+            fail_dst = root / 'dst_fail'
+
+            def _failing_run(cmd, log, *a, **kw):
+                out_idx = cmd.index('-o') + 1
+                Path(cmd[out_idx]).write_bytes(b'PARTIAL')
+                raise _BuildError('clang exited 1')
+
+            mod.run = _failing_run
+            with mock.patch.object(tc, 'llvm_tool', return_value=Path('C:/llvm/bin/clang.exe')):
+                with self.assertRaises(_BuildError) as ctx:
+                    mod.ensure_arm32_xlate(repo, fail_dst, root / 'logs')
+            self.assertIn('build_arm32_xlate.log', str(ctx.exception))
+            self.assertIn('LLVM-MinGW', str(ctx.exception))
+            self.assertEqual(list(fail_dst.glob('arm32_xlate.partial*.exe')), [])
+
+            # 4) Negative: neither bundled nor clang -> BuildError.
             with mock.patch.object(tc, 'llvm_tool', return_value=None):
                 with self.assertRaises(_BuildError):
                     mod.ensure_arm32_xlate(repo, root / 'dst_missing', root / 'logs')
@@ -338,6 +357,15 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             self.assertIsNotNone(cwd)
             for arg in cmd[1:]:
                 self.assertTrue(arg.isascii() and ' ' not in arg, f'non-ASCII/space arg leaked to metal-pack: {arg!r}')
+
+            # Cross-volume os.replace OSError falls back cleanly to shutil.copyfile.
+            out_xdev = weird_dir / 'merged_xdev.mtl4a'
+            with mock.patch.object(tc, 'metal_tool', return_value=fake_pack), \
+                    mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=_fake_run), \
+                    mock.patch.object(xcrun_shim.os, 'replace', side_effect=OSError(18, 'EXDEV')):
+                rc_xdev = xcrun_shim.main(['-sdk', 'iphoneos', 'metal-pack', '-nthreads', '1', str(p1), '-o', str(out_xdev)])
+            self.assertEqual(rc_xdev, 0)
+            self.assertEqual(out_xdev.read_bytes(), b'MERGED')
 
             # Pure ASCII space-free path runs directly without staging.
             ascii_dir = base / 'ascii_only'
@@ -580,11 +608,33 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                         stack.enter_context(mock.patch.object(build_app.subprocess, 'run', side_effect=_fake_subproc_run))
                         rc = build_app.main([str(root / 'out.ipa')])
                     msl_cache = None
+                    trailer_entries: list[str] = []
+                    trailer_info = None
                     if fw_only:
                         dm_dir = fw_dir / 'DmGame0100000000010000.framework' / 'dm'
                         dmres_seen['files'] = sorted(p.name for p in dm_dir.iterdir())
                         msl_cache = json.loads((fw_dir / '.msl-cache' / '0100000000010000.json').read_text(encoding='utf-8'))
-                    return rc, dmres_seen.get('files', []), pack_cmds, plist_seen, msl_cache
+                        # End-to-end consumer check: feed .msl-cache lib_path into real romfs_image.append_msl()
+                        # and verify the final shared-shell RomFS.img DMMSLTR1 trailer holds both NVN and GL shaders.
+                        tools_dir = str(ENGINE / 'dm' / 'tools')
+                        if tools_dir not in sys.path:
+                            sys.path.insert(0, tools_dir)
+                        import romfs_image
+                        out_img = root / 'shell_romfs.img'
+                        romfs_image.pack(str(romfs), str(out_img))
+                        romfs_image.append_msl(
+                            str(out_img),
+                            msl_cache['lib_path'],
+                            gfx_api=msl_cache['gfx_api'],
+                            chain=msl_cache['chain'] or None,
+                        )
+                        trailer_info = romfs_image.inspect_msl(str(out_img))
+                        with open(out_img, 'rb') as rf:
+                            listing = romfs_image._validate_and_list_slice(
+                                rf, trailer_info['msl_offset'], trailer_info['msl_size'], str(out_img),
+                            )
+                        trailer_entries = sorted(k for k, (is_dir, _o, _s) in listing.items() if not is_dir)
+                    return rc, dmres_seen.get('files', []), pack_cmds, plist_seen, msl_cache, trailer_info, trailer_entries
                 finally:
                     if saved_gm is None:
                         sys.modules.pop('game', None)
@@ -596,7 +646,7 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             _run_case(with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=False, with_romfs_progs=False, fw_only=False)
 
         # Positive standalone IPA: prefers .gz over .tsv, packs msl/gl & romfs_programs, copies *.exefs.tsv, sets DMTitleID.
-        rc, dm_files, pack_cmds, pl, _ = _run_case(
+        rc, dm_files, pack_cmds, pl, _, _, _ = _run_case(
             with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=True, with_romfs_progs=True, fw_only=False,
         )
         self.assertEqual(rc, 0)
@@ -608,22 +658,27 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
         self.assertTrue(any(a.startswith('Payload/DmIOS.app/romfs_programs=') for a in pack_cmds[0]))
 
         # Positive fallback without .gz and empty gl_capture.tsv
-        rc2, dm_files2, pack_cmds2, _, _ = _run_case(
+        rc2, dm_files2, pack_cmds2, _, _, _, _ = _run_case(
             with_gz=False, gl_cap_bytes=b'', create_gl_lib=False, with_romfs_progs=False, fw_only=False,
         )
         self.assertEqual(rc2, 0)
         self.assertIn('pso_manifest.tsv', dm_files2)
         self.assertFalse(any(a.startswith('Payload/DmIOS.app/msl/gl=') for a in pack_cmds2[0]))
 
-        # Positive shared shell framework: prefers .gz and records supplemental_gl in .msl-cache
-        rc3, dm_files3, _, _, msl_cache = _run_case(
+        # Positive shared shell framework: prefers .gz, writes no dead JSON keys, and embeds both NVN and gl/* into DMMSLTR1.
+        rc3, dm_files3, _, _, msl_cache, trailer_info, trailer_entries = _run_case(
             with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=True, with_romfs_progs=False, fw_only=True,
         )
         self.assertEqual(rc3, 0)
         self.assertIn('pso_manifest.tsv.gz', dm_files3)
         self.assertNotIn('pso_manifest.tsv', dm_files3)
         self.assertIsNotNone(msl_cache)
-        self.assertTrue(str(msl_cache.get('supplemental_gl', '')).endswith('gl'))
+        self.assertNotIn('supplemental_gl', msl_cache)
+        self.assertEqual(trailer_info['gfx_api'], 'nvn')
+        self.assertEqual(trailer_info['chain'], 'b-abc')
+        self.assertIn('b-abc/0_b.metallib', trailer_entries)
+        self.assertIn('gl/gl_shaders.metallib', trailer_entries)
+        self.assertIn('gl/gl_shaders.tsv', trailer_entries)
 
     def test_launcher_m_parity_launch_keys_saved_choices_and_fps_filter(self) -> None:
         src = (ROOT / 'frontend-qt' / 'nspb_qt' / 'win' / 'ios' / 'Launcher.m').read_text(encoding='utf-8')
@@ -634,6 +689,9 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
         self.assertIn('DM_ENV_LAUNCH_KEYS', src)
         self.assertIn('DM_SAVED_CHOICES', src)
         self.assertIn('ignoreSaved', src)
+        m_pick = re.search(r'static void nspb_shell_menu_pick\([^)]*\)\s*\{.*?\n\}', src, re.S)
+        self.assertIsNotNone(m_pick)
+        self.assertIn('DM_SAVED_CHOICES', m_pick.group(0))
 
     def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:
         from nspb_qt.win import shim

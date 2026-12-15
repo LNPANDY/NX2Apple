@@ -1219,7 +1219,9 @@ static BOOL nspb_shell_item_accepts(NSDictionary *item, NSString *value) {
 static void nspb_shell_menu_pick(NSString *suiteName, NSString *env, NSString *kind, NSString *effDefault, NSString *v) {
     setenv(env.UTF8String, v.UTF8String, 1);
     dm_setting_live(env.UTF8String, v.UTF8String);
-    if (suiteName.length) {
+    const char *savedChoiceEnv = getenv("DM_SAVED_CHOICES");
+    BOOL ignoreSaved = (savedChoiceEnv && strcmp(savedChoiceEnv, "0") == 0);
+    if (!ignoreSaved && suiteName.length) {
         NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
         NSString *key = [@"launcher." stringByAppendingString:env];
         BOOL isDef = [v isEqualToString:effDefault];

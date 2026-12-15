@@ -376,7 +376,14 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                 out_local = td_path / local_out_name
             if out_local.is_file():
                 out_target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(out_local, out_target)
+                if tool == 'metal-pack' or out_target.suffix.lower() == '.mtl4a':
+                    try:
+                        os.replace(out_local, out_target)
+                    except OSError:
+                        shutil.copyfile(out_local, out_target)
+                        out_local.unlink(missing_ok=True)
+                else:
+                    shutil.copyfile(out_local, out_target)
                 if is_pch:
                     (td_path / '.origin').write_text(str(out_target), encoding='utf-8')
                     out_local.unlink(missing_ok=True)

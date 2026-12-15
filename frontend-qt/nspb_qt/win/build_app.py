@@ -923,8 +923,10 @@ def record_msl_cache(
             prog_lines.append(raw_ln.split('\t'))
 
     stage_dir = cache_dir / f'{game}_multi'
+    supp_stage_dir = cache_dir / f'{game}_nvn_gl'
     if prog_lines:
         multi_program = True
+        shutil.rmtree(supp_stage_dir, ignore_errors=True)
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)
         programs: list[dict[str, object]] = []
@@ -972,7 +974,31 @@ def record_msl_cache(
         multi_program = False
         shutil.rmtree(stage_dir, ignore_errors=True)
         programs = []
-        recorded_lib_path = str(lib_src)
+        if (supplemental_gl is not None and supplemental_gl.is_dir()
+                and (supplemental_gl / 'gl_shaders.metallib').is_file()
+                and (supplemental_gl / 'gl_shaders.tsv').is_file()):
+            # Stage NVN shaders alongside the supplemental GL library under one root so
+            # romfs_image.py --append-msl embeds both b-<chain>/* and gl/* into DMMSLTR1.
+            shutil.rmtree(supp_stage_dir, ignore_errors=True)
+            supp_stage_dir.mkdir(parents=True, exist_ok=True)
+            if lib_src.is_file():
+                _stage_link_or_copy_file(lib_src, supp_stage_dir / lib_src.name)
+            elif lib_src.is_dir():
+                sub_dir = supp_stage_dir / msldir
+                sub_dir.mkdir(parents=True, exist_ok=True)
+                for item in sorted(lib_src.iterdir(), key=lambda x: x.name):
+                    if item.is_dir():
+                        pbc.link_or_copy_tree(item, sub_dir / item.name)
+                    else:
+                        _stage_link_or_copy_file(item, sub_dir / item.name)
+            gl_dst = supp_stage_dir / 'gl'
+            gl_dst.mkdir(parents=True, exist_ok=True)
+            for gl_name in ('gl_shaders.metallib', 'gl_shaders.tsv'):
+                _stage_link_or_copy_file(supplemental_gl / gl_name, gl_dst / gl_name)
+            recorded_lib_path = str(supp_stage_dir)
+        else:
+            shutil.rmtree(supp_stage_dir, ignore_errors=True)
+            recorded_lib_path = str(lib_src)
 
     meta = {
         'schema': 1,
@@ -984,8 +1010,6 @@ def record_msl_cache(
         'lib_path': recorded_lib_path,
         'programs': programs,
     }
-    if supplemental_gl is not None and supplemental_gl.is_dir():
-        meta['supplemental_gl'] = str(supplemental_gl)
     payload = json.dumps(meta, indent=2) + '\n'
 
     def _write_atomic(dst_json: Path) -> None:

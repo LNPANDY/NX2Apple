@@ -687,13 +687,24 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                 '(install LLVM-MinGW in Dependencies)'
             )
         dst_p.mkdir(parents=True, exist_ok=True)
-        tmp = dst_p / 'arm32_xlate.partial.exe'
-        mod.run(
-            [str(clang), '-O2', '-Wall', '-Wextra', '-Wno-unused-function',
-             f'-I{repo_p / "dm" / "host"}', str(src), '-o', str(tmp)],
-            Path(logs) / 'build_arm32_xlate.log',
-        )
-        tmp.replace(exe)
+        log_path = Path(logs) / 'build_arm32_xlate.log'
+        tmp = dst_p / f'arm32_xlate.partial.{os.getpid()}.exe'
+        try:
+            try:
+                mod.run(
+                    [str(clang), '-O2', '-Wall', '-Wextra', '-Wno-unused-function',
+                     f'-I{repo_p / "dm" / "host"}', str(src), '-o', str(tmp)],
+                    log_path,
+                )
+            except BuildError as e:
+                raise BuildError(
+                    f'failed to compile arm32_xlate.exe from source (see {log_path}): {e}\n'
+                    'Install LLVM-MinGW in Dependencies, or use a release archive that bundles arm32_xlate.exe.'
+                ) from e
+            tmp.replace(exe)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
         kf.write_text(f'{key}\n', encoding='utf-8')
         return exe
 

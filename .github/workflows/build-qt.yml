@@ -224,8 +224,10 @@ jobs:
           set -euo pipefail
           # Precompile dm/tools/arm32_xlate.c into engine-tree/dm/tools/arm32_xlate_bin/arm32_xlate.exe
           # so 32-bit ARM Switch games translate out of the box on Windows with binary stdin and LF fixups.
-          mkdir -p "$RUNNER_TEMP/arm32_xlate_src" engine-tree/dm/tools/arm32_xlate_bin
-          cat > "$RUNNER_TEMP/arm32_xlate_src/CMakeLists.txt" <<'CMAKE'
+          REPO_WIN=$(cygpath -m "$(pwd)")
+          TMP_WIN=$(cygpath -m "$RUNNER_TEMP")
+          mkdir -p "$TMP_WIN/arm32_xlate_src" engine-tree/dm/tools/arm32_xlate_bin
+          cat > "$TMP_WIN/arm32_xlate_src/CMakeLists.txt" <<'CMAKE'
           cmake_minimum_required(VERSION 3.16)
           project(arm32_xlate C)
           set(CMAKE_C_STANDARD 11)
@@ -236,14 +238,14 @@ jobs:
             target_compile_options(arm32_xlate PRIVATE /utf-8 /D_CRT_SECURE_NO_WARNINGS)
           endif()
           CMAKE
-          cmake -S "$RUNNER_TEMP/arm32_xlate_src" -B "$RUNNER_TEMP/arm32_xlate_build" \
-            -DARM32_XLATE_SRC="$(pwd)/engine-tree/dm/tools/arm32_xlate.c" \
-            -DARM32_HOST_INC="$(pwd)/engine-tree/dm/host"
-          cmake --build "$RUNNER_TEMP/arm32_xlate_build" --config Release --target arm32_xlate --parallel
-          XLATE_EXE=$(find "$RUNNER_TEMP/arm32_xlate_build" -name "arm32_xlate.exe" | head -1)
+          cmake -S "$TMP_WIN/arm32_xlate_src" -B "$TMP_WIN/arm32_xlate_build" \
+            -DARM32_XLATE_SRC="$REPO_WIN/engine-tree/dm/tools/arm32_xlate.c" \
+            -DARM32_HOST_INC="$REPO_WIN/engine-tree/dm/host"
+          cmake --build "$TMP_WIN/arm32_xlate_build" --config Release --target arm32_xlate --parallel
+          XLATE_EXE=$(find "$TMP_WIN/arm32_xlate_build" -name "arm32_xlate.exe" -print -quit)
           [ -n "$XLATE_EXE" ] && [ -f "$XLATE_EXE" ]
           cp "$XLATE_EXE" engine-tree/dm/tools/arm32_xlate_bin/arm32_xlate.exe
-          rm -rf "$RUNNER_TEMP/arm32_xlate_src" "$RUNNER_TEMP/arm32_xlate_build"
+          rm -rf "$TMP_WIN/arm32_xlate_src" "$TMP_WIN/arm32_xlate_build"
 
           # Smoke-test the binary: no-arg usage exit code and binary stdin with 0x1A and CRLF bytes.
           python - <<'PY'
