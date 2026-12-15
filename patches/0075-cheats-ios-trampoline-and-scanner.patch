@@ -22,10 +22,10 @@ Issue: none
  dm/tools/cheat_fetch.py            |  553 ++++++++
  dm/tools/patch_nso.py              |   87 +-
  dm/tools/tests/test_cheat_bake.py  |  742 ++++++++++
- dm/tools/tests/test_cheat_fetch.py |  311 +++++
+ dm/tools/tests/test_cheat_fetch.py |  437 ++++++
  dm/tools/tests/test_ipa_tables.py  |   28 +
- scripts/build_ipa_from_nsp.py      |  103 +-
- 15 files changed, 5102 insertions(+), 38 deletions(-)
+ scripts/build_ipa_from_nsp.py      |  112 +-
+ 15 files changed, 5237 insertions(+), 38 deletions(-)
  create mode 100644 dm/tools/cheat_bake.py
  create mode 100755 dm/tools/cheat_fetch.py
  create mode 100644 dm/tools/tests/test_cheat_bake.py
@@ -5101,10 +5101,10 @@ index 0000000..878fb1d
 +    unittest.main()
 diff --git a/dm/tools/tests/test_cheat_fetch.py b/dm/tools/tests/test_cheat_fetch.py
 new file mode 100644
-index 0000000..90d1f41
+index 0000000..5dc9d38
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_fetch.py
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,437 @@
 +"""Unit tests for dm/tools/cheat_fetch.py: multi-source aggregation, deduplication,
 +{Master} ordering, user-file SHA-256 protection, atomic .cheats-fetch.json receipt
 +schema, 4 MiB response cap, offline/timeout/404/malformed JSON degradation, and CLI.
@@ -5413,6 +5413,132 @@ index 0000000..90d1f41
 +            mod._stage_bundled_cheats(out_patched, FULL_BID, None, cdir)
 +            self.assertFalse((out_patched / 'cheats').exists())
 +
++    def test_rewrite_cheat_kwargs_skips_ios_trampolines_on_mac(self):
++        import importlib.util
++        spec = importlib.util.spec_from_file_location('build_ipa_from_nsp', REPO / 'scripts/build_ipa_from_nsp.py')
++        assert spec and spec.loader
++        mod = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(mod)
++
++        args = mod.parse_args(['--fetch-cheats', '--cheat-dir', '/tmp/cheats', '--cheat-file', '/tmp/a.txt'])
++        self.assertEqual(mod._rewrite_cheat_kwargs(args, '/tmp/cheats', 0x01007EF00011E000, mac=True), {})
++        self.assertEqual(
++            mod._rewrite_cheat_kwargs(args, '/tmp/cheats', 0x01007EF00011E000, mac=False),
++            {'cheat_file': '/tmp/a.txt', 'cheat_dir': '/tmp/cheats', 'title_id': '01007EF00011E000'},
++        )
++        args_none = mod.parse_args([])
++        self.assertEqual(mod._rewrite_cheat_kwargs(args_none, None, 0x01007EF00011E000, mac=False), {})
++
++    def test_run_build_pipeline_fetches_cheats_on_mac_without_baking_trampolines(self):
++        import importlib.util
++        import types
++        from unittest import mock
++
++        spec = importlib.util.spec_from_file_location('build_ipa_from_nsp', REPO / 'scripts/build_ipa_from_nsp.py')
++        assert spec and spec.loader
++        mod = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(mod)
++
++        class _StopAfterCapture(Exception):
++            pass
++
++        def run_case(*, is_mac: bool):
++            with tempfile.TemporaryDirectory() as d:
++                root = Path(d)
++                work = root / 'work'
++                game = root / 'game'
++                (game / 'ExeFS').mkdir(parents=True)
++                (game / 'RomFS').mkdir(parents=True)
++                cdir = root / 'cheats'
++                cdir.mkdir()
++
++                args = mod.parse_args([
++                    '--platform', 'mac-app' if is_mac else 'ios',
++                    '--fetch-cheats',
++                    '--cheat-dir', str(cdir),
++                ])
++                fake_g = types.SimpleNamespace(
++                    id='01007EF00011E000',
++                    dir=root / 'profile',
++                    get=lambda k, default='': default,
++                    builds=lambda: {},
++                )
++                fetch_calls = []
++                rewrite_kwargs = []
++                capture_kwargs = []
++
++                def fake_fetch(a, app_id, exe_dir, w):
++                    fetch_calls.append((app_id, exe_dir, w))
++                    return str(cdir)
++
++                def fake_rewrite(*pargs, **kwargs):
++                    rewrite_kwargs.append(dict(kwargs))
++                    return fake_g
++
++                def fake_capture(*pargs, **kwargs):
++                    capture_kwargs.append(dict(kwargs))
++                    raise _StopAfterCapture()
++
++                with (
++                    mock.patch.object(mod, '_maybe_fetch_cheats', side_effect=fake_fetch),
++                    mock.patch.object(mod, 'rewrite', side_effect=fake_rewrite),
++                    mock.patch.object(mod, 'capture_nro', side_effect=fake_capture),
++                    mock.patch.object(mod, 'chain_header'),
++                    mock.patch.object(mod, 'resolve_team_id', return_value=''),
++                    mock.patch.object(mod, 'resolve_bundle_id', return_value='com.example.test'),
++                    mock.patch.object(mod, 'app_display_version', return_value='1.0'),
++                    mock.patch.object(mod, 'app_version_of', return_value='1.0'),
++                    mock.patch.object(mod, 'app_icon', return_value=(None, False)),
++                    mock.patch.object(mod, 'say_game'),
++                    mock.patch.object(mod, 'say'),
++                    mock.patch.object(mod, 'languages_control', return_value=None),
++                    mock.patch.object(mod, 'nacp', types.SimpleNamespace(languages=lambda _: ['en'], LANGUAGES={'en': 'English'}), create=True),
++                    mock.patch.object(mod, 'game_language', return_value='en'),
++                    mock.patch.object(mod, 'rfs', types.SimpleNamespace(source=lambda p: p / 'RomFS'), create=True),
++                ):
++                    with self.assertRaises(_StopAfterCapture):
++                        mod._run_build_pipeline(
++                            args=args, repo=REPO, prepare_xcode=False,
++                            platform='mac-app' if is_mac else 'ios',
++                            mac=is_mac, mac_pack=is_mac, seen_shaders=False, shell_fw=None,
++                            keep=False, romfs_mode='bundle', shader_files=False,
++                            from_seed_arg=None, seed_root=None, prefill_msl=(),
++                            nsp_dir=root, nup=False, aoc_dir=None, dump=False, existing=False,
++                            keys=None, user_icon=None, spare_icon=None, gamemod=None,
++                            lang_in='', want_lang='en', env={}, py=sys.executable,
++                            app=0x01007EF00011E000, fam={'base': None}, g=fake_g, reg=fake_g,
++                            provisional=False, shadowed=False, derived=False, pkg_ver='v0',
++                            versions=['v0'], work=work, out_ipa=root / 'out.ipa',
++                            project=None, workspace=None, saved_signing={}, xlate=None,
++                            logs=work / 'logs', picks={'v0': (None, None)}, nup_label='',
++                            ex=root / 'ex', heapck=False, nx=None, dirs={'v0': game}, sv=['v0'],
++                            game=game, src={}, gfx='nvn', play=(), use_nvn_runtime=False,
++                            runtime_python=None, glslc=False, vkcap=False, glcap=False,
++                            nvn_gl=False, uedec=False, aoc=None, dlc_roms=(),
++                            game_romfs=game / 'RomFS', split_romfs=game / 'RomFS',
++                            explicit_program=None, base=game, app_name='Test Game',
++                        )
++                return fetch_calls, rewrite_kwargs, capture_kwargs
++
++        # macOS build: fetches cheats to disk, but MUST NOT pass cheat baking kwargs to rewrite/capture_nro.
++        mac_fetch, mac_rw, mac_cap = run_case(is_mac=True)
++        self.assertEqual(len(mac_fetch), 1)
++        self.assertEqual(len(mac_rw), 1)
++        self.assertEqual(len(mac_cap), 1)
++        for kw in (mac_rw[0], mac_cap[0]):
++            self.assertNotIn('cheat_file', kw)
++            self.assertNotIn('cheat_dir', kw)
++            self.assertNotIn('title_id', kw)
++
++        # iOS build: still passes cheat_dir and title_id so iOS trampolines are baked as before.
++        ios_fetch, ios_rw, ios_cap = run_case(is_mac=False)
++        self.assertEqual(len(ios_fetch), 1)
++        self.assertEqual(len(ios_rw), 1)
++        self.assertEqual(len(ios_cap), 1)
++        for kw in (ios_rw[0], ios_cap[0]):
++            self.assertTrue(kw.get('cheat_dir'))
++            self.assertEqual(kw.get('title_id'), '01007EF00011E000')
++
 +
 +if __name__ == '__main__':
 +    unittest.main()
@@ -5455,10 +5581,10 @@ index d1dc3a9..85d5ac8 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 3d21c96..dbbd825 100755
+index 3d21c96..dd6f1ea 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2557,11 +2557,77 @@ def ensure_arm32_xlate(repo, dst_dir, logs):
+@@ -2557,11 +2557,87 @@ def ensure_arm32_xlate(repo, dst_dir, logs):
      return exe
  
  
@@ -5490,6 +5616,16 @@ index 3d21c96..dbbd825 100755
 +    res = cheat_fetch.fetch_cheats(f'{app:016X}', build_id(main_nso), eff_cdir)
 +    say(cheat_fetch.format_log_summary(res))
 +    return eff_cdir
++
++
++def _rewrite_cheat_kwargs(args, eff_cheat_dir, app, *, mac=False):
++    """Return cheat-baking kwargs for rewrite/capture_nro on iOS only (macOS applies cheats directly in RAM)."""
++    if mac:
++        return {}
++    cheat_file = getattr(args, 'cheat_file', None)
++    if not (cheat_file or eff_cheat_dir):
++        return {}
++    return {'cheat_file': cheat_file, 'cheat_dir': eff_cheat_dir, 'title_id': f'{app:016X}'}
 +
 +
 +def _stage_bundled_cheats(out, bid, resolved_cheat, cheat_dir):
@@ -5537,7 +5673,7 @@ index 3d21c96..dbbd825 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2604,14 +2670,20 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2604,14 +2680,19 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
          rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
          PROG.end(', '.join(mods) + ' (arm32)')
          return g
@@ -5556,14 +5692,13 @@ index 3d21c96..dbbd825 100755
 -                      ('files', exefs_files), exefs_entries)
 -    if rewrite_outputs_complete(out, names, manifest.is_file()) and reused(kf, key) is not None:
 +                      ('files', exefs_files), exefs_entries, bool(resolved_cheat))
-+    _cheat_kw = {'cheat_file': cheat_file, 'cheat_dir': cheat_dir, 'title_id': title_id} if (cheat_file or cheat_dir) else {}
 +    if rewrite_outputs_complete(out, names, manifest.is_file()) and (resolved_cheat is None or (out / 'cheat_trampolines.tsv').is_file()) and reused(kf, key) is not None:
 +        if 'main' in src:
 +            _stage_bundled_cheats(out, build_id(src['main']), resolved_cheat, cheat_dir)
          PROG.end(f'{", ".join(mods)}{f" and {len(nros)} NROs" if nros else ""}, reused (inputs unchanged)')
          return g
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
-@@ -2623,7 +2695,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2623,7 +2704,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
      try:
          proc_group.run_parallel(
              names, cores,
@@ -5572,7 +5707,7 @@ index 3d21c96..dbbd825 100755
              lambda m: logs / f'rewrite_{m}.log',
              env=rewrite_env, tool='patch_nso.py',
              on_done=lambda done: PROG.set(done=done),
-@@ -2640,6 +2712,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2640,6 +2721,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
          PROG.end(ok=False)
          raise BuildError(f'patch_nso.py finished without expected outputs: {", ".join(missing)}')
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
@@ -5581,7 +5716,7 @@ index 3d21c96..dbbd825 100755
      PROG.end(', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''))
      return g
  
-@@ -2654,13 +2728,14 @@ def capture_shmap(g, rd):   # a readable shader map for a build-time Mac host bo
+@@ -2654,13 +2737,14 @@ def capture_shmap(g, rd):   # a readable shader map for a build-time Mac host bo
      return p
  
  
@@ -5597,7 +5732,7 @@ index 3d21c96..dbbd825 100755
      noted = set()
      while True:
          if not missing.is_file(): return g
-@@ -2694,7 +2769,7 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, *, r
+@@ -2694,7 +2778,7 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, *, r
          missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
          rmtree(cap); rmtree(rd)
          PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
@@ -5606,7 +5741,7 @@ index 3d21c96..dbbd825 100755
  
  
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -4674,6 +4749,10 @@ def parse_args(argv):
+@@ -4674,6 +4758,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5617,18 +5752,18 @@ index 3d21c96..dbbd825 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -5340,7 +5419,9 @@ def _run_build_pipeline(
+@@ -5340,7 +5428,9 @@ def _run_build_pipeline(
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
  
      patched = work / f'patched_{pkg_ver}'
 -    g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional, romfs=game_romfs, dlc_roms=dlc_roms)
 +    _eff_cheat_dir = _maybe_fetch_cheats(args, app, game / 'ExeFS', work)
-+    _cheat_kw = {'cheat_file': getattr(args, 'cheat_file', None), 'cheat_dir': _eff_cheat_dir, 'title_id': f'{app:016X}'} if (getattr(args, 'cheat_file', None) or _eff_cheat_dir) else {}
++    _cheat_kw = _rewrite_cheat_kwargs(args, _eff_cheat_dir, app, mac=mac)
 +    g = rewrite(py, repo, game / 'ExeFS', patched, env, logs, g, provisional, romfs=game_romfs, dlc_roms=dlc_roms, **_cheat_kw)
      chain_header(py, repo, env, logs)   # before any host is built
      if provisional or derived:   # (provisional) the heap check runs before any host boot (NRO capture, region check, shaders); both checks only change keys the host is built with, not the rewrite
          provisional_prep(py, repo, env, logs, g)
-@@ -5351,7 +5432,7 @@ def _run_build_pipeline(
+@@ -5351,7 +5441,7 @@ def _run_build_pipeline(
      _has_rom = Path(str(rfs.source(game))).exists()
      nro_dir = patched.with_name('nro_' + patched.name.removeprefix('patched_'))
      if _has_rom or from_seed_arg is None:
