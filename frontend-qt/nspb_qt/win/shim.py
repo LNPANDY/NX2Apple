@@ -493,6 +493,8 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         mod._PathOps.sep = '/'
         _orig_join = os.path.join
         _orig_normpath = os.path.normpath
+        _orig_abspath = os.path.abspath
+        _orig_dirname = os.path.dirname
 
         def _posix_join(*a):
             res = _orig_join(*a)
@@ -502,9 +504,19 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             res = _orig_normpath(path)
             return res.replace('\\', '/') if isinstance(res, str) else res.replace(b'\\', b'/')
 
+        def _posix_abspath(path):
+            res = _orig_abspath(path)
+            return res.replace('\\', '/') if isinstance(res, str) else res.replace(b'\\', b'/')
+
+        def _posix_dirname(path):
+            res = _orig_dirname(path)
+            return res.replace('\\', '/') if isinstance(res, str) else res.replace(b'\\', b'/')
+
         mod._PathOps.join = staticmethod(_posix_join)
         mod._PathOps.relpath = staticmethod(_posix_relpath)
         mod._PathOps.normpath = staticmethod(_posix_normpath)
+        mod._PathOps.abspath = staticmethod(_posix_abspath)
+        mod._PathOps.dirname = staticmethod(_posix_dirname)
 
     def _patch_sdk_patches_module(mod):
         jf = os.environ.get('NSPB_AUTO_SDK_CUTS')

@@ -519,6 +519,20 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
     os.environ.setdefault('DMSH_PROCS', '0')
     if hasattr(mod, 'proc_group'):
         mod.proc_group.Group = _WinProcGroup
+    if hasattr(mod, 'rfs') and hasattr(mod.rfs, '_PathOps'):
+        _orig_abspath = os.path.abspath
+        _orig_dirname = os.path.dirname
+
+        def _posix_abspath(path):
+            res = _orig_abspath(path)
+            return res.replace('\\', '/') if isinstance(res, str) else res.replace(b'\\', b'/')
+
+        def _posix_dirname(path):
+            res = _orig_dirname(path)
+            return res.replace('\\', '/') if isinstance(res, str) else res.replace(b'\\', b'/')
+
+        mod.rfs._PathOps.abspath = staticmethod(_posix_abspath)
+        mod.rfs._PathOps.dirname = staticmethod(_posix_dirname)
 
     # ---------------------------------------------------------------- prereqs
     def check_prereqs(env, xlate, mac=False, *a, **kw):
