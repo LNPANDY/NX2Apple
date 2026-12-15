@@ -154,7 +154,7 @@ TOOL_MAP = {
 
 def find(sdk: str, tool: str) -> Path | None:
     """The Windows executable standing in for one xcrun tool."""
-    if tool in ('metal', 'metallib', 'metal-objdump', 'metal-ar'):
+    if tool in ('metal', 'metallib', 'metal-objdump', 'metal-ar', 'metal-pack'):
         return tc.metal_tool(tool, sdk)
     if tool in ('clang', 'clang++'):
         return tc.llvm_tool('clang')
@@ -186,7 +186,7 @@ def _needs_staging(arg: str) -> bool:
 
 def _safe_suffix(p: Path, default: str) -> str:
     name = p.name
-    for ext in ('.metallib', '.air', '.pch', '.metal', '.dia', '.h'):
+    for ext in ('.metallib', '.mtl4a', '.air', '.pch', '.metal', '.dia', '.h'):
         if name.endswith(ext) or f'{ext}.' in name:
             return ext
     sfx = p.suffix
@@ -332,7 +332,7 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                     staged.extend(['-include-pch', local_pch])
                 i += 2
                 continue
-            if not a.startswith('-') and (a.endswith(('.metal', '.air', '.dia', '.pch', '.h'))
+            if not a.startswith('-') and (a.endswith(('.metal', '.air', '.dia', '.pch', '.h', '.mtl4a'))
                                           or (_needs_staging(a) and Path(a).is_file())):
                 src_p = Path(a)
                 if src_p.suffix.lower() == '.h' and not _needs_staging(src_p.name) and not (td_path / src_p.name).exists():
@@ -341,7 +341,14 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                     local_name = f'in_{in_idx}{_safe_suffix(src_p, ".in")}'
                 in_idx += 1
                 if src_p.is_file():
-                    shutil.copyfile(src_p, td_path / local_name)
+                    dst_p = td_path / local_name
+                    if tool == 'metal-pack':
+                        try:
+                            os.link(src_p, dst_p)
+                        except OSError:
+                            shutil.copyfile(src_p, dst_p)
+                    else:
+                        shutil.copyfile(src_p, dst_p)
                 staged.append(local_name)
             else:
                 staged.append(a)
@@ -369,7 +376,14 @@ def _run_metal_staged(sdk: str, tool: str, exe: Path, rest: list[str]) -> int:
                 out_local = td_path / local_out_name
             if out_local.is_file():
                 out_target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(out_local, out_target)
+                if tool == 'metal-pack' or out_target.suffix.lower() == '.mtl4a':
+                    try:
+                        os.replace(out_local, out_target)
+                    except OSError:
+                        shutil.copyfile(out_local, out_target)
+                        out_local.unlink(missing_ok=True)
+                else:
+                    shutil.copyfile(out_local, out_target)
                 if is_pch:
                     (td_path / '.origin').write_text(str(out_target), encoding='utf-8')
                     out_local.unlink(missing_ok=True)
@@ -444,6 +458,9 @@ def main(argv: list[str] | None = None) -> int:
                     return subprocess.run(cmd).returncode
                 except OSError as e:
                     _die(f'cannot start {exe}: {e}')
+    elif tool == 'metal-pack':
+        if '-o' in rest and any(_needs_staging(x) for x in rest):
+            return _run_metal_staged(sdk, tool, exe, rest)
     elif tool == 'clang':
         rest = clang_args(rest)
     try:

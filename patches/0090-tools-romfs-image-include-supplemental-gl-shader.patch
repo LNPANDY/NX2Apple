@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Wed, 16 Dec 2026 04:51:27 +0800
+Subject: [PATCH] tools(romfs_image): include supplemental GL shaders in NVN
+ trailers
+
+Upstream-Status: fork-only
+Reason: Include supplemental GL shaders alongside NVN libraries in DMMSLTR1 trailers
+Issue: none
+
+---
+ dm/tools/romfs_image.py | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
+index 5091d24..adc7004 100755
+--- a/dm/tools/romfs_image.py
++++ b/dm/tools/romfs_image.py
+@@ -523,6 +523,7 @@ def _collect_msl_sources(msl_src, gfx_api=None, chain=None, multi_program=False,
+             def scan_program_root(root_dir, prog_prefix):
+                 nonlocal inferred_multi
+                 nvn_names = set()
++                supp_gl_dirs = []
+                 direct_files = []
+                 with os.scandir(root_dir) as it:
+                     entries_list = sorted(it, key=lambda x: x.name)
+@@ -537,13 +538,16 @@ def _collect_msl_sources(msl_src, gfx_api=None, chain=None, multi_program=False,
+                         if e.name.endswith('.img'):
+                             raise ValueError(f'nested .img is forbidden inside multi-program root: {e.path}')
+                     return
++                req_api = GFX_API_NAMES.get(GFX_API_CODES.get(gfx_api, gfx_api)) if gfx_api else None
+                 for e in entries_list:
+                     if e.name.startswith('.') or '.tmp' in e.name:
+                         continue
+                     if e.is_dir(follow_symlinks=False):
+                         if e.name in ('vk', 'gl'):
+                             api_here = 'vulkan' if e.name == 'vk' else 'gl'
+-                            if gfx_api and GFX_API_NAMES.get(GFX_API_CODES.get(gfx_api, gfx_api)) != api_here:
++                            if req_api and req_api != api_here:
++                                if e.name == 'gl' and req_api == 'nvn':
++                                    supp_gl_dirs.append(e.path)
+                                 continue
+                             files.update(_collect_flat_dir(e.path, f'{prog_prefix}{e.name}', skip_suffix))
+                             seen_apis.add(api_here)
+@@ -563,7 +567,7 @@ def _collect_msl_sources(msl_src, gfx_api=None, chain=None, multi_program=False,
+                         else:
+                             direct_files.append(e)
+                 for lib_name in sorted(nvn_names):
+-                    if gfx_api and GFX_API_NAMES.get(GFX_API_CODES.get(gfx_api, gfx_api)) != 'nvn':
++                    if req_api and req_api != 'nvn':
+                         continue
+                     fdir = os.path.join(root_dir, lib_name)
+                     fimg = fdir + '.img'
+@@ -571,6 +575,11 @@ def _collect_msl_sources(msl_src, gfx_api=None, chain=None, multi_program=False,
+                                                    fimg if os.path.isfile(fimg) else None,
+                                                    f'{prog_prefix}{lib_name}', skip_suffix))
+                     seen_apis.add('nvn'); seen_chains.add(lib_name)
++                if nvn_names and supp_gl_dirs:
++                    for gl_dir in supp_gl_dirs:
++                        if (os.path.isfile(os.path.join(gl_dir, 'gl_shaders.metallib'))
++                                and os.path.isfile(os.path.join(gl_dir, 'gl_shaders.tsv'))):
++                            files.update(_collect_flat_dir(gl_dir, f'{prog_prefix}gl', skip_suffix))
+                 if direct_files and not files:
+                     eff_api = GFX_API_NAMES.get(GFX_API_CODES.get(gfx_api, gfx_api)) if gfx_api else None
+                     if eff_api == 'nvn' and chain:

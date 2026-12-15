@@ -82,7 +82,7 @@ _IMPORT = re.compile(r'^\s*#\s*(?:import|include)\s*<(\w+)/', re.M)
 PACK_SKIPS = ('Payload/DmIOS.app/msl', 'Payload/DmIOS.app/aoc',
               'Payload/DmIOS.app/romfs', 'Payload/DmIOS.app/romfs.img',
               'Payload/DmIOS.app/romfs.id', 'Payload/DmIOS.app/html',
-              'Payload/DmIOS.app/jit')
+              'Payload/DmIOS.app/jit', 'Payload/DmIOS.app/romfs_programs')
 
 
 def _shader_lib_module(repo: Path):
@@ -457,11 +457,54 @@ def response_file_args(args: list[str], rsp: Path, limit: int = MAX_COMMAND_LINE
     return [args[0], f'@{rsp.as_posix()}']
 
 
+DEFAULT_ENTITLEMENTS: dict[str, object] = {
+    'com.apple.developer.kernel.increased-memory-limit': True,
+}
+_ENTITLEMENTS_UNSET = object()
+
+
+def resolve_entitlements(
+    gd: Path,
+    env: Mapping[str, str],
+    cwd: Path | None = None,
+) -> dict[str, object] | None:
+    """Resolve standalone IPA entitlements (`DM_ENTITLEMENTS` > `gd/app.entitlements` > default)."""
+    if env.get('NSPB_ENTITLEMENTS', '1') == '0':
+        return None
+    if 'DM_ENTITLEMENTS' in env:
+        raw = env.get('DM_ENTITLEMENTS') or ''
+        if not raw:
+            return None
+        ent_path = Path(raw)
+        if not ent_path.is_absolute():
+            ent_path = (cwd or Path.cwd()) / ent_path
+    elif (gd / 'app.entitlements').is_file():
+        ent_path = gd / 'app.entitlements'
+    else:
+        return dict(DEFAULT_ENTITLEMENTS)
+    if not ent_path.is_file():
+        die(f'entitlements plist not found: {ent_path}')
+    try:
+        data = plistlib.loads(ent_path.read_bytes())
+    except Exception as e:
+        die(f'cannot read entitlements plist {ent_path}: {e}')
+    if not isinstance(data, dict):
+        die(f'entitlements plist {ent_path} must be a dictionary')
+    return data
+
+
 def link(clang: Path, sdk: Path, objs: list[Path], frameworks: list[str], out: Path,
          deployment: str, embed_flags: list[str], rt_obj: Path | None,
-         lld_dir: Path, bundle_id: str = 'org.nxnative.app') -> None:
+         lld_dir: Path, bundle_id: str = 'org.nxnative.app',
+         entitlements: object = _ENTITLEMENTS_UNSET) -> None:
     """Link the app, then prove the result is an arm64 iOS executable and sign its entitlements."""
-    entitle = os.environ.get('NSPB_ENTITLEMENTS', '1') != '0'
+    if entitlements is _ENTITLEMENTS_UNSET:
+        ents: dict[str, object] | None = (
+            dict(DEFAULT_ENTITLEMENTS) if os.environ.get('NSPB_ENTITLEMENTS', '1') != '0' else None
+        )
+    else:
+        ents = entitlements  # type: ignore[assignment]
+    entitle = bool(ents)
     args = [str(clang), '-target', f'arm64-apple-ios{deployment}', '-isysroot', str(sdk),
             '-fuse-ld=lld', '-fobjc-arc', '-o', str(out), *map(str, objs),
             '-Wl,-rpath,@executable_path/Frameworks', '-lobjc', '-lc++', '-lSystem',
@@ -478,10 +521,10 @@ def link(clang: Path, sdk: Path, objs: list[Path], frameworks: list[str], out: P
         print((r.stderr or r.stdout)[-6000:], file=sys.stderr)
         die('link failed (see the linker output above)')
     check_executable(out)
-    if entitle:
-        ents = {'com.apple.developer.kernel.increased-memory-limit': True}
+    if entitle and ents:
         sig_n = macho_sign.sign(out, bundle_id, ents)
-        t(f'sign: ad-hoc with Increased Memory Limit entitlement ({sig_n} B)')
+        keys = ', '.join(sorted(ents))
+        t(f'sign: ad-hoc with entitlements [{keys}] ({sig_n} B)')
 
 
 # What the shell dlsym()s out of a game framework, by the names the engine itself defines:
@@ -681,7 +724,7 @@ def _read_source_commit(repo: Path) -> str:
 def info_plist(*, bundle_id: str, name: str, version: str, category: str, show_fps: str,
                lang: str, sdk_ver: str, sdk_build: str, icons: bool, executable: str,
                deployment: str, fork_patches: str = '', commit: str = '',
-               chain: str = '') -> dict:
+               chain: str = '', title_id: str = '') -> dict:
     """`Info.plist` with the keys `dm/ios/project.yml` declares, in the same shape.
 
     Every key here has a reader in the app: `DMShowFPS`, `DMLanguage` and `DMForkPatches` in
@@ -747,6 +790,8 @@ def info_plist(*, bundle_id: str, name: str, version: str, category: str, show_f
             },
         },
     }
+    if title_id:
+        p['DMTitleID'] = title_id
     if commit:
         p['DMCommit'] = commit
     if chain:
@@ -813,7 +858,7 @@ def shader_lib_real_path(repo: Path, lib: Path) -> Path:
 
 def _copy_patched_tables(patched: Path, dmres: Path) -> None:
     """Copy rewriter tables and optional offline-baked iOS cheat artifacts into `dm/`."""
-    for pat in ('*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv'):
+    for pat in ('*.fixups.tsv', '*.gates.tsv', '*.cuts.tsv', '*.obs.tsv', '*.exefs.tsv'):
         for f in patched.glob(pat):
             if f.is_file() and not f.is_symlink():
                 shutil.copy2(f, dmres)
@@ -856,6 +901,7 @@ def record_msl_cache(
     lib_src: Path,
     chain_ver: str,
     programs_tsv: str = '',
+    supplemental_gl: Path | None = None,
 ) -> Path:
     """Write `<framework_only>/.msl-cache/<GAME>.json` atomically, matching `build_ipa.sh`."""
     if not lib_src.exists():
@@ -877,8 +923,10 @@ def record_msl_cache(
             prog_lines.append(raw_ln.split('\t'))
 
     stage_dir = cache_dir / f'{game}_multi'
+    supp_stage_dir = cache_dir / f'{game}_nvn_gl'
     if prog_lines:
         multi_program = True
+        shutil.rmtree(supp_stage_dir, ignore_errors=True)
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)
         programs: list[dict[str, object]] = []
@@ -926,7 +974,31 @@ def record_msl_cache(
         multi_program = False
         shutil.rmtree(stage_dir, ignore_errors=True)
         programs = []
-        recorded_lib_path = str(lib_src)
+        if (supplemental_gl is not None and supplemental_gl.is_dir()
+                and (supplemental_gl / 'gl_shaders.metallib').is_file()
+                and (supplemental_gl / 'gl_shaders.tsv').is_file()):
+            # Stage NVN shaders alongside the supplemental GL library under one root so
+            # romfs_image.py --append-msl embeds both b-<chain>/* and gl/* into DMMSLTR1.
+            shutil.rmtree(supp_stage_dir, ignore_errors=True)
+            supp_stage_dir.mkdir(parents=True, exist_ok=True)
+            if lib_src.is_file():
+                _stage_link_or_copy_file(lib_src, supp_stage_dir / lib_src.name)
+            elif lib_src.is_dir():
+                sub_dir = supp_stage_dir / msldir
+                sub_dir.mkdir(parents=True, exist_ok=True)
+                for item in sorted(lib_src.iterdir(), key=lambda x: x.name):
+                    if item.is_dir():
+                        pbc.link_or_copy_tree(item, sub_dir / item.name)
+                    else:
+                        _stage_link_or_copy_file(item, sub_dir / item.name)
+            gl_dst = supp_stage_dir / 'gl'
+            gl_dst.mkdir(parents=True, exist_ok=True)
+            for gl_name in ('gl_shaders.metallib', 'gl_shaders.tsv'):
+                _stage_link_or_copy_file(supplemental_gl / gl_name, gl_dst / gl_name)
+            recorded_lib_path = str(supp_stage_dir)
+        else:
+            shutil.rmtree(supp_stage_dir, ignore_errors=True)
+            recorded_lib_path = str(lib_src)
 
     meta = {
         'schema': 1,
@@ -960,29 +1032,33 @@ def record_msl_cache(
 
 def build_pso_archive(repo: Path, w: Path, game: str, gd: Path, gp, gfx: str,
                       msl_ios: Path, v: str, env) -> Path | None:
-    """Run `dm/gfx/tools/pso_offline.py` when the game profile or `DM_PSO_GPUS` requests an archive."""
+    """Run `dm/gfx/tools/pso_offline.py` when `game.py pso-gpus` requests an archive."""
     if gfx != 'nvn' or not (gd / 'shader_pairs.tsv').is_file():
         return None
-    try:
-        p4 = gp('pso_mtl4', 'off') or 'off'
-    except (KeyError, SystemExit, TypeError):
-        p4 = 'off'
-    try:
-        pg = gp('pso_gpu', '') or ''
-    except (KeyError, SystemExit, TypeError):
-        pg = ''
-    pg_words = pg.split()
-    pgk = 'g18p'
-    if p4 == 'on' and 1 <= len(pg_words) <= 4 and all(
-        w_ != 'none' and re.sub(r'^applegpu_', '', w_).isalnum() for w_ in pg_words
-    ):
-        pgk = ','.join(pg_words)
-    if 'DM_PSO_GPUS' in env:
-        gpus = env.get('DM_PSO_GPUS') or ''
-    elif p4 == 'on':
-        gpus = pgk
+    game_py = repo / 'dm/games/game.py'
+    if game_py.is_file():
+        gpus = py(game_py, 'pso-gpus', game, env=dict(env))
     else:
-        gpus = 'none'
+        try:
+            p4 = gp('pso_mtl4', 'off') or 'off'
+        except (KeyError, SystemExit, TypeError):
+            p4 = 'off'
+        try:
+            pg = gp('pso_gpu', '') or ''
+        except (KeyError, SystemExit, TypeError):
+            pg = ''
+        pg_words = pg.split()
+        pgk = 'g18p'
+        if p4 == 'on' and 1 <= len(pg_words) <= 4 and all(
+            w_ != 'none' and re.sub(r'^applegpu_', '', w_).isalnum() for w_ in pg_words
+        ):
+            pgk = ','.join(pg_words)
+        if 'DM_PSO_GPUS' in env:
+            gpus = env.get('DM_PSO_GPUS') or ''
+        elif p4 == 'on':
+            gpus = (env.get('DM_PSO_DEFAULT_GPU') or '').strip() or pgk
+        else:
+            gpus = 'none'
     if not gpus or gpus == 'none':
         return None
     pso = w / 'build/ios/pso/bundle'
@@ -1132,6 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
     if '--prepare-xcode' in args:
         die('--prepare-xcode generates an Xcode project, which needs a Mac with Xcode and '
             'xcodegen; on Windows the IPA is packed directly (drop the option)')
+    caller_cwd = Path.cwd()
     env = os.environ
     repo = Path(env.get('NSPB_REPO') or _engine_root())
 
@@ -1281,6 +1358,15 @@ def main(argv: list[str] | None = None) -> int:
         if inputs and first != c1_prefix and not first.startswith(c1_prefix + ' '):
             die(f'{c1} is missing or not made from these libraries (chain {v}, inputs {inputs}): '
                 'a full shader build makes it')
+    has_supplemental_gl = (
+        gfx == 'nvn'
+        and (gd / 'gl_capture.tsv').is_file()
+        and (gd / 'gl_capture.tsv').stat().st_size > 0
+    )
+    if has_supplemental_gl:
+        if not ((msl_ios / 'gl/gl_shaders.metallib').is_file()
+                and (msl_ios / 'gl/gl_shaders.tsv').is_file()):
+            die(f'no supplemental GL shader library and table at {msl_ios}/gl')
 
     # --- the toolchain
     sdk = tc.ios_sdk() or die('no iPhoneOS SDK: download one in the app (Dependencies), or set '
@@ -1383,10 +1469,12 @@ def main(argv: list[str] | None = None) -> int:
     for f in ('shader_pairs.tsv', 'pso_pairs.tsv'):
         if (gd / f).exists():
             shutil.copy2(gd / f, dmres)
-    if (gd / 'pso_manifest.tsv').is_file():
+    if (gd / 'pso_manifest.tsv.gz').is_file():
+        shutil.copy2(gd / 'pso_manifest.tsv.gz', dmres)
+    elif (gd / 'pso_manifest.tsv').is_file():
         shutil.copy2(gd / 'pso_manifest.tsv', dmres)
     else:
-        t(f'no {gd}/pso_manifest.tsv: no bundled prewarm seed list')
+        t(f'no {gd}/pso_manifest.tsv(.gz): no bundled prewarm seed list')
 
     launcher = py(repo / 'dm/games/settings.py', gd, patched, vnacp,
                   gen / 'launcher.json', env=dict(env, GFXAPI=gfx))
@@ -1593,6 +1681,7 @@ def main(argv: list[str] | None = None) -> int:
             lib_src=lib_src,
             chain_ver=v,
             programs_tsv=env.get('PROGRAMS_TSV') or '',
+            supplemental_gl=(msl_ios / 'gl') if has_supplemental_gl else None,
         )
 
         if pso and pso.is_dir():
@@ -1610,8 +1699,10 @@ def main(argv: list[str] | None = None) -> int:
         t(f'done: {out_fw} (build_shell.sh embeds it in the shell)')
         return 0
 
+    entitlements = resolve_entitlements(gd, env, caller_cwd)
     link(clang, sdk, objs, frameworks, app / 'DmIOS', deployment,
-         flags.split() if flags else [], rt_obj, lld_dir, bundle_id=bundle_id)
+         flags.split() if flags else [], rt_obj, lld_dir, bundle_id=bundle_id,
+         entitlements=entitlements)
 
     # --- icon + Info.plist
     icons = icon.is_file() and make_icons(icon, app)
@@ -1627,16 +1718,24 @@ def main(argv: list[str] | None = None) -> int:
                                  category=category, show_fps='YES' if show_fps else 'NO',
                                  lang=lang, sdk_ver=sdk_ver, sdk_build=sdk_build, icons=icons,
                                  executable='DmIOS', deployment=deployment,
-                                 fork_patches=fork_patches, commit=commit, chain=chain_meta),
+                                 fork_patches=fork_patches, commit=commit, chain=chain_meta,
+                                 title_id=game),
                       f, fmt=plistlib.FMT_BINARY)
     (app / 'PkgInfo').write_bytes(b'APPL????')
 
     # --- pack
     maps = [f'Payload/DmIOS.app={app}', f'Payload/DmIOS.app/msl/{msldir}={msl_ios / msldir}']
+    if has_supplemental_gl:
+        maps.append(f'Payload/DmIOS.app/msl/gl={msl_ios / "gl"}')
     if (romfs.parent / 'html').is_dir():
         maps.append(f'Payload/DmIOS.app/html={romfs.parent / "html"}')
     if (romfs.parent / 'jit').is_dir():
         maps.append(f'Payload/DmIOS.app/jit={romfs.parent / "jit"}')
+    romfs_programs = romfs.parent / 'romfs_programs'
+    if romfs_programs.is_dir():
+        maps.append(f'Payload/DmIOS.app/romfs_programs={romfs_programs}')
+        imgs = sorted(p.name for p in romfs_programs.iterdir() if p.name.endswith('.img'))
+        t(f'other programs\' RomFS: {" ".join(imgs)}')
     full = bool(env.get('DM_FULL_ROMFS'))
     if aoc and aoc.is_dir() and any(aoc.iterdir()):
         if full:

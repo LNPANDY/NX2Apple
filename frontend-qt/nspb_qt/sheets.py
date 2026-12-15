@@ -618,7 +618,7 @@ class CheatSlipsTokenDialog(QDialog):
 
     def _refresh_status(self) -> None:
         configured = cheatslips.has_token()
-        self.status_dot.set_state('ok' if configured else 'idle')
+        self.status_dot.set_color(style.GREEN if configured else style.NEUTRAL_DOT)
         self.config_status_lbl.setText(
             self.m.t('cheats.cheatslips.statusConfigured' if configured else 'cheats.cheatslips.statusNotConfigured')
         )

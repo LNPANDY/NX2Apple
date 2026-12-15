@@ -1,0 +1,778 @@
+"""Permanent upstream-sync contract tests and Windows P0/P1 hardening regressions.
+
+All non-Qt tests in this module run with zero PySide6 dependency so the headless
+Ubuntu `launcher-qt` CI job executes every contract guard on every PR.
+"""
+from __future__ import annotations
+
+import ast
+import contextlib
+import importlib.util
+import json
+import os
+import plistlib
+import re
+import sys
+import tempfile
+import textwrap
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+ENGINE = ROOT / 'engine'
+sys.path.insert(0, str(ROOT / 'frontend-qt'))
+
+HAS_QT = importlib.util.find_spec('PySide6') is not None
+
+
+class BuildQtWorkflowContractTests(unittest.TestCase):
+    """Guard `.github/workflows/build-qt.yml` against packaging and shell-tool drift."""
+
+    def setUp(self) -> None:
+        self.wf_path = ROOT / '.github' / 'workflows' / 'build-qt.yml'
+        self.wf_text = self.wf_path.read_text(encoding='utf-8')
+
+    def test_spirv_cross_commit_parser_matches_engine_build_sh(self) -> None:
+        build_sh = ENGINE / 'dm' / 'gfx' / 'tools' / 'spirv_cross_bin' / 'build.sh'
+        self.assertTrue(build_sh.is_file(), f'missing {build_sh}; run tools/engine.py sync')
+        # Mirror the exact sed pattern used in build-qt.yml:
+        #   COMMIT=$(sed -n 's/^COMMIT=\([^ #]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)
+        self.assertIn(
+            r"COMMIT=$(sed -n 's/^COMMIT=\([^ #]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)",
+            self.wf_text,
+        )
+        matches = re.findall(r'^COMMIT=([^ #\r\n]+)', build_sh.read_text(encoding='utf-8'), re.M)
+        self.assertEqual(len(matches), 1, f'expected single COMMIT pin in {build_sh}, got {matches!r}')
+        self.assertRegex(matches[0], r'^[0-9a-f]{40}$', f'invalid 40-char SHA: {matches[0]!r}')
+
+    def test_workflow_bundles_arm32_xlate_and_zstd_wheel_without_bare_unzip(self) -> None:
+        self.assertIn('arm32_xlate.exe', self.wf_text)
+        self.assertIn('engine-tree/dm/tools/arm32_xlate_bin/arm32_xlate.exe', self.wf_text)
+        self.assertIn('cygpath -m', self.wf_text)
+        self.assertIn('-name "arm32_xlate.exe" -print -quit', self.wf_text)
+        self.assertNotIn('-name "arm32_xlate.exe" | head', self.wf_text)
+        self.assertIn('backports.zstd', self.wf_text)
+        for lineno, line in enumerate(self.wf_text.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith('#'):
+                continue
+            self.assertIsNone(
+                re.search(r'(?<![A-Za-z0-9_.-])unzip(?![A-Za-z0-9_.-])', line),
+                f'build-qt.yml:{lineno} invokes bare `unzip` (use Python zipfile on Windows): {line}',
+            )
+
+
+class UpstreamXcrunToolContractTests(unittest.TestCase):
+    """Every `xcrun` tool invoked by upstream build scripts must map in `xcrun_shim.find()`."""
+
+    # Pure dev/lint/macOS-only helper scripts not executed in the Windows iOS build pipeline.
+    EXCLUDED_SCRIPTS = frozenset({
+        'scripts/check_ci.py',
+        'scripts/regress.py',
+        'scripts/bug_report.py',
+        'dm/tools/lint_c.py',
+        'dm/tools/native_c.py',
+        'dm/gfx/tools/vk_gro.py',
+    })
+
+    def _scan_xcrun_tools(self) -> set[str]:
+        found: set[str] = set()
+        roots = (
+            ENGINE / 'scripts',
+            ENGINE / 'dm' / 'gfx' / 'tools',
+            ENGINE / 'dm' / 'tools',
+        )
+        for base in roots:
+            if not base.is_dir():
+                continue
+            for py_file in sorted(base.rglob('*.py')):
+                if 'tests' in py_file.parts:
+                    continue
+                rel = py_file.relative_to(ENGINE).as_posix()
+                if rel in self.EXCLUDED_SCRIPTS:
+                    continue
+                tree = ast.parse(py_file.read_text(encoding='utf-8', errors='replace'), filename=rel)
+                for node in ast.walk(tree):
+                    if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
+                        continue
+                    first = node.elts[0]
+                    if not (isinstance(first, ast.Constant) and first.value == 'xcrun'):
+                        continue
+                    i = 1
+                    elts = node.elts
+                    while i < len(elts):
+                        el = elts[i]
+                        if isinstance(el, ast.Constant) and isinstance(el.value, str):
+                            tok = el.value
+                            if tok in ('-sdk', '--sdk'):
+                                i += 2
+                                continue
+                            if tok in ('-f', '--find'):
+                                if i + 1 < len(elts):
+                                    nxt = elts[i + 1]
+                                    if isinstance(nxt, ast.Constant) and isinstance(nxt.value, str) and not nxt.value.startswith('-'):
+                                        found.add(nxt.value)
+                                break
+                            if tok.startswith('-'):
+                                i += 1
+                                continue
+                            found.add(tok)
+                            break
+                        i += 1
+        return found
+
+    def test_all_upstream_xcrun_tools_are_mapped_in_xcrun_shim(self) -> None:
+        from nspb_qt.win import toolchain as tc
+        from nspb_qt.win import xcrun_shim
+
+        tools = self._scan_xcrun_tools()
+        self.assertIn('metal', tools)
+        self.assertIn('metallib', tools)
+        self.assertIn('metal-pack', tools)
+        self.assertIn('metal-tt', tools)
+
+        fake_metal = Path('/fake/metal/tool.exe')
+        fake_llvm = Path('/fake/llvm/tool.exe')
+        with mock.patch.object(tc, 'metal_tool', return_value=fake_metal) as m_metal, \
+                mock.patch.object(tc, 'llvm_tool', return_value=fake_llvm), \
+                mock.patch.object(tc, 'ensure_ld64_lld', return_value=(fake_llvm, '')):
+            for tool in sorted(tools):
+                resolved = xcrun_shim.find('iphoneos', tool)
+                self.assertIsNotNone(resolved, f'xcrun_shim.find() has no Windows mapping for `{tool}`')
+                if tool.startswith('metal'):
+                    m_metal.assert_any_call(tool, 'iphoneos') if tool != 'metal-tt' else m_metal.assert_any_call('metal-tt')
+
+
+class BuildIpaToBuildAppParityContractTests(unittest.TestCase):
+    """Assert key assets handled by `build_ipa.sh` are also implemented in `build_app.py`."""
+
+    REQUIRED_TOKENS = (
+        'pso_manifest.tsv.gz',
+        '*.exefs.tsv',
+        'msl/gl',
+        'romfs_programs',
+        'DMTitleID',
+        'app.entitlements',
+        'pso-gpus',
+    )
+
+    def test_required_assets_present_in_both_build_ipa_sh_and_build_app_py(self) -> None:
+        sh_text = (ENGINE / 'dm' / 'ios' / 'tools' / 'build_ipa.sh').read_text(encoding='utf-8')
+        py_text = (ROOT / 'frontend-qt' / 'nspb_qt' / 'win' / 'build_app.py').read_text(encoding='utf-8')
+        for token in self.REQUIRED_TOKENS:
+            self.assertIn(token, sh_text, f'upstream build_ipa.sh no longer mentions {token!r}')
+            self.assertIn(token, py_text, f'Windows build_app.py is missing parity support for {token!r}')
+
+
+class UpstreamNativeCAndDylibContractTests(unittest.TestCase):
+    """Fail when upstream introduces an unreviewed native C compile or POSIX `.dylib` load."""
+
+    # Explicitly audited upstream files and their Windows handling status.
+    KNOWN_ALLOWLIST: dict[str, str] = {
+        'scripts/build_ipa_from_nsp.py': 'ensure_arm32_xlate overridden by bundled arm32_xlate.exe; mtl_arch/clonefile macOS-only',
+        'scripts/merge_prewarm_seeds.py': 'maintainer offline seed merge script (macOS/Linux)',
+        'scripts/regress.py': 'maintainer regression harness (macOS-only)',
+        'dm/tools/aes.py': 'CommonCrypto fast path guarded by sys.platform == darwin; pure-Python fallback on Windows',
+        'dm/tools/arm32_thumb.py': 'invokes clang -target armv7-none-eabi (covered by driver TOOL_PATHS llvm/bin)',
+        'dm/tools/native_c.py': 'optional C accelerator; gracefully returns None and falls back to pure Python on Windows',
+        'dm/tools/proc_group.py': 'libproc guarded by sys.platform == darwin; driver replaces Group with _WinProcGroup',
+        'dm/tools/vol_space.py': 'CoreFoundation/statfs64 guarded by sys.platform == darwin',
+        'dm/gfx/tools/dmsh_mtlcache.py': 'uses getattr(CDLL(None), "clonefile", None); safe fallback on Windows',
+        'dm/gfx/tools/shader_split.py': 'known TODO: VFS3 libzstd.dylib loader (Windows fallback via backports.zstd pending)',
+        'dm/gfx/tools/forge.py': 'optional liblzo2.dylib loader for Forge archives',
+        'dm/gfx/tools/lzham.py': 'on-demand clang++ shared library for LZHAM archives',
+        'dm/gfx/tools/vk_gro.py': 'macOS-only xcrun clang++ helper',
+    }
+
+    def test_no_unreviewed_native_c_compile_or_dylib_load_in_engine_tools(self) -> None:
+        roots = (
+            ENGINE / 'scripts',
+            ENGINE / 'dm' / 'tools',
+            ENGINE / 'dm' / 'gfx' / 'tools',
+        )
+        discovered: dict[str, list[str]] = {}
+        for base in roots:
+            if not base.is_dir():
+                continue
+            for py_file in sorted(base.rglob('*.py')):
+                if 'tests' in py_file.parts or 'ampere_orin' in py_file.parts:
+                    continue
+                rel = py_file.relative_to(ENGINE).as_posix()
+                tree = ast.parse(py_file.read_text(encoding='utf-8', errors='replace'), filename=rel)
+                hits: list[str] = []
+                for node in ast.walk(tree):
+                    if isinstance(node, (ast.List, ast.Tuple)):
+                        str_vals = [
+                            el.value for el in node.elts
+                            if isinstance(el, ast.Constant) and isinstance(el.value, str)
+                        ]
+                        if ('clang' in str_vals or 'clang++' in str_vals) and '-o' in str_vals:
+                            hits.append(f'L{node.lineno}: native compile {str_vals[:6]!r}')
+                    elif isinstance(node, ast.Call):
+                        fn = node.func
+                        if isinstance(fn, ast.Attribute) and fn.attr == 'CDLL':
+                            hits.append(f'L{node.lineno}: CDLL(...)')
+                        elif isinstance(fn, ast.Name) and fn.id == 'CDLL':
+                            hits.append(f'L{node.lineno}: CDLL(...)')
+                    elif isinstance(node, ast.Constant) and isinstance(node.value, str) and '.dylib' in node.value:
+                        # Ignore module/function docstrings
+                        if len(node.value) < 120 and '\n' not in node.value:
+                            hits.append(f'L{node.lineno}: dylib {node.value!r}')
+                if hits:
+                    discovered[rel] = sorted(set(hits))
+
+        self.assertIn('scripts/build_ipa_from_nsp.py', discovered)
+        self.assertIn('dm/gfx/tools/shader_split.py', discovered)
+
+        unexpected = {k: v for k, v in discovered.items() if k not in self.KNOWN_ALLOWLIST}
+        self.assertEqual(
+            unexpected,
+            {},
+            'Unreviewed native C compilation or POSIX .dylib load added upstream; '
+            'audit Windows impact and register in KNOWN_ALLOWLIST:\n'
+            + json.dumps(unexpected, indent=2),
+        )
+
+
+class WinP0P1HardeningBehaviorTests(unittest.TestCase):
+    """Positive and negative behavioral tests for every Windows P0/P1 fix."""
+
+    def test_arm32_xlate_c_windows_binary_stdin_and_lf_fixups(self) -> None:
+        src = (ENGINE / 'dm' / 'tools' / 'arm32_xlate.c').read_text(encoding='utf-8')
+        self.assertIn('_setmode(_fileno(stdin), _O_BINARY)', src)
+        self.assertIn('fopen(p_fix, "wb")', src)
+        self.assertNotIn('fopen(p_fix, "w")', src)
+        self.assertNotIn('__builtin_popcount(', src)
+
+    def test_driver_ensure_arm32_xlate_prefers_bundled_then_compiles_exe_and_errors_without_clang(self) -> None:
+        from nspb_qt.win import driver, toolchain as tc
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = root / 'engine'
+            (repo / 'dm' / 'tools').mkdir(parents=True)
+            (repo / 'dm' / 'host').mkdir(parents=True)
+            (repo / 'dm' / 'tools' / 'arm32_xlate.c').write_text('int main(void){return 0;}\n', encoding='utf-8')
+            (repo / 'dm' / 'host' / 'arm32.h').write_text('/* hdr */\n', encoding='utf-8')
+
+            class _BuildError(RuntimeError):
+                pass
+
+            mod = types.SimpleNamespace(
+                BuildError=_BuildError,
+                say=lambda *_a, **_kw: None,
+                run=lambda cmd, log, *a, **kw: None,
+                ensure_arm32_xlate=lambda *a, **kw: None,
+                fingerprint=lambda *_a, **_kw: 'fp-abc123',
+                reused=lambda kf, key: key if kf.is_file() and kf.read_text(encoding='utf-8').strip() == key else None,
+            )
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None):
+                driver.patch(mod, repo)
+
+            # 1) Bundled arm32_xlate.exe takes priority without invoking clang.
+            bundled = repo / 'dm' / 'tools' / 'arm32_xlate_bin' / 'arm32_xlate.exe'
+            bundled.parent.mkdir(parents=True)
+            bundled.write_bytes(b'MZ')
+            with mock.patch.object(tc, 'llvm_tool', side_effect=AssertionError('should not look up clang')):
+                got = mod.ensure_arm32_xlate(repo, root / 'dst', root / 'logs')
+            self.assertEqual(got, bundled)
+
+            # 2) Without bundled exe, compiles to .partial.exe and atomically renames to .exe, then reuses cache.
+            bundled.unlink()
+            seen_cmds: list[list[str]] = []
+
+            def _fake_run(cmd, log, *a, **kw):
+                seen_cmds.append([str(c) for c in cmd])
+                out_idx = cmd.index('-o') + 1
+                Path(cmd[out_idx]).write_bytes(b'MZ-built')
+
+            mod.run = _fake_run
+            with mock.patch.object(tc, 'llvm_tool', return_value=Path('C:/llvm/bin/clang.exe')):
+                got2 = mod.ensure_arm32_xlate(repo, root / 'dst', root / 'logs')
+                got3 = mod.ensure_arm32_xlate(repo, root / 'dst', root / 'logs')
+            self.assertEqual(got2, root / 'dst' / 'arm32_xlate.exe')
+            self.assertEqual(got3, got2)
+            self.assertEqual(len(seen_cmds), 1)
+            self.assertRegex(seen_cmds[0][-1], r'arm32_xlate\.partial\.\d+\.exe$')
+            self.assertEqual(got2.read_bytes(), b'MZ-built')
+
+            # 3) Negative: compile failure cleans partial file and wraps BuildError with log path and hint.
+            fail_dst = root / 'dst_fail'
+
+            def _failing_run(cmd, log, *a, **kw):
+                out_idx = cmd.index('-o') + 1
+                Path(cmd[out_idx]).write_bytes(b'PARTIAL')
+                raise _BuildError('clang exited 1')
+
+            mod.run = _failing_run
+            with mock.patch.object(tc, 'llvm_tool', return_value=Path('C:/llvm/bin/clang.exe')):
+                with self.assertRaises(_BuildError) as ctx:
+                    mod.ensure_arm32_xlate(repo, fail_dst, root / 'logs')
+            self.assertIn('build_arm32_xlate.log', str(ctx.exception))
+            self.assertIn('LLVM-MinGW', str(ctx.exception))
+            self.assertEqual(list(fail_dst.glob('arm32_xlate.partial*.exe')), [])
+
+            # 4) Negative: neither bundled nor clang -> BuildError.
+            with mock.patch.object(tc, 'llvm_tool', return_value=None):
+                with self.assertRaises(_BuildError):
+                    mod.ensure_arm32_xlate(repo, root / 'dst_missing', root / 'logs')
+
+    def test_xcrun_shim_routes_metal_pack_and_stages_non_ascii_paths(self) -> None:
+        from nspb_qt.win import toolchain as tc
+        from nspb_qt.win import xcrun_shim
+
+        fake_pack = Path('/fake/metal/metal-pack.exe')
+        with mock.patch.object(tc, 'metal_tool', return_value=fake_pack) as m_tool:
+            self.assertEqual(xcrun_shim.find('iphoneos', 'metal-pack'), fake_pack)
+            m_tool.assert_called_once_with('metal-pack', 'iphoneos')
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            weird_dir = base / '中文 dir'
+            weird_dir.mkdir()
+            p1 = weird_dir / 'part1.mtl4a'
+            p2 = weird_dir / 'part2.mtl4a'
+            out = weird_dir / 'merged.mtl4a'
+            p1.write_bytes(b'PART1')
+            p2.write_bytes(b'PART2')
+
+            seen: list[tuple[list[str], str | None]] = []
+
+            def _fake_run(cmd, cwd=None, **_kw):
+                seen.append(([str(x) for x in cmd], cwd))
+                o_idx = cmd.index('-o') + 1
+                out_p = (Path(cwd) / cmd[o_idx]) if cwd else Path(cmd[o_idx])
+                out_p.write_bytes(b'MERGED')
+                return types.SimpleNamespace(returncode=0)
+
+            with mock.patch.object(tc, 'metal_tool', return_value=fake_pack), \
+                    mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=_fake_run):
+                rc = xcrun_shim.main(['-sdk', 'iphoneos', 'metal-pack', '-nthreads', '1', str(p1), str(p2), '-o', str(out)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(out.read_bytes(), b'MERGED')
+            self.assertEqual(len(seen), 1)
+            cmd, cwd = seen[0]
+            self.assertIsNotNone(cwd)
+            for arg in cmd[1:]:
+                self.assertTrue(arg.isascii() and ' ' not in arg, f'non-ASCII/space arg leaked to metal-pack: {arg!r}')
+
+            # Cross-volume os.replace OSError falls back cleanly to shutil.copyfile.
+            out_xdev = weird_dir / 'merged_xdev.mtl4a'
+            with mock.patch.object(tc, 'metal_tool', return_value=fake_pack), \
+                    mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=_fake_run), \
+                    mock.patch.object(xcrun_shim.os, 'replace', side_effect=OSError(18, 'EXDEV')):
+                rc_xdev = xcrun_shim.main(['-sdk', 'iphoneos', 'metal-pack', '-nthreads', '1', str(p1), '-o', str(out_xdev)])
+            self.assertEqual(rc_xdev, 0)
+            self.assertEqual(out_xdev.read_bytes(), b'MERGED')
+
+            # Pure ASCII space-free path runs directly without staging.
+            ascii_dir = base / 'ascii_only'
+            ascii_dir.mkdir()
+            ap1 = ascii_dir / 'a1.mtl4a'
+            aout = ascii_dir / 'aout.mtl4a'
+            ap1.write_bytes(b'A1')
+            seen.clear()
+            with mock.patch.object(tc, 'metal_tool', return_value=fake_pack), \
+                    mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=_fake_run):
+                rc2 = xcrun_shim.main(['-sdk', 'iphoneos', 'metal-pack', '-nthreads', '1', str(ap1), '-o', str(aout)])
+            self.assertEqual(rc2, 0)
+            self.assertIsNone(seen[0][1])
+
+    def test_build_app_entitlements_resolution_exefs_tables_info_plist_and_pso_gpus(self) -> None:
+        from nspb_qt.win import build_app
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            gd = root / 'game_dir'
+            gd.mkdir()
+
+            # Default entitlements
+            self.assertEqual(
+                build_app.resolve_entitlements(gd, {}),
+                {'com.apple.developer.kernel.increased-memory-limit': True},
+            )
+            # Profile app.entitlements (extended-virtual-addressing)
+            prof_ent = {
+                'com.apple.developer.kernel.increased-memory-limit': True,
+                'com.apple.developer.kernel.extended-virtual-addressing': True,
+            }
+            (gd / 'app.entitlements').write_bytes(plistlib.dumps(prof_ent, fmt=plistlib.FMT_XML))
+            self.assertEqual(build_app.resolve_entitlements(gd, {}), prof_ent)
+
+            # DM_ENTITLEMENTS explicit relative path overrides profile
+            custom_ent = {'com.apple.developer.kernel.increased-memory-limit': True, 'custom.flag': True}
+            (root / 'custom.entitlements').write_bytes(plistlib.dumps(custom_ent, fmt=plistlib.FMT_XML))
+            self.assertEqual(
+                build_app.resolve_entitlements(gd, {'DM_ENTITLEMENTS': 'custom.entitlements'}, cwd=root),
+                custom_ent,
+            )
+            # Empty DM_ENTITLEMENTS disables entitlements
+            self.assertIsNone(build_app.resolve_entitlements(gd, {'DM_ENTITLEMENTS': ''}))
+            # NSPB_ENTITLEMENTS=0 disables entitlements
+            self.assertIsNone(build_app.resolve_entitlements(gd, {'NSPB_ENTITLEMENTS': '0'}))
+            # Missing explicit DM_ENTITLEMENTS fails fast
+            with self.assertRaises(SystemExit):
+                build_app.resolve_entitlements(gd, {'DM_ENTITLEMENTS': str(root / 'missing.entitlements')})
+
+            # _copy_patched_tables copies *.exefs.tsv
+            patched = root / 'patched'
+            dmres = root / 'dmres'
+            patched.mkdir()
+            dmres.mkdir()
+            (patched / 'main.fixups.tsv').write_text('# fix\n', encoding='utf-8')
+            (patched / 'main.exefs.tsv').write_text('# exefs\n', encoding='utf-8')
+            build_app._copy_patched_tables(patched, dmres)
+            self.assertTrue((dmres / 'main.exefs.tsv').is_file())
+
+            # info_plist writes DMTitleID
+            pl = build_app.info_plist(
+                bundle_id='org.nxnative.test', name='Test', version='1.0',
+                category='public.app-category.games', show_fps='NO', lang='en-US',
+                sdk_ver='26.0', sdk_build='23A', icons=False, executable='DmIOS',
+                deployment='26.0', title_id='0400A3A01EE4C000',
+            )
+            self.assertEqual(pl.get('DMTitleID'), '0400A3A01EE4C000')
+            self.assertIn('Payload/DmIOS.app/romfs_programs', build_app.PACK_SKIPS)
+
+            # build_pso_archive delegates to `game.py pso-gpus` so DM_PSO_DEFAULT_GPU works
+            (gd / 'shader_pairs.tsv').write_text('pair\n', encoding='utf-8')
+            captured_cmds: list[list[str]] = []
+
+            def _fake_pso_run(cmd, env=None, **_kw):
+                captured_cmds.append([str(c) for c in cmd])
+                out_p = Path(cmd[cmd.index('--out') + 1])
+                out_p.mkdir(parents=True, exist_ok=True)
+                return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+
+            with mock.patch.object(build_app, 'py', return_value='applegpu_g19p') as m_py, \
+                    mock.patch.object(build_app.subprocess, 'run', side_effect=_fake_pso_run), \
+                    mock.patch.object(build_app.pbc, 'clean_pso_batches'):
+                pso_res = build_app.build_pso_archive(
+                    ENGINE, root / 'work', '0100000000010000', gd, lambda *_a: '',
+                    'nvn', root / 'msl', 'deadbeef', {'DM_PSO_DEFAULT_GPU': 'applegpu_g19p'},
+                )
+            self.assertIsNotNone(pso_res)
+            m_py.assert_called_once()
+            self.assertEqual(m_py.call_args.args[1:3], ('pso-gpus', '0100000000010000'))
+            self.assertEqual(captured_cmds[0][captured_cmds[0].index('--gpu') + 1], 'applegpu_g19p')
+
+            # Negative: game.py pso-gpus returns 'none' -> skips pso_offline.py
+            with mock.patch.object(build_app, 'py', return_value='none'), \
+                    mock.patch.object(build_app.subprocess, 'run', side_effect=AssertionError('must not run')):
+                self.assertIsNone(build_app.build_pso_archive(
+                    ENGINE, root / 'work', '0100000000010000', gd, lambda *_a: '',
+                    'nvn', root / 'msl', 'deadbeef', {},
+                ))
+
+    def test_build_app_main_pso_manifest_gz_supplemental_gl_and_romfs_programs(self) -> None:
+        from nspb_qt.win import build_app, toolchain as tc
+
+        def _run_case(*, with_gz: bool, gl_cap_bytes: bytes, create_gl_lib: bool, with_romfs_progs: bool, fw_only: bool):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                w = root / 'work'
+                gd = root / 'profile'
+                patched = w / 'build' / 'patched_v0'
+                romfs = w / 'data' / 'v0' / 'RomFS'
+                msl_ios = w / 'build' / 'ios' / 'dmsh_b'
+                sdk = root / 'iPhoneOS.sdk'
+                (sdk / 'System' / 'Library' / 'Frameworks').mkdir(parents=True)
+                gd.mkdir(parents=True)
+                patched.mkdir(parents=True)
+                romfs.mkdir(parents=True)
+                (romfs / 'marker.bin').write_bytes(b'ok')
+                (w / 'data' / 'v0' / 'control.nacp').write_bytes(b'\x00' * 0x4000)
+                (gd / 'game.tsv').write_text('name\tTest\n', encoding='utf-8')
+                (gd / 'shader_map.tsv').write_text('# map\n', encoding='utf-8')
+                (gd / 'c1_full.tsv').write_text('# chain b-abc inputs deadbeef\n', encoding='utf-8')
+                if with_gz:
+                    (gd / 'pso_manifest.tsv.gz').write_bytes(b'\x1f\x8bGZ')
+                (gd / 'pso_manifest.tsv').write_bytes(b'PLAIN\n')
+                if gl_cap_bytes is not None:
+                    (gd / 'gl_capture.tsv').write_bytes(gl_cap_bytes)
+                (patched / 'main.fixups.tsv').write_text('# fix\n', encoding='utf-8')
+                (patched / 'main.patched.bin').write_bytes(b'BIN')
+                (patched / 'main.exefs.tsv').write_text('# exefs\n', encoding='utf-8')
+                if with_romfs_progs:
+                    rp = romfs.parent / 'romfs_programs'
+                    rp.mkdir()
+                    (rp / '0.img').write_bytes(b'S1')
+                if create_gl_lib:
+                    (msl_ios / 'gl').mkdir(parents=True)
+                    (msl_ios / 'gl' / 'gl_shaders.metallib').write_bytes(b'MTLB')
+                    (msl_ios / 'gl' / 'gl_shaders.tsv').write_text('hdr\n', encoding='utf-8')
+                (msl_ios / 'b-abc').mkdir(parents=True, exist_ok=True)
+                (msl_ios / 'b-abc' / '0_b.metallib').write_bytes(b'MTLB')
+                (msl_ios / 'b-abc' / 'inputs.tsv').write_text('game\t0100000000010000\ninputs\tdeadbeef\n', encoding='utf-8')
+
+                fake_repo = root / 'repo'
+                (fake_repo / 'dm' / 'gfx' / 'nvn').mkdir(parents=True)
+                (fake_repo / 'dm' / 'gfx' / 'nvn' / 'dmsh_chain.h').write_text('#define DMSH_CHAIN "abc"\n', encoding='utf-8')
+                (fake_repo / 'dm' / 'host').mkdir(parents=True)
+                (fake_repo / 'dm' / 'host' / 'main.c').write_text('int main(void){return 0;}\n', encoding='utf-8')
+                (fake_repo / 'dm' / 'ios' / 'Sources').mkdir(parents=True)
+                (fake_repo / 'dm' / 'ios' / 'framework').mkdir(parents=True)
+                for fn in ('DmGameMarker.m', 'ShellGlue.m'):
+                    (fake_repo / 'dm' / 'ios' / 'framework' / fn).write_text('// stub\n', encoding='utf-8')
+                for fn in ('front_ios.m', 'DmGamepad.m', 'CloudSaves.m', 'DataBookmark.m'):
+                    (fake_repo / 'dm' / 'ios' / 'Sources' / fn).write_text('// stub\n', encoding='utf-8')
+
+                class _FakeProf:
+                    dir = gd
+
+                    def get(self, k, default=''):
+                        return {
+                            'package': 'v0',
+                            'ipa': 'out.ipa',
+                            'modules': 'main',
+                            'romfs_marker': 'marker.bin',
+                            'app_category': 'public.app-category.games',
+                            'zip_store': '',
+                        }.get(k, default)
+
+                    def modules_in(self, _p):
+                        return ['main']
+
+                fake_gm = types.SimpleNamespace(load=lambda _g: _FakeProf(), _nspb_patched=True)
+                saved_gm = sys.modules.get('game')
+                sys.modules['game'] = fake_gm
+                pack_cmds: list[list[str]] = []
+                dmres_seen: dict[str, list[str]] = {}
+                plist_seen: dict[str, object] = {}
+
+                def _fake_py(*a, **_kw):
+                    script = Path(str(a[0])).name
+                    if script == 'dmsh_chain.py':
+                        return 'deadbeef'
+                    if script == 'game.py' and len(a) > 1 and a[1] == 'header':
+                        Path(a[3]).write_text('// h\n', encoding='utf-8')
+                        return ''
+                    if script == 'game.py' and len(a) > 1 and a[1] == 'profile':
+                        Path(a[3]).write_text('k\tv\n', encoding='utf-8')
+                        return ''
+                    if script == 'gen_embed.py':
+                        Path(a[2]).write_text('// s\n', encoding='utf-8')
+                        return ''
+                    if script == 'settings.py':
+                        Path(a[4]).write_text('{"settings": []}\n', encoding='utf-8')
+                        return 'ok'
+                    if script == 'nacp.py':
+                        return '1.0' if '--version' in a else 'Test Game'
+                    if script == 'gen_manifest.py':
+                        Path(a[1]).write_text('{"ok": true}\n', encoding='utf-8')
+                        return ''
+                    return ''
+
+                def _fake_subproc_run(cmd, **_kw):
+                    cmd_s = [str(c) for c in cmd]
+                    if any(c.endswith('pack_ipa.py') for c in cmd_s):
+                        pack_cmds.append(cmd_s)
+                        app_dir = w / 'build' / 'ios' / 'win' / 'Payload' / 'DmIOS.app'
+                        dmres_seen['files'] = sorted(p.name for p in (app_dir / 'dm').iterdir())
+                        plist_seen.update(plistlib.loads((app_dir / 'Info.plist').read_bytes()))
+                        Path(cmd_s[2]).write_bytes(b'PK')
+                    return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+
+                fw_dir = root / 'fw_out'
+                env_patch = {
+                    'NSPB_REPO': str(fake_repo),
+                    'GAME': '0100000000010000',
+                    'W': str(w),
+                    'DM_FRAMEWORK_ONLY': str(fw_dir) if fw_only else '',
+                }
+                try:
+                    with contextlib.ExitStack() as stack:
+                        stack.enter_context(mock.patch.dict(os.environ, env_patch, clear=False))
+                        stack.enter_context(mock.patch.object(build_app, 'py', side_effect=_fake_py))
+                        stack.enter_context(mock.patch.object(build_app, 'romfs_has', return_value=True))
+                        stack.enter_context(mock.patch.object(build_app, 'shader_lib_has', return_value=True))
+                        stack.enter_context(mock.patch.object(build_app, 'shader_lib_stamp_lines', return_value=['game\t0100000000010000', 'inputs\tdeadbeef']))
+                        stack.enter_context(mock.patch.object(build_app, 'shader_lib_real_path', return_value=msl_ios / 'b-abc'))
+                        stack.enter_context(mock.patch.object(build_app, 'build_pso_archive', return_value=None))
+                        stack.enter_context(mock.patch.object(build_app, 'host_sources', return_value=([], [])))
+                        stack.enter_context(mock.patch.object(build_app, 'framework_list', return_value=[]))
+                        stack.enter_context(mock.patch.object(build_app, 'compat_rt_needed', return_value=False))
+                        stack.enter_context(mock.patch.object(build_app, 'compile_all', return_value=[]))
+                        stack.enter_context(mock.patch.object(build_app, 'link'))
+                        stack.enter_context(mock.patch.object(build_app, 'link_framework'))
+                        stack.enter_context(mock.patch.object(build_app, '_build_shared_fonts'))
+                        stack.enter_context(mock.patch.object(build_app.fix_ipa_modes, 'fix', return_value='ok'))
+                        stack.enter_context(mock.patch.object(tc, 'ios_sdk', return_value=sdk))
+                        stack.enter_context(mock.patch.object(tc, 'llvm_tool', return_value=root / 'clang.exe'))
+                        stack.enter_context(mock.patch.object(tc, 'ensure_ld64_lld', return_value=(root / 'ld64.lld.exe', '')))
+                        stack.enter_context(mock.patch.object(tc, 'sdk_version', return_value=('26.0', '23A')))
+                        stack.enter_context(mock.patch.object(tc, 'std_font', return_value=root / 'std.ttf'))
+                        stack.enter_context(mock.patch.object(tc, 'letter_font', return_value=root / 'let.ttf'))
+                        stack.enter_context(mock.patch.object(build_app.subprocess, 'run', side_effect=_fake_subproc_run))
+                        rc = build_app.main([str(root / 'out.ipa')])
+                    msl_cache = None
+                    trailer_entries: list[str] = []
+                    trailer_info = None
+                    if fw_only:
+                        dm_dir = fw_dir / 'DmGame0100000000010000.framework' / 'dm'
+                        dmres_seen['files'] = sorted(p.name for p in dm_dir.iterdir())
+                        msl_cache = json.loads((fw_dir / '.msl-cache' / '0100000000010000.json').read_text(encoding='utf-8'))
+                        # End-to-end consumer check: feed .msl-cache lib_path into real romfs_image.append_msl()
+                        # and verify the final shared-shell RomFS.img DMMSLTR1 trailer holds both NVN and GL shaders.
+                        tools_dir = str(ENGINE / 'dm' / 'tools')
+                        if tools_dir not in sys.path:
+                            sys.path.insert(0, tools_dir)
+                        import romfs_image
+                        out_img = root / 'shell_romfs.img'
+                        romfs_image.pack(str(romfs), str(out_img))
+                        romfs_image.append_msl(
+                            str(out_img),
+                            msl_cache['lib_path'],
+                            gfx_api=msl_cache['gfx_api'],
+                            chain=msl_cache['chain'] or None,
+                        )
+                        trailer_info = romfs_image.inspect_msl(str(out_img))
+                        with open(out_img, 'rb') as rf:
+                            listing = romfs_image._validate_and_list_slice(
+                                rf, trailer_info['msl_offset'], trailer_info['msl_size'], str(out_img),
+                            )
+                        trailer_entries = sorted(k for k, (is_dir, _o, _s) in listing.items() if not is_dir)
+                    return rc, dmres_seen.get('files', []), pack_cmds, plist_seen, msl_cache, trailer_info, trailer_entries
+                finally:
+                    if saved_gm is None:
+                        sys.modules.pop('game', None)
+                    else:
+                        sys.modules['game'] = saved_gm
+
+        # Negative: non-empty gl_capture.tsv without msl/gl fails fast.
+        with self.assertRaises(SystemExit):
+            _run_case(with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=False, with_romfs_progs=False, fw_only=False)
+
+        # Positive standalone IPA: prefers .gz over .tsv, packs msl/gl & romfs_programs, copies *.exefs.tsv, sets DMTitleID.
+        rc, dm_files, pack_cmds, pl, _, _, _ = _run_case(
+            with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=True, with_romfs_progs=True, fw_only=False,
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn('pso_manifest.tsv.gz', dm_files)
+        self.assertNotIn('pso_manifest.tsv', dm_files)
+        self.assertIn('main.exefs.tsv', dm_files)
+        self.assertEqual(pl.get('DMTitleID'), '0100000000010000')
+        self.assertTrue(any(a.startswith('Payload/DmIOS.app/msl/gl=') for a in pack_cmds[0]))
+        self.assertTrue(any(a.startswith('Payload/DmIOS.app/romfs_programs=') for a in pack_cmds[0]))
+
+        # Positive fallback without .gz and empty gl_capture.tsv
+        rc2, dm_files2, pack_cmds2, _, _, _, _ = _run_case(
+            with_gz=False, gl_cap_bytes=b'', create_gl_lib=False, with_romfs_progs=False, fw_only=False,
+        )
+        self.assertEqual(rc2, 0)
+        self.assertIn('pso_manifest.tsv', dm_files2)
+        self.assertFalse(any(a.startswith('Payload/DmIOS.app/msl/gl=') for a in pack_cmds2[0]))
+
+        # Positive shared shell framework: prefers .gz, writes no dead JSON keys, and embeds both NVN and gl/* into DMMSLTR1.
+        rc3, dm_files3, _, _, msl_cache, trailer_info, trailer_entries = _run_case(
+            with_gz=True, gl_cap_bytes=b'row1\n', create_gl_lib=True, with_romfs_progs=False, fw_only=True,
+        )
+        self.assertEqual(rc3, 0)
+        self.assertIn('pso_manifest.tsv.gz', dm_files3)
+        self.assertNotIn('pso_manifest.tsv', dm_files3)
+        self.assertIsNotNone(msl_cache)
+        self.assertNotIn('supplemental_gl', msl_cache)
+        self.assertEqual(trailer_info['gfx_api'], 'nvn')
+        self.assertEqual(trailer_info['chain'], 'b-abc')
+        self.assertIn('b-abc/0_b.metallib', trailer_entries)
+        self.assertIn('gl/gl_shaders.metallib', trailer_entries)
+        self.assertIn('gl/gl_shaders.tsv', trailer_entries)
+
+    def test_launcher_m_parity_launch_keys_saved_choices_and_fps_filter(self) -> None:
+        src = (ROOT / 'frontend-qt' / 'nspb_qt' / 'win' / 'ios' / 'Launcher.m').read_text(encoding='utf-8')
+        self.assertIn('extern int front_screen_max_fps(void);', src)
+        self.assertIn('nspb_offered_options', src)
+        self.assertIn('DM_FPS_TARGET', src)
+        self.assertIn('front_screen_max_fps() >= 120', src)
+        self.assertIn('DM_ENV_LAUNCH_KEYS', src)
+        self.assertIn('DM_SAVED_CHOICES', src)
+        self.assertIn('ignoreSaved', src)
+        m_pick = re.search(r'static void nspb_shell_menu_pick\([^)]*\)\s*\{.*?\n\}', src, re.S)
+        self.assertIsNotNone(m_pick)
+        self.assertIn('DM_SAVED_CHOICES', m_pick.group(0))
+
+    def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:
+        from nspb_qt.win import shim
+
+        # Extract and verify `_patch_tool_lock_module` from the generated sitecustomize source.
+        ns: dict[str, object] = {'os': os}
+        src = shim._SITECUSTOMIZE_SRC
+        m = re.search(
+            r'(?m)^([ \t]*)def _patch_tool_lock_module\(mod\):.*?(?=^\1def |\Z)',
+            src,
+            re.S,
+        )
+        self.assertIsNotNone(m)
+        exec(textwrap.dedent(m.group(0)), ns)
+        patch_fn = ns['_patch_tool_lock_module']
+
+        fake_mod = types.SimpleNamespace(
+            check_tools=lambda: [
+                'metal_macosx: mismatch',
+                'metal_iphoneos: mismatch',
+                'spirv-cross: mismatch',
+                'other: broken',
+            ]
+        )
+        patch_fn(fake_mod)
+
+        with mock.patch.dict(os.environ, {'DM_ALLOW_OTHER_METAL': '1', 'DM_ALLOW_SYSTEM_SPIRV_CROSS': '0'}, clear=False):
+            got = fake_mod.check_tools()
+        self.assertEqual(got, ['spirv-cross: mismatch', 'other: broken'])
+
+        with mock.patch.dict(os.environ, {'DM_ALLOW_OTHER_METAL': '0', 'DM_ALLOW_SYSTEM_SPIRV_CROSS': '0'}, clear=False):
+            got_strict = fake_mod.check_tools()
+        self.assertIn('metal_macosx: mismatch', got_strict)
+        self.assertIn('metal_iphoneos: mismatch', got_strict)
+
+    def test_toolchain_check_all_rejects_failed_clang_compile_probe(self) -> None:
+        from nspb_qt.win import toolchain as tc
+
+        with mock.patch.object(tc, 'load_config', return_value={}), \
+                mock.patch.object(tc, 'probe_dotnet', return_value=tc.Probe('dotnet', '.NET', 'ok', '10')), \
+                mock.patch.object(tc, 'probe_vcredist', return_value=None), \
+                mock.patch.object(tc, 'llvm_dir', return_value=Path('C:/llvm')), \
+                mock.patch.object(tc, 'llvm_tool', return_value=Path('C:/llvm/bin/clang.exe')), \
+                mock.patch.object(tc, 'llvm_version', return_value=('', 'silent exit 1')), \
+                mock.patch.object(tc, 'ensure_ld64_lld', return_value=(Path('C:/llvm/bin/ld64.lld.exe'), '')), \
+                mock.patch.object(tc, 'ios_sdk', return_value=None), \
+                mock.patch.object(tc, 'metal_dir', return_value=None), \
+                mock.patch.object(tc, 'metal_tool', return_value=None), \
+                mock.patch.object(tc, 'find_exe', return_value=None), \
+                mock.patch.object(tc, 'std_font', return_value=None), \
+                mock.patch.object(tc, 'letter_font', return_value=None):
+            # Negative: clang_compiles returns (False, reason) -> MUST be 'wrong' (previously misclassified as 'ok').
+            with mock.patch.object(tc, 'clang_compiles', return_value=(False, 'access denied')):
+                probes = {p.id: p for p in tc.check_all(deep=True)}
+            self.assertEqual(probes['llvm'].state, 'wrong')
+            self.assertIn('access denied', probes['llvm'].detail)
+
+            # Positive: clang_compiles returns (True, ...) -> 'ok' even when --version failed.
+            with mock.patch.object(tc, 'clang_compiles', return_value=(True, 'compiled')):
+                probes_ok = {p.id: p for p in tc.check_all(deep=True)}
+            self.assertEqual(probes_ok['llvm'].state, 'ok')
+
+    @unittest.skipUnless(HAS_QT, 'requires PySide6')
+    def test_cheatslips_dialog_refresh_status_uses_status_dot_set_color(self) -> None:
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication
+        from nspb_qt import cheatslips, sheets, style
+
+        app = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(app)
+        fake_model = types.SimpleNamespace(t=lambda k, *a: k)
+        with mock.patch.object(cheatslips, 'has_token', return_value=False):
+            dlg = sheets.CheatSlipsTokenDialog(fake_model)
+        try:
+            self.assertEqual(dlg.status_dot._color, style.NEUTRAL_DOT)
+            with mock.patch.object(cheatslips, 'has_token', return_value=True):
+                dlg._refresh_status()
+            self.assertEqual(dlg.status_dot._color, style.GREEN)
+        finally:
+            dlg.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

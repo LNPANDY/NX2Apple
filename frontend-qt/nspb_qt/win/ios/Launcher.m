@@ -34,6 +34,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern int front_screen_max_fps(void);
+
 #pragma mark - model
 
 @interface NspbSetting : NSObject
@@ -121,7 +123,9 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
 @interface NspbModel : NSObject
 @property (strong) NSArray<NspbSetting *> *settings;
 @property (strong) NSArray<NSString *> *sections;
-@property (strong) NSSet<NSString *> *fromFile;   // set by an env file: shown, not changed
+@property (strong) NSSet<NSString *> *fromFile;   // set by an env file or launch environment: shown, not changed
+@property (strong) NSSet<NSString *> *fromLaunch; // subset of fromFile set by DM_ENV_LAUNCH_KEYS
+@property (assign) BOOL ignoreSaved;              // DM_SAVED_CHOICES=0: start from defaults without touching UserDefaults
 @property (strong) NSMutableDictionary<NSString *, NSString *> *values;
 @property (strong) NSUserDefaults *defaults;
 - (instancetype)initWith:(NSArray<NspbSetting *> *)settings;
@@ -130,26 +134,54 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
 - (void)apply;
 @end
 
+static NSArray<NSArray<NSString *> *> *nspb_offered_options(NspbSetting *s, NSString *current) {
+    NSArray<NSArray<NSString *> *> *options = s.options ?: @[];
+    if (![s.env isEqualToString:@"DM_FPS_TARGET"] || front_screen_max_fps() >= 120) {
+        return options;
+    }
+    NSMutableArray<NSArray<NSString *> *> *filtered = [NSMutableArray arrayWithCapacity:options.count];
+    for (NSArray<NSString *> *o in options) {
+        if (o.count < 2) continue;
+        NSString *val = o[0];
+        if ((![val isEqualToString:@"120"] && ![val isEqualToString:@"40"]) ||
+            (current && [val isEqualToString:current])) {
+            [filtered addObject:o];
+        }
+    }
+    return filtered;
+}
+
 @implementation NspbModel
 - (instancetype)initWith:(NSArray<NspbSetting *> *)settings {
     if (!(self = [super init])) return nil;
     _settings = settings;
     _values = [NSMutableDictionary dictionary];
     _defaults = NSUserDefaults.standardUserDefaults;
-    NSString *keys = NSProcessInfo.processInfo.environment[@"DM_ENV_FILE_KEYS"] ?: @"";
-    NSMutableSet<NSString *> *ff = [NSMutableSet set];
-    for (NSString *k in [keys componentsSeparatedByString:@" "])
+    NSDictionary<NSString *, NSString *> *env = NSProcessInfo.processInfo.environment;
+    NSMutableSet<NSString *> *launchKeys = [NSMutableSet set];
+    for (NSString *k in [(env[@"DM_ENV_LAUNCH_KEYS"] ?: @"") componentsSeparatedByString:@" "])
+        if (k.length) [launchKeys addObject:k];
+    _fromLaunch = launchKeys;
+    NSMutableSet<NSString *> *ff = [NSMutableSet setWithSet:launchKeys];
+    for (NSString *k in [(env[@"DM_ENV_FILE_KEYS"] ?: @"") componentsSeparatedByString:@" "])
         if (k.length) [ff addObject:k];
     _fromFile = ff;
+    _ignoreSaved = [env[@"DM_SAVED_CHOICES"] isEqualToString:@"0"];
+    if (_ignoreSaved) {
+        fprintf(stderr, "launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n");
+    }
     NSMutableArray<NSString *> *sections = [NSMutableArray array];
     for (NspbSetting *s in settings) {
         NSString *v = nil;
-        NSString *envv = NSProcessInfo.processInfo.environment[s.env];
+        NSString *envv = env[s.env];
         if ([ff containsObject:s.env] && envv) {
             v = envv;
-        } else {
-            NSString *saved = [_defaults stringForKey:[@"launcher." stringByAppendingString:s.env]];
+        } else if (!_ignoreSaved) {
+            id raw = [_defaults objectForKey:[@"launcher." stringByAppendingString:s.env]];
+            NSString *saved = [raw isKindOfClass:NSString.class] ? (NSString *)raw : nil;
             v = (saved && [s accepts:saved]) ? saved : s.def;
+        } else {
+            v = s.def;
         }
         _values[s.env] = v;
         if (![sections containsObject:s.sectionTitle]) [sections addObject:s.sectionTitle];
@@ -174,7 +206,7 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
 
 - (NSString *)noteFor:(NspbSetting *)s {
     if (![self locked:s]) return s.note;
-    NSString *suffix = @"Set by an env file";
+    NSString *suffix = [self.fromLaunch containsObject:s.env] ? @"Set at launch" : @"Set by an env file";
     return s.note.length ? [NSString stringWithFormat:@"%@ · %@", s.note, suffix] : suffix;
 }
 
@@ -188,7 +220,9 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
 
 - (void)reset {
     for (NspbSetting *s in self.settings) {
-        [self.defaults removeObjectForKey:[@"launcher." stringByAppendingString:s.env]];
+        if (!self.ignoreSaved) {
+            [self.defaults removeObjectForKey:[@"launcher." stringByAppendingString:s.env]];
+        }
         if (![self.fromFile containsObject:s.env]) self.values[s.env] = s.def;
     }
     fprintf(stderr, "launcher: settings reset to the game's defaults\n");
@@ -198,12 +232,15 @@ static NSArray<NspbSetting *> *nspb_load_settings(NSData *data) {
     for (NspbSetting *s in self.settings) {
         NSString *v = [self value:s];
         if ([self.fromFile containsObject:s.env]) {
-            fprintf(stderr, "launcher: %s kept at %s (env file)\n", s.env.UTF8String, v.UTF8String);
+            const char *src = [self.fromLaunch containsObject:s.env] ? "launch environment" : "env file";
+            fprintf(stderr, "launcher: %s kept at %s (%s)\n", s.env.UTF8String, v.UTF8String, src);
             continue;
         }
-        NSString *key = [@"launcher." stringByAppendingString:s.env];
-        if ([s isDefault:v]) [self.defaults removeObjectForKey:key];
-        else [self.defaults setObject:v forKey:key];
+        if (!self.ignoreSaved) {
+            NSString *key = [@"launcher." stringByAppendingString:s.env];
+            if ([s isDefault:v]) [self.defaults removeObjectForKey:key];
+            else [self.defaults setObject:v forKey:key];
+        }
         setenv(s.env.UTF8String, v.UTF8String, 1);
         fprintf(stderr, "launcher: %s=%s%s\n", s.env.UTF8String, v.UTF8String,
                 [s isDefault:v] ? "" : " (changed)");
@@ -334,7 +371,7 @@ static UILabel *nspb_value(NSString *text) {
         UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
         NSString *cur = [self.m value:s];
         NSString *label = cur;
-        for (NSArray<NSString *> *o in s.options)
+        for (NSArray<NSString *> *o in nspb_offered_options(s, cur))
             if ([o[0] isEqualToString:cur]) { label = o[1]; break; }
         cfg.title = label;
         cfg.baseForegroundColor = UIColor.secondaryLabelColor;
@@ -416,7 +453,7 @@ static UILabel *nspb_value(NSString *text) {
     NSString *cur = [self.m value:s];
     __weak NspbSettingsVC *w = self;
     __weak UIButton *wb = b;
-    for (NSArray<NSString *> *o in s.options) {
+    for (NSArray<NSString *> *o in nspb_offered_options(s, cur)) {
         UIAction *a = [UIAction actionWithTitle:o[1] image:nil identifier:nil
                                         handler:^(UIAction *__unused act) {
             NspbSettingsVC *me = w;
@@ -999,9 +1036,11 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     void (^pick)(NSString *) = ^(NSString *v) {
         if (fixed || ![s accepts:v]) return;
         m.values[s.env] = v;
-        NSString *key = [@"launcher." stringByAppendingString:s.env];
-        if ([s isDefault:v]) [m.defaults removeObjectForKey:key];
-        else [m.defaults setObject:v forKey:key];
+        if (!m.ignoreSaved) {
+            NSString *key = [@"launcher." stringByAppendingString:s.env];
+            if ([s isDefault:v]) [m.defaults removeObjectForKey:key];
+            else [m.defaults setObject:v forKey:key];
+        }
         setenv(s.env.UTF8String, v.UTF8String, 1);
         fprintf(stderr, "launcher: %s=%s (in-game menu)\n", s.env.UTF8String, v.UTF8String);
         dm_setting_live(s.env.UTF8String, v.UTF8String);
@@ -1016,7 +1055,7 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
         if (fixed) a.subtitle = nspb_game_menu_text(3, @"Set in env.txt");
         return a;
     }
-    NSArray<NSArray<NSString *> *> *options = s.options ?: @[];
+    NSArray<NSArray<NSString *> *> *options = nspb_offered_options(s, now);
     NSString *current = now;
     NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:options.count];
     for (NSArray<NSString *> *o in options) {
@@ -1090,9 +1129,11 @@ static UIMenuElement *nspb_game_menu_range(NspbModel *m, NspbSetting *s) {
         BOOL selected = isfinite(curNum) && fabs(curNum - n) < 1e-6;
         UIAction *a = [UIAction actionWithTitle:nspb_range_label(n) image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {
             m.values[s.env] = val;
-            NSString *key = [@"launcher." stringByAppendingString:s.env];
-            if ([s isDefault:val]) [m.defaults removeObjectForKey:key];
-            else [m.defaults setObject:val forKey:key];
+            if (!m.ignoreSaved) {
+                NSString *key = [@"launcher." stringByAppendingString:s.env];
+                if ([s isDefault:val]) [m.defaults removeObjectForKey:key];
+                else [m.defaults setObject:val forKey:key];
+            }
             setenv(s.env.UTF8String, val.UTF8String, 1);
             fprintf(stderr, "launcher: %s=%s (in-game menu)\n", s.env.UTF8String, val.UTF8String);
             dm_setting_live(s.env.UTF8String, val.UTF8String);
@@ -1178,7 +1219,9 @@ static BOOL nspb_shell_item_accepts(NSDictionary *item, NSString *value) {
 static void nspb_shell_menu_pick(NSString *suiteName, NSString *env, NSString *kind, NSString *effDefault, NSString *v) {
     setenv(env.UTF8String, v.UTF8String, 1);
     dm_setting_live(env.UTF8String, v.UTF8String);
-    if (suiteName.length) {
+    const char *savedChoiceEnv = getenv("DM_SAVED_CHOICES");
+    BOOL ignoreSaved = (savedChoiceEnv && strcmp(savedChoiceEnv, "0") == 0);
+    if (!ignoreSaved && suiteName.length) {
         NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
         NSString *key = [@"launcher." stringByAppendingString:env];
         BOOL isDef = [v isEqualToString:effDefault];
@@ -1437,9 +1480,15 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
         }
     } else if (shell) {
         const char *fixedRaw = getenv("DM_ENV_FILE_KEYS");
+        const char *launchRaw = getenv("DM_ENV_LAUNCH_KEYS");
         NSMutableSet<NSString *> *fixedSet = [NSMutableSet set];
         if (fixedRaw && *fixedRaw) {
             for (NSString *tok in [@(fixedRaw) componentsSeparatedByString:@" "]) {
+                if (tok.length) [fixedSet addObject:tok];
+            }
+        }
+        if (launchRaw && *launchRaw) {
+            for (NSString *tok in [@(launchRaw) componentsSeparatedByString:@" "]) {
                 if (tok.length) [fixedSet addObject:tok];
             }
         }
