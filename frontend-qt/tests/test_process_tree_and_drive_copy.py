@@ -3,6 +3,7 @@ and partial-file cleanup (BUG-05), and full dependency visibility in Onboarding 
 from __future__ import annotations
 
 import ast
+import contextlib
 import errno
 import os
 import shutil
@@ -34,24 +35,41 @@ except ImportError:
     HAS_QT = False
 
 
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if pu.IS_WIN:
-        r = subprocess.run(
-            ['tasklist', '/FI', f'PID eq {pid}', '/NH'],
-            capture_output=True,
-            text=True,
-            **pu.no_window_kwargs(),
-        )
-        return str(pid) in (r.stdout or '')
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
+class _Grandchild:
+    """Track the exact test process, not a recycled Windows PID or a mocked platform."""
+
+    def __init__(self, pid: int) -> None:
+        if pid <= 1 or pid == os.getpid():
+            raise ValueError(f'Invalid grandchild PID {pid}')
+        self.pid = pid
+        if os.name == 'nt':
+            import _winapi
+            self.handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE | 0x0001, False, pid)  # PROCESS_TERMINATE
+
+    def alive(self) -> bool:
+        if os.name == 'nt':
+            # os.kill(pid, 0) on Windows sends CTRL_C_EVENT, not a liveness probe.
+            import _winapi
+            return _winapi.WaitForSingleObject(self.handle, 0) == _winapi.WAIT_TIMEOUT
+        try:
+            os.kill(self.pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+
+    def cleanup(self) -> None:
+        if os.name == 'nt':
+            import _winapi
+            try:
+                if self.alive():
+                    _winapi.TerminateProcess(self.handle, 1)
+            finally:
+                _winapi.CloseHandle(self.handle)
+        elif self.alive():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self.pid, signal.SIGKILL)
 
 
 def _load_model_with_qt_fallback():
@@ -178,14 +196,17 @@ class ProcessTreeTerminationTests(unittest.TestCase):
         """Verify that plain `proc.terminate()` leaves an inherited-stdout grandchild alive and blocking
         pipe reads, whereas `process_group_kwargs()` + `kill_process_tree(proc)` kills the grandchild
         and closes stdout EOF within < 2 seconds."""
+        # A Windows venv launcher would insert a forwarding process between these two.
+        python = sys._base_executable if os.name == 'nt' else sys.executable
         plain = subprocess.Popen(
-            [sys.executable, '-c', CHILD_TREE_CODE],
+            [python, '-c', CHILD_TREE_CODE],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
         )
         grand_pid_plain = 0
+        plain_grandchild = None
         try:
             assert plain.stdout is not None
             seen_lines: list[str] = []
@@ -197,6 +218,7 @@ class ProcessTreeTerminationTests(unittest.TestCase):
                 if ln.startswith('GRANDCHILD_PID='):
                     grand_pid_plain = int(ln.strip().split('=', 1)[1])
             self.assertGreater(grand_pid_plain, 1)
+            plain_grandchild = _Grandchild(grand_pid_plain)
 
             eof_plain = threading.Event()
 
@@ -212,21 +234,18 @@ class ProcessTreeTerminationTests(unittest.TestCase):
             plain.terminate()
             plain.wait(timeout=2.0)
             self.assertFalse(eof_plain.wait(0.25), 'Plain terminate unexpectedly closed grandchild pipe')
-            self.assertTrue(_pid_alive(grand_pid_plain), 'Grandchild should still be alive after plain terminate')
+            self.assertTrue(plain_grandchild.alive(), 'Grandchild should still be alive after plain terminate')
         finally:
-            if grand_pid_plain > 1:
-                try:
-                    if pu.IS_WIN:
-                        subprocess.run(['taskkill', '/F', '/PID', str(grand_pid_plain)], capture_output=True)
-                    else:
-                        os.kill(grand_pid_plain, signal.SIGKILL)
-                except OSError:
-                    pass
+            if plain_grandchild is not None:
+                plain_grandchild.cleanup()
+            if plain.poll() is None:
+                plain.kill()
+                plain.wait(timeout=2)
             if plain.stdout is not None:
                 plain.stdout.close()
 
         grouped = subprocess.Popen(
-            [sys.executable, '-c', CHILD_TREE_CODE],
+            [python, '-c', CHILD_TREE_CODE],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -234,6 +253,7 @@ class ProcessTreeTerminationTests(unittest.TestCase):
             **pu.process_group_kwargs(),
         )
         grand_pid_grouped = 0
+        grouped_grandchild = None
         try:
             assert grouped.stdout is not None
             seen_grouped: list[str] = []
@@ -245,6 +265,7 @@ class ProcessTreeTerminationTests(unittest.TestCase):
                 if ln.startswith('GRANDCHILD_PID='):
                     grand_pid_grouped = int(ln.strip().split('=', 1)[1])
             self.assertGreater(grand_pid_grouped, 1)
+            grouped_grandchild = _Grandchild(grand_pid_grouped)
 
             eof_grouped = threading.Event()
 
@@ -266,15 +287,15 @@ class ProcessTreeTerminationTests(unittest.TestCase):
             self.assertLess(elapsed, 2.0, f'kill_process_tree took too long: {elapsed:.2f}s')
 
             deadline = time.monotonic() + 1.0
-            while _pid_alive(grand_pid_grouped) and time.monotonic() < deadline:
+            while grouped_grandchild.alive() and time.monotonic() < deadline:
                 time.sleep(0.02)
-            self.assertFalse(_pid_alive(grand_pid_grouped), 'Grandchild process survived kill_process_tree')
+            self.assertFalse(grouped_grandchild.alive(), 'Grandchild process survived kill_process_tree')
         finally:
-            if grand_pid_grouped > 1 and _pid_alive(grand_pid_grouped):
-                try:
-                    os.kill(grand_pid_grouped, signal.SIGKILL)
-                except OSError:
-                    pass
+            if grouped_grandchild is not None:
+                grouped_grandchild.cleanup()
+            if grouped.poll() is None:
+                grouped.kill()
+                grouped.wait(timeout=2)
             if grouped.stdout is not None:
                 grouped.stdout.close()
 
@@ -416,8 +437,20 @@ class HeadlessCiModelAndOnboardingRegressionTests(unittest.TestCase):
         m.logAppended.connect(on_log)
         m.finished.connect(lambda ok, note: finished_results.append((ok, note)))
 
-        with mock.patch.object(pu, 'IS_WIN', False):
+        with contextlib.ExitStack() as stack:
+            if os.name == 'nt':
+                # Keep Windows process-group creation and taskkill. Only substitute the
+                # test script for the real compiler driver run by `python -m`.
+                from nspb_qt.win import shim
+                driver = self.root / 'nspb_qt' / 'win' / 'driver.py'
+                driver.parent.mkdir(parents=True)
+                (driver.parent.parent / '__init__.py').touch()
+                shutil.copyfile(build_script, driver)
+                stack.enter_context(mock.patch.object(shim, 'build_env', side_effect=lambda env, **kw: env))
+                stack.enter_context(mock.patch.object(shim, 'clean_pkg_root', return_value=self.root))
+                stack.enter_context(mock.patch.object(shim, 'verify_shim', return_value=(True, '')))
             m.start_build()
+            stack.callback(lambda: m.cancel_build() if m.running else None)
             t_wait = time.monotonic()
             while (not stage_seen.is_set() or not grand_pid_holder) and time.monotonic() - t_wait < 5.0:
                 self._pump()
@@ -429,8 +462,9 @@ class HeadlessCiModelAndOnboardingRegressionTests(unittest.TestCase):
 
             self.assertTrue(m.running)
             self.assertTrue(grand_pid_holder, f'Did not capture grandchild PID from log: {m.log_tail!r}')
-            grand_pid = grand_pid_holder[0]
-            self.assertTrue(_pid_alive(grand_pid))
+            grandchild = _Grandchild(grand_pid_holder[0])
+            stack.callback(grandchild.cleanup)
+            self.assertTrue(grandchild.alive())
 
             t_cancel = time.monotonic()
             m.cancel_build()
@@ -440,20 +474,13 @@ class HeadlessCiModelAndOnboardingRegressionTests(unittest.TestCase):
             elapsed = time.monotonic() - t_cancel
             self._pump()
 
-            try:
-                self.assertFalse(m.running, 'm.running stayed True after cancel_build (worker stuck on stdout)')
-                self.assertLess(elapsed, 2.0)
-                self.assertTrue(finished_results and not finished_results[-1][0])
-                deadline = time.monotonic() + 1.0
-                while _pid_alive(grand_pid) and time.monotonic() < deadline:
-                    time.sleep(0.02)
-                self.assertFalse(_pid_alive(grand_pid), 'Grandchild survived Model.cancel_build')
-            finally:
-                if _pid_alive(grand_pid):
-                    try:
-                        os.kill(grand_pid, signal.SIGKILL)
-                    except OSError:
-                        pass
+            self.assertFalse(m.running, 'm.running stayed True after cancel_build (worker stuck on stdout)')
+            self.assertLess(elapsed, 2.0)
+            self.assertTrue(finished_results and not finished_results[-1][0])
+            deadline = time.monotonic() + 1.0
+            while grandchild.alive() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertFalse(grandchild.alive(), 'Grandchild survived Model.cancel_build')
 
     def test_model_background_drive_copy_progress_cancel_and_io_error_cleanup(self) -> None:
         """Verify `Model.start_drive_copy` / `cancel_drive_copy` copies asynchronously with progress,

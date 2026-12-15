@@ -136,6 +136,8 @@ class TestBuildSeedCache(unittest.TestCase):
             self.assertEqual(build_seed_cache.default_seed_root(), self.root / 'custom_seeds')
 
         # 2. Platform defaults when env unset
+        # Simulate both platform signals without changing pathlib's native path flavour.
+        posix_os = types.SimpleNamespace(name='posix', environ=os.environ)
         with mock.patch.dict(os.environ, {}, clear=True):
             win_app_data = str(self.root / 'win_app_data')
             with mock.patch('sys.platform', 'win32'):
@@ -143,12 +145,12 @@ class TestBuildSeedCache(unittest.TestCase):
                     p = build_seed_cache.default_seed_root()
                     self.assertEqual(p, Path(win_app_data) / 'nxnative' / 'build-seeds')
 
-            with mock.patch('sys.platform', 'darwin'):
+            with mock.patch('sys.platform', 'darwin'), mock.patch.object(build_seed_cache, 'os', posix_os):
                 with mock.patch.object(Path, 'home', return_value=self.root / 'home'):
                     p = build_seed_cache.default_seed_root()
                     self.assertEqual(p, self.root / 'home' / 'Library' / 'Application Support' / 'nxnative' / 'build-seeds')
 
-            with mock.patch('sys.platform', 'linux'):
+            with mock.patch('sys.platform', 'linux'), mock.patch.object(build_seed_cache, 'os', posix_os):
                 with mock.patch.dict(os.environ, {'XDG_DATA_HOME': str(self.root / 'data_home')}):
                     p = build_seed_cache.default_seed_root()
                     self.assertEqual(p, self.root / 'data_home' / 'nxnative' / 'build-seeds')
@@ -665,6 +667,7 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
             self.assertTrue(st['valid'])
             self.assertFalse(st['needs_adopt'])
 
+    @mock.patch('nspb_qt.win.shim.verify_shim', new=lambda env: (True, 'test shim'))
     def test_start_fast_refresh_arg_assembly(self):
         m = self.m
         tid = '0100000000010000'
@@ -702,7 +705,7 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         self.assertEqual(executed_cmd[prog_idx + 1], 'lines')
         self.assertNotIn('json', executed_cmd)
         self.assertIn('--prefill-msl', executed_cmd)
-        self.assertIn('/cand/b-old.img', executed_cmd)
+        self.assertEqual(executed_cmd[executed_cmd.index('--prefill-msl') + 1], str(Path('/cand/b-old.img')))
 
     def test_start_fast_refresh_lines_output_updates_stages_ipa_and_failure_summary(self):
         m = self.m
@@ -1108,6 +1111,7 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
 
         return fake_popen
 
+    @mock.patch('nspb_qt.win.shim.verify_shim', new=lambda env: (True, 'test shim'))
     def test_one_game_fast_refresh_and_bake_pass_romfs_from_extracts_ipa_and_supports_separate(self):
         import zipfile
         from nspb_qt import build_failure as bf
@@ -1239,6 +1243,7 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         f_romfs = bf.classify('--from-seed with --romfs bundle requires --romfs-from (or use --romfs separate / --shell-framework)')
         self.assertEqual(f_romfs.kind, bf.NO_FAST_REFRESH_ROMFS)
 
+    @mock.patch('nspb_qt.win.shim.verify_shim', new=lambda env: (True, 'test shim'))
     def test_queue_entry_preserves_separate_romfs_across_engine_sync(self):
         from nspb_qt import build_queue as bq
         from nspb_qt import engine as engine_mod

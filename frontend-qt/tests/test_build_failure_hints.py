@@ -56,7 +56,10 @@ class Classifier(unittest.TestCase):
                     self.assertEqual(os.strerror(errno.ENOSPC), f['fragment'])
                     continue
                 if f['source'] == 'errno45':   # the system's text for ENOTSUP, which renamex_np answers on a volume without RENAME_SWAP
-                    self.assertEqual(os.strerror(errno.ENOTSUP), f['fragment'])
+                    # The fixture records Darwin's renamex_np error, not the Windows CRT's "not supported".
+                    expected = 'Operation not supported' if os.name == 'nt' else os.strerror(errno.ENOTSUP)
+                    self.assertEqual(expected, f['fragment'])
+                    self.assertIn(f'[Errno 45] {expected}:', f['text'])
                     continue
                 if f['source'] == 'codesign':   # Apple's text, from a tool the script runs
                     continue

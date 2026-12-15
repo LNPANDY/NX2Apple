@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'frontend-qt'))
@@ -259,25 +260,28 @@ class S2ArmBuilderTests(unittest.TestCase):
         official.parent.mkdir(parents=True, exist_ok=True)
         official.write_text('#!/bin/sh\n', encoding='utf-8')
 
-        self.assertTrue(s2arm_builder.is_homebrew_dotnet_path('/opt/homebrew/bin/dotnet'))
-        self.assertTrue(s2arm_builder.is_homebrew_dotnet_path(str(cellar_dotnet)))
-        self.assertTrue(s2arm_builder.is_homebrew_dotnet_path(str(symlink_dotnet)))
-        self.assertFalse(s2arm_builder.is_homebrew_dotnet_path(str(official)))
-
         probed: list[str] = []
 
         def fake_run(cmd, _env):
             probed.append(cmd[0])
             return 0, '10.0.403 [/sdk]\n'
 
-        path, ok, _, _ = s2arm_builder.find_dotnet_for_s2arm(
-            candidates=['/opt/homebrew/bin/dotnet', str(symlink_dotnet), str(official)],
-            runner=fake_run,
-            is_windows=False,
-        )
+        # Exercise a real symlink, but return the POSIX separators of the simulated macOS host.
+        realpath = s2arm_builder.os.path.realpath
+        with mock.patch.object(s2arm_builder.os.path, 'realpath',
+                               side_effect=lambda p: Path(realpath(p)).as_posix()):
+            self.assertTrue(s2arm_builder.is_homebrew_dotnet_path('/opt/homebrew/bin/dotnet'))
+            self.assertTrue(s2arm_builder.is_homebrew_dotnet_path(cellar_dotnet.as_posix()))
+            self.assertTrue(s2arm_builder.is_homebrew_dotnet_path(symlink_dotnet.as_posix()))
+            self.assertFalse(s2arm_builder.is_homebrew_dotnet_path(official.as_posix()))
+            path, ok, _, _ = s2arm_builder.find_dotnet_for_s2arm(
+                candidates=['/opt/homebrew/bin/dotnet', symlink_dotnet.as_posix(), official.as_posix()],
+                runner=fake_run,
+                is_windows=False,
+            )
         self.assertTrue(ok)
-        self.assertEqual(path, str(official))
-        self.assertEqual(probed, [str(official)])
+        self.assertEqual(path, official.as_posix())
+        self.assertEqual(probed, [official.as_posix()])
 
     def test_bootstrap_git_repo_pinned_venv_rewriter_deps_bash_runtime_and_win_fonts(self):
         import os

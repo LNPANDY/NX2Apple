@@ -37,6 +37,11 @@ sys.path.insert(0, str(QT))
 from nspb_qt.win import build_app, fix_ipa_modes, sdk_fetch, shim  # noqa: E402
 from nspb_qt.win import toolchain as tc  # noqa: E402
 
+if __package__:
+    from .win_engine_fixture import load_test_engine
+else:
+    from win_engine_fixture import load_test_engine
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -238,9 +243,9 @@ class SdkTest(unittest.TestCase):
         cache = tc.sdk_cache_dir()
         sdk26 = make_fake_sdk(cache, '26.0')
         with mock.patch.object(tc, 'setting', return_value=None):
-            self.assertEqual(tc.ios_sdk(), sdk26)
+            self.assertTrue(sdk26.samefile(tc.ios_sdk()))
             sdk27 = make_fake_sdk(cache, '27.2')
-            self.assertEqual(tc.ios_sdk(), sdk27)
+            self.assertTrue(sdk27.samefile(tc.ios_sdk()))
 
     def test_probe_metal_caps_target_at_deployment_for_27_sdk(self) -> None:
         sdk27 = make_fake_sdk(self.root, '27.2')
@@ -946,7 +951,7 @@ class DriverPatchTest(unittest.TestCase):
         # `pwd` is installed by the stub inside load_upstream, so this works on any OS
         cls.saved = {k: os.environ.get(k) for k in
                      ('NSPB_ALLOW_NON_WINDOWS', 'GAME', 'W', 'DMSH_PROCS')}
-        cls.mod = driver.load_upstream(cls.repo)
+        cls.mod = load_test_engine(cls.repo)
         driver.patch(cls.mod, cls.repo)
 
     @classmethod
@@ -1379,10 +1384,17 @@ class ToolchainProbeRobustnessTest(unittest.TestCase):
         The report: clang compiled the probe green and --version still failed, so the row read
         "does not run" — three reports in a row, on a toolchain that works.
         """
-        probes = tc.check_all(deep=False)
-        llvm = next(p for p in probes if p.id == 'llvm')
-        # this Mac has a real clang; the shallow row says ok either way
-        self.assertEqual(llvm.state, 'ok')
+        with mock.patch.object(tc, 'llvm_dir', return_value=Path('llvm')), \
+                mock.patch.object(tc, 'llvm_tool', return_value=Path('llvm/bin/clang.exe')), \
+                mock.patch.object(tc, 'llvm_version', return_value=('', 'no banner')), \
+                mock.patch.object(tc, 'ensure_ld64_lld', return_value=(None, 'not installed')), \
+                mock.patch.object(tc, 'ios_sdk', return_value=None), \
+                mock.patch.object(tc, 'clang_compiles') as compile_probe:
+            for compiled, expected in [(True, 'ok'), (False, 'wrong')]:
+                with self.subTest(compiled=compiled):
+                    compile_probe.return_value = (compiled, 'probe result')
+                    llvm = next(p for p in tc.check_all(deep=True) if p.id == 'llvm')
+                    self.assertEqual(llvm.state, expected)
 
     def test_clang_compiles_accepts_a_macho_object(self) -> None:
         """The fake writes to the -o path the probe asked for, like a real compiler."""
@@ -2340,7 +2352,7 @@ class VenvWheelsTest(unittest.TestCase):
 
     def test_offline_args_when_wheels_are_bundled(self) -> None:
         args = self._pip_args_fn()(['lz4', 'nsz'], Path('C:/app/wheels'))
-        self.assertEqual(args, ['install', '--no-index', '--find-links', 'C:/app/wheels', 'lz4', 'nsz'])
+        self.assertEqual(args, ['install', '--no-index', '--find-links', str(Path('C:/app/wheels')), 'lz4', 'nsz'])
 
     def test_pypi_args_when_not_bundled(self) -> None:
         self.assertEqual(self._pip_args_fn()(['lz4'], None), ['install', 'lz4'])
@@ -2612,7 +2624,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ is missing')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         with tempfile.TemporaryDirectory() as td:
             bundled = Path(td) / 'NX2Apple' / 'engine'
             exe = bundled / 'dm/tools/nx_extract_bin/nx_extract.exe'
@@ -2630,7 +2642,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ is missing')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             src_repo = root / 'engine'
@@ -2863,7 +2875,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ is missing')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         driver.patch(mod, repo)
         self.assertTrue(mod.ALLOW_OTHER_METAL)
         with tempfile.TemporaryDirectory() as td:
@@ -2924,7 +2936,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ is missing')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         recorded = []
 
         def fake_run(cmd, log, env=None, cwd=None, on_line=None, ok=(), fatal=True):
@@ -3094,9 +3106,9 @@ class WindowsBuildFixesTest(unittest.TestCase):
                 self.assertIsNotNone(cwd)
                 for arg in args[1:]:
                     self.assertNotIn(' ', arg, f'argument passed to metal/metallib contains space: {arg!r}')
-            self.assertEqual(calls[0][0], ['C:/metal/metal.exe', '-target', 'air64-apple-ios18.0',
+            self.assertEqual(calls[0][0], [str(Path('C:/metal/metal.exe')), '-target', 'air64-apple-ios18.0',
                                            'in_0.metal', '-c', '-o', 'out.air'])
-            self.assertEqual(calls[1][0], ['C:/metal/metallib.exe', 'out.air', '-o', 'out.metallib'])
+            self.assertEqual(calls[1][0], [str(Path('C:/metal/metallib.exe')), 'out.air', '-o', 'out.metallib'])
             self.assertEqual(out_ml.read_bytes(), b'MTLB_STAGED')
 
     def test_win_fork_pool_rewrites_nso_byte_identical_to_single_core(self) -> None:
@@ -3140,13 +3152,17 @@ class WindowsBuildFixesTest(unittest.TestCase):
             nso_p = Path(td) / 'main'
             nso_p.write_bytes(bytes(hdr) + tc_b + rc_b + dc_b)
             out1, out2 = Path(td) / 'out1', Path(td) / 'out2'
-            r1 = subprocess.run([sys.executable, str(patch_nso), str(nso_p), str(out1), 'main'],
-                                env={**os.environ, 'DM_REWRITE_J': '1'}, capture_output=True, text=True)
-            self.assertEqual(r1.returncode, 0, r1.stderr)
             sd = Path(td) / 'shim'
             sd.mkdir()
             sc = shim._SITECUSTOMIZE_SRC.replace("if os.name == 'nt'", "if True")
             (sd / 'sitecustomize.py').write_text(sc, encoding='utf-8')
+            # Both Windows runs must use the launcher's LF writer. Only worker count differs.
+            env = {**os.environ, 'DM_REWRITE_J': '1'}
+            if os.name == 'nt':
+                env['PYTHONPATH'] = str(sd)
+            r1 = subprocess.run([sys.executable, str(patch_nso), str(nso_p), str(out1), 'main'],
+                                env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
             r2 = subprocess.run([sys.executable, str(patch_nso), str(nso_p), str(out2), 'main'],
                                 env={**os.environ, 'DM_REWRITE_J': '4', 'PYTHONPATH': str(sd)},
                                 capture_output=True, text=True)
@@ -3189,7 +3205,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         # Also verify driver.load_upstream installs the fcntl stub when missing
         saved_fcntl = sys.modules.pop('fcntl', None)
         try:
-            mod = driver.load_upstream(repo)
+            mod = load_test_engine(repo)
             self.assertIn('fcntl', sys.modules)
             self.assertTrue(hasattr(mod, 'tree_tar'))
             with tempfile.TemporaryDirectory() as td2:
@@ -3227,7 +3243,7 @@ class WindowsBuildFixesTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/pack_dump.py').is_file():
             self.skipTest('engine/ is missing')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         driver.patch(mod, repo)
         self.assertIs(mod.pack_dump.clone, shutil.copy2)
 
@@ -5085,7 +5101,7 @@ class UnrealInlineShadersWinTest(unittest.TestCase):
         from nspb_qt.win import driver as _drv
         cls.driver = _drv
         cls.repo = QT.parent / 'engine'
-        cls.mod = _drv.load_upstream(cls.repo)
+        cls.mod = load_test_engine(cls.repo)
         _drv.patch(cls.mod, cls.repo)
 
     def test_split_shaders_defers_oodle_for_ue_legacy_and_keeps_for_oodle_packs(self) -> None:
@@ -5746,7 +5762,7 @@ class LoveShadersWinTest(unittest.TestCase):
         cls.driver = _drv
         cls.love_shaders = love_shaders
         cls.repo = QT.parent / 'engine'
-        cls.mod = _drv.load_upstream(cls.repo)
+        cls.mod = load_test_engine(cls.repo)
         _drv.patch(cls.mod, cls.repo)
 
     @staticmethod
@@ -5939,7 +5955,7 @@ class OodleEmuWinTest(unittest.TestCase):
         cls.arm64_emu = arm64_emu
         cls.oodle_emu = oodle_emu
         cls.repo = QT.parent / 'engine'
-        cls.mod = _drv.load_upstream(cls.repo)
+        cls.mod = load_test_engine(cls.repo)
         _drv.patch(cls.mod, cls.repo)
 
     @staticmethod
@@ -6594,7 +6610,7 @@ class GMShadersAndCaptureReuseTest(unittest.TestCase):
         repo = QT.parent / 'engine'
         if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ is missing: run python3 tools/engine.py sync')
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         driver.patch(mod, repo)
 
         with tempfile.TemporaryDirectory() as td:
@@ -6698,7 +6714,7 @@ class GMShadersAndCaptureReuseTest(unittest.TestCase):
             self.assertEqual(packed_jit, jit_dir)
             self.assertEqual((jit_dir / 'jit.img').read_bytes(), b'PACKED_JIT')
             self.assertEqual(len(ran_jit_cmd), 1)
-            self.assertTrue(ran_jit_cmd[0][1].endswith('dm/tools/jit_capture.py'))
+            self.assertEqual(Path(ran_jit_cmd[0][1]), repo / 'dm/tools/jit_capture.py')
 
             # 5. capture_nro returns profile when missing.tsv is absent or empty, refuses when non-empty
             nro_dir = root / 'nro_v0'
@@ -6918,7 +6934,7 @@ class GMShadersAndCaptureReuseTest(unittest.TestCase):
             # Verify driver.capture_nro decodes offline, updates nro.tsv/missing.tsv, and triggers rewrite
             repo = QT.parent / 'engine'
             if (repo / 'scripts/build_ipa_from_nsp.py').is_file():
-                mod = driver.load_upstream(repo)
+                mod = load_test_engine(repo)
                 driver.patch(mod, repo)
                 nro_dir = root / 'nro_v0'
                 nro_dir.mkdir()
@@ -7300,7 +7316,8 @@ class WindowsDefenderExclusionsTest(unittest.TestCase):
         )
 
         # Localized Windows console codepage bytes must decode cleanly instead of mojibake
-        self.assertEqual(d._decode_console_bytes('正在准备'.encode('gbk')), '正在准备')
+        with mock.patch.object(d.locale, 'getpreferredencoding', return_value='gbk'):
+            self.assertEqual(d._decode_console_bytes('正在准备'.encode('gbk')), '正在准备')
 
         # Generated scripts must record started.json inside try/catch and guard HideExclusionsFromLocalAdmins
         elev_script = d.build_inner_elevation_script(r'C:\Users\Test\payload.json')
@@ -7775,7 +7792,7 @@ class WindowsEngineBumpFollowUpTest(unittest.TestCase):
             raise unittest.SkipTest('engine/ is missing: run python3 tools/engine.py sync')
         cls.saved_upstream_run = driver._UPSTREAM_RUN
         driver._UPSTREAM_RUN = None
-        cls.mod = driver.load_upstream(cls.repo)
+        cls.mod = load_test_engine(cls.repo)
         cls.orig_group = cls.mod.proc_group.Group
 
     @classmethod

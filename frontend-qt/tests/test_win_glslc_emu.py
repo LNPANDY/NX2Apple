@@ -13,6 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nspb_qt.win import arm64_emu as E
 from nspb_qt.win import driver, glslc_emu
 
+if __package__:
+    from .win_engine_fixture import load_test_engine
+else:
+    from win_engine_fixture import load_test_engine
+
 
 def _make_synthetic_nso(exports: dict[str, int], code_words: list[int] | None = None) -> bytes:
     """Build a minimal uncompressed NSO0 binary exporting `exports` (`{name: offset}`)."""
@@ -211,7 +216,7 @@ class GlslcEmuUnitTests(unittest.TestCase):
 
     def test_driver_capture_glslc_reuses_and_compiles_offline_and_cleans_up_on_failure(self) -> None:
         repo = driver.repo_dir()
-        mod = driver.load_upstream(repo)
+        mod = load_test_engine(repo)
         driver.patch(mod, repo)
 
         blob1 = _make_glslc_blob(b'shader_one')
