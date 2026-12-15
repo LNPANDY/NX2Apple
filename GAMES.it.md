@@ -267,7 +267,7 @@ L'engine esegue i giochi Switch 2 come profili normali, senza un'opzione Switch 
 | Donkey Kong Bananza | `040074A01BF12000` | Gira sul Mac (aggiornamento v458752), provato fino all'inizio del primo livello | Compilato e giocato con il launcher su un Mac, un iPhone e un iPad, senza problemi su Mac e iPhone e quasi nessuno su iPad. Prima era stato giocato una volta su un iPhone 17 Pro Max con iOS 27.0.1, compilato da riga di comando (#445) |
 | Splatoon Raiders | `0400380020056000` | Gira sul Mac (aggiornamento v65536). Nessun IPA: la sua memoria supera per ora il limite di iOS | Non provato |
 | Fire Emblem Fortune's Weave | `04007EF01F8AE000` | Gira sul Mac (v131072), 60 fps. Nessun IPA | Verificato su iPhone 18 Pro Max a 60 fps (v131072, app singola con increased-memory-limit, #1143). CPU 1,51 W, 2,1 GB di memoria residente, 0 frame persi |
-| Pokémon Pokopia | `0400A3A01EE4C000` | Gira sul Mac (aggiornamento v655360). Nessun IPA | Non provato |
+| Pokémon Pokopia | `0400A3A01EE4C000` | Gira sul Mac (3.0.0 / v720896 e 2.0.1 / v655360, ~60 fps). Nessun IPA | Non provato |
 | Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | Arriva al primo campo sul Mac (aggiornamento v196608), da un NUP. Nessun IPA | Non provato |
 | Mario Kart World | `0400C3F00006E000` | Arriva a una gara sul Mac (v0), 60 fps. Nessun IPA | Non provato |
 | Mario Tennis Fever | `0400D4201C6EA000` | Gira sul Mac (aggiornamento v327680), 60 fps. Nessun IPA | Non provato |
@@ -313,6 +313,8 @@ L'engine esegue i giochi Switch 2 come profili normali, senza un'opzione Switch 
 | The Adventures of Elliot: The Millennium Tales | `0400B6302227E000` | Apertura e gameplay a Eastern Hucarea verificati sul Mac a ~60 fps (aggiornamento v196608, NUP). iOS non testato | Non provato |
 | The Elder Scrolls IV: Oblivion Remastered | `0400A71024D16000` | Apertura, creazione personaggio, caricamento salvataggio e cella della Prigione Imperiale verificati sul Mac a ~60 fps (0.1, NUP). iOS non testato | Non provato |
 | The Legend of Zelda: Breath of the Wild – Nintendo Switch 2 Edition | `04007EF00011E001` | Apertura e gameplay al Sacrario della Rinascita verificati sul Mac a 60 fps stabili (1.9.0, NUP). iPhone e iPad non testati | Non provato |
+| FINAL FANTASY VII REMAKE INTERGRADE | `040093D0233B0000` | Apertura e Reattore Mako 1 verificati sul Mac con obiettivo 60 fps (1.0.1, NUP). Nessun IPA | Non provato |
+| Metroid Prime 4: Beyond – Nintendo Switch 2 Edition | `040019A01E2F2001` | Apertura e arrivo a Tanamaar testati sul Mac a 60 fps stabili (1.1.0, NUP). iPhone e iPad non testati | Non provato |
 
 Struttura della cartella letta dall'engine (`updates` e `dlc` sono facoltativi):
 
@@ -328,7 +330,7 @@ Una cartella di file non ha dati di controllo, perciò l'app non riceve alcuna i
 
 ## Profili
 
-Questo repository include 621 profili di gioco. Un profilo è ciò che rende possibile la compilazione —
+Questo repository include 645 profili di gioco. Un profilo è ciò che rende possibile la compilazione —
 i Build ID del gioco, il layout di memoria, le tabelle degli shader e le impostazioni specifiche del titolo — e questo fork vi aggiunge sopra il
 livello di archiviazione RomFS, consentendo di installare anche i giochi di grandi dimensioni.
 
@@ -342,6 +344,8 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Pokémon Diamante Lucente (Pokémon Brilliant Diamond) | `0100000011D90000` | 1.3.0 (v393216) | Giocabile su iPhone (upstream) |
 | Horizon Chase 2 | `0100001019F6E000` | 1.6.9 (v524288) | Profilo presente, non verificato su telefono |
 | Graveyard Keeper 2 | `0100005027A18000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
+| Ken Follett's The Pillars of the Earth | `010000C013C42000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Batman: The Telltale Series | `0100011005D92000` | 1.0.4 (v196608) | Profilo presente, non verificato su telefono |
 | Super Monkey Ball Banana Mania | `010001701248C000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | River City Girls 2 | `0100026016320000` | 1.1.2 (v458752) | Profilo presente, non verificato su telefono |
 | Yoku's Island Express | `010002D00632E000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
@@ -394,6 +398,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Diablo III: Eternal Collection | `01001B300B9BE000` | 2.7.7.92380 (v1441792) | Profilo presente, non verificato su telefono |
 | FIFA 23 Legacy Edition | `01001C8016B4E000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Neva | `01001D301B83A000` | 1.3.4 (v589824) | Profilo presente, non verificato su telefono |
+| The Expanse: A Telltale Series - Deluxe Edition | `01001DD020796000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Capcom Arcade Stadium | `01001E0013208000` | 1.0.9 (v589824) | Profilo presente, non verificato su telefono |
 | Trails in the Sky 1st Chapter, Asian release | `01001E9023920000` | 1.0.6.1 (v393216) | Giocabile su iPhone (upstream) |
 | Pokémon Legends: Arceus | `01001F5010DFA000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
@@ -404,6 +409,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Prince of Persia: The Lost Crown | `0100210019428000` | 1.4.2 (v851968) | Profilo presente, non verificato su telefono |
 | Return to Monkey Island | `010021101831E000` | 1.1.1a (v458752) | Profilo presente, non verificato su telefono |
 | Well Dweller | `0100217023F6C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| PICROSS S9 | `010021A0197BA000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Voice of Cards: The Beasts of Burden | `010022D016030000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Fate/stay night REMASTERED | `010023301E41C000` | 1.4.1 (v589824) | Profilo presente, non verificato su telefono |
 | Tomb Raider I-III Remastered Starring Lara Croft | `010024601BB16000` | 1.1.4 (v851968) | Profilo presente, non verificato su telefono |
@@ -429,6 +435,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Trails in the Sky 1st Chapter | `01002C9022770000` | 1.0.6 (v327680) | Profilo presente, non verificato su telefono |
 | Starlink: Battle for Atlas | `01002CC003FE6000` | 1.0.6 (v393216) | Profilo presente, non verificato su telefono |
 | Baba Is You | `01002CD00A51C000` | 1.0.12 (v786432) | Profilo presente, non verificato su telefono |
+| PICROSS S8 | `01002CE017D26000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Mega Man Legacy Collection | `01002D4007AE0000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | The Legend of Zelda: Skyward Sword HD | `01002DA013484000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | CAPCOM FIGHTING COLLECTION | `01002DD016E50000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
@@ -463,12 +470,14 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | LEGO CITY UNDERCOVER | `01003A30012C0000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | R-Type Tactics I • II Cosmos | `01003A8019D74000` | 1.0.11 (v720896) | Profilo presente, non verificato su telefono |
 | Rune Factory: Guardians of Azuma | `01003AF0200B0000` | 1.1.4 (v589824) | Profilo presente, non verificato su telefono |
+| Hyper Light Drifter - Special Edition | `01003B200B372000` | 1.3.1 (v262144) | Profilo presente, non verificato su telefono |
 | The Sokoban | `01003B4015BE4000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Splatoon 2 | `01003BC0000A0000` | 5.5.2 (v3342336) | Profilo presente, non verificato su telefono |
 | CrossCode | `01003D90058FC000` | 1.0.19 (v983040) | Profilo presente, non verificato su telefono |
 | Outer Wilds | `01003DC0144B6000` | 1.1.15.1027 (v327680) | Profilo presente, non verificato su telefono |
 | DRAGON QUEST III HD-2D Remake | `01003E601E324000` | 1.1.2 (v262144) | Profilo presente, non verificato su telefono |
 | Deep Rock Galactic: Survivor | `01003EC027CC8000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Minecraft: Story Mode - Season Two | `01003EF007ABA000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Batman: Arkham City | `01003F00163CE000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | NARUTO SHIPPUDEN: ULTIMATE NINJA STORM 4 ROAD TO BORUTO | `01003F800CF5C000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | 13 Sentinels: Aegis Rim | `01003FC01670C000` | 1.10 (v65536) | Giocabile su iPhone (upstream) |
@@ -485,6 +494,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Shantae | `0100430013120000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | NEO: The World Ends with You | `010043B013C5C000` | 1.03 (v196608) | Profilo presente, non verificato su telefono |
 | Sid Meier's Civilization VI | `010044500C182000` | 1.2.19 (v1638400) | Profilo presente, non verificato su telefono |
+| Assassin's Creed The Rebel Collection | `010044700DEB0000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Green Hell | `0100453012FEA000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Xenoblade Chronicles X: Definitive Edition | `0100453019AA8000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Romancing SaGa 2: Revenge of the Seven | `010045301B86C000` | 1.1.0 (v196608) | Profilo presente, non verificato su telefono |
@@ -545,6 +555,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Rayman Legends: Definitive Edition | `01005FF002E2A000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
 | Yoshi's Crafted World | `01006000040C2000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY RESONANCE | `0100606026F12000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
+| The Walking Dead: The Final Season | `010060F00AA70000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | Ori and the Blind Forest: Definitive Edition | `010061D00DB74000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Big Brain Academy: Sfida tra menti (Brain vs. Brain) | `0100620012D6E000` | 1.2.0 (v131072) | Giocabile su iPhone (upstream) |
 | Persona 4 Golden | `010062B01525C000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
@@ -552,6 +563,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Cytus α | `010063100B2C2000` | 1.0.6 (v393216) | Giocabile su iPhone (upstream) |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 (v589824) | Profilo presente, non verificato su telefono |
 | SUPER ROBOT WARS Y | `010063301BD50000` | 1.4.1 (v720896) | Profilo presente, non verificato su telefono |
+| SHIN MEGAMI TENSEI V | `010063B012DC6000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Danganronpa V3: Killing Harmony Anniversary Edition | `010063F014176000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Dead Cells | `0100646009FBE000` | 1.25.0 (v3014656) | Profilo presente, non verificato su telefono |
 | Borderlands: Game of the Year Edition | `010064800F66A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
@@ -582,6 +594,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Sonic Racing: CrossWorlds | `01006E001823C000` | 1.41 (v589824) | Profilo presente, non verificato su telefono |
 | PARANORMASIGHT: The Seven Mysteries of Honjo | `01006E5019C5A000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
 | ACA NEOGEO THE KING OF FIGHTERS '96 | `01006F0004FB4000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
+| Cultist Simulator: Initiate Edition | `01006F40119B6000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | LEGO MARVEL Super Heroes | `01006F600FFC8000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Monster Boy and the Cursed Kingdom | `01006F7001D10000` | 1.0.5 (v327680) | Profilo presente, non verificato su telefono |
 | Animal Crossing: New Horizons | `01006F8002326000` | 3.0.3 (v2228224) | **Verified here** — builds, installs and runs smoothly on an iPhone |
@@ -637,6 +650,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Danganronpa: Trigger Happy Havoc Anniversary Edition | `0100812014172000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Boomerang Fu | `010081A00EE62000` | 1.3.7 (v1441792) | Giocabile su iPhone (upstream) |
 | Ticket to Ride | `010081D01E246000` | 1.10.0 (v655360) | Profilo presente, non verificato su telefono |
+| Touhou Danmaku Kagura Phantasia Lost | `010082301EC24000` | 1.18.1 (v2490368) | Profilo presente, non verificato su telefono |
 | Untitled Goose Game | `010082400BCC6000` | 1.1.2 (v458752) | Profilo presente, non verificato su telefono |
 | L.A. Noire | `0100830004FB6000` | 1.2 (v131072) | Profilo presente, non verificato su telefono |
 | Shadowrun: Dragonfall - Director's Cut | `01008310154C4000` | 1.3.0 (v196608) | Profilo presente, non verificato su telefono |
@@ -667,6 +681,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Pokémon Scudo (Pokémon Shield) | `01008DB008C2C000` | 1.3.2 (v458752) | Giocabile su iPhone (upstream) |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 (v196608) | Profilo presente, non verificato su telefono |
 | Istanbul: Digital Edition | `01008E700CAAC000` | 1.2.6 (v524288) | Profilo presente, non verificato su telefono |
+| The Journey Down Trilogy | `01008EF00C900000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Darkest Dungeon | `01008F1008DA6000` | 1.3.0 (v393216) | Profilo presente, non verificato su telefono |
 | South Park: The Fractured But Whole | `01008F2005154000` | 1.05 (v327680) | Profilo presente, non verificato su telefono |
 | UnMetal | `01008F4014A74000` | 1.2.0 (v262144) | Giocabile su iPhone (upstream) |
@@ -682,6 +697,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Team Sonic Racing | `010092B0091D0000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
 | SteamWorld Dig | `01009320084A4000` | 1.12.0 (v65536) | Profilo presente, non verificato su telefono |
 | Metroid Dread | `010093801237C000` | 2.1.0 (v327680) | Giocabile su iPhone (upstream) |
+| Downwell | `010093D00C726000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | CAPCOM BEAT 'EM UP BUNDLE | `010094E00B52E000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | South Park: The Stick of Truth | `010095300B6A4000` | 1.01 (v65536) | Profilo presente, non verificato su telefono |
 | Atelier Ryza 3: Alchemist of the End & the Secret Key | `010095E018944000` | 1.6.0 (v524288) | Profilo presente, non verificato su telefono |
@@ -695,9 +711,11 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Atari 50: The Anniversary Celebration | `010099801870E000` | 1.0.11 (v720896) | Profilo presente, non verificato su telefono |
 | METAL GEAR SOLID: Peace Walker - Master Collection Version | `010099801C4FA000` | 1.3.0 (v131072) | Profilo presente, non verificato su telefono |
 | Super Mario Galaxy | `010099C022B96000` | 1.3.1 (v327680) | Giocabile su iPhone (upstream) |
+| World War Z | `010099F013898000` | 1.0.8 (v458752) | Profilo presente, non verificato su telefono |
 | Atelier Ryza 2: Lost Legends & the Secret Fairy | `01009A9012022000` | 1.0.7 (v458752) | Profilo presente, non verificato su telefono |
 | Sonic Mania | `01009AA000FAA000` | 1.04 (v131072) | Profilo presente, non verificato su telefono |
 | PICROSS S CAPCOM CLASSICS edition | `01009AD023F90000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| PICROSS S7 | `01009B2016104000` | 1.2.0 (v131072) | Profilo presente, non verificato su telefono |
 | Super Mario Maker 2 | `01009B90006DC000` | 3.0.3 (v458752) | Profilo presente, non verificato su telefono |
 | Overcooked! Special Edition | `01009B900401E000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
 | The Binding of Isaac: Rebirth | `01009BC00C38A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
@@ -708,7 +726,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Donkey Kong Country Returns HD | `01009D901BC56000` | 1.1.0 (v65536) | Profilo presente, non verificato su telefono |
 | ACA NEOGEO THE KING OF FIGHTERS '95 | `01009DC001DB6000` | 1.0.1 (v65536) | Profilo presente, non verificato su telefono |
 | Ikaruga | `01009F20086A0000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
-| The Rise of the Golden Idol | `01009F301D746000` | 1.5.0 (v327680) | Profilo presente, non verificato su telefono |
+| The Rise of the Golden Idol | `01009F301D746000` | 1.15.0 (v983040) | Profilo presente, non verificato su telefono |
 | Lorelei and the Laser Eyes | `01009F701688E000` | 1.1.0 (v131072) | Profilo presente, non verificato su telefono |
 | Hades II | `0100A00019DE0000` | 1.0.137848 (v1) | **Verificato qui** — compila, si installa e gira su un iPhone, 33-file archive |
 | The Witcher 3: Wild Hunt — Complete Edition | `0100A0800E9C4000` | 4.04b (v458752) | Giocabile su iPhone (upstream) |
@@ -762,6 +780,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 (v851968) | Profilo presente, non verificato su telefono |
 | Graveyard Keeper | `0100B6800B5C8000` | 1.0.0.4633 (v393216) | Profilo presente, non verificato su telefono |
 | Pikmin 4 | `0100B7C00933A000` | 1.1.1 (v262144) | Giocabile su iPhone (upstream) |
+| Cave Story+ | `0100B7D0022EE000` | 1.3 (v196608) | Profilo presente, non verificato su telefono |
 | SUPER BOMBERMAN R 2 | `0100B87017D94000` | 1.3.1 (v327680) | Profilo presente, non verificato su telefono |
 | FINAL FANTASY RESONANCE (edizione asiatica) | `0100B8A026F14000` | 1.0.1 (v65536) | Giocabile su iPhone (upstream) |
 | NieR:Automata The End of YoRHa Edition | `0100B8E016F76000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
@@ -811,6 +830,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Tony Hawk's Pro Skater 1 + 2 | `0100CC00102B4000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | TRIANGLE STRATEGY | `0100CC80140F8000` | 1.1.1 (v262144) | Profilo presente, non verificato su telefono |
 | ENDER LILIES: Quietus of the Knights | `0100CCF012E9A000` | 1.1.5c (v458752) | Profilo presente, non verificato su telefono |
+| Crysis 3 Remastered | `0100CD3010AE2000` | 1.3.0 (v262144) | Profilo presente, non verificato su telefono |
 | ROMANCE OF THE THREE KINGDOMS XIV with Power-Up Kit (Asia) | `0100CD4012DCA000` | 1.1.1 (v786432) | Giocabile su iPad (upstream) |
 | Twelve Minutes | `0100CD701434C000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Balatro | `0100CD801CE5E000` | 1.1.3 (v851968) | Giocabile su iPhone (upstream) |
@@ -822,6 +842,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | XCOM 2 Collection | `0100D0B00FB74000` | 1.0.3 (v131072) | Profilo presente, non verificato su telefono |
 | METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version, Japanese release | `0100D0B01C4F4000` | 1.4.4 (v393216) | Profilo presente, non verificato su telefono |
 | Risk of Rain Returns | `0100D1801A0F4000` | 1.0.5 (v196608) | Profilo presente, non verificato su telefono |
+| The Case of the Golden Idol | `0100D1C01B5B6000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
 | Love Is All Around 2 | `0100D2C024D06000` | 1.16.0.223 (v131072) | Profilo presente, non verificato su telefono |
 | INSIDE | `0100D2D009028000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `0100D2D0190A4000` | 1.7.1 (v720896) | Profilo presente, non verificato su telefono |
@@ -834,6 +855,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | BioShock Infinite: The Complete Edition | `0100D560102C8000` | 1.0.2 (v65536) | Profilo presente, non verificato su telefono |
 | Silver Pines | `0100D5B026844000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Minecraft for Nintendo Switch | `0100D71004694000` | 1.26.62 (v10747904) | Profilo presente, non verificato su telefono |
+| Picross S+ | `0100D7B01AE58000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | DRAGON QUEST I & II HD-2D Remake | `0100D7C01F254000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `0100D800117F4000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Nintendo Entertainment System – Nintendo Classics | `0100D870045B6000` | 9.1.0 (v2621440) | Profilo presente, non verificato su telefono |
@@ -848,6 +870,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Luigi's Mansion 3 | `0100DCA0064A6000` | 1.4.0 (v327680) | Giocabile su iPhone (upstream) |
 | Persona 3 Portable | `0100DCD01525A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | LUNAR Remastered Collection | `0100DCD01E9EE000` | 1.0.3 (v196608) | Profilo presente, non verificato su telefono |
+| Mina the Hollower | `0100DCD01F306000` | 1.0.6 (v327680) | Profilo presente, non verificato su telefono |
 | Timespinner | `0100DD300CF3A000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Tetris Effect: Connected | `0100DE501433A000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | Chicory: A Colorful Tale | `0100DEC01622A000` | 1.0.4 (v262144) | Profilo presente, non verificato su telefono |
@@ -863,6 +886,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Terraria | `0100E46006708000` | 4.6.0 (v1638400) | Profilo presente, non verificato su telefono |
 | Ni no Kuni Wrath of the White Witch | `0100E5600D446000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | Darkest Dungeon II | `0100E5E01C098000` | 1.1.0 (v655360) | Profilo presente, non verificato su telefono |
+| Batman: The Enemy Within | `0100E6300AA3A000` | 1.0.3 (v65536) | Profilo presente, non verificato su telefono |
 | Stardew Valley | `0100E65002BB8000` | 1.6.15.13 (v1310720) | Giocabile su iPhone (upstream) |
 | Crysis Remastered | `0100E66010ADE000` | 1.8.0 (v524288) | Profilo presente, non verificato su telefono |
 | The Witcher 3: Wild Hunt | `0100E67012924000` | 4.04b (v262144) | Profilo presente, non verificato su telefono |
@@ -917,6 +941,7 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Hollow Knight: Silksong – Nintendo Switch 2 Edition | `040013C00E930000` | 1.0.30000 (v0) | Profilo presente, non verificato su telefono |
 | Super Mario Bros. Wonder – Nintendo Switch 2 Edition + Meetup in Bellabel Park | `040015100B514001` | 1.2.1 (v0) | Profilo presente, non verificato su telefono |
 | Mario Kart 8 Deluxe (Switch 2) | `0400152000022000` | 4.0.1 (v0) | Profilo presente, non verificato su telefono |
+| Metroid Prime 4: Beyond – Nintendo Switch 2 Edition | `040019A01E2F2001` | 1.1.0 (v0) | Profilo presente, non verificato su telefono |
 | Yoshi and the Mysterious Book (Switch 2) | `0400245021D2C000` | 1.0.2 (v131072) | Profilo presente, non verificato su telefono |
 | DELTARUNE | `0400303021AAC000` | v655360 | Profilo presente, non verificato su telefono |
 | Orbitals (Switch 2) | `040032B023CA4000` | 1.1.2.0 (v327680) | Profilo presente, non verificato su telefono |
@@ -939,9 +964,10 @@ l'aggiornamento si sovrappone ad essa). "Nessuno (v0)" significa che è sufficie
 | Nintendo Switch Sports Resort (Switch 2) | `04008E001F098000` | v65536 | Profilo presente, non verificato su telefono |
 | Persona 3 Reload | `040091C0232EE000` | v262144 | Si avvia e gira su iPad Pro M4 (upstream) |
 | Sonic Frontiers Definitive Edition (Switch 2) | `0400921025B32000` | 1.0.0 (v65536) | Profilo presente, non verificato su telefono |
+| FINAL FANTASY VII REMAKE INTERGRADE | `040093D0233B0000` | 1.0.1 (v0) | Profilo presente, non verificato su telefono |
 | Hogwarts Legacy (Switch 2) | `04009570209F8000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | eFootball Kick-Off! | `0400984020BE8000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
-| Pokémon Pokopia (Switch 2) | `0400A3A01EE4C000` | v655360 | Profilo presente, non verificato su telefono |
+| Pokémon Pokopia (Switch 2) | `0400A3A01EE4C000` | 3.0.0 (v720896) | Profilo presente, non verificato su telefono |
 | Pokémon Scarlet – Nintendo Switch 2 Edition | `0400A3D008C5C000` | 4.0.0 (v0) | Profilo presente, non verificato su telefono |
 | Resident Evil Requiem | `0400A58024718000` | Nessuno (v0) | Profilo presente, non verificato su telefono |
 | The Elder Scrolls IV: Oblivion Remastered | `0400A71024D16000` | 0.1 (v0) | Profilo presente, non verificato su telefono |
