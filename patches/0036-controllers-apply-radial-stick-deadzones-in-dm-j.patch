@@ -17,10 +17,10 @@ Issue: none
  4 files changed, 191 insertions(+), 10 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 4235e3b..a402e04 100644
+index 372d1a2..5b3d11e 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -477,7 +477,9 @@ void dm_joy_attach(int p, uint32_t sides) {
+@@ -478,7 +478,9 @@ void dm_joy_attach(int p, uint32_t sides) {
      if (sides == 3 || !sides) atomic_store(&g_joy_paired[p], sides == 3);
      if (sides != 3) atomic_store(&g_joy_rejoin[p], 0);
      atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
@@ -31,7 +31,7 @@ index 4235e3b..a402e04 100644
      styles_sync();
  }
  void dm_joy_set(int p, int side, uint64_t buttons, int32_t sx, int32_t sy) {
-@@ -717,6 +719,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
+@@ -718,6 +720,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
      a[2 * !side] = 0; a[2 * !side + 1] = 0;
      return folded;
  }
@@ -83,7 +83,7 @@ index 4235e3b..a402e04 100644
  static void fill(NpadState *s, uint32_t id, uint32_t style) {
      memset(s, 0, sizeof *s);
      s->sampling = atomic_fetch_add(&g_sampling, 1) + 1;
-@@ -733,10 +780,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -734,10 +781,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
          b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0);
          uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = ax(k, i);
      }
@@ -95,7 +95,7 @@ index 4235e3b..a402e04 100644
      if (!pl) {   // the physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
          if (atomic_load_explicit(&g_rec_on, memory_order_relaxed)) rec_read((b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE), a);
          b |= atomic_load(&g_sc_btn) | atomic_exchange(&g_sc_latch, 0);
-@@ -2024,6 +2068,8 @@ static int touch_read(void *s, int N, int want) {
+@@ -2025,6 +2069,8 @@ static int touch_read(void *s, int N, int want) {
  }
  static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
  void dm_hid_touch_teardown(void) {

@@ -407,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a[0] in ('--show-sdk-version', '--show-sdk-build-version', '--show-sdk-path'):
             print(_sdk_info(sdk, a[0]))
             return 0
-        elif a[0] in ('-r', '--run'):
+        elif a[0] in ('-r', '--run', '--kill-cache'):
             a = a[1:]
         elif a[0] in ('-f', '--find'):
             if len(a) < 2:

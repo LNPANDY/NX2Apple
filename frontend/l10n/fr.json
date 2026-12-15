@@ -2676,6 +2676,7 @@
   "macMenu.window.hdrBt2446": "BT.2446",
   "macMenu.window.hdrGame": "HDR du jeu",
   "macMenu.window.hdrOff": "Désactivé",
+  "macMenu.window.keepOnTop": "Toujours au premier plan",
   "macMenu.window.menu": "Fenêtre",
   "macMenu.window.nextHdrMode": "Mode HDR suivant",
   "macMenu.window.pauseWhenUnfocused": "Mettre en pause en arrière-plan",

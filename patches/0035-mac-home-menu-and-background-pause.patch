@@ -186,7 +186,7 @@ index 6d4c95a..a21ba77 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index c37d50e..e431f8e 100644
+index 68f7a19..f7465ca 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -606,8 +606,8 @@ index c37d50e..e431f8e 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are GameController's buttonA and buttonB on any controller, as the Home prompt's (a raw HID pad's A and B,
-@@ -1894,14 +2195,18 @@ void front_run(void (*guest)(void)) {
-         }
+@@ -1928,12 +2229,15 @@ void front_run(void (*guest)(void)) {
+         if (want_top) win.level = NSFloatingWindowLevel;
          // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
          // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
 -        g_focus_keep = front_mac_keep_focus(getenv("DM_FOCUS_KEEP"), getenv("DM_KEYS"), getenv("DM_CTL"),
@@ -619,26 +619,31 @@ index c37d50e..e431f8e 100644
          win.contentView = v;
 -        v.pauseOnFocusLoss = front_mac_pause_on_focus_loss(getenv("DM_PAUSE_ON_FOCUS_LOSS"), g_focus_keep) != 0;
 +        v.pauseOnFocusLoss = front_mac_pause_on_focus_loss(getenv("DM_PAUSE_ON_FOCUS_LOSS"), strict_focus_keep) != 0;
-+        // DM_FOCUS_KEEP (on by default when Pause When Unfocused is off; =0 turns it off): keep guest focus so games like
++        // DM_FOCUS_KEEP (on by default when Pause When Unfocused is off, =0 turns it off): keep guest focus so games like
 +        // Tears of the Kingdom and Ocarina of Time do not freeze when clicking another app.
 +        g_focus_keep = strict_focus_keep || (!v.pauseOnFocusLoss && (!getenv("DM_FOCUS_KEEP") || atoi(getenv("DM_FOCUS_KEEP"))));
 +        if (g_focus_keep) LOG("front end: keeping guest focus while the game window is up");
+         v.keepOnTop = want_top != FRONT_MAC_TOP_OFF;
+         v.syncKeepOnTop = ^(BOOL on) {
+             win.level = on ? NSFloatingWindowLevel : NSNormalWindowLevel;
+@@ -1942,6 +2246,7 @@ void front_run(void (*guest)(void)) {
+         };
          __block int hold = FRONT_MAC_WINDOW_RUNNING;
          void (^sync_hold)(BOOL, BOOL, BOOL) = ^(BOOL pause_on_focus_loss, BOOL key, BOOL minimized) {
 +            if (g_bg || g_dc.paused) return;
              int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box, atomic_load(&g_quit_waiting));
              if (next == hold) return;
              int old = hold;
-@@ -2017,7 +2322,7 @@ void front_run(void (*guest)(void)) {
-         [[bar addItemWithTitle:@"Window" action:nil keyEquivalent:@""] setSubmenu:wm];
-         [wm addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+@@ -2065,7 +2370,7 @@ void front_run(void (*guest)(void)) {
+         top_item.target = v;
+         top_item.state = v.keepOnTop ? NSControlStateValueOn : NSControlStateValueOff;
          NSMenuItem *pause_item = [wm addItemWithTitle:@"Pause When Unfocused"
 -                                               action:g_focus_keep ? nil : @selector(togglePauseOnFocusLoss:) keyEquivalent:@""];
 +                                               action:strict_focus_keep ? nil : @selector(togglePauseOnFocusLoss:) keyEquivalent:@""];
          pause_item.target = v;
          pause_item.state = v.pauseOnFocusLoss ? NSControlStateValueOn : NSControlStateValueOff;
          NSMenuItem *mute_item = [wm addItemWithTitle:@"Mute Sound" action:@selector(toggleMuteSound:) keyEquivalent:@"m"];
-@@ -2099,8 +2404,10 @@ void front_run(void (*guest)(void)) {
+@@ -2147,8 +2452,10 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
@@ -649,7 +654,7 @@ index c37d50e..e431f8e 100644
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -2133,16 +2440,17 @@ void front_run(void (*guest)(void)) {
+@@ -2181,16 +2488,17 @@ void front_run(void (*guest)(void)) {
          [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
              hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
@@ -670,7 +675,7 @@ index c37d50e..e431f8e 100644
          }];
          [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
-@@ -2153,11 +2461,13 @@ void front_run(void (*guest)(void)) {
+@@ -2201,11 +2509,13 @@ void front_run(void (*guest)(void)) {
          }];
          [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
@@ -1272,7 +1277,7 @@ index 6fcba75..0e0caba 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index 5d68065..07ccfd6 100644
+index d86bdd5..748e46a 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -73,7 +73,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett

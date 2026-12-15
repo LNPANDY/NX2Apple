@@ -93,7 +93,7 @@ index e260ce9..f9a6009 100644
              self.assertTrue(any(event.get('name') == 'prepare Xcode' for event in events))
              self.assertFalse(any(event.get('name') == 'app build' for event in events))
 diff --git a/dm/tools/tests/test_nsp_multi_program.py b/dm/tools/tests/test_nsp_multi_program.py
-index 364f2dc..7f44d46 100644
+index 3b1083a..9976ddf 100644
 --- a/dm/tools/tests/test_nsp_multi_program.py
 +++ b/dm/tools/tests/test_nsp_multi_program.py
 @@ -203,7 +203,7 @@ class EndToEndBuildOrder(unittest.TestCase):

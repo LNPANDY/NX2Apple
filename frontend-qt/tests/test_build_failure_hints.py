@@ -94,6 +94,16 @@ class Classifier(unittest.TestCase):
         flags = dict(re.findall(r'case \.(\w+): return "(--allow-[\w-]+)"', SWIFT))
         self.assertEqual(flags, bf.OVERRIDE_FLAGS)
 
+    def test_other_metal_matches_minimum_strict_and_legacy_wordings_without_matching_note(self):
+        for msg in (
+            "[RED] this Mac's Metal compiler is below the minimum 32023.920 (Xcode 27.0): metal_macosx Apple metal version 32023.883",
+            "[RED] this Mac's Metal compiler is not the recommended tested one (dm/gfx/tools/dmsh_chain.lock): metal_macosx Apple metal version 32023.925",
+            "[RED] this Mac's Metal compiler is not the one the shaders were tested with (dm/gfx/tools/dmsh_chain.lock): metal_macosx Apple metal version 32023.883",
+        ):
+            self.assertEqual(bf.classify(msg).kind, bf.OTHER_METAL, msg)
+        note = "note: built with this Mac's compilers, not the recommended tested one (dmsh_chain.lock): metal_macosx Apple metal version 32023.921"
+        self.assertEqual(bf.classify(note).kind, bf.UNKNOWN)
+
 
 class Rows(unittest.TestCase):
     """The rows of issue #141: what sets each one, and that the text names the action."""

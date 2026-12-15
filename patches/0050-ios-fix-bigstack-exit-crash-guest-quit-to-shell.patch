@@ -38,7 +38,7 @@ Issue: LNPANDY/NX2Apple#1314
  25 files changed, 1192 insertions(+), 143 deletions(-)
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index e1ddf5e..8641d52 100644
+index 2924fe7..098fff0 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -414,7 +414,12 @@ static void dev_init_once(void) {
@@ -72,7 +72,7 @@ index e1ddf5e..8641d52 100644
  }
  int dm_gl_wait_serial(uint64_t serial, uint64_t timeout_ns) { return sync_wait(g_ev, serial, timeout_ns); }
  GLB(glFenceSync, void *, GLenum cond, GLbitfield flags) {
-@@ -5308,25 +5321,33 @@ static void renderprogs_job(void) {
+@@ -5321,25 +5334,33 @@ static void renderprogs_job(void) {
  static uint64_t g_next_swap;   // pacing without the display link: the earliest time of the next swap
  EGL(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
      (void)d; (void)s;
@@ -138,10 +138,10 @@ index 3d5a88e..21630de 100644
  
  #if TARGET_OS_OSX
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index b8ec0b0..24bcf27 100644
+index 31f878b..c194e67 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -372,5 +372,10 @@ void dm_gfx_capture_cancel(uint64_t id);         // cancel a pending dm_gfx_capt
+@@ -380,5 +380,10 @@ void dm_gfx_capture_cancel(uint64_t id);         // cancel a pending dm_gfx_capt
  void dm_shot_written(const char *path, int ok);   // The graphics side finished writing a screenshot to disk (diag.c: DM_TICK_HOLD=E:SHOT unfreezes on this)
  void dm_host_shutdown_then(const char *why, void (*then)(void *), void *arg);   // The same, then(arg) in place of the last _exit(0) (oe::ExecuteProgram: execve of the next program)
  void dm_host_shutdown(const char *why);   // Graceful exit (hle_lifecycle.c): stop background threads and audio, stop the pipeline prewarm, drain graphics, write the pipeline archive, then _exit(0); used by SIGTERM and oe::ExecuteProgram
@@ -1213,10 +1213,10 @@ index a454106..1b16ba1 100644
      dm_switch2_teardown();
      dm_audren_teardown_post();
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index d274a5b..a5d2f0d 100644
+index bfc255a..20e39ad 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
-@@ -1466,6 +1466,9 @@ static void *regions_thread(void *arg) {
+@@ -1470,6 +1470,9 @@ static void *regions_thread(void *arg) {
  }
  
  int svc_thread(int num, uint64_t *regs);   // hle_thread.c: thread and synchronization kind
@@ -1226,7 +1226,7 @@ index d274a5b..a5d2f0d 100644
  
  uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
      { void hlecount_svc(int); hlecount_svc(num); }   // DM_HLECOUNT: svc counts by number
-@@ -1797,6 +1800,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1800,6 +1803,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          // Returning success let nro6's Sys_Error → Plat_ExitProcess → _exit fall through into nn::diag::Abort and crash the host; a guest exit ends the process cleanly
          LOG("svcExitProcess: the guest ended the process");
          dm_host_shutdown("svcExitProcess");
@@ -1234,7 +1234,7 @@ index d274a5b..a5d2f0d 100644
          for (;;) pause();   // dm_host_shutdown does not return
      }
      case 0x26: {  // Break(reason, ptr, size): SDK fatal abort
-@@ -1807,6 +1811,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1810,6 +1814,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          dm_backtrace(regs[29]);
          if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
          dm_session_events_end_crash_exit(42);
@@ -1284,10 +1284,10 @@ index e7b8eba..f2933a9 100644
  // "system" (the system keeps Home whatever the app asks), "app" (the app decides), "off" (the system does nothing with Home in apps),
  // "unavailable" (could not be read)
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 18e1b02..1483bc3 100644
+index 67a8d4d..81a497a 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -251,7 +251,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
+@@ -257,7 +257,7 @@ save-sync: $(B)/t_save_sync $(B)/t_save_sync_metadata $(B)/t_save_sync_apple
  	TMPDIR="$(abspath $(B))" $(B)/t_save_sync_apple $(QUIET)
  AUDIO_INPUT_STUB = ../audio_input.c audio_input_platform_stub.c
  AUDIO_INPUT_DEPS = $(AUDIO_INPUT_STUB) ../audio_input.h

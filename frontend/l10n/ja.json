@@ -2675,6 +2675,7 @@
   "macMenu.window.hdrBt2446": "BT.2446",
   "macMenu.window.hdrGame": "ゲームの HDR",
   "macMenu.window.hdrOff": "オフ",
+  "macMenu.window.keepOnTop": "常に手前に表示",
   "macMenu.window.menu": "ウインドウ",
   "macMenu.window.nextHdrMode": "次の HDR モード",
   "macMenu.window.pauseWhenUnfocused": "非アクティブ時に一時停止",

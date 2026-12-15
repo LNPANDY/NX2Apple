@@ -33,7 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 if __package__:
@@ -1056,6 +1056,61 @@ def ensure_arm32_bridges_header(repo: Path, out_dir: Path) -> Path | None:
     return out_h
 
 
+_ARM32_ARCH_RE = re.compile(r'^# ARCH\s+(?:0x)?32(?:\s|$)')
+
+
+def is_arm32_module(patched: Path, module_name: str) -> bool:
+    """Return True when `<patched>/<module_name>.fixups.tsv` declares `# ARCH 32`."""
+    fixups = patched / f'{module_name}.fixups.tsv'
+    if not fixups.is_file():
+        return False
+    try:
+        with fixups.open('r', encoding='utf-8', errors='replace') as f:
+            return any(_ARM32_ARCH_RE.match(line) for line in f)
+    except OSError:
+        return False
+
+
+def validate_rewritten_modules(patched: Path, mods: Sequence[str]) -> None:
+    """Validate rewritten ARM64 or translated ARM32 module files in `patched`."""
+    for m in mods:
+        fixups = patched / f'{m}.fixups.tsv'
+        if not fixups.is_file():
+            die(f'no rewritten module {patched}/{m} (the rewrite step must run first)')
+        if is_arm32_module(patched, m):
+            missing = [ext for ext in ('bin', 'tr.bin', 'tr.idx') if not (patched / f'{m}.{ext}').is_file()]
+            if missing:
+                die(f'no translated 32-bit module {patched}/{m} '
+                    f'(missing {", ".join(f"{m}.{ext}" for ext in missing)}, run arm32_xlate first)')
+        elif not (patched / f'{m}.patched.bin').is_file():
+            die(f'no rewritten module {patched}/{m} (the rewrite step must run first)')
+
+
+def embed_input_fingerprint(patched: Path, mods: Sequence[str], jit_img: Path | None = None) -> list[str]:
+    """Collect size and mtime_ns fingerprints for every input embedded into `embed.S`."""
+    bin_meta: list[str] = []
+    for m_name in mods:
+        fixups = patched / f'{m_name}.fixups.tsv'
+        if fixups.is_file():
+            st = fixups.stat()
+            bin_meta.append(f'{m_name}.fixups.tsv:{st.st_size}:{st.st_mtime_ns}')
+        if is_arm32_module(patched, m_name):
+            for ext in ('bin', 'tr.bin', 'tr.idx'):
+                ap = patched / f'{m_name}.{ext}'
+                if ap.is_file():
+                    st = ap.stat()
+                    bin_meta.append(f'{m_name}.{ext}:{st.st_size}:{st.st_mtime_ns}')
+        else:
+            bp = patched / f'{m_name}.patched.bin'
+            if bp.is_file():
+                st = bp.stat()
+                bin_meta.append(f'{m_name}.patched.bin:{st.st_size}:{st.st_mtime_ns}')
+    if jit_img is not None and jit_img.is_file():
+        st = jit_img.stat()
+        bin_meta.append(f'{jit_img.name}:{st.st_size}:{st.st_mtime_ns}')
+    return bin_meta
+
+
 def resolve_bundle_id(game: str, env: Mapping[str, str]) -> str:
     """Resolve the iOS bundle ID for a single-game build or DmGame framework."""
     explicit = env.get('DM_BUNDLE_ID')
@@ -1133,9 +1188,7 @@ def main(argv: list[str] | None = None) -> int:
     if (env.get('PROGRAMS_TSV') or '').strip():
         die('multi-program games (PROGRAMS_TSV) are not supported by the Windows iOS packager yet '
             '(build on macOS)')
-    for m in mods:
-        if not ((patched / f'{m}.patched.bin').exists() and (patched / f'{m}.fixups.tsv').exists()):
-            die(f'no rewritten module {patched}/{m} (the rewrite step must run first)')
+    validate_rewritten_modules(patched, mods)
     romfs_identity = (env.get('DM_ROMFS_IDENTITY') or '').strip()
     allow_missing_romfs = (
         (env.get('DM_COPY_ROMFS', '').upper() == 'NO' or bool(env.get('DM_FRAMEWORK_ONLY')))
@@ -1292,15 +1345,7 @@ def main(argv: list[str] | None = None) -> int:
     jit_img = romfs.parent / 'jit' / 'jit.img'
     jit_args = ['--jit', jit_img] if jit_img.is_file() else []
     flags = py(repo / 'dm/ios/tools/gen_embed.py', *jit_args, patched, es_tmp, *mods)
-    bin_meta = []
-    for m_name in mods:
-        bp = patched / f'{m_name}.patched.bin'
-        if bp.is_file():
-            st = bp.stat()
-            bin_meta.append(f'{m_name}:{st.st_size}:{st.st_mtime_ns}')
-    if jit_img.is_file():
-        st = jit_img.stat()
-        bin_meta.append(f'{jit_img.name}:{st.st_size}:{st.st_mtime_ns}')
+    bin_meta = embed_input_fingerprint(patched, mods, jit_img)
     # the assembler treats '\' as an escape in .incbin paths
     es_body = re.sub(r'\.incbin "([^"]*)"',
                      lambda mm: '.incbin "' + mm.group(1).replace('\\', '/') + '"',

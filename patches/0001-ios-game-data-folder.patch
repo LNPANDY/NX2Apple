@@ -838,10 +838,10 @@ index 6369523..7b17319 100644
          fixture.write_text(
              '#import <Foundation/Foundation.h>\n#define DM_PLAYER_BUILD 1\n'
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 089d053..a4f6c81 100755
+index ad3b85b..433ec33 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -324,6 +324,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
+@@ -335,6 +335,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
    done < <(prog_rows); prog_back
  else
  MAPS=()
@@ -851,7 +851,7 @@ index 089d053..a4f6c81 100755
  if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
    t "no game files in the IPA (DM_COPY_ROMFS=NO): the app takes Documents/romfs.img (scripts/push_romfs.sh)"
    # The image's identity (dm/host/romfs_identity.h) goes into the app as romfs.id: main.m then uses only a Documents/romfs.img with the same size and index hash, and says so when it is another version or missing.
-@@ -333,7 +336,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
+@@ -344,7 +347,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
      MAPS=("$P/romfs.id=$O/romfs.id"); t "game files identity: $(cat "$O/romfs.id")"
    fi
  elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi

@@ -74,6 +74,18 @@ import NXModel
         XCTAssertEqual(BuildFailureClassifier.classify(log).kind, .severalGames)
     }
 
+    func testOtherMetalMatchesMinimumStrictAndLegacyWordingsWithoutMatchingNote() {
+        for msg in [
+            "[RED] this Mac's Metal compiler is below the minimum 32023.920 (Xcode 27.0): metal_macosx Apple metal version 32023.883",
+            "[RED] this Mac's Metal compiler is not the recommended tested one (dm/gfx/tools/dmsh_chain.lock): metal_macosx Apple metal version 32023.925",
+            "[RED] this Mac's Metal compiler is not the one the shaders were tested with (dm/gfx/tools/dmsh_chain.lock): metal_macosx Apple metal version 32023.883",
+        ] {
+            XCTAssertEqual(BuildFailureClassifier.classify(msg).kind, .otherMetal, msg)
+        }
+        let note = "note: built with this Mac's compilers, not the recommended tested one (dmsh_chain.lock): metal_macosx Apple metal version 32023.921"
+        XCTAssertEqual(BuildFailureClassifier.classify(note).kind, .unknown)
+    }
+
     func testOnlyTheEnginesSelectableBaseTitleIDsAreOffered() throws {
         let line = try XCTUnwrap(fixtures().first { $0.id == "games.several" }).text
         let filename = "Game [0100000000003000].xci"

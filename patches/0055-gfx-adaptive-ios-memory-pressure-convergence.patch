@@ -30,7 +30,7 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_rt_recycle_policy.c
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index f02aee6..44f6d47 100644
+index 9af876d..44fcd64 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -24,6 +24,7 @@
@@ -192,7 +192,7 @@ index f02aee6..44f6d47 100644
      } });
      dispatch_resume(src);
  }
-@@ -3057,6 +3074,7 @@ void mtl_sub_begin(void) {
+@@ -3209,6 +3226,7 @@ void mtl_sub_begin(void) {
      movie_trim(0);   // idle direct-upload movie staging buffers
      wt_trim(0);      // idle WriteTexels sub-region staging slabs
      mem_trim();   // memory pressure asked for one (mem_pressure_event)
@@ -200,7 +200,7 @@ index f02aee6..44f6d47 100644
      pkg_sweep();   // small devices, or while OS memory pressure stays elevated: uploaded textures idle for PKG_IDLE_DS
      mtl_prepare();   // done by then in the submit entry; the replay tool (nvn_replay) reaches it here
      warm_claim();
-@@ -35904,5 +35922,6 @@ static void mtl_bump_teardown(void) {
+@@ -36507,5 +36525,6 @@ static void mtl_bump_teardown(void) {
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
  #include "nvn_msl_trailer.inc"
@@ -208,10 +208,10 @@ index f02aee6..44f6d47 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_owner.h b/dm/gfx/nvn/nvn_owner.h
-index 98c9448..0b661f7 100644
+index 382cb90..379fa77 100644
 --- a/dm/gfx/nvn/nvn_owner.h
 +++ b/dm/gfx/nvn/nvn_owner.h
-@@ -126,6 +126,9 @@ void own_alias_at_locked(const void *pool, int64_t off, void (^fn)(const alias_k
+@@ -129,6 +129,9 @@ void own_alias_at_locked(const void *pool, int64_t off, void (^fn)(const alias_k
  void own_alias_each_locked(void (^fn)(const alias_key *k, id o));
  typedef struct { uint32_t n, cap, cells; uint64_t evicted, taken, pool_entries, looks; } own_alias_stats;   // entries, capacity, index cells, evicted with pools / on takeover in total, serial entries that went with their pools, entries takeovers looked at
  own_alias_stats own_alias_stats_locked(void);
@@ -222,7 +222,7 @@ index 98c9448..0b661f7 100644
  // (allocatedSize, several keys can name one); writable_bytes is the part made to be drawn into or written by shaders, whose content the pool may not have; oldest_idle is the
  // longest any of them has gone without a lookup, in submissions (issue #2629: how much of a long session's memory growth they are). A walk: the memory report
 diff --git a/dm/gfx/nvn/nvn_owner.m b/dm/gfx/nvn/nvn_owner.m
-index 526228c..deef0e7 100644
+index a3fbead..940a53f 100644
 --- a/dm/gfx/nvn/nvn_owner.m
 +++ b/dm/gfx/nvn/nvn_owner.m
 @@ -69,6 +69,7 @@ static void pool_tex_del(uint64_t serial) {
@@ -281,7 +281,7 @@ index 526228c..deef0e7 100644
  }
  void tex_put(uint64_t k, id o) { pthread_mutex_lock(&g_smu); tex_put_locked(k, o); pthread_mutex_unlock(&g_smu); }
  
-@@ -890,6 +907,28 @@ own_alias_unheld own_alias_unheld_locked(void) {
+@@ -938,6 +955,28 @@ own_alias_unheld own_alias_unheld_locked(void) {
      }
      CFRelease(sized); return s;
  }
@@ -310,7 +310,7 @@ index 526228c..deef0e7 100644
  own_stats own_stats_locked(void) { return (own_stats){.live = g_by_serial.n, .live_cap = g_by_serial.cap, .ghost = g_ghost.n, .retire_wait = g_retire_wait.n, .ghost_puts = g_ghost_puts}; }
  void own_each_locked(void (^fn)(uint64_t serial, id o, int ghost)) {
      const nvn_hmap *tables[] = {&g_by_serial, &g_ghost};
-@@ -1051,6 +1090,7 @@ void own_teardown(void) {
+@@ -1099,6 +1138,7 @@ void own_teardown(void) {
      nvn_hm_clear(&g_ghost_use, free);
      g_ghost_lru = g_ghost_mru = NULL;
      g_ghost_puts = 0;
@@ -553,10 +553,10 @@ index 0000000..130e464
 +
 +#endif
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 9003123..9d844b0 100644
+index 3b278f8..6d00dc7 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -593,6 +593,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+@@ -609,6 +609,14 @@ void dm_gfx_teardown(void) { @autoreleasepool {
      for (unsigned i = 0; i < g_rh_n; i++) if (g_rh[i].heap) CFRelease(g_rh[i].heap);
      free(g_rh); g_rh = NULL; g_rh_n = g_rh_cap = 0; g_rh_bytes = 0;
      os_unfair_lock_unlock(&g_rh_lk);
@@ -572,7 +572,7 @@ index 9003123..9d844b0 100644
      pthread_mutex_lock(&g_res_commit_mu);
      pthread_mutex_lock(&g_res_mu);
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 97b98cf..95b0ae4 100644
+index 207390e..404eeab 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -1009,6 +1009,8 @@ t_image_alias: $(OBJ_DIR)/t/t_image_alias.m.o $(MTL_T_OBJ)
@@ -934,7 +934,7 @@ index 0000000..29ea626
 +    return failed != 0;
 +}
 diff --git a/dm/gfx/tests/t_serial_owner.m b/dm/gfx/tests/t_serial_owner.m
-index 4e2a453..e012754 100644
+index 16a398e..4869cbb 100644
 --- a/dm/gfx/tests/t_serial_owner.m
 +++ b/dm/gfx/tests/t_serial_owner.m
 @@ -156,6 +156,36 @@ int main(void) { @autoreleasepool {

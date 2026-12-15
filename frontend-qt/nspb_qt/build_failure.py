@@ -49,7 +49,7 @@ TABLE: list[tuple[str, str, str]] = [
     ('zbic.missing', ZBIC, r'need the zbic package'),
     ('ios.sdk', IOS_SDK, r'the iOS SDK is not installed'),
     ('clt.selected', CLT_SELECTED, r'the selected developer folder is the Command Line Tools'),
-    ('metal.other', OTHER_METAL, r'Metal compiler is not the one the shaders were tested with'),
+    ('metal.other', OTHER_METAL, r'Metal compiler is (?:below the minimum|not the (?:recommended tested one|one the shaders were tested with))'),
     ('shaders.regression', SHADER_REGRESSION, r'a change to the translation chain broke them'),
     ('nsp.damaged', DAMAGED_NSP, r"files fail the NCA's hash check"),
     ('nup.damaged', DAMAGED_NSP, r'Pack again from a good copy of the game'),

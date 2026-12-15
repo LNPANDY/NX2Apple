@@ -9511,5 +9511,147 @@ class WindowsIosPackagerParityTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+class Arm32PackagingTest(unittest.TestCase):
+    """ARM32 translated module validation, embed.S fingerprinting and linker flag forwarding."""
+
+    def _make_arm32_dir(self, patched: Path, mods: tuple[str, ...] = ('main', 'sdk')) -> None:
+        patched.mkdir(parents=True, exist_ok=True)
+        for mod in mods:
+            (patched / f'{mod}.fixups.tsv').write_text('# ARCH\t32\n# TEXT_END\t4000\n', encoding='utf-8')
+            (patched / f'{mod}.bin').write_bytes(b'GUEST_IMG_' + mod.encode())
+            (patched / f'{mod}.tr.bin').write_bytes(b'\x1f\x20\x03\xd5' * 4)
+            (patched / f'{mod}.tr.idx').write_bytes(b'IDX0' * 5)
+
+    def test_validate_rewritten_modules_arm32_and_arm64_positive_and_negative(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arm32 = root / 'patched32'
+            self._make_arm32_dir(arm32, ('main', 'sdk'))
+            self.assertTrue(build_app.is_arm32_module(arm32, 'main'))
+            build_app.validate_rewritten_modules(arm32, ['main', 'sdk'])
+
+            # Missing any required ARM32 translated artifact must stop with exit 1
+            for missing_name in ('main.tr.bin', 'main.tr.idx', 'main.bin', 'main.fixups.tsv'):
+                case_dir = root / f'missing_{missing_name.replace(".", "_")}'
+                self._make_arm32_dir(case_dir, ('main',))
+                (case_dir / missing_name).unlink()
+                with self.subTest(missing=missing_name), self.assertRaises(SystemExit) as ctx:
+                    build_app.validate_rewritten_modules(case_dir, ['main'])
+                self.assertEqual(ctx.exception.code, 1)
+
+            # Hex arch marker (# ARCH 0x32) is also recognized
+            hex32 = root / 'patched_hex32'
+            self._make_arm32_dir(hex32, ('main',))
+            (hex32 / 'main.fixups.tsv').write_text('# ARCH 0x32\n', encoding='utf-8')
+            self.assertTrue(build_app.is_arm32_module(hex32, 'main'))
+            build_app.validate_rewritten_modules(hex32, ['main'])
+
+            # ARM64 normal path passes, missing .patched.bin fails
+            arm64 = root / 'patched64'
+            arm64.mkdir()
+            (arm64 / 'main.fixups.tsv').write_text('# TEXT_END\t4000\n# PATCH_OFF\tc000\n', encoding='utf-8')
+            (arm64 / 'main.patched.bin').write_bytes(b'\x00' * 16)
+            self.assertFalse(build_app.is_arm32_module(arm64, 'main'))
+            build_app.validate_rewritten_modules(arm64, ['main'])
+
+            (arm64 / 'main.patched.bin').unlink()
+            with self.assertRaises(SystemExit) as ctx:
+                build_app.validate_rewritten_modules(arm64, ['main'])
+            self.assertEqual(ctx.exception.code, 1)
+
+    def test_embed_input_fingerprint_tracks_all_arm32_and_arm64_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arm32 = root / 'patched32'
+            self._make_arm32_dir(arm32, ('main',))
+            fp0 = build_app.embed_input_fingerprint(arm32, ['main'])
+            prefixes = [entry.split(':', 1)[0] for entry in fp0]
+            self.assertEqual(prefixes, ['main.fixups.tsv', 'main.bin', 'main.tr.bin', 'main.tr.idx'])
+
+            # Updating any of fixups.tsv, .bin, .tr.bin, or .tr.idx must invalidate the fingerprint
+            for fname in ('main.fixups.tsv', 'main.bin', 'main.tr.bin', 'main.tr.idx'):
+                target = arm32 / fname
+                before = build_app.embed_input_fingerprint(arm32, ['main'])
+                old_bytes = target.read_bytes()
+                target.write_bytes(old_bytes + (b'# note\n' if fname.endswith('.tsv') else b'\x99'))
+                after = build_app.embed_input_fingerprint(arm32, ['main'])
+                self.assertNotEqual(after, before, f'changing {fname} must change embed.S fingerprint')
+
+            arm64 = root / 'patched64'
+            arm64.mkdir()
+            (arm64 / 'main.fixups.tsv').write_text('# TEXT_END\t4000\n', encoding='utf-8')
+            (arm64 / 'main.patched.bin').write_bytes(b'A' * 32)
+            jit = root / 'jit.img'
+            jit.write_bytes(b'JIT0')
+            fp64 = build_app.embed_input_fingerprint(arm64, ['main'], jit)
+            self.assertEqual(
+                [entry.split(':', 1)[0] for entry in fp64],
+                ['main.fixups.tsv', 'main.patched.bin', 'jit.img'],
+            )
+
+    def test_arm32_gen_embed_flags_forward_to_lld_and_copy_tables_succeeds(self) -> None:
+        repo = QT.parent / 'engine'
+        gen_embed = repo / 'dm/ios/tools/gen_embed.py'
+        if not gen_embed.is_file():
+            self.skipTest('engine/ is missing')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            patched = root / 'patched32'
+            self._make_arm32_dir(patched, ('main', 'sdk'))
+            dmres = root / 'dm'
+            dmres.mkdir()
+            build_app._copy_patched_tables(patched, dmres)
+            self.assertTrue((dmres / 'main.fixups.tsv').is_file())
+            self.assertTrue((dmres / 'sdk.fixups.tsv').is_file())
+
+            es = root / 'embed.S'
+            flags = build_app.py(gen_embed, patched, es, 'main', 'sdk')
+            embed_flags = flags.split()
+            self.assertEqual(embed_flags, ['-Wl,-segprot,__DMmainW,rw,rw', '-Wl,-segprot,__DMsdkW,rw,rw'])
+            asm = es.read_text(encoding='utf-8')
+            self.assertIn('.section __TEXT,__dmmaintr', asm)
+            self.assertIn('.section __DMmainW,__img', asm)
+            self.assertIn('.section __DATA,__dmmainix', asm)
+
+            # Both standalone link() and framework link_framework() must forward -Wl,-segprot verbatim to clang -fuse-ld=lld
+            recorded: list[list[str]] = []
+
+            def fake_run(cmd, **_kw):
+                recorded.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0, stdout='', stderr='')
+
+            sdk = root / 'iPhoneOS.sdk'
+            sdk.mkdir()
+            obj = root / 'embed.o'
+            obj.write_bytes(b'')
+            with mock.patch.object(build_app.subprocess, 'run', side_effect=fake_run), \
+                    mock.patch.object(build_app, 'check_executable'), \
+                    mock.patch.object(build_app, 'check_dylib'), \
+                    mock.patch.object(build_app.macho_sign, 'sign', return_value=64):
+                build_app.link(root / 'clang.exe', sdk, [obj], ['UIKit'], root / 'DmIOS', '26.0',
+                               embed_flags, None, root / 'lld', bundle_id='org.nxnative.test')
+                build_app.link_framework(root / 'clang.exe', sdk, [obj], ['UIKit'], root / 'DmGame',
+                                         'DmGame', '26.0', embed_flags, None, root / 'lld')
+            self.assertEqual(len(recorded), 2)
+            for cmd in recorded:
+                self.assertIn('-fuse-ld=lld', cmd)
+                self.assertIn('-Wl,-segprot,__DMmainW,rw,rw', cmd)
+                self.assertIn('-Wl,-segprot,__DMsdkW,rw,rw', cmd)
+
+    def test_xcrun_shim_accepts_kill_cache_option(self) -> None:
+        from nspb_qt.win import xcrun_shim
+        seen: list[list[str]] = []
+
+        def fake_run(cmd, **_kw):
+            seen.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0, stdout='Apple metal version 32023.850\n', stderr='')
+
+        with mock.patch.object(xcrun_shim, 'find', return_value=Path('C:/metal/metal.exe')), \
+                mock.patch.object(xcrun_shim.subprocess, 'run', side_effect=fake_run):
+            rc = xcrun_shim.main(['--kill-cache', '-sdk', 'iphoneos', 'metal', '--version'])
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, [['C:/metal/metal.exe', '--version']])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

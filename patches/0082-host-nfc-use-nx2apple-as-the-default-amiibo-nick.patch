@@ -13,7 +13,7 @@ Issue: none
  2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/dm/host/hle_sdk16.c b/dm/host/hle_sdk16.c
-index 37d0f68..f5f5f38 100644
+index 92842b5..29b1afa 100644
 --- a/dm/host/hle_sdk16.c
 +++ b/dm/host/hle_sdk16.c
 @@ -440,7 +440,7 @@ static void nfp_today(uint8_t *out) {
