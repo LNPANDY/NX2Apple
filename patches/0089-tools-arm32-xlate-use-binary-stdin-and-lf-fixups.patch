@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Wed, 16 Dec 2026 04:27:17 +0800
+Subject: [PATCH] tools(arm32_xlate): use binary stdin and LF fixups on Windows
+
+Upstream-Status: pending
+Reason: Enable binary stdin mode and LF fixups output in arm32_xlate on Windows
+Issue: none
+
+---
+ dm/tools/arm32_xlate.c | 20 ++++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/dm/tools/arm32_xlate.c b/dm/tools/arm32_xlate.c
+index 303de25..b576445 100644
+--- a/dm/tools/arm32_xlate.c
++++ b/dm/tools/arm32_xlate.c
+@@ -10,8 +10,21 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef _WIN32
++#include <fcntl.h>
++#include <io.h>
++#endif
++#ifdef _MSC_VER
++#define DM_ARM32_IMPL 1
++#endif
+ #include "../host/arm32.h"
+ 
++static int popcount16(uint32_t x) {
++    int n = 0;
++    for (x &= 0xFFFFu; x; x &= x - 1u) n++;
++    return n;
++}
++
+ #define REG_SP   31
+ #define REG_ZR   31
+ #define REG_X15  15
+@@ -1551,7 +1564,7 @@ static void translate_insn(emit_t *e, uint32_t w) {
+         int rn = (int)((w >> 16) & 0xF);
+         uint32_t reglist = w & 0xFFFFu;
+         if (S == 0 && reglist != 0 && rn != 15) {
+-            int nregs = __builtin_popcount(reglist);
++            int nregs = popcount16(reglist);
+             uint32_t bytes = (uint32_t)nregs * 4;
+             // Lowest address: IA(P=0,U=1): rn; IB(P=1,U=1): rn+4; DA(P=0,U=0): rn-bytes+4; DB(P=1,U=0): rn-bytes
+             if (U && !P)      emit(e, a64_mov_w(REG_X15, rn));
+@@ -2304,6 +2317,9 @@ static int translate_text(int thumb, const uint8_t *text, uint32_t text_size, co
+ }
+ 
+ int main(int argc, char **argv) {
++#ifdef _WIN32
++    _setmode(_fileno(stdin), _O_BINARY);
++#endif
+     int thumb = argc > 1 && !strcmp(argv[argc - 1], "--thumb");
+     if (thumb) argc--;
+     if (argc == 5 && !strcmp(argv[1], "--raw")) {
+@@ -2375,7 +2391,7 @@ int main(int argc, char **argv) {
+     if (site && image_size > UINT32_MAX - 0x4000) return 1;
+     if (translate_text(thumb, img + mo[0], sz[0], p_tr, p_idx, site, image_size, &tr_sz, &nl, &nfb)) return 1;
+ 
+-    FILE *ff = fopen(p_fix, "w");
++    FILE *ff = fopen(p_fix, "wb");
+     if (!ff) return 1;
+     fprintf(ff, "# ARCH\t32\n");
+     fprintf(ff, "# BUILD_ID\t%s\n", bid);

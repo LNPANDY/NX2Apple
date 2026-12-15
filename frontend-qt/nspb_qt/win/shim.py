@@ -543,7 +543,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 bad = [b for b in bad
                        if not (b.startswith('spirv-cross: ') and not b.endswith(' / actual missing'))]
             if os.environ.get('DM_ALLOW_OTHER_METAL') == '1':
-                bad = [b for b in bad if not b.startswith('metal_macosx: ')]
+                bad = [b for b in bad if not b.startswith(('metal_macosx: ', 'metal_iphoneos: '))]
             return bad
 
         mod.check_tools = _win_check_tools

@@ -665,6 +665,41 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
     mod.build_nx_extract = build_nx_extract
     mod.find_nx_extract = find_nx_extract
 
+    # ---------------------------------------------------------------- arm32_xlate
+    def ensure_arm32_xlate(repo_: Path, dst_dir: Path, logs: Path, *a, **kw):
+        """Return bundled `arm32_xlate.exe`, or compile it into `dst_dir/arm32_xlate.exe` on Windows."""
+        repo_p = Path(repo_)
+        bundled = repo_p / 'dm' / 'tools' / 'arm32_xlate_bin' / 'arm32_xlate.exe'
+        if bundled.is_file():
+            return bundled
+        dst_p = Path(dst_dir)
+        src = repo_p / 'dm' / 'tools' / 'arm32_xlate.c'
+        hdr = repo_p / 'dm' / 'host' / 'arm32.h'
+        exe = dst_p / 'arm32_xlate.exe'
+        kf = dst_p / 'arm32_xlate.key'
+        key = mod.fingerprint(('files', [src, hdr]))
+        if exe.is_file() and mod.reused(kf, key) is not None:
+            return exe
+        clang = tc.llvm_tool('clang')
+        if not clang:
+            raise BuildError(
+                'arm32_xlate.exe is missing from the engine and clang.exe was not found '
+                '(install LLVM-MinGW in Dependencies)'
+            )
+        dst_p.mkdir(parents=True, exist_ok=True)
+        tmp = dst_p / 'arm32_xlate.partial.exe'
+        mod.run(
+            [str(clang), '-O2', '-Wall', '-Wextra', '-Wno-unused-function',
+             f'-I{repo_p / "dm" / "host"}', str(src), '-o', str(tmp)],
+            Path(logs) / 'build_arm32_xlate.log',
+        )
+        tmp.replace(exe)
+        kf.write_text(f'{key}\n', encoding='utf-8')
+        return exe
+
+    if hasattr(mod, 'ensure_arm32_xlate'):
+        mod.ensure_arm32_xlate = ensure_arm32_xlate
+
     # ---------------------------------------------------------------- APFS clones
     mod.can_clone = lambda *a, **kw: False
     if hasattr(mod, 'pack_dump'):
