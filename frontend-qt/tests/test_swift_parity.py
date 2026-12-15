@@ -1532,11 +1532,21 @@ class LibraryAndSpaceTests(unittest.TestCase):
                 return Path(s)
 
             gm.Path = map_win_path  # type: ignore[attr-defined]
-            # Without the fix, game.py's .split(':') splits 'D:\...' into 'D' and '\games\...', falling back to dm/games (KeyError: 'v0')
+            # Upstream game.py splits DM_GAMES_DIR on os.pathsep (';' on Windows, ':' on POSIX).
+            # On POSIX, ';' is ignored and ':' splits 'D:\...' into 'D' and '\games\...';
+            # on Windows, native os.pathsep=';' resolves ';' lists while ':'-joined lists still fail until shimmed.
+            colon_dm_games_dir = r'D:\games\SWORD\0100ABF008968000_build\profile:E:\other\profiles'
             with mock.patch.dict(os.environ, {'DM_GAMES_DIR': win_dm_games_dir, 'DM_GAMES_FIRST': '1'}):
                 fallback_g = gm.load('0100ABF008968000')
-                self.assertNotIn('v0', fallback_g.builds())
+                if os.pathsep == ':':
+                    self.assertNotIn('v0', fallback_g.builds())
+                else:
+                    self.assertIn('v0', fallback_g.builds())
+            with mock.patch.dict(os.environ, {'DM_GAMES_DIR': colon_dm_games_dir, 'DM_GAMES_FIRST': '1'}):
+                colon_fallback_g = gm.load('0100ABF008968000')
+                self.assertNotIn('v0', colon_fallback_g.builds())
 
+            with mock.patch.dict(os.environ, {'DM_GAMES_DIR': win_dm_games_dir, 'DM_GAMES_FIRST': '1'}):
                 # Apply the shim's _split_dm_games_dir and _patch_game_module logic
                 ns: dict = {'os': os}
                 shim_chunk = shim._SITECUSTOMIZE_SRC[
@@ -1550,6 +1560,10 @@ class LibraryAndSpaceTests(unittest.TestCase):
                     [r'D:\games\SWORD\0100ABF008968000_build\profile', r'E:\other\profiles'],
                 )
                 self.assertEqual(
+                    ns['_split_dm_games_dir'](colon_dm_games_dir),
+                    [r'D:\games\SWORD\0100ABF008968000_build\profile', r'E:\other\profiles'],
+                )
+                self.assertEqual(
                     ns['_GamesDirStr'](win_dm_games_dir).split(':'),
                     [r'D:\games\SWORD\0100ABF008968000_build\profile', r'E:\other\profiles'],
                 )
@@ -1557,6 +1571,10 @@ class LibraryAndSpaceTests(unittest.TestCase):
                 derived_g = gm.load('0100ABF008968000')
                 self.assertIn('v0', derived_g.builds())
                 self.assertEqual(derived_g.builds()['v0']['display'], '1.0.0')
+            with mock.patch.dict(os.environ, {'DM_GAMES_DIR': colon_dm_games_dir, 'DM_GAMES_FIRST': '1'}):
+                colon_derived_g = gm.load('0100ABF008968000')
+                self.assertIn('v0', colon_derived_g.builds())
+                self.assertEqual(colon_derived_g.builds()['v0']['display'], '1.0.0')
 
     def test_framework_only_game_reports_ready_for_ios_and_primary_reveal(self) -> None:
         import json
