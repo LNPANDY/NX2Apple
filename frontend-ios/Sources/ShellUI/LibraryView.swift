@@ -116,6 +116,7 @@ public struct LibraryView: View {
     @State var libraryPosition = ScrollPosition()
     @State var layout: ShellLayout = .column
     @State var landscapeMode: ShellSettingsStore.LandscapeLibraryMode
+    @State var landscapeGridColumns: Int = 6
     @State var divisionAxis: Axis?
     var horizontalDivision: Bool { divisionAxis == .horizontal }
     @State var pendingMenuAction: (() -> Void)?
@@ -216,6 +217,7 @@ public struct LibraryView: View {
                                height: geometry.size.height + insets.top + insets.bottom)
             let layout = ShellLayout.resolve(whole, accessibilityText: typeSize.isAccessibilitySize)
             let width = geometry.size.width
+            let gridColumns = LandscapeGridLayout.columns(width: width, accessibilityText: typeSize.isAccessibilitySize)
             ZStack(alignment: .topLeading) {
                 if layout.isCoverFlow, let selected { CoverFlowBackdrop(game: selected.game) } else { ShellPalette.background.ignoresSafeArea() }
                 if games.isEmpty {
@@ -296,8 +298,9 @@ public struct LibraryView: View {
                 }
                 return nil
             } action: { divisionAxis = $0 }
-            .onAppear { self.layout = layout }
+            .onAppear { self.layout = layout; self.landscapeGridColumns = gridColumns }
             .onChange(of: layout) { _, new in self.layout = new }
+            .onChange(of: gridColumns) { _, new in self.landscapeGridColumns = new }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: layout)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: landscapeMode)
@@ -606,8 +609,16 @@ public struct LibraryView: View {
         Self.usesCoverFlowDeck(layout: layout, mode: landscapeMode)
     }
 
+    var usesLandscapeGrid: Bool {
+        Self.usesLandscapeGrid(layout: layout, mode: landscapeMode)
+    }
+
     nonisolated static func usesCoverFlowDeck(layout: ShellLayout, mode: ShellSettingsStore.LandscapeLibraryMode) -> Bool {
         layout.isCoverFlow && mode == .coverFlow
+    }
+
+    nonisolated static func usesLandscapeGrid(layout: ShellLayout, mode: ShellSettingsStore.LandscapeLibraryMode) -> Bool {
+        layout.isCoverFlow && mode == .grid
     }
 
     @ToolbarContentBuilder var libraryToolbarItems: some ToolbarContent {

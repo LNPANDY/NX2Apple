@@ -112,6 +112,55 @@ import Testing
         ) == nil)
     }
 
+    @Test func steppedGridIndexReachesOffScreenRowsClampsPartialRowsAndReleasesTopEdge() {
+        // 18 games across 3 rows of 6 columns: step down from row 0 through off-screen row 2.
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 0, count: 18, columns: 6, action: .down) == 6)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 6, count: 18, columns: 6, action: .down) == 12)
+        // Bottom row pressing down returns nil to allow spatial handoff.
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 12, count: 18, columns: 6, action: .down) == nil)
+        // Top row pressing up returns nil so FocusNavigation hands focus to the top toolbar.
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 0, count: 18, columns: 6, action: .up) == nil)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 5, count: 18, columns: 6, action: .up) == nil)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 12, count: 18, columns: 6, action: .up) == 6)
+
+        // Row edges stay within the current row instead of wrapping or leaking out.
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 0, count: 18, columns: 6, action: .left) == 0)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 6, count: 18, columns: 6, action: .left) == 6)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 5, count: 18, columns: 6, action: .right) == 5)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 4, count: 18, columns: 6, action: .right) == 5)
+
+        // Partial last row (14 games in 6 columns -> rows: 0..5, 6..11, 12..13):
+        // pressing down from column 5 on row 1 clamps cleanly to the last item (index 13).
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 11, count: 14, columns: 6, action: .down) == 13)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 13, count: 14, columns: 6, action: .right) == 13)
+        #expect(LandscapeGridLayout.steppedGridIndex(current: 13, count: 14, columns: 6, action: .up) == 7)
+
+        // LibraryView integration helper steps across off-screen rows and respects toolbar focus and sheets.
+        let games = (0..<18).map { GameDetail(game: GameTile(id: "g\($0)", title: "Game \($0)")) }
+        #expect(LibraryView.usesLandscapeGrid(layout: .coverFlow(regular: false), mode: .grid))
+        #expect(!LibraryView.usesLandscapeGrid(layout: .coverFlow(regular: false), mode: .coverFlow))
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games, selectedID: "g2", focusID: "lib.tile.g2", action: .down,
+            usesLandscapeGrid: true, columns: 6, topLayer: nil
+        ) == "g8")
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games, selectedID: "g8", focusID: "lib.tile.g8", action: .down,
+            usesLandscapeGrid: true, columns: 6, topLayer: nil
+        ) == "g14")
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games, selectedID: "g2", focusID: "lib.tile.g2", action: .up,
+            usesLandscapeGrid: true, columns: 6, topLayer: nil
+        ) == nil)
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games, selectedID: "g2", focusID: "lib.viewMode", action: .down,
+            usesLandscapeGrid: true, columns: 6, topLayer: nil
+        ) == nil)
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games, selectedID: "g2", focusID: "lib.tile.g2", action: .down,
+            usesLandscapeGrid: true, columns: 6, topLayer: .settings
+        ) == nil)
+    }
+
     @Test func landscapeGridViewAndLibraryInitAcceptGridMode() {
         let games = [
             GameDetail(game: GameTile(id: "g1", title: "Orbit", state: .playable, recentlyPlayed: "Played today")),

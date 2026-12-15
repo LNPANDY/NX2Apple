@@ -24,6 +24,30 @@ enum LandscapeGridLayout {
     static func horizontalPadding(width: CGFloat) -> CGFloat {
         (width.isFinite && width >= 960) ? 24 : 16
     }
+
+    /// Deterministic 2D stepping over the lazy landscape grid so controller/keyboard navigation
+    /// reaches off-screen rows without waiting for `LazyVGrid` to materialize their frames.
+    /// Returns `nil` when leaving the top or bottom edge so spatial focus can hand off to bars.
+    static func steppedGridIndex(current: Int, count: Int, columns: Int, action: ShellInput.Action) -> Int? {
+        guard count > 0, columns > 0, (0..<count).contains(current) else { return nil }
+        let row = current / columns
+        let col = current % columns
+        switch action {
+        case .left:
+            return col > 0 ? current - 1 : current
+        case .right:
+            return (col + 1 < columns && current + 1 < count) ? current + 1 : current
+        case .up:
+            guard row > 0 else { return nil }
+            return current - columns
+        case .down:
+            let nextRowStart = (row + 1) * columns
+            guard nextRowStart < count else { return nil }
+            return min(count - 1, current + columns)
+        default:
+            return nil
+        }
+    }
 }
 
 /// Compact dual-icon segmented capsule that switches the landscape library between Cover Flow and Grid.
@@ -41,18 +65,20 @@ struct LandscapeModeToggleButton: View {
                 segment(symbol: "rectangle.stack", selected: mode == .coverFlow)
                 segment(symbol: "square.grid.2x2", selected: mode == .grid)
             }
-            .padding(3)
+            .padding(floating ? 3 : 2)
             .background {
                 if floating {
                     Capsule().fill(.ultraThinMaterial)
                         .overlay(Capsule().fill(.black.opacity(0.5)))
-                } else {
-                    Capsule().fill(.white.opacity(0.10))
                 }
             }
             .environment(\.colorScheme, .dark)
-            .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
-            .frame(minHeight: floating ? 44 : 32)
+            .overlay {
+                if floating {
+                    Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                }
+            }
+            .frame(minHeight: floating ? 44 : 28)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -156,7 +182,10 @@ struct LandscapeGridView: View, Equatable {
                                             select(id)
                                         },
                                         primary: primary,
-                                        openSettings: openSettings
+                                        openSettings: openSettings,
+                                        openHomeScreen: openHomeScreen,
+                                        openCoverPicker: openCoverPicker,
+                                        resetCover: resetCover
                                     )
                                     .id(detail.id)
                                 }
@@ -376,18 +405,15 @@ private struct LandscapeGridTile: View {
     let select: (String) -> Void
     let primary: (GameDetail) -> Void
     let openSettings: () -> Void
+    let openHomeScreen: ((String) -> Void)?
+    let openCoverPicker: ((String) -> Void)?
+    let resetCover: ((String) -> Void)?
 
-    @State private var longPressed = false
-    @State private var longPressFeedback = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let game = detail.game
         return Button {
-            if longPressed {
-                longPressed = false
-                return
-            }
             if chosen {
                 primary(detail)
             } else {
@@ -425,23 +451,30 @@ private struct LandscapeGridTile: View {
                 .contentShape(RoundedRectangle(cornerRadius: radius))
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.5)
-                .onEnded { _ in
-                    longPressed = true
-                    longPressFeedback &+= 1
-                    let token = longPressFeedback
-                    select(detail.id)
-                    openSettings()
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(350))
-                        if longPressFeedback == token {
-                            longPressed = false
-                        }
+        .contextMenu {
+            Group {
+                Button(ShellStrings.text("Play"), systemImage: "play.fill") { primary(detail) }
+                    .disabled(game.state != .playable)
+                Button(ShellStrings.text("Game settings"), systemImage: "slider.horizontal.3") {
+                    select(detail.id); openSettings()
+                }
+                if let openHomeScreen {
+                    Button(ShellStrings.text("Add to Home Screen…"), systemImage: "plus.square") {
+                        openHomeScreen(detail.id)
                     }
                 }
-        )
-        .sensoryFeedback(.impact(weight: .medium), trigger: longPressFeedback)
+                if let openCoverPicker {
+                    Button(ShellStrings.text("Change Cover…"), systemImage: "photo.on.rectangle.angled") {
+                        openCoverPicker(detail.id)
+                    }
+                }
+                if let resetCover, game.hasCustomCover {
+                    Button(ShellStrings.text("Reset Cover"), systemImage: "arrow.uturn.backward") {
+                        resetCover(detail.id)
+                    }
+                }
+            }
+        }
         .shellTarget("lib.tile.\(detail.id)", radius: radius) { primary(detail) }
         .accessibilityLabel([game.title, game.state.title, game.subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(chosen ? .isSelected : [])

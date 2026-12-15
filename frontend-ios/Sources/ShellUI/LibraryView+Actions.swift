@@ -537,6 +537,19 @@ extension LibraryView {
         case .shellSettings:   // Options: the gear's panel from the library or a game's settings, and Options again closes it
             if shellSettingsOpen { closeShellSettings() } else if Self.optionsOpensShellSettings(under: topLayer) { openShellSettings() }
         case .left, .right, .up, .down:
+            if let nextID = Self.steppedLandscapeGridGameID(
+                games: games,
+                selectedID: selected?.id,
+                focusID: focus.id,
+                action: action,
+                usesLandscapeGrid: usesLandscapeGrid,
+                columns: landscapeGridColumns,
+                topLayer: topLayer
+            ) {
+                select(nextID)
+                focus.id = "lib.tile.\(nextID)"
+                return
+            }
             let hasTileTargets = activeTargets.contains { $0.id.hasPrefix("lib.tile.") }
             if tileFocused, let nextID = Self.fallbackSteppedGameID(games: games, selectedID: selected?.id, focusID: focus.id, action: action, isCoverFlow: usesCoverFlowDeck, topLayer: topLayer, hasTileTargets: hasTileTargets) {
                 select(nextID)
@@ -562,6 +575,33 @@ extension LibraryView {
             return games.first { $0.id == id } ?? selected
         }
         return selected
+    }
+    static func steppedLandscapeGridGameID(
+        games: [GameDetail],
+        selectedID: String?,
+        focusID: String?,
+        action: ShellInput.Action,
+        usesLandscapeGrid: Bool,
+        columns: Int,
+        topLayer: FocusLayer?
+    ) -> String? {
+        guard topLayer == nil, usesLandscapeGrid, !games.isEmpty,
+              let focusID, focusID.hasPrefix("lib.tile.") else {
+            return nil
+        }
+        let tileID = String(focusID.dropFirst("lib.tile.".count))
+        let current = games.firstIndex(where: { $0.id == tileID })
+            ?? games.firstIndex(where: { $0.id == selectedID })
+            ?? 0
+        guard let next = LandscapeGridLayout.steppedGridIndex(
+            current: current,
+            count: games.count,
+            columns: columns,
+            action: action
+        ) else {
+            return nil
+        }
+        return games[next].id
     }
     static func fallbackSteppedGameID(games: [GameDetail], selectedID: String?, focusID: String?, action: ShellInput.Action, isCoverFlow: Bool, topLayer: FocusLayer?, hasTileTargets: Bool) -> String? {
         guard topLayer == nil, !games.isEmpty,
