@@ -181,11 +181,20 @@ jobs:
           # Build the Windows executable from the exact commit build.sh pins, and bundle Khronos's
           # standalone glslangValidator.exe alongside it so NVN, Vulkan and OpenGL shader builds
           # all work out of the box without a manual Vulkan SDK install.
-          TAG=$(sed -n 's/^TAG=\([^ ]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)
-          COMMIT=$(sed -n 's/^COMMIT=\([^ ]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)
-          git clone --quiet --depth 1 --branch "$TAG" https://github.com/KhronosGroup/SPIRV-Cross.git spirv-cross-src
+          TAG=$(sed -n 's/^TAG=\([^ #]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)
+          COMMIT=$(sed -n 's/^COMMIT=\([^ #]*\).*/\1/p' engine-tree/dm/gfx/tools/spirv_cross_bin/build.sh)
+          [ -n "$COMMIT" ] || { echo "No COMMIT pin in spirv_cross_bin/build.sh" >&2; exit 1; }
+          if [ -n "$TAG" ]; then
+            git clone --quiet --depth 1 --branch "$TAG" https://github.com/KhronosGroup/SPIRV-Cross.git spirv-cross-src
+          else
+            git init --quiet spirv-cross-src
+            git -C spirv-cross-src remote add origin https://github.com/KhronosGroup/SPIRV-Cross.git
+            git -C spirv-cross-src fetch --quiet --depth 1 origin "$COMMIT"
+            git -C spirv-cross-src checkout --quiet --detach "$COMMIT"
+          fi
           got=$(git -C spirv-cross-src rev-parse HEAD)
-          [ "$got" = "$COMMIT" ] || { echo "SPIRV-Cross $TAG is $got, expected $COMMIT" >&2; exit 1; }
+          [ "$got" = "$COMMIT" ] || { echo "SPIRV-Cross ${TAG:-$COMMIT} is $got, expected $COMMIT" >&2; exit 1; }
+          export SOURCE_DATE_EPOCH="$(git -C spirv-cross-src log -1 --format=%ct)" TZ=UTC
           cmake -S spirv-cross-src -B spirv-cross-build -DSPIRV_CROSS_ENABLE_TESTS=OFF -DSPIRV_CROSS_SKIP_INSTALL=ON
           cmake --build spirv-cross-build --config Release --target spirv-cross --parallel
           SPV_EXE=$(find spirv-cross-build -name "spirv-cross.exe" | head -1)
