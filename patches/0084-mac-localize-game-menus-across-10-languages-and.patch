@@ -13,15 +13,15 @@ Issue: none
  dm/host/front_mac_live_settings_mac.inc |  376 ++++++
  dm/host/front_mac_settings.h            |   86 ++
  dm/host/hle_audio_teardown.inc          |    1 +
- dm/host/mac_menu_l10n.h                 |  857 +++++++++++++
+ dm/host/mac_menu_l10n.h                 |  858 +++++++++++++
  dm/host/tests/Makefile                  |    7 +-
  dm/host/tests/t_audio_spsc.c            |   41 +-
- dm/host/tests/t_mac_menu_l10n.m         |  606 +++++++++
+ dm/host/tests/t_mac_menu_l10n.m         |  608 +++++++++
  dm/mac/launcher.c                       |   14 +
- dm/mac/mac_menu_l10n.json               | 1552 +++++++++++++++++++++++
+ dm/mac/mac_menu_l10n.json               | 1562 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |   84 +-
  dm/tools/tests/test_nsp_mac_app.py      |   17 +-
- 13 files changed, 3689 insertions(+), 76 deletions(-)
+ 13 files changed, 3702 insertions(+), 76 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -72,7 +72,7 @@ index a21ba77..61b5c7f 100644
  int front_controllers_kbd_slot_of(const void *owner) {
      return g_merge ? 0 : pad_slot_of(&g_slots, owner);
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 8030c7c..dc3e1e5 100644
+index 420f1d5..7240cf9 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -17,11 +17,16 @@
@@ -123,7 +123,7 @@ index 8030c7c..dc3e1e5 100644
      LOG("front end: hold the Home button to quit %s", !g_hq.no_hold ? "is on" : "is off (DM_HOME_QUIT=0)");
      LOG("front end: a short press of Home opens the Home menu %s%s", g_hq.menu ? "(on)" : "is off (DM_HOME_MENU=0)",
          g_hq.menu ? (g_hq.launcher ? ", with Back to console mode (DM_HOME_MENU_LAUNCHER=1)" : ", without Back to console mode") : "");
-@@ -1132,7 +1124,7 @@ - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
+@@ -1140,7 +1132,7 @@ - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
  }
  
  // Metal reads MTL_HUD_ENABLED when the process makes its first device, which can be before the window: set from DM_METAL_HUD before main (set in front_run, the HUD did not show)
@@ -132,7 +132,7 @@ index 8030c7c..dc3e1e5 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -1339,6 +1331,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1348,6 +1340,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      NSMenuItem *op = [menu addItemWithTitle:@"Open cheats folder" action:dir && *dir ? @selector(openCheatsFolder:) : nil keyEquivalent:@""];
      op.target = self;
      op.enabled = dir && *dir != 0;
@@ -140,7 +140,7 @@ index 8030c7c..dc3e1e5 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1375,21 +1368,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1384,21 +1377,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
@@ -219,7 +219,7 @@ index 8030c7c..dc3e1e5 100644
  }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
-@@ -1659,6 +1695,7 @@ - (void)makePanel {
+@@ -1669,6 +1705,7 @@ - (void)makePanel {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -227,7 +227,7 @@ index 8030c7c..dc3e1e5 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1822,6 +1859,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1832,6 +1869,7 @@ - (void)findCheats:(NSButton *)b {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -235,7 +235,7 @@ index 8030c7c..dc3e1e5 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1841,6 +1879,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1851,6 +1889,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -243,7 +243,7 @@ index 8030c7c..dc3e1e5 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1852,6 +1891,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1862,6 +1901,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -251,7 +251,7 @@ index 8030c7c..dc3e1e5 100644
      BOOL r = [a runModal] == NSAlertFirstButtonReturn;
      [self giveKeyBack];
      return r;
-@@ -2026,6 +2066,7 @@ - (void)rebuildRows {
+@@ -2036,6 +2076,7 @@ - (void)rebuildRows {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -259,7 +259,7 @@ index 8030c7c..dc3e1e5 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -2048,6 +2089,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -2058,6 +2099,7 @@ - (void)copyCompile:(NSButton *)b {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -267,7 +267,7 @@ index 8030c7c..dc3e1e5 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -2059,12 +2101,12 @@ - (void)updateRows {
+@@ -2069,12 +2111,12 @@ - (void)updateRows {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -284,7 +284,7 @@ index 8030c7c..dc3e1e5 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -2120,6 +2162,7 @@ - (void)fillHeader {
+@@ -2130,6 +2172,7 @@ - (void)fillHeader {
      _header.toolTip = engine_str(dm_cheats_report());
      _copyBuild.hidden = !(bid && *bid);
      if (bid && *bid) _copyBuild.toolTip = [NSString stringWithFormat:@"Copy %@", engine_str(bid)];
@@ -292,7 +292,7 @@ index 8030c7c..dc3e1e5 100644
      _master.state = dm_cheats_master() ? NSControlStateValueOn : NSControlStateValueOff;
      _safeRow.hidden = !dm_cheats_safe();
  }
-@@ -2286,7 +2329,7 @@ void front_run(void (*guest)(void)) {
+@@ -2326,7 +2369,7 @@ void front_run(void (*guest)(void)) {
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          // Apple's HUD over the game (frame rate, frame and GPU time, memory): front_hud_env turns it on before the first device. The layer's developerHUDProperties
          // stay unset: mode=default forces this layer's HUD on, so the Metal HUD menu's Hide HUD left it on screen
@@ -301,7 +301,7 @@ index 8030c7c..dc3e1e5 100644
          v.layer = g_layer; [(DmGameView *)v fitDrawable];
          [win center];
          // DM_SCREEN: the screen the window opens on (and goes fullscreen on), by CGDirectDisplayID (NSScreenNumber), #<n> for its 0-based index in
-@@ -2323,6 +2366,7 @@ void front_run(void (*guest)(void)) {
+@@ -2363,6 +2406,7 @@ void front_run(void (*guest)(void)) {
          screen_refresh(win.screen ?: NSScreen.mainScreen);
          layer_opaque_sync(win.screen ?: NSScreen.mainScreen, want_fs);
          g_win = win;
@@ -309,7 +309,7 @@ index 8030c7c..dc3e1e5 100644
          // Activated once the run loop below runs, not here: an app that takes the front while its main thread is still busy with the setup below can show
          // the pointer for a frame although it hid it (DM_CURSOR_HIDDEN, issue #380)
          dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activateIgnoringOtherApps:YES]; });
-@@ -2398,6 +2442,7 @@ void front_run(void (*guest)(void)) {
+@@ -2446,6 +2490,7 @@ void front_run(void (*guest)(void)) {
          ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
          [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
          [[bar addItemWithTitle:@"Controllers" action:nil keyEquivalent:@""] setSubmenu:front_controllers_menu()];
@@ -317,7 +317,7 @@ index 8030c7c..dc3e1e5 100644
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2651,3 +2696,5 @@ void front_gpu_lost(void) {
+@@ -2705,3 +2750,5 @@ void front_gpu_lost(void) {
          [win toggleFullScreen:nil];
      });
  }
@@ -810,10 +810,10 @@ index 755d1ff..098611a 100644
  }
 diff --git a/dm/host/mac_menu_l10n.h b/dm/host/mac_menu_l10n.h
 new file mode 100644
-index 0000000..80b4a61
+index 0000000..4e80b4c
 --- /dev/null
 +++ b/dm/host/mac_menu_l10n.h
-@@ -0,0 +1,857 @@
+@@ -0,0 +1,858 @@
 +// Localization lookup and runtime AppKit localizer for the Mac game menu bar, Cheats panel, Amiibo picker and Controller Mapping panel.
 +// Dual-source resolution:
 +//   1. DM_MAC_MENU_TEXT (JSON object of shortKey -> string passed by the NX2Apple launcher)
@@ -1144,6 +1144,7 @@ index 0000000..80b4a61
 +            // Window & Controls menus
 +            @"Window": @"window.menu",
 +            @"Enter Full Screen": @"window.enterFullScreen",
++            @"Keep on Top": @"window.keepOnTop",
 +            @"HDR": @"window.hdr",
 +            @"BT.2446": @"window.hdrBt2446",
 +            @"Game's HDR": @"window.hdrGame",
@@ -1672,7 +1673,7 @@ index 0000000..80b4a61
 +}
 +#endif
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 456c43f..96db201 100644
+index 35e0380..2343df0 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
 @@ -112,6 +112,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
@@ -1683,7 +1684,7 @@ index 456c43f..96db201 100644
  	TMPDIR="$(abspath $(B))" $(B)/t_cheats $(QUIET)
  	$(B)/t_fs_archive
  	$(B)/t_nro
-@@ -474,9 +475,11 @@ run: $(B)/t_front_present
+@@ -480,9 +481,11 @@ run: $(B)/t_front_present
  $(B)/t_front_present: t_front_present.c ../front_mac_present.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_front_present.c
  # Apple CAMetalLayer SDR <-> HDR color-space round trip (front_hdr_apple.h).
@@ -1696,7 +1697,7 @@ index 456c43f..96db201 100644
  $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
  $(B)/t_haptics_apple: t_haptics_apple.m ../haptics_apple.m ../haptics_apple.h ../hle_haptics.c ../hle_haptics.h ../pad_jc1.h ../pad_pro.h | $(B)
-@@ -748,5 +751,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
+@@ -751,5 +754,5 @@ $(B)/t_pad_motion: t_pad_motion.c ../pad_motion.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_motion.c
  $(B)/t_pad_map: t_pad_map.c ../pad_map.h ../steam_input.h ../dm_input.h | $(B)
  	$(CLANG) -O1 -Wall -Werror -o $@ t_pad_map.c
@@ -1758,10 +1759,10 @@ index d9d288b..dd7b9d8 100644
      test_ctx t = {0};
 diff --git a/dm/host/tests/t_mac_menu_l10n.m b/dm/host/tests/t_mac_menu_l10n.m
 new file mode 100644
-index 0000000..75b8800
+index 0000000..367fb51
 --- /dev/null
 +++ b/dm/host/tests/t_mac_menu_l10n.m
-@@ -0,0 +1,606 @@
+@@ -0,0 +1,608 @@
 +// Unit tests for Mac in-game menu localization (../mac_menu_l10n.h) and live setting provenance/persistence (../front_mac_settings.h).
 +#import "../front_mac_settings.h"
 +#include <stdio.h>
@@ -1828,6 +1829,7 @@ index 0000000..75b8800
 +
 +    NSMenu *wm = [[NSMenu alloc] initWithTitle:@"Window"];
 +    NSMenuItem *wFs = [wm addItemWithTitle:@"Enter Full Screen" action:nil keyEquivalent:@"f"];
++    NSMenuItem *wTop = [wm addItemWithTitle:@"Keep on Top" action:nil keyEquivalent:@""];
 +    NSMenuItem *wMute = [wm addItemWithTitle:@"Mute Sound" action:nil keyEquivalent:@"m"];
 +    NSMenu *hm = [[NSMenu alloc] initWithTitle:@"HDR"];
 +    NSMenuItem *hOff = [hm addItemWithTitle:@"Off" action:nil keyEquivalent:@""];
@@ -1884,6 +1886,7 @@ index 0000000..75b8800
 +
 +    CHECK_EQ_STR(wmTop.title, dm_mac_menu_str("window.menu", @"Window"), lc);
 +    CHECK_EQ_STR(wFs.title, dm_mac_menu_str("window.enterFullScreen", @"Enter Full Screen"), lc);
++    CHECK_EQ_STR(wTop.title, dm_mac_menu_str("window.keepOnTop", @"Keep on Top"), lc);
 +    CHECK_EQ_STR(wMute.title, dm_mac_menu_str("settings.muteAudio", @"Mute Game Audio"), lc);
 +    CHECK_EQ_STR(hmTop.title, dm_mac_menu_str("window.hdr", @"HDR"), lc);
 +    CHECK_EQ_STR(hOff.title, dm_mac_menu_str("window.hdrOff", @"Off"), lc);
@@ -2402,10 +2405,10 @@ index 33bc63f..470c56c 100644
      setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1);
 diff --git a/dm/mac/mac_menu_l10n.json b/dm/mac/mac_menu_l10n.json
 new file mode 100644
-index 0000000..54df6a6
+index 0000000..6e4efbc
 --- /dev/null
 +++ b/dm/mac/mac_menu_l10n.json
-@@ -0,0 +1,1552 @@
+@@ -0,0 +1,1562 @@
 +{
 +  "de": {
 +    "amiibo.alreadyActiveMessage": "Entferne das aktuelle Amiibo oder warte, bis das Spiel es fertig gelesen hat, bevor du ein weiteres lädst.",
@@ -2556,6 +2559,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "HDR des Spiels",
 +    "window.hdrOff": "Aus",
++    "window.keepOnTop": "Immer im Vordergrund",
 +    "window.menu": "Fenster",
 +    "window.nextHdrMode": "Nächster HDR-Modus",
 +    "window.pauseWhenUnfocused": "Bei Fokusverlust pausieren",
@@ -2711,6 +2715,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "Game's HDR",
 +    "window.hdrOff": "Off",
++    "window.keepOnTop": "Keep on Top",
 +    "window.menu": "Window",
 +    "window.nextHdrMode": "Next HDR Mode",
 +    "window.pauseWhenUnfocused": "Pause When Unfocused",
@@ -2866,6 +2871,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "HDR del juego",
 +    "window.hdrOff": "No",
++    "window.keepOnTop": "Mantener siempre visible",
 +    "window.menu": "Ventana",
 +    "window.nextHdrMode": "Siguiente modo HDR",
 +    "window.pauseWhenUnfocused": "Pausar al perder el foco",
@@ -3021,6 +3027,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "HDR du jeu",
 +    "window.hdrOff": "Désactivé",
++    "window.keepOnTop": "Toujours au premier plan",
 +    "window.menu": "Fenêtre",
 +    "window.nextHdrMode": "Mode HDR suivant",
 +    "window.pauseWhenUnfocused": "Mettre en pause en arrière-plan",
@@ -3176,6 +3183,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "HDR del gioco",
 +    "window.hdrOff": "Disattivato",
++    "window.keepOnTop": "Mantieni in primo piano",
 +    "window.menu": "Finestra",
 +    "window.nextHdrMode": "Modalità HDR successiva",
 +    "window.pauseWhenUnfocused": "Metti in pausa senza focus",
@@ -3331,6 +3339,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "ゲームの HDR",
 +    "window.hdrOff": "オフ",
++    "window.keepOnTop": "常に手前に表示",
 +    "window.menu": "ウインドウ",
 +    "window.nextHdrMode": "次の HDR モード",
 +    "window.pauseWhenUnfocused": "非アクティブ時に一時停止",
@@ -3486,6 +3495,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "게임 자체 HDR",
 +    "window.hdrOff": "끔",
++    "window.keepOnTop": "항상 위에 표시",
 +    "window.menu": "윈도우",
 +    "window.nextHdrMode": "다음 HDR 모드",
 +    "window.pauseWhenUnfocused": "포커스 해제 시 일시 정지",
@@ -3641,6 +3651,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "HDR do jogo",
 +    "window.hdrOff": "Desligado",
++    "window.keepOnTop": "Manter no topo",
 +    "window.menu": "Janela",
 +    "window.nextHdrMode": "Próximo modo HDR",
 +    "window.pauseWhenUnfocused": "Pausar ao perder o foco",
@@ -3796,6 +3807,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "Spelets HDR",
 +    "window.hdrOff": "Av",
++    "window.keepOnTop": "Alltid överst",
 +    "window.menu": "Fönster",
 +    "window.nextHdrMode": "Nästa HDR-läge",
 +    "window.pauseWhenUnfocused": "Pausa utan fokus",
@@ -3951,6 +3963,7 @@ index 0000000..54df6a6
 +    "window.hdrBt2446": "BT.2446",
 +    "window.hdrGame": "游戏自带 HDR",
 +    "window.hdrOff": "关",
++    "window.keepOnTop": "窗口置顶",
 +    "window.menu": "窗口",
 +    "window.nextHdrMode": "切换下一个 HDR 模式",
 +    "window.pauseWhenUnfocused": "失去焦点时暂停",
@@ -3959,7 +3972,7 @@ index 0000000..54df6a6
 +  }
 +}
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 63eb3f3..8cd697e 100755
+index 5c6843c..ca03add 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -159,24 +159,30 @@ def fork_patches():

@@ -120,9 +120,12 @@ dm/gfx/nvn/nvn_mtl.m	g_allocprof	readonly	environment or profile configuration c
 dm/gfx/nvn/nvn_mtl.m	g_ap_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ap_fn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_asks	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_bundle_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_compat_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_deaths	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_discarded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_indexed_tag	readonly	Objective-C associated object address key never written
+dm/gfx/nvn/nvn_mtl.m	g_arch_kinds_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_period_max	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_pkg_max_retries	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_use_tag	readonly	Objective-C associated object address key never written
@@ -565,7 +568,6 @@ dm/gfx/nvn/nvn_mtl.m	g_pg_lgen	process_lifetime	diagnostic counter, monotonic se
 dm/gfx/nvn/nvn_mtl.m	g_pg_lp	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pg_lpr	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pg_lser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_pidx_ok	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_edge_skips	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_kept	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_last_missing_died	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -579,7 +581,6 @@ dm/gfx/nvn/nvn_mtl.m	g_pkg_miss	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_pkg_miss_reports	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_reuploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pkg_uploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_plast	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_on_until	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_probe_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_skipped_since_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

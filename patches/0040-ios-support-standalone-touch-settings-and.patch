@@ -2208,10 +2208,10 @@ index 0000000..dfa426e
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index d7ae90d..b439365 100644
+index 7e00249..cee86f1 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2795,6 +2795,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2801,6 +2801,7 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          setenv("DM_SCREEN_ASPECT", "auto", 1);
          front_ios_resolve_auto_screen_aspect(pmPortrait, pmInsets, 0, NO);
          XCTAssertEqualObjects(@(getenv("DM_SCREEN_ASPECT")), @"1.333");
@@ -2219,7 +2219,7 @@ index d7ae90d..b439365 100644
  
          // 2. DM_SCREEN_ASPECT=portrait-full resolves exact full-top slot ratio (440 / 478 = 0.921) even when window starts landscape.
          setenv("DM_SCREEN_ASPECT", "portrait-full", 1);
-@@ -2802,17 +2803,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+@@ -2808,17 +2809,20 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
          double resolved = atof(getenv("DM_SCREEN_ASPECT"));
          XCTAssertEqualWithAccuracy(resolved, 440.0 / 478.0, 0.002);
          XCTAssertGreaterThanOrEqual(resolved, 0.85);

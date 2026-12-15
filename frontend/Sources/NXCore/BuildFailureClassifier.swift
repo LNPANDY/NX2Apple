@@ -13,7 +13,7 @@ package enum BuildFailureClassifier {
         ("zbic.missing", .zbic, "need the zbic package"),
         ("ios.sdk", .iosSDK, "the iOS SDK is not installed"),
         ("clt.selected", .cltSelected, "the selected developer folder is the Command Line Tools"),
-        ("metal.other", .otherMetal, "Metal compiler is not the one the shaders were tested with"),
+        ("metal.other", .otherMetal, "Metal compiler is (?:below the minimum|not the (?:recommended tested one|one the shaders were tested with))"),
         ("shaders.regression", .shaderRegression, "a change to the translation chain broke them"),
         ("nsp.damaged", .damagedNSP, "files fail the NCA's hash check"),
         ("nup.damaged", .damagedNSP, "Pack again from a good copy of the game"),

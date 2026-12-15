@@ -8,7 +8,7 @@ Upstream-Status: pending [builds on seedds/nxnative#683]
 Reason: Let players resize and reposition touch controls with editor and gameplay geometry parity
 Issue: LNPANDY/NX2Apple#347
 ---
- dm/games/01006F8002326000/patches.py          |  63 ++-
+ dm/games/01006F8002326000/patches.py          |  65 ++-
  dm/games/01007EF00011E000/patches.py          |  40 +-
  dm/host/loader.c                              |  23 +-
  dm/host/tests/t_nro.c                         |  54 ++-
@@ -21,7 +21,7 @@ Issue: LNPANDY/NX2Apple#347
  .../tests/pad_geometry/pad_geometry_check.m   | 387 +++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
  dm/tools/tests/test_botw_screen_shape.py      | 241 +++++++++
- 13 files changed, 1826 insertions(+), 191 deletions(-)
+ 13 files changed, 1826 insertions(+), 193 deletions(-)
  create mode 100644 dm/ios/Sources/DmPadGeometry.h
  create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
  create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
@@ -29,24 +29,20 @@ Issue: LNPANDY/NX2Apple#347
  create mode 100644 dm/tools/tests/test_botw_screen_shape.py
 
 diff --git a/dm/games/01006F8002326000/patches.py b/dm/games/01006F8002326000/patches.py
-index 9a3f629..8584e5e 100644
+index 7caee7d..a0a8d64 100644
 --- a/dm/games/01006F8002326000/patches.py
 +++ b/dm/games/01006F8002326000/patches.py
-@@ -4,8 +4,9 @@
- import struct
+@@ -7,15 +7,20 @@ import struct
  from nso_asm import ADRP, B
+ from nso_match import MatchError, _signed
  
 -# Screen shape (DM_SCREEN_ASPECT, loader.c): a screen taller than 16:9 keeps the picture's width (1920) and takes the height of the screen's ratio (state +0x48, 1344 at 1.43), the
--# layout space 1280 x 2/3 of it (+0x4c, 896; +0x50 the same as a float). The game's platform config (vtable main+0x47fa0e0, no RTTI) hands its sizes out three ways:
+-# layout space 1280 x 2/3 of it (+0x4c, 896; +0x50 the same as a float). Each stub is one bit of the conversion site mask (+0x54, DM_SCREEN_ASPECT_SITES, all on by default); a height of 0 (16:9) leaves the original value. x16 / x17 are free at every site.
 +# Screen shape (DM_SCREEN_ASPECT, loader.c): a screen taller than 16:9 takes the output width at state +0x44 (1920 on wide screens, 1280 in portrait so SwapChain and render targets
-+# stay within AppSysHeap's budget) and the height of the screen's ratio (+0x48 in 1920 units, 1344 at 1.43; +0x4c the 1280-wide layout height, 896 at 1.43 and 1376 at 0.921; +0x50
-+# the same as a float). The game's platform config (vtable main+0x47fa0e0, no RTTI) hands its sizes out three ways:
- #   main+0x5c9b44 (vtable main+0x47f9c08) fills the graphics create arg: +0x60 the display size (the table main+0x4076728 of 960x540 .. 3840x2160 by the mode at [main+0x512e2e0]
- #     when [main+0x5131900] is set, else 1920x1080), +0x20 1280x720
- #   main+0x5cdce0 (slot 7) a static display size main+0x4b87524 (the same choice), main+0x5cdd88 (slot 8) a static 1280.0 x 720.0 (main+0x4b87538)
-@@ -15,10 +16,14 @@ _size_sites = [
-     # (site, the stub's words after ADRP x16 (state), the last one the site's original instruction, reason)
-     (0x5c9b80, [
++# stay within AppSysHeap's budget) and the height of the screen's ratio (+0x48 in 1920 units, 1344 at 1.43, +0x4c the 1280-wide layout height, 896 at 1.43 and 1376 at 0.921, +0x50
++# the same as a float). Each stub is one bit of the conversion site mask (+0x54, DM_SCREEN_ASPECT_SITES, all on by default), a height of 0 (16:9) leaves the original value. x16 / x17 are free at every site.
+ _size_specs = (
+     ('ui_base_a', [
          0xb9405611,   # ldr w17, [x16, #0x54]   sites
 -        0x360000d1,   # tbz w17, #0, orig
 -        0xb9404a11,   # ldr w17, [x16, #0x48]   the output's height (0 = 16:9)
@@ -63,9 +59,9 @@ index 9a3f629..8584e5e 100644
          0x5280f011,   # mov w17, #1920
          0x1ad10908,   # udiv w8, w8, w17
          0x290c2029,   # orig: stp w9, w8, [x1, #0x60]
-@@ -33,10 +38,14 @@ _size_sites = [
+@@ -30,10 +35,14 @@ _size_specs = (
      ], 'graphics create arg +0x20: 1280 x the layout height (bit 1)'),
-     (0x5cdd74, [
+     ('ui_w_scale', [
          0xb9405611,   # ldr w17, [x16, #0x54]
 -        0x361000d1,   # tbz w17, #2, orig
 +        0x36100151,   # tbz w17, #2, orig
@@ -81,9 +77,9 @@ index 9a3f629..8584e5e 100644
          0x5280f011,   # mov w17, #1920
          0x1ad10908,   # udiv w8, w8, w17
          0x29002149,   # orig: stp w9, w8, [x10]
-@@ -52,10 +61,16 @@ _size_sites = [
+@@ -49,10 +58,16 @@ _size_specs = (
      ], 'platform config slot 8: the static layout size 1280.0 x the layout height (bit 3)'),
-     (0x5cdcc8, [
+     ('ui_set_0', [
          0xb9405611,   # ldr w17, [x16, #0x54]
 -        0x36200091,   # tbz w17, #4, orig
 +        0x36200151,   # tbz w17, #4, orig
@@ -100,15 +96,21 @@ index 9a3f629..8584e5e 100644
 +        0xb3607e28,   # bfi x8, x17, #32, #32   ow x output height
          0xf8014028,   # orig: stur x8, [x1, #0x14]
      ], 'platform config slot 3: the arg\'s 1920x1080 in the screen\'s shape (bit 4)'),
- ]
-@@ -87,16 +102,20 @@ def screen_shape(ctx):
-     # ([main+0x59e77d8] +0x50, +0x4c..+0x58) to the entry: the presented picture was cropped back to the top 1920x1080 of the 1920x1344 window. The two loads of the
-     # entry (main+0x1527f00, main+0x1527f2c) take the height of the screen's shape, the width x the output's height / 1920 in integers (1920 → 1344 exactly; a float
-     # product truncated to 1343). Bit 7 of the sites. s4.. and x16 / x17 are free there
--    for at, orig, cvt, back in ((0x1527f00, 0x2d400500, 0x1e380010, 0x1e220201),    # ldp s0, s1, [x8]; fcvtzs w16, s0; scvtf s1, w16
--                                (0x1527f2c, 0x2d400d02, 0x1e380050, 0x1e220203)):   # ldp s2, s3, [x8]; fcvtzs w16, s2; scvtf s3, w16
-+    for at, orig, fmin_w, cvt, back in ((0x1527f00, 0x2d400500, 0x1e245800, 0x1e380010, 0x1e220201),    # ldp s0, s1, [x8]; fmin s0, s0, s4; fcvtzs w16, s0; scvtf s1, w16
-+                                        (0x1527f2c, 0x2d400d02, 0x1e245842, 0x1e380050, 0x1e220203)):   # ldp s2, s3, [x8]; fmin s2, s2, s4; fcvtzs w16, s2; scvtf s3, w16
+ )
+@@ -233,21 +248,24 @@ def screen_shape(ctx):
+         for w in seq: emit(w)
+         emit(B(here(), at + 4))
+         put(at, [B(at, start)], why)
+-
+     # Resolution table loads: scale entry height to screen ratio (bit 7).
+-    for delta, orig, cvt, back in (
+-        (f['res_tab_a_delta'], 0x2d400500, 0x1e380010, 0x1e220201),    # ldp s0, s1, [x8]; fcvtzs w16, s0; scvtf s1, w16
+-        (f['res_tab_b_delta'], 0x2d400d02, 0x1e380050, 0x1e220203),    # ldp s2, s3, [x8]; fcvtzs w16, s2; scvtf s3, w16
++    for delta, orig, fmin_w, cvt, back in (
++        (f['res_tab_a_delta'], 0x2d400500, 0x1e245800, 0x1e380010, 0x1e220201),    # ldp s0, s1, [x8], fmin s0, s0, s4, fcvtzs w16, s0, scvtf s1, w16
++        (f['res_tab_b_delta'], 0x2d400d02, 0x1e245842, 0x1e380050, 0x1e220203),    # ldp s2, s3, [x8], fmin s2, s2, s4, fcvtzs w16, s2, scvtf s3, w16
+     ):
+         at = base + delta
          site(at, struct.pack('<I', orig).hex())
          start = here(); emit(orig)   # the original load
          emit(ADRP(16, here(), STATE))
@@ -128,26 +130,26 @@ index 9a3f629..8584e5e 100644
                    0x1b117e10,   # mul w16, w16, w17
                    0x5280f011,   # mov w17, #1920
                    0x1ad10a10,   # udiv w16, w16, w17
-@@ -105,10 +124,10 @@ def screen_shape(ctx):
+@@ -255,11 +273,10 @@ def screen_shape(ctx):
+             emit(w)
          emit(B(here(), at + 4))
          put(at, [B(at, start)], 'resolution table entry of the frame (crop, render scale): the height of the screen\'s shape (bit 7)')
-     # The layouts' DrawInfo ([+0x60] of the renderer at main+0x31cee50) takes the framebuffer's size twice, 1920.0 x 1080.0 at +0x108 (main+0x31cee58..60) and 1920 x 1080
--    # at +0x138 (main+0x31cee98..9c), which nn::ui2d's scissors and captures map the screen with: both take the output's height. Each stub runs the site's original movk
--    # first. v16 is dead there (a call follows with x0 only), x16 / x17 free. Bit 8 of the sites
--    for at, orig, words in ((0x31cee60, 0xf2e890f8, (0x1e230230, 0x1e260211, 0xb3607e38)),   # movk x24, #0x4487, lsl #48; ucvtf s16, w17; fmov w17, s16; bfi x24, x17, #32, #32
--                            (0x31cee9c, 0xf2c08708, (0xb3607e28,))):                        # movk x8, #0x438, lsl #32; bfi x8, x17, #32, #32
-+    # at +0x138 (main+0x31cee98..9c), which nn::ui2d's scissors and captures map the screen with: both take the output's width and height (1280 x lh in portrait, else 1920 x oh).
-+    # Each stub runs the site's original movk first. v16 is dead there (a call follows with x0 only), x16 / x17 free. Bit 8 of the sites
-+    for at, orig, words in ((0x31cee60, 0xf2e890f8, (0xb9404611, 0x7114023f, 0x54000081, 0x52a89418, 0xb9405211, 0x14000004, 0xb9404a11, 0x1e230230, 0x1e260211, 0xb3607e38)),
-+                            (0x31cee9c, 0xf2c08708, (0xb9404611, 0x7114023f, 0x54000081, 0x2a1103e8, 0xb9404e11, 0x14000002, 0xb9404a11, 0xb3607e28))):
+-
+-    # Layouts' DrawInfo: framebuffer size at +0x108 and +0x138 (bit 8).
++    # Layouts' DrawInfo: framebuffer size at +0x108 and +0x138 (1280 x lh in portrait, else 1920 x oh, bit 8).
+     for delta, orig, words in (
+-        (f['drawinfo_w_delta'], 0xf2e890f8, (0x1e230230, 0x1e260211, 0xb3607e38)),
+-        (f['drawinfo_h_delta'], 0xf2c08708, (0xb3607e28,)),
++        (f['drawinfo_w_delta'], 0xf2e890f8, (0xb9404611, 0x7114023f, 0x54000081, 0x52a89418, 0xb9405211, 0x14000004, 0xb9404a11, 0x1e230230, 0x1e260211, 0xb3607e38)),
++        (f['drawinfo_h_delta'], 0xf2c08708, (0xb9404611, 0x7114023f, 0x54000081, 0x2a1103e8, 0xb9404e11, 0x14000002, 0xb9404a11, 0xb3607e28)),
+     ):
+         at = base + delta
          site(at, struct.pack('<I', orig).hex())
-         start = here(); emit(orig)
-         emit(ADRP(16, here(), STATE))
 diff --git a/dm/games/01007EF00011E000/patches.py b/dm/games/01007EF00011E000/patches.py
-index ba5f041..fb129da 100644
+index 4004669..6cdd6f4 100644
 --- a/dm/games/01007EF00011E000/patches.py
 +++ b/dm/games/01007EF00011E000/patches.py
-@@ -439,9 +439,11 @@ def render_step(ctx):
+@@ -534,9 +534,11 @@ def render_step(ctx):
      # Screen shape: a screen taller than 16:9 (the iPhone Duo's, about 1.43:1) gets a picture of its own shape instead of a stretched
      # or cut one. The game's sizes are constants: the output size static [main+0x1e43dc0] (1920x1080; set in nnMain and by its getter main+0x1261880) that sizes the
      # framework's window textures, the layout size static [main+0x1e43dd0] (1280x720; nnMain, getter main+0x12618dc), and the display mode switch main+0x1266074, which
@@ -162,7 +164,7 @@ index ba5f041..fb129da 100644
      def taller(site, orig, load, apply, why):
          fs_site(site, orig)
          start = here(); emit(struct.unpack('<I', bytes.fromhex(orig))[0])   # the original instruction
-@@ -450,16 +452,38 @@ def render_step(ctx):
+@@ -545,16 +547,38 @@ def render_step(ctx):
              emit(w)
          emit(B(here(), site + 4))
          fs_put(site, [B(site, start)], why)
@@ -207,10 +209,10 @@ index ba5f041..fb129da 100644
              (0x1266188, '045a8052', LAY, W4, 'handheld viewport height 720'),
              (0x1266134, '8986a852', LAYF, W9, 'scaled display height 720.0')):
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 188c0c4..d37e716 100644
+index b60677c..00f4463 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -666,6 +666,8 @@ static void install_fps_state(module_t *m) {
+@@ -683,6 +683,8 @@ static void install_fps_state(module_t *m) {
  }
  static int g_fps_cut_active;
  int dm_fps_cut_active(void) { return g_fps_cut_active; }
@@ -219,7 +221,7 @@ index 188c0c4..d37e716 100644
  // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
  // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
  void dm_fps_state_apply(void) {
-@@ -718,22 +720,25 @@ void dm_fps_state_apply(void) {
+@@ -735,22 +737,25 @@ void dm_fps_state_apply(void) {
      const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
      if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
      memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
@@ -253,7 +255,7 @@ index 188c0c4..d37e716 100644
              const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
              memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
              float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-@@ -751,7 +756,7 @@ void dm_fps_state_apply(void) {
+@@ -768,7 +773,7 @@ void dm_fps_state_apply(void) {
              if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<tallest>]; keeping the rest", hv);
              memcpy(dm_fps_state + 0x80, anc, sizeof anc);
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
@@ -263,7 +265,7 @@ index 188c0c4..d37e716 100644
      }
      char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
 diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
-index ec94181..33add62 100644
+index 2bcae59..5c7460d 100644
 --- a/dm/host/tests/t_nro.c
 +++ b/dm/host/tests/t_nro.c
 @@ -7,7 +7,8 @@ void dm_thread_service_connect(void) {}   // threads started so far have nothing
@@ -333,7 +335,7 @@ index ec94181..33add62 100644
  // ALIAS_CUT rows in fixups.tsv: restored at load on a 64 GB Mac alias region, kept under a smaller DM_ALIAS_SIZE or DM_KEEP_ALIAS_CUTS=1, and fail-closed on byte mismatch.
  static void alias_cuts(void) {
      char dir[] = "/tmp/dm_alias_cut_XXXXXX";
-@@ -190,6 +241,7 @@ static void rtld_manual_lookup(void) {
+@@ -192,6 +243,7 @@ static void rtld_manual_lookup(void) {
  int main(void) {
      fps_40();
      fps_variable();
@@ -1593,10 +1595,10 @@ index b418f42..6cd32c1 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index 66dff57..f50dabc 100644
+index 286d39d..6f27ac4 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2594,4 +2594,247 @@ - (void)testControlsScaleOpacityAndResetContract {
+@@ -2600,4 +2600,247 @@ - (void)testControlsScaleOpacityAndResetContract {
      XCTAssertEqualObjects([defaults objectForKey:@"DmPadOpacity"], @50);
  }
  

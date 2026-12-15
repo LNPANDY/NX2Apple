@@ -49,7 +49,7 @@ index 297a5f7..7f494ea 100644
          GCSupportsControllerUserInteraction: true   # Physical controllers (GameController)
          NSBluetoothAlwaysUsageDescription: "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one."   # pad_switch2_apple.m (DM_SW2); without it the transport stays off
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index a4f6c81..44cfb65 100755
+index 433ec33..245ab14 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -71,6 +71,7 @@ VNACP=${CONTROL:-$VNACP}   # from here on, the file that lists the game's langua
@@ -94,7 +94,7 @@ index 95aa77b..8bc3fa7 100644
      dm_mac_record_launch_keys();   // the settings the launch environment already set: fixed across env files and launcher defaults
      snprintf(p, sizeof p, "%s/env.txt", sup); env_file(p);
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 7415e50..d658567 100755
+index bd98d81..4d2e0fa 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -149,6 +149,12 @@ def make_icns(jpg, out):   # the icon at every size an .icns holds: the game's o
