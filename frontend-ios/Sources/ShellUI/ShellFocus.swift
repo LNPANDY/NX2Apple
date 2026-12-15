@@ -43,6 +43,23 @@ struct FocusTarget: Equatable {
         return (content + toolbar).filter { $0.id.hasPrefix(prefix) && $0.frame.width > 1 }
     }
 }
+
+struct ToolbarFocusRegistration: ViewModifier {
+    let targets: FocusTargetBuffer
+    let target: String
+    let action: () -> Void
+    @State private var ownerID = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                targets.registerToolbar(FocusTarget(id: target, frame: frame, activate: action), owner: ownerID)
+            }
+            .onDisappear {
+                targets.unregisterToolbar(id: target, owner: ownerID)
+            }
+    }
+}
 struct FocusTargets: PreferenceKey {
     static var defaultValue: [FocusTarget] { [] }
     static func reduce(value: inout [FocusTarget], nextValue: () -> [FocusTarget]) { value += nextValue() }

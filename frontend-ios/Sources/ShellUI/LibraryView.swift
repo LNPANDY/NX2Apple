@@ -115,6 +115,8 @@ public struct LibraryView: View {
     @State var settingsHeroHeight: CGFloat = 0
     @State var libraryPosition = ScrollPosition()
     @State var layout: ShellLayout = .column
+    @State var landscapeMode: ShellSettingsStore.LandscapeLibraryMode
+    @State var landscapeGridColumns: Int = 6
     @State var divisionAxis: Axis?
     var horizontalDivision: Bool { divisionAxis == .horizontal }
     @State var pendingMenuAction: (() -> Void)?
@@ -144,7 +146,8 @@ public struct LibraryView: View {
                 notice: String? = nil, noticeTitle: String = "NX2Apple", noticeDismissTitle: String = "OK",
                 onDismissNotice: @escaping () -> Void = {},
                 onModalPresentedChange: ((Bool) -> Void)? = nil,
-                activityLog: ActivityLogSnapshot = .empty, initialActivityLogOpen: Bool = false) {
+                activityLog: ActivityLogSnapshot = .empty, initialActivityLogOpen: Bool = false,
+                initialLandscapeMode: ShellSettingsStore.LandscapeLibraryMode? = nil) {
         ShellPalette.configureNativeAppearance()
         self.games = games
         self.activityLog = activityLog
@@ -177,6 +180,7 @@ public struct LibraryView: View {
         _controllersOpen = State(initialValue: initialControllersOpen)
         _shellSettingsOpen = State(initialValue: initialShellSettingsOpen)
         _activityLogOpen = State(initialValue: initialActivityLogOpen)
+        _landscapeMode = State(initialValue: initialLandscapeMode ?? ShellSettingsStore.current.landscapeLibraryMode)
         _focus = State(initialValue: FocusAppearance(id: initialFocusVisible ? "lib.tile.\(first ?? "")" : nil, visible: initialFocusVisible))
         _touchMode = State(initialValue: !initialFocusVisible)
     }
@@ -213,6 +217,7 @@ public struct LibraryView: View {
                                height: geometry.size.height + insets.top + insets.bottom)
             let layout = ShellLayout.resolve(whole, accessibilityText: typeSize.isAccessibilitySize)
             let width = geometry.size.width
+            let gridColumns = LandscapeGridLayout.columns(width: width, accessibilityText: typeSize.isAccessibilitySize)
             ZStack(alignment: .topLeading) {
                 if layout.isCoverFlow, let selected { CoverFlowBackdrop(game: selected.game) } else { ShellPalette.background.ignoresSafeArea() }
                 if games.isEmpty {
@@ -293,10 +298,12 @@ public struct LibraryView: View {
                 }
                 return nil
             } action: { divisionAxis = $0 }
-            .onAppear { self.layout = layout }
+            .onAppear { self.layout = layout; self.landscapeGridColumns = gridColumns }
             .onChange(of: layout) { _, new in self.layout = new }
+            .onChange(of: gridColumns) { _, new in self.landscapeGridColumns = new }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: layout)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: landscapeMode)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: settingsOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: controllersOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: shellSettingsOpen)
@@ -475,12 +482,21 @@ public struct LibraryView: View {
         let coverPickerAction: ((String) -> Void)? = actions.supportsCustomCover ? { openCoverPicker($0) } : nil
         let resetCoverAction: ((String) -> Void)? = actions.onResetCustomCover != nil ? { resetCustomCover($0) } : nil
         if layout.isCoverFlow {
-            CoverFlowView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
-                          select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
-                          openShellSettings: openShellSettings, openHomeScreen: homeScreenAction,
-                          openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
-                .equatable()
-                .transition(.opacity)
+            if landscapeMode == .grid {
+                LandscapeGridView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
+                                  select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
+                                  openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
+                                  openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
+                    .equatable()
+                    .transition(.opacity)
+            } else {
+                CoverFlowView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, obscured: menuPresented, screenInsets: insets,
+                              select: select, primary: { primary($0) }, openSettings: openSettings, openControllers: openControllers,
+                              openShellSettings: openShellSettings, toggleLayoutMode: toggleLandscapeMode, openHomeScreen: homeScreenAction,
+                              openCoverPicker: coverPickerAction, resetCover: resetCoverAction)
+                    .equatable()
+                    .transition(.opacity)
+            }
         } else {
             PortraitLibrary(games: games, selected: selected, wide: layout == .grid, size: size, topInset: insets.top, bottomInset: insets.bottom, obscured: menuPresented,
                             controllers: controllers.count, select: select, primary: { primary($0) },
@@ -589,6 +605,22 @@ public struct LibraryView: View {
         layout.isCoverFlow
     }
 
+    var usesCoverFlowDeck: Bool {
+        Self.usesCoverFlowDeck(layout: layout, mode: landscapeMode)
+    }
+
+    var usesLandscapeGrid: Bool {
+        Self.usesLandscapeGrid(layout: layout, mode: landscapeMode)
+    }
+
+    nonisolated static func usesCoverFlowDeck(layout: ShellLayout, mode: ShellSettingsStore.LandscapeLibraryMode) -> Bool {
+        layout.isCoverFlow && mode == .coverFlow
+    }
+
+    nonisolated static func usesLandscapeGrid(layout: ShellLayout, mode: ShellSettingsStore.LandscapeLibraryMode) -> Bool {
+        layout.isCoverFlow && mode == .grid
+    }
+
     @ToolbarContentBuilder var libraryToolbarItems: some ToolbarContent {
         if landscapeLibrary, let selected {
             ToolbarItem(placement: libraryTitlePlacement) {
@@ -651,6 +683,14 @@ public struct LibraryView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
         }
+        if landscapeLibrary, !games.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                LandscapeModeToggleButton(mode: landscapeMode, action: toggleLandscapeMode)
+                    .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.viewMode", action: toggleLandscapeMode))
+                    .disabled(menuPresented).accessibilityHidden(menuPresented)
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
         if let item = libraryActions.first(where: { $0.id == "controllers.open" }) {
             controllerItem(item)
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -669,82 +709,6 @@ public struct LibraryView: View {
                 .badge(controllers.isEmpty ? nil : Text(controllers.count, format: .number))
                 .disabled(menuPresented).accessibilityHidden(menuPresented)
         }
-    }
-
-    var rootMenuToolbarActions: [ToolbarAction] {
-        guard hasRootMenu else { return toolbarActions }
-        if playersOpen && !settingsOpen && !controllersOpen && !shellSettingsOpen && !activityLogOpen {
-            return [.init(title: "Close", symbol: "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
-        }
-        if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
-        if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
-        if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
-        if settingsOpen { return [.init(title: "Close", symbol: "xmark", id: "library.back", target: "set.back", placement: .close, action: closeSettings)] }
-        return []
-    }
-
-    func secondaryToolbarActions(for route: MenuSecondaryRoute) -> [ToolbarAction] {
-        switch route {
-        case .buttonTest:
-            return [.init(title: "Controllers", symbol: "chevron.left", id: "buttonTest.close", target: "test.close", placement: .close, action: closeButtonTest)]
-        case .padMapping:
-            return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
-        case .keyMapping:
-            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
-        case .players:
-            return [.init(title: "Back", symbol: "chevron.left", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
-        case .choice:
-            return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)]
-        case .help:
-            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "help.done", target: "help.done", placement: .close, action: closeHelp)]
-        case .cheats:
-            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "cheats.close", target: "cht.close", placement: .close, action: closeCheats)]
-        case .homeScreen:
-            return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "homeScreen.close", target: "hsc.close", placement: .close, action: closeHomeScreen)]
-        case .restoreBackup, .delete, .saveImport:
-            return []
-        }
-    }
-
-    var toolbarActions: [ToolbarAction] {
-        if buttonTestOpen { return [.init(title: "Controllers", symbol: "chevron.left", id: "buttonTest.close", target: "test.close", placement: .close, action: closeButtonTest)] }
-        if padMapping != nil {
-            return [.init(title: "Back", symbol: "chevron.left", id: "padMapping.close", target: "map.close", placement: .close, action: closePadMapping)]
-        }
-        if keyMapping != nil {
-            return [.init(title: "Back", symbol: "chevron.left", id: "keyMapping.close", target: "kmap.close", placement: .close, action: closeKeyMapping)]
-        }
-        if choice != nil { return [.init(title: "Close", symbol: "xmark", id: "choice.close", target: "pick.close", placement: .close, action: closeChoice)] }
-        if touchLayout != nil {
-            return [.init(title: "Cancel", symbol: "xmark", id: "touchLayout.back", target: "lay.back", placement: .close, action: closeTouchLayout),
-                    .init(title: "Done", symbol: "checkmark", id: "touchLayout.done", target: "lay.done", placement: .done, action: confirmTouchLayout)]
-        }
-        if helpGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "help.done", target: "help.done", placement: .close, action: closeHelp)] }
-        if saveImportPrompt != nil { return [] }
-        if cheatsGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "cheats.close", target: "cht.close", placement: .close, action: closeCheats)] }
-        if homeScreenGameID != nil { return [.init(title: settingsOpen ? "Game settings" : "Close", symbol: settingsOpen ? "chevron.left" : "xmark", id: "homeScreen.close", target: "hsc.close", placement: .close, action: closeHomeScreen)] }
-        if restoreBackupGameID != nil { return [] }
-        if deleteGameID != nil { return [] }
-        if playersOpen {
-            let pushed = settingsOpen || controllersOpen || shellSettingsOpen || activityLogOpen
-            return [.init(title: pushed ? "Back" : "Close", symbol: pushed ? "chevron.left" : "xmark", id: "players.close", target: "ply.close", placement: .close, action: closePlayers)]
-        }
-        if activityLogOpen { return [.init(title: "Done", symbol: "checkmark", id: "activityLog.close", target: "act.close", placement: .done, action: closeActivityLog)] }
-        if controllersOpen { return [.init(title: "Close controllers", symbol: "xmark", id: "controllers.close", target: "ctl.close", placement: .close, action: back)] }
-        if shellSettingsOpen { return [.init(title: "Close", symbol: "xmark", id: "shellSettings.close", target: "shs.close", placement: .close, action: closeShellSettings)] }
-        if settingsOpen { return [.init(title: "Close", symbol: "xmark", id: "library.back", target: "set.back", placement: .close, action: closeSettings)] }
-        return libraryActions
-    }
-
-    var libraryActions: [ToolbarAction] {
-        var items: [ToolbarAction] = []
-        if !games.isEmpty || players.count > 1 {
-            items.append(.init(title: "Players", symbol: "person.crop.circle", id: "players.picker", target: "lib.players", placement: .actions, action: openPlayers))
-        }
-        items.append(.init(title: "Activity log", symbol: "chart.bar.xaxis", id: "activityLog.open", target: "lib.activityLog", placement: .actions, action: openActivityLog))
-        items.append(.init(title: "Controllers", symbol: controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill", id: "controllers.open", target: "lib.controllers", placement: .actions, action: openControllers))
-        items.append(.init(title: "Settings", symbol: "gearshape", id: "shellSettings.open", target: "lib.shellSettings", placement: .actions, action: openShellSettings))
-        return items
     }
 
     var donePlacement: ToolbarItemPlacement { .confirmationAction }
@@ -782,22 +746,5 @@ public struct LibraryView: View {
         else if settingsOpen { prefix = "set." }
         else { prefix = "lib." }
         return targets.active(prefix: prefix, toolbarIDs: Set(toolbarActions.map(\.target)))
-    }
-}
-
-private struct ToolbarFocusRegistration: ViewModifier {
-    let targets: FocusTargetBuffer
-    let target: String
-    let action: () -> Void
-    @State private var ownerID = UUID()
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                targets.registerToolbar(FocusTarget(id: target, frame: frame, activate: action), owner: ownerID)
-            }
-            .onDisappear {
-                targets.unregisterToolbar(id: target, owner: ownerID)
-            }
     }
 }

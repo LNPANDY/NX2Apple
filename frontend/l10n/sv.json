@@ -2019,6 +2019,8 @@
   "ios.ui.sticksAndRumble": "Spakar och vibration",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Ett Switch 2-spel. Det kräver mycket minne och startar kanske inte på alla enheter.",
+  "ios.ui.switchToCoverFlow": "Byt till omslagsflöde",
+  "ios.ui.switchToGridView": "Byt till rutnätsvy",
   "ios.ui.tagline": "Lite utrymme för äventyr",
   "ios.ui.titleId": "Titel-ID %@",
   "ios.ui.touchArrange": "Ordna kontrollerna",

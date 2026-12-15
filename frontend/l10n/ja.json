@@ -2018,6 +2018,8 @@
   "ios.ui.sticksAndRumble": "スティックと振動",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Switch 2のゲームです。多くのメモリを使うため、すべてのデバイスで起動するとは限りません。",
+  "ios.ui.switchToCoverFlow": "カバーフロー表示に切り替え",
+  "ios.ui.switchToGridView": "グリッド表示に切り替え",
   "ios.ui.tagline": "ちょっとした冒険の場所",
   "ios.ui.titleId": "タイトル ID %@",
   "ios.ui.touchArrange": "コントロールを配置",

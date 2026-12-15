@@ -2018,6 +2018,8 @@
   "ios.ui.sticksAndRumble": "Sticks and rumble",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "A Switch 2 game. It needs a lot of memory and may not start on every device.",
+  "ios.ui.switchToCoverFlow": "Switch to cover flow",
+  "ios.ui.switchToGridView": "Switch to grid view",
   "ios.ui.tagline": "A little room for adventure",
   "ios.ui.titleId": "Title ID %@",
   "ios.ui.touchArrange": "Arrange controls",

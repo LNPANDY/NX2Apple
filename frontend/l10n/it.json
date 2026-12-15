@@ -2019,6 +2019,8 @@
   "ios.ui.sticksAndRumble": "Stick e vibrazione",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "Un gioco Switch 2. Richiede molta memoria e potrebbe non avviarsi su tutti i dispositivi.",
+  "ios.ui.switchToCoverFlow": "Passa alla vista Cover Flow",
+  "ios.ui.switchToGridView": "Passa alla vista griglia",
   "ios.ui.tagline": "Un po’ di spazio per l’avventura",
   "ios.ui.titleId": "ID titolo %@",
   "ios.ui.touchArrange": "Disponi i comandi",

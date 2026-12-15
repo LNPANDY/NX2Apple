@@ -2019,6 +2019,8 @@
   "ios.ui.sticksAndRumble": "摇杆与震动",
   "ios.ui.switch2Badge": "Switch 2",
   "ios.ui.switch2Memory": "这是 Switch 2 游戏。它需要大量内存，可能无法在所有设备上启动。",
+  "ios.ui.switchToCoverFlow": "切换到封面流视图",
+  "ios.ui.switchToGridView": "切换到网格视图",
   "ios.ui.tagline": "给冒险留一点空间",
   "ios.ui.titleId": "Title ID %@",
   "ios.ui.touchArrange": "排列按键",
