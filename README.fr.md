@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
 - **Codes de triche iOS sans JIT, scanner mémoire intégré et bibliothèque Amiibo virtuelle** : récupérez les codes en ligne sur Mac, Windows et iOS avec filtrage de sécurité ARM64, préparation rapide `--cheat-dir` en ~10 secondes et scanner mémoire en jeu sur iOS (`u8` à `f32`). Les gestionnaires Amiibo virtuels intégrés sur Mac et Windows génèrent et synchronisent des cartes NTAG215 `.bin` de 540 octets pour un scan en un geste en jeu.
 - **Comptes multi-utilisateurs, sauvegardes cloud et journal d’activité façon 3DS** : changez de joueur (`DM_USER`) sur Mac et iOS avec synchronisation cloud par utilisateur (`save_user<N>.dmsync`), import/export JKSV et Checkpoint et calendrier de temps de jeu sur Mac, iOS et iPadOS.
 - **Génération d’images, réseau LAN, captures HDR et coque partagée allégée** : ajoute la génération d’images MetalFX 30 vers 60 ips (`DM_FRAMEGEN`), le réseau local LDN (`DM_NETWORK`), le transcodage GPU BC vers ASTC, les modes `portrait-full` (au-delà de la Dynamic Island) et `Stretch`, les captures HDR vers Photos sur iOS, le chargement à chaud de `DmGame.framework` avec signature `.p12` sur l’appareil, l’identifiant de paquet personnalisé à l’export et **10 langues**.
-- **Graines compressées en zstd, édition de file d’attente et 621 profils de jeux (49 Switch 2)** : les `build-seeds` compressés en zstd réduisent l’espace de ~90 % tout en conservant les DLC, avec édition en place de la file sur Mac, `BuildQueue` et tas Oodle émulé jusqu’à 2 Gio sur Windows, et **621 profils de jeux** dont **49 jeux Switch 2** (sans `prod.keys`).
+- **Graines compressées en zstd, édition de file d’attente et 645 profils de jeux (51 Switch 2)** : les `build-seeds` compressés en zstd réduisent l’espace de ~90 % tout en conservant les DLC, avec édition en place de la file sur Mac, `BuildQueue` et tas Oodle émulé jusqu’à 2 Gio sur Windows, et **645 profils de jeux** dont **51 jeux Switch 2** (sans `prod.keys`).
 
 Toutes les versions sont dans le [journal des modifications](CHANGELOG.md).
 
@@ -171,7 +171,7 @@ de jeu ni rien d’extrait d’un jeu.
 
 ## Jeux
 
-621 jeux ont un profil. Plusieurs sont signalés jouables sur un iPhone en amont, et la plupart ont un
+645 jeux ont un profil. Plusieurs sont signalés jouables sur un iPhone en amont, et la plupart ont un
 profil qui n’a pas encore été essayé sur un téléphone. En voici quelques-uns :
 
 | Jeu | Où il tourne | Statut |
