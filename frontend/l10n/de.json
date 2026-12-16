@@ -1529,6 +1529,7 @@
   "ios.host.sameTitleId": "%@ hat dieselbe Title-ID %@ wie %@, das stattdessen verwendet wird.",
   "ios.host.saves.cloudSyncHint": "Dein Cloud-Spielstand wird beim nächsten Start synchronisiert.",
   "ios.host.saves.destInsideSave": "Wähle ein Ziel außerhalb des Spielstandordners.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "Dieser Spielstand enthält gemeinsame Gerätedaten (save_device). Wechsle vor dem Import zu Spieler 1.",
   "ios.host.saves.exportSheetUnavailable": "Das Exportmenü konnte hier nicht geöffnet werden. Öffne die App direkt und versuche es erneut.",
   "ios.host.saves.exportedPlural": "%lld Spielstanddateien als JKSV-Archiv exportiert.",
   "ios.host.saves.exportedSingle": "1 Spielstanddatei als JKSV-Archiv exportiert.",

@@ -1528,6 +1528,7 @@
   "ios.host.sameTitleId": "%@ tiene el mismo ID de título %@ que %@, que es el que se usa.",
   "ios.host.saves.cloudSyncHint": "Tu partida en la nube se sincronizará en el próximo inicio.",
   "ios.host.saves.destInsideSave": "Elige un destino fuera de la carpeta de partidas.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "Esta partida guardada contiene datos compartidos del dispositivo (save_device). Cambia al Jugador 1 antes de importarla.",
   "ios.host.saves.exportSheetUnavailable": "No se pudo abrir la hoja de exportación aquí. Abre la app por separado e inténtalo de nuevo.",
   "ios.host.saves.exportedPlural": "Se exportaron %lld archivos de partida como archivo JKSV.",
   "ios.host.saves.exportedSingle": "Se exportó 1 archivo de partida como archivo JKSV.",

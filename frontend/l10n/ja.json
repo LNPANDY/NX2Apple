@@ -1527,6 +1527,7 @@
   "ios.host.sameTitleId": "%@ のタイトル ID %@ は %@ と同じです。そちらが代わりに使われます。",
   "ios.host.saves.cloudSyncHint": "次回の起動時にクラウドセーブと同期されます。",
   "ios.host.saves.destInsideSave": "セーブデータフォルダ以外の場所を選択してください。",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "このセーブデータには共有デバイスデータ（save_device）が含まれています。インポートする前にプレイヤー 1 に切り替えてください。",
   "ios.host.saves.exportSheetUnavailable": "ここでは書き出し画面を開けません。アプリを単体で開いてからもう一度お試しください。",
   "ios.host.saves.exportedPlural": "%lld 件のセーブファイルを JKSV アーカイブとして書き出しました。",
   "ios.host.saves.exportedSingle": "1 件のセーブファイルを JKSV アーカイブとして書き出しました。",

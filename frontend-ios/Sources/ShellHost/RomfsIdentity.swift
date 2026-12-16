@@ -287,7 +287,6 @@ public final class ShellDataIndex: @unchecked Sendable {
                         trailer = RomfsTrailer.inspect(at: image.url)
                         lock.lock()
                         trailers[image.url] = .some(trailer)
-                        if trailer == nil { identities[image.url] = .some(nil) }
                         lock.unlock()
                     }
                     guard let trailer, trailer.baseRomfsSize == want.size else { continue }

@@ -5,9 +5,18 @@ import SwiftUI
 struct PaneBanner: View {
     let game: GameTile
     let width: CGFloat
+
+    static func showsBanner(for game: GameTile) -> Bool {
+        game.banner != nil
+    }
+
+    static func bannerHeight(for game: GameTile, width: CGFloat) -> CGFloat {
+        showsBanner(for: game) ? min(max(0, width) * 9 / 16, 176) : 0
+    }
+
     var body: some View {
-        let hasBanner = game.banner != nil && game.icon == nil
-        let bannerHeight = hasBanner ? min(max(0, width) * 9 / 16, 176) : 0
+        let hasBanner = Self.showsBanner(for: game)
+        let bannerHeight = Self.bannerHeight(for: game, width: width)
         if hasBanner, let banner = game.banner {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .bottom) {

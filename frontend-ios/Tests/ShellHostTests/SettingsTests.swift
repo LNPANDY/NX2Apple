@@ -143,4 +143,56 @@ import ShellUI
         let updated = try #require(model.details.first { $0.id == Fixtures.orbit })
         #expect(updated.sections.first { $0.id == "Game" }?.rows.first { $0.id == "DM_LANG" }?.value == "zh-Hans")
     }
+
+    @Test func fpsTargetHides40And120On60HzDisplaysWhilePreservingCurrentSelection() throws {
+        let json = #"{"schema":1,"game":"0100F2C0115B6000","settings":[{"env":"DM_FPS_TARGET","kind":"choice","label":"Frame rate","note":"","default":"0","section":"Performance","options":[["0","Game default"],["30","30 fps"],["40","40 fps"],["60","60 fps"],["120","120 fps"]]}]}"#
+        let p = try LauncherProfile.parse(Data(json.utf8))
+
+        // 120Hz ProMotion keeps all options.
+        let proMotion = SettingsPresenter.sections(
+            profile: p,
+            values: ["DM_FPS_TARGET": "60"],
+            capabilities: DeviceCapabilities(supportsBCTextureCompression: true, maxDisplayFPS: 120)
+        )
+        if case .choice(let opts) = proMotion[0].rows[0].kind {
+            #expect(opts.map(\.id) == ["0", "30", "40", "60", "120"])
+        } else {
+            Issue.record("expected choice row")
+        }
+
+        // 60Hz display hides 40 and 120 when neither is selected.
+        let standard60 = SettingsPresenter.sections(
+            profile: p,
+            values: ["DM_FPS_TARGET": "60"],
+            capabilities: DeviceCapabilities(supportsBCTextureCompression: true, maxDisplayFPS: 60)
+        )
+        if case .choice(let opts) = standard60[0].rows[0].kind {
+            #expect(opts.map(\.id) == ["0", "30", "60"])
+        } else {
+            Issue.record("expected choice row")
+        }
+
+        // 60Hz display preserves the currently active 40 or 120 selection so saved/env values remain visible.
+        let kept40 = SettingsPresenter.sections(
+            profile: p,
+            values: ["DM_FPS_TARGET": "40"],
+            capabilities: DeviceCapabilities(supportsBCTextureCompression: true, maxDisplayFPS: 60)
+        )
+        if case .choice(let opts) = kept40[0].rows[0].kind {
+            #expect(opts.map(\.id) == ["0", "30", "40", "60"])
+        } else {
+            Issue.record("expected choice row")
+        }
+
+        let kept120 = SettingsPresenter.sections(
+            profile: p,
+            values: ["DM_FPS_TARGET": "120"],
+            capabilities: DeviceCapabilities(supportsBCTextureCompression: true, maxDisplayFPS: 60)
+        )
+        if case .choice(let opts) = kept120[0].rows[0].kind {
+            #expect(opts.map(\.id) == ["0", "30", "60", "120"])
+        } else {
+            Issue.record("expected choice row")
+        }
+    }
 }

@@ -207,4 +207,84 @@ import Testing
 
         _ = LibraryView(games: games, initialLandscapeMode: .grid)
     }
+
+    @Test func touchSelectSynchronizesTileFocusAndControllerReturnAlignsWithSelection() {
+        let games = (0..<12).map { GameDetail(game: GameTile(id: "g\($0)", title: "Game \($0)")) }
+
+        // Selecting a tile over the library updates focus to that tile; sheets leave focus untouched.
+        #expect(LibraryView.selectionFocusID(for: "g5", topLayer: nil, currentFocusID: "lib.tile.g0") == "lib.tile.g5")
+        #expect(LibraryView.selectionFocusID(for: "g5", topLayer: .settings, currentFocusID: "set.back") == "set.back")
+
+        // Returning from touch mode aligns stale controller focus to the currently selected game.
+        let synced = LibraryView.reconciledTouchReturnFocusID(
+            topLayer: nil,
+            wasTouchMode: true,
+            currentFocusID: "lib.tile.g0",
+            selectedID: "g5"
+        )
+        #expect(synced == "lib.tile.g5")
+        // Stepping right from the reconciled focus advances from g5 -> g6 instead of jumping back to g1.
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games,
+            selectedID: "g5",
+            focusID: synced,
+            action: .right,
+            usesLandscapeGrid: true,
+            columns: 6,
+            topLayer: nil
+        ) == "g5") // end of row 0 clamps to g5
+        #expect(LibraryView.steppedLandscapeGridGameID(
+            games: games,
+            selectedID: "g5",
+            focusID: synced,
+            action: .down,
+            usesLandscapeGrid: true,
+            columns: 6,
+            topLayer: nil
+        ) == "g11")
+        // Pressing A activates the currently selected game rather than stale g0.
+        #expect(LibraryView.fallbackActivatedGame(games: games, selected: games[5], focusID: synced)?.id == "g5")
+
+        // Already in controller mode or under a sheet preserves current focus.
+        #expect(LibraryView.reconciledTouchReturnFocusID(
+            topLayer: nil,
+            wasTouchMode: false,
+            currentFocusID: "lib.settings",
+            selectedID: "g5"
+        ) == "lib.settings")
+        #expect(LibraryView.reconciledTouchReturnFocusID(
+            topLayer: .settings,
+            wasTouchMode: true,
+            currentFocusID: "set.back",
+            selectedID: "g5"
+        ) == "set.back")
+    }
+
+    @Test func dockSettingsButtonStaysAvailableForAllStatesWith44ptHitTarget() {
+        let states: [GameState] = [
+            .playable,
+            .needsGameData,
+            .needsDataUpdate(staleChain: false),
+            .joiningGameData(percent: 50, doneSize: "1 GB", totalSize: "2 GB"),
+            .needsAppUpdate,
+            .broken(reason: "Missing manifest"),
+        ]
+        for state in states {
+            #expect(LandscapeGridLayout.showsDockSettingsButton(for: state))
+        }
+        #expect(LandscapeGridLayout.dockButtonMinHitSize >= 44)
+    }
+
+    @Test func portraitLibraryFocusScrollIgnoresHiddenTouchDrivenFocusUpdates() {
+        // Touch selection sets focus.id while focus.visible is false; portrait must not jump-scroll away from Recently played or menus.
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.tile.g5", visible: false) == nil)
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.recent.g5", visible: false) == nil)
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.recent.g5.play", visible: false) == nil)
+
+        // Controller/keyboard navigation (focus.visible == true) still scrolls to the focused tile or recent row.
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.tile.g5", visible: true) == .tile("g5"))
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.recent.g5", visible: true) == .recent("lib.recent.g5"))
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.recent.g5.play", visible: true) == .recent("lib.recent.g5"))
+        #expect(PortraitLibrary.focusScrollTarget(for: "lib.settings", visible: true) == nil)
+    }
 }

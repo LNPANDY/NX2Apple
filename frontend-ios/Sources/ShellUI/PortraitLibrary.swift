@@ -137,15 +137,32 @@ struct PortraitLibrary: View, Equatable {
                     }
                 }
                 .onChange(of: focus.id) { _, id in
-                    guard let id, id.hasPrefix("lib.tile.") || id.hasPrefix("lib.recent.") else { return }
-                    if id.hasPrefix("lib.tile.") {
-                        scrollToTile(String(id.dropFirst("lib.tile.".count)))
-                    } else {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(id.hasSuffix(".play") ? String(id.dropLast(5)) : id, anchor: .center) }
+                    guard let target = Self.focusScrollTarget(for: id, visible: focus.visible) else { return }
+                    switch target {
+                    case .tile(let tileID):
+                        scrollToTile(tileID)
+                    case .recent(let scrollID):
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo(scrollID, anchor: .center) }
                     }
                 }
             }
         }
+    }
+
+    enum FocusScrollTarget: Equatable {
+        case tile(String)
+        case recent(String)
+    }
+
+    static func focusScrollTarget(for focusID: String?, visible: Bool) -> FocusScrollTarget? {
+        guard visible, let id = focusID else { return nil }
+        if id.hasPrefix("lib.tile.") {
+            return .tile(String(id.dropFirst("lib.tile.".count)))
+        }
+        if id.hasPrefix("lib.recent.") {
+            return .recent(id.hasSuffix(".play") ? String(id.dropLast(5)) : id)
+        }
+        return nil
     }
 
     private var tabletopHero: some View {

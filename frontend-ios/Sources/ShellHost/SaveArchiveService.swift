@@ -15,6 +15,7 @@ public enum SaveArchiveFailure: Error, Equatable, Sendable {
     case nothingToExport
     case destinationInsideSave
     case sourceUnreadable
+    case deviceSaveRequiresPrimaryPlayer
 }
 
 /// Manages a security-scoped resource access lifetime across preview -> confirm -> import.
@@ -158,6 +159,18 @@ public enum SaveArchiveService {
         return fm.fileExists(atPath: appFolder.appendingPathComponent(name, isDirectory: false).path)
     }
 
+    private static func containsDeviceSave(_ preview: Preview) -> Bool {
+        if preview.folders.contains("save_device") || preview.meta?.saveType == 3 {
+            return true
+        }
+        switch preview.payload {
+        case .zip(let files):
+            return files.contains { $0.targetFolder == "save_device" }
+        case .files(let files):
+            return files.contains { $0.targetFolder == "save_device" }
+        }
+    }
+
     // MARK: - Preview (folder / JKSV .zip / standard .zip / single file)
 
     /// Inspects a picked folder, `.zip` archive, or single file (including extensionless files) off the main thread.
@@ -165,6 +178,7 @@ public enum SaveArchiveService {
     public static func preview(
         _ sourceURL: URL,
         expectedTitleID: String,
+        slot: Int = 1,
         fileManager fm: FileManager = .default
     ) throws -> Preview {
         let canonicalSource = sourceURL.resolvingSymlinksInPath()
@@ -179,13 +193,18 @@ public enum SaveArchiveService {
             throw SaveArchiveFailure.sourceUnreadable
         }
 
+        let result: Preview
         if isDir.boolValue {
-            return try previewFolder(sourceURL, expectedTitleID: expectedTitleID, fileManager: fm)
+            result = try previewFolder(sourceURL, expectedTitleID: expectedTitleID, fileManager: fm)
+        } else if sourceURL.pathExtension.lowercased() == "zip" {
+            result = try previewZip(sourceURL, expectedTitleID: expectedTitleID, fileManager: fm)
+        } else {
+            result = try previewSingleFile(sourceURL, fileManager: fm)
         }
-        if sourceURL.pathExtension.lowercased() == "zip" {
-            return try previewZip(sourceURL, expectedTitleID: expectedTitleID, fileManager: fm)
+        if slot > 1 && containsDeviceSave(result) {
+            throw SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer
         }
-        return try previewSingleFile(sourceURL, fileManager: fm)
+        return result
     }
 
     private static func previewZip(
@@ -484,6 +503,7 @@ public enum SaveArchiveService {
     ) throws -> URL? {
         if gameRunning { throw SaveArchiveFailure.gameRunning }
         if hasPendingPullJournal(in: appFolder, slot: slot, fileManager: fm) { throw SaveArchiveFailure.pendingPullJournal }
+        if slot > 1 && containsDeviceSave(preview) { throw SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer }
 
         let save = CloudSaveSyncCheck.saveURL(in: appFolder, slot: slot)
         let folders = activeSaveFolders(for: slot)
@@ -528,7 +548,10 @@ public enum SaveArchiveService {
             defer { try? handle.close() }
             var remainingBudget = maxTotalBytes
             for item in plannedFiles {
-                let mappedFolder = folders.contains(item.targetFolder) ? item.targetFolder : "save"
+                guard folders.contains(item.targetFolder) else {
+                    throw SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer
+                }
+                let mappedFolder = item.targetFolder
                 guard var tracker = trackers[mappedFolder] else { continue }
                 let destURL = try tracker.prepareFileDestination(relativePath: item.relativePath, fileManager: fm)
                 trackers[mappedFolder] = tracker
@@ -547,7 +570,10 @@ public enum SaveArchiveService {
             for item in plannedFiles {
                 entryCount += 1
                 guard entryCount <= maxEntries else { throw SaveArchiveFailure.quotaExceeded }
-                let mappedFolder = folders.contains(item.targetFolder) ? item.targetFolder : "save"
+                guard folders.contains(item.targetFolder) else {
+                    throw SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer
+                }
+                let mappedFolder = item.targetFolder
                 guard var tracker = trackers[mappedFolder] else { continue }
                 let destURL = try tracker.prepareFileDestination(relativePath: item.relativePath, fileManager: fm)
                 trackers[mappedFolder] = tracker

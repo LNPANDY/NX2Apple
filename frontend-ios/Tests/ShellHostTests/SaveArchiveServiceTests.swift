@@ -532,6 +532,130 @@ import Testing
         let preview = try SaveArchiveService.preview(exportURL, expectedTitleID: titleID)
         #expect(preview.fileCount == 1 && preview.totalBytes == 7)
     }
+
+    @Test func secondaryPlayerSlotRejectsDeviceSaveInPreviewAndImportWhileSlot1Succeeds() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. Dual-folder archive containing both save/ and save_device/.
+        let dualZip = dir.appendingPathComponent("dual.zip")
+        try buildTestZip(at: dualZip, entries: [
+            (SaveArchiveService.metaFileName, SaveArchiveService.Meta(titleID: 0x0100_0000_0001_0000, saveType: 1).encode(), false, 0),
+            ("save/user.dat", Data("u".utf8), false, 0),
+            ("save_device/device.dat", Data("d".utf8), false, 0),
+        ])
+
+        // 2. Pure device-save archive (saveType == 3).
+        let deviceOnlyZip = dir.appendingPathComponent("device-only.zip")
+        try buildTestZip(at: deviceOnlyZip, entries: [
+            (SaveArchiveService.metaFileName, SaveArchiveService.Meta(titleID: 0x0100_0000_0001_0000, saveType: 3).encode(), false, 0),
+            ("island.dat", Data("island".utf8), false, 0),
+        ])
+
+        // Preview rejects both on Slot 2.
+        #expect(throws: SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer) {
+            _ = try SaveArchiveService.preview(dualZip, expectedTitleID: titleID, slot: 2)
+        }
+        #expect(throws: SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer) {
+            _ = try SaveArchiveService.preview(deviceOnlyZip, expectedTitleID: titleID, slot: 2)
+        }
+
+        // Even if previewed under Slot 1, performImport on Slot 2 must still block and leave save_user2 untouched.
+        let dualPreview = try SaveArchiveService.preview(dualZip, expectedTitleID: titleID, slot: 1)
+        let devicePreview = try SaveArchiveService.preview(deviceOnlyZip, expectedTitleID: titleID, slot: 1)
+        let appFolder = dir.appendingPathComponent("app", isDirectory: true)
+        #expect(throws: SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer) {
+            _ = try SaveArchiveService.performImport(dualPreview, into: appFolder, slot: 2, mode: .replace, gameRunning: false)
+        }
+        #expect(throws: SaveArchiveFailure.deviceSaveRequiresPrimaryPlayer) {
+            _ = try SaveArchiveService.performImport(devicePreview, into: appFolder, slot: 2, mode: .replace, gameRunning: false)
+        }
+        #expect(!FileManager.default.fileExists(atPath: appFolder.appendingPathComponent("save_user2").path))
+
+        // Slot 1 imports both dual and device-only archives cleanly.
+        _ = try SaveArchiveService.performImport(dualPreview, into: appFolder, slot: 1, mode: .replace, gameRunning: false)
+        #expect(try Data(contentsOf: appFolder.appendingPathComponent("save/user.dat")) == Data("u".utf8))
+        #expect(try Data(contentsOf: appFolder.appendingPathComponent("save_device/device.dat")) == Data("d".utf8))
+
+        _ = try SaveArchiveService.performImport(devicePreview, into: appFolder, slot: 1, mode: .replace, gameRunning: false)
+        #expect(try Data(contentsOf: appFolder.appendingPathComponent("save_device/island.dat")) == Data("island".utf8))
+    }
+
+    @MainActor @Test func perGameEnvTxtDmUserAlignsSaveSummaryBackupsImportExportAndRestore() async throws {
+        let box = try Sandbox()
+        try box.giveAppData()
+        let gameFolder = box.appData.appendingPathComponent(Fixtures.orbit, isDirectory: true)
+        try FileManager.default.createDirectory(at: gameFolder, withIntermediateDirectories: true)
+        // Pin this game to Player 3 via per-game env.txt while the shell remains on Player 1.
+        try "DM_USER=3\n".write(to: gameFolder.appendingPathComponent("env.txt"), atomically: true, encoding: .utf8)
+
+        let slot1Dir = CloudSaveSyncCheck.saveURL(in: gameFolder, slot: 1)
+        let slot3Dir = CloudSaveSyncCheck.saveURL(in: gameFolder, slot: 3)
+        try FileManager.default.createDirectory(at: slot1Dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: slot3Dir, withIntermediateDirectories: true)
+        try Data("p1-untouched".utf8).write(to: slot1Dir.appendingPathComponent("slot.sav"))
+        try Data("p3-initial".utf8).write(to: slot3Dir.appendingPathComponent("slot.sav"))
+
+        let presenter = StubSavePresenter()
+        let shell = ShellSettingsStore(defaults: TestDefaults.make("t-dmuser-saves"))
+        let model = ShellHostModel(config: box.config(), launcher: RecordingLauncher(), savePresenter: presenter, shellSettings: shell)
+        #expect(model.activePlayerSlot == 1)
+        await model.awaitBackupScan()
+
+        // Summary must reflect slot 3 (10 bytes), not slot 1 (12 bytes).
+        #expect(model.localSaveSummaries[Fixtures.orbit]?.totalBytes == 10)
+
+        // Import a device-save archive must be rejected because effective slot is 3 (> 1).
+        let deviceZip = box.root.appendingPathComponent("device-slot3.zip")
+        try buildTestZip(at: deviceZip, entries: [
+            (SaveArchiveService.metaFileName, SaveArchiveService.Meta(titleID: 0x0100_0000_0001_0000, saveType: 3).encode(), false, 0),
+            ("dev.bin", Data("dev".utf8), false, 0),
+        ])
+        presenter.pickOutcome = .picked(deviceZip)
+        let blocked = await model.pickSaveImportNow(for: Fixtures.orbit)
+        guard case .failed(let msg) = blocked else {
+            Issue.record("Expected device-save rejection for DM_USER=3, got \(blocked)")
+            return
+        }
+        #expect(msg.contains("save_device"))
+
+        // Import a user save must write into save_user3 and create backup under slot 3, leaving save/ intact.
+        let importZip = box.root.appendingPathComponent("slot3-import.zip")
+        try buildTestZip(at: importZip, entries: [
+            (SaveArchiveService.metaFileName, SaveArchiveService.Meta(titleID: 0x0100_0000_0001_0000, saveType: 1).encode(), false, 0),
+            ("slot.sav", Data("p3-imported-new".utf8), false, 0),
+        ])
+        presenter.pickOutcome = .picked(importZip)
+        guard case .preview(let prompt) = await model.pickSaveImportNow(for: Fixtures.orbit) else {
+            Issue.record("Expected preview for user save on DM_USER=3")
+            return
+        }
+        guard case .imported = await model.confirmSaveImportNow(for: Fixtures.orbit, token: prompt.token, mode: .replace) else {
+            Issue.record("Expected import into save_user3 to succeed")
+            return
+        }
+        #expect(try Data(contentsOf: slot1Dir.appendingPathComponent("slot.sav")) == Data("p1-untouched".utf8))
+        #expect(try Data(contentsOf: slot3Dir.appendingPathComponent("slot.sav")) == Data("p3-imported-new".utf8))
+        #expect(model.details.first(where: { $0.id == Fixtures.orbit })?.latestSaveBackup != nil)
+
+        // Export must export from save_user3 (15 bytes).
+        presenter.exportOutcome = .exported
+        guard case .exported = await model.exportSaveNow(for: Fixtures.orbit) else {
+            Issue.record("Expected export for DM_USER=3 to succeed")
+            return
+        }
+
+        // Restore latest backup must restore save_user3 back to "p3-initial", leaving slot 1 untouched.
+        await model.restoreLatestSaveBackupNow(Fixtures.orbit)
+        #expect(try Data(contentsOf: slot3Dir.appendingPathComponent("slot.sav")) == Data("p3-initial".utf8))
+        #expect(try Data(contentsOf: slot1Dir.appendingPathComponent("slot.sav")) == Data("p1-untouched".utf8))
+
+        // Invalid DM_USER values in env.txt must safely fall back to the active shell slot.
+        for badValue in ["0", "9", "abc"] {
+            try "DM_USER=\(badValue)\n".write(to: gameFolder.appendingPathComponent("env.txt"), atomically: true, encoding: .utf8)
+            #expect(ShellHostModel.effectivePlayerSlot(in: gameFolder, fallbackSlot: 2) == 2)
+        }
+    }
 }
 
 private func testDeflateRaw(_ data: Data) -> Data? {

@@ -2,6 +2,9 @@ import Foundation
 #if canImport(Metal)
 import Metal
 #endif
+#if canImport(UIKit)
+import UIKit
+#endif
 import ShellUI
 
 /// Per-game defaults, one suite per title ID. A suite keeps two games' choices apart without prefixes, and the keys
@@ -105,14 +108,48 @@ public struct GameSettingsStore {
 public struct DeviceCapabilities: Equatable, Sendable {
     /// Whether the GPU samples block-compressed (BC) textures itself. Without it the engine decodes them on the CPU (profile `tex_bc_cpu`).
     public var supportsBCTextureCompression: Bool
-    public init(supportsBCTextureCompression: Bool) { self.supportsBCTextureCompression = supportsBCTextureCompression }
+    /// Maximum display refresh rate in Hz (e.g. 60 on standard displays, 120 on ProMotion).
+    public var maxDisplayFPS: Int
+
+    public init(supportsBCTextureCompression: Bool, maxDisplayFPS: Int = 120) {
+        self.supportsBCTextureCompression = supportsBCTextureCompression
+        self.maxDisplayFPS = maxDisplayFPS
+    }
+
+    private static func currentMaxDisplayFPS() -> Int {
+        #if os(iOS)
+        guard Thread.isMainThread else { return 120 }
+        return MainActor.assumeIsolated {
+            let maxFPS = UIApplication.shared.connectedScenes
+                .compactMap { scene -> Int? in
+                    guard let windowScene = scene as? UIWindowScene,
+                          windowScene.session.role == .windowApplication else { return nil }
+                    let fps = windowScene.screen.maximumFramesPerSecond
+                    return fps > 0 ? fps : nil
+                }
+                .max()
+            guard let fps = maxFPS else { return 120 }
+            if ProcessInfo.processInfo.isLowPowerModeEnabled && fps > 60 {
+                return 60
+            }
+            return fps
+        }
+        #else
+        return 120
+        #endif
+    }
 
     #if canImport(Metal)
     public static var current: DeviceCapabilities {
-        DeviceCapabilities(supportsBCTextureCompression: MTLCreateSystemDefaultDevice()?.supportsBCTextureCompression ?? true)
+        DeviceCapabilities(
+            supportsBCTextureCompression: MTLCreateSystemDefaultDevice()?.supportsBCTextureCompression ?? true,
+            maxDisplayFPS: currentMaxDisplayFPS()
+        )
     }
     #else
-    public static var current: DeviceCapabilities { DeviceCapabilities(supportsBCTextureCompression: true) }
+    public static var current: DeviceCapabilities {
+        DeviceCapabilities(supportsBCTextureCompression: true, maxDisplayFPS: currentMaxDisplayFPS())
+    }
     #endif
 
     /// The rows that mean nothing on this device: the HDR texture downsample only changes the CPU BC decode.
@@ -138,18 +175,29 @@ public enum SettingsPresenter {
         for s in profile.settings where !titles.contains(s.sectionTitle) { titles.append(s.sectionTitle) }
         return titles.compactMap { title in
             let rows = profile.settings.filter { $0.sectionTitle == title && visible($0) }.map {
-                row($0, value: values[$0.env] ?? $0.def, fromShell: fromShell.contains($0.env), fromEnvFile: fromEnvFile.contains($0.env))
+                row($0, value: values[$0.env] ?? $0.def, fromShell: fromShell.contains($0.env), fromEnvFile: fromEnvFile.contains($0.env), capabilities: capabilities)
             }
             return rows.isEmpty ? nil : SettingSection(id: title, title: title, rows: rows)
         }
     }
 
-    static func row(_ s: LauncherSetting, value: String, fromShell: Bool = false, fromEnvFile: Bool = false) -> SettingRow {
+    static func offeredOptions(for s: LauncherSetting, current value: String, capabilities: DeviceCapabilities) -> [SettingOption] {
+        let options = (s.options ?? []).map { SettingOption($0[0], $0[1]) }
+        guard s.env == "DM_FPS_TARGET", capabilities.maxDisplayFPS < 120 else {
+            return options
+        }
+        return options.filter { option in
+            (option.id != "120" && option.id != "40") || option.id == value
+        }
+    }
+
+    static func row(_ s: LauncherSetting, value: String, fromShell: Bool = false, fromEnvFile: Bool = false,
+                    capabilities: DeviceCapabilities = .current) -> SettingRow {
         let kind: SettingKind
         switch s.kind {
         case "toggle": kind = .toggle(on: s.onValue, off: s.offValue)
         case "range": kind = .range(min: s.min ?? 0, max: s.max ?? 1, step: s.step ?? 0.1, unit: s.env.hasSuffix("SCALE") ? "×" : "")
-        default: kind = .choice((s.options ?? []).map { SettingOption($0[0], $0[1]) })
+        default: kind = .choice(offeredOptions(for: s, current: value, capabilities: capabilities))
         }
         var row = SettingRow(id: s.env, label: s.label, note: s.note, kind: kind, value: value, fromShell: fromShell, fromEnvFile: fromEnvFile)
         row.changed = !fromShell && !fromEnvFile && !s.isDefault(value)   // shell defaults and env.txt overrides show their own source mark instead
