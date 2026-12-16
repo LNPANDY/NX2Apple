@@ -232,6 +232,8 @@ _WINDOWS_LANG_REPLACEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
         ('Finder', '文件资源管理器'),
         ('此 Mac ', '此电脑'),
         ('此 Mac', '此电脑'),
+        ('这台 Mac ', '这台电脑'),
+        ('这台 Mac', '这台电脑'),
     ),
     'en': (
         ('Reveal in Finder', 'Show in folder'),
@@ -310,6 +312,7 @@ _WINDOWS_LANG_REPLACEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
         (' Finder', 'エクスプローラー'),
         ('Finder', 'エクスプローラー'),
         ('この Mac', 'この PC'),
+        ('このMac', 'このPC'),
     ),
     'ko': (
         ('Finder에서 보기', '폴더에서 보기'),

@@ -2272,33 +2272,21 @@ class MainWindow(QMainWindow):
         AmiiboDialog(self.m, g, self).exec()
 
     def _resolve_current_build_game(self) -> lib.LibraryGame | None:
-        tid = ''
-        name = ''
-        work_dir = ''
-        if self.m.game_folder is not None:
-            tid = (self.m.game_folder.title_id or '').strip().upper()
-            name = self.m.game_folder.name or tid
-        elif self.m.base_path:
-            tid = inputs.build_key(self.m.base_path, self.m.keys_path)
-            name = Path(self.m.base_path).stem
-        if not tid:
-            return None
-        lib_game = next((g for g in self.m.library.games if (g.title_id or '').upper() == tid), None)
-        if lib_game is None:
-            out_base = self.m.out_dir or (str(Path(self.m.base_path).parent) if self.m.base_path else '')
-            work_dir = str(Path(out_base, f'{tid}_build')) if out_base else ''
-            lib_game = lib.LibraryGame(
-                title_id=tid,
-                name=name or tid,
-                work_dir=work_dir,
-                output_dir=out_base,
-            )
-        return lib_game
+        return lib.resolve_build_target_game(
+            game_folder=self.m.game_folder,
+            base_path=self.m.base_path,
+            keys_path=self.m.keys_path,
+            out_dir=self.m.out_dir,
+            library_games=self.m.library.games,
+        )
 
     def _open_current_build_cheats(self) -> None:
         lib_game = self._resolve_current_build_game()
         if lib_game is not None:
-            CheatsDialog(self.m, lib_game, self).exec()
+            dlg = CheatsDialog(self.m, lib_game, self)
+            dlg.exec()
+            if getattr(dlg, 'fast_bake_started', False):
+                self._switch_page('builds')
 
     def _open_current_build_amiibo(self) -> None:
         lib_game = self._resolve_current_build_game()
