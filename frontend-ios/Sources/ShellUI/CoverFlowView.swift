@@ -206,7 +206,7 @@ struct CoverFlowView: View, Equatable {
             }
             if !nativeBars {
                 if let toggleLayoutMode {
-                    LandscapeModeToggleButton(mode: .coverFlow, floating: true, action: toggleLayoutMode)
+                    LandscapeModeToggleButton(mode: .coverFlow, action: toggleLayoutMode)
                 }
                 ControllerChip(count: controllers, action: openControllers)
                 ShellSettingsChip(action: openShellSettings)

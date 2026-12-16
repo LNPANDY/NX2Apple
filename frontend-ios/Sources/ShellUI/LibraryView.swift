@@ -683,10 +683,9 @@ public struct LibraryView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
         }
-        if landscapeLibrary, !games.isEmpty {
+        if let item = libraryActions.first(where: { $0.id == "library.viewMode" }) {
             ToolbarItem(placement: .primaryAction) {
-                LandscapeModeToggleButton(mode: landscapeMode, action: toggleLandscapeMode)
-                    .modifier(ToolbarFocusRegistration(targets: targets, target: "lib.viewMode", action: toggleLandscapeMode))
+                toolbarButton(ShellStrings.text(item.title), item.symbol, item.id, item.target, item.action)
                     .disabled(menuPresented).accessibilityHidden(menuPresented)
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)

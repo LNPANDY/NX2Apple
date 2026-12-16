@@ -287,4 +287,22 @@ import Testing
         #expect(PortraitLibrary.focusScrollTarget(for: "lib.recent.g5.play", visible: true) == .recent("lib.recent.g5"))
         #expect(PortraitLibrary.focusScrollTarget(for: "lib.settings", visible: true) == nil)
     }
+
+    @Test func landscapeModeToggleUsesSingleIconConsistentWithNativeToolbar() throws {
+        #expect(LandscapeModeToggleButton.symbol(for: .coverFlow) == "square.grid.2x2")
+        #expect(LandscapeModeToggleButton.symbol(for: .grid) == "rectangle.stack")
+
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let shellUIDir = testsDir
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShellUI", isDirectory: true)
+        let librarySource = try String(contentsOf: shellUIDir.appendingPathComponent("LibraryView.swift"), encoding: .utf8)
+        let gridSource = try String(contentsOf: shellUIDir.appendingPathComponent("LandscapeGridView.swift"), encoding: .utf8)
+
+        #expect(librarySource.contains("libraryActions.first(where: { $0.id == \"library.viewMode\" })"))
+        #expect(!librarySource.contains("LandscapeModeToggleButton("))
+        #expect(gridSource.contains(".buttonStyle(ChipButtonStyle())"))
+        #expect(!gridSource.contains("Capsule().fill(ShellPalette.cream)"))
+    }
 }
