@@ -37,8 +37,17 @@ extension LibraryView {
         case .broken: targetActions.onShowLog(detail.id)
         }
     }
+    static func tileFocusID(for id: String) -> String { "lib.tile.\(id)" }
+    static func selectionFocusID(for id: String, topLayer: FocusLayer?, currentFocusID: String?) -> String? {
+        topLayer == nil ? tileFocusID(for: id) : currentFocusID
+    }
+    static func reconciledTouchReturnFocusID(topLayer: FocusLayer?, wasTouchMode: Bool, currentFocusID: String?, selectedID: String?) -> String? {
+        guard topLayer == nil, wasTouchMode, let selectedID else { return currentFocusID }
+        return tileFocusID(for: selectedID)
+    }
     func select(_ id: String) {
         guard libraryPressAllowed, noteTouch() else { return }
+        focus.id = Self.selectionFocusID(for: id, topLayer: topLayer, currentFocusID: focus.id)
         guard id != selectedID else { return }
         selectedID = id
         actions.onSelect(id)
@@ -506,9 +515,18 @@ extension LibraryView {
         if case .controller = source { gate.controller(action) }
         // Every controller button belongs to the button test while it is open: it closes on B held, touch or Escape.
         if buttonTestOpen, case .controller = source { return }
+        let wasTouchMode = touchMode
         if device != source { device = source }
         if touchMode { touchMode = false }
         focus.visible = true
+        if let synced = Self.reconciledTouchReturnFocusID(
+            topLayer: topLayer,
+            wasTouchMode: wasTouchMode,
+            currentFocusID: focus.id,
+            selectedID: selected?.id
+        ) {
+            focus.id = synced
+        }
         // A control the editor holds: the D-pad (or the arrow keys) moves it, A or B puts it down.
         if let touchLayout, touchLayout.held, choice == nil {
             switch action {

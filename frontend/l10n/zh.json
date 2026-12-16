@@ -1528,6 +1528,7 @@
   "ios.host.sameTitleId": "%@ 的 title ID %@ 与 %@ 相同，已改用后者。",
   "ios.host.saves.cloudSyncHint": "下次启动游戏时将自动同步到云存档。",
   "ios.host.saves.destInsideSave": "请选择存档目录以外的位置。",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "此存档包含共享设备数据（save_device），请先切换至玩家 1 再导入。",
   "ios.host.saves.exportSheetUnavailable": "当前无法打开导出分享面板，请单独打开应用后再试。",
   "ios.host.saves.exportedPlural": "已导出 %lld 个存档文件为 JKSV 压缩包。",
   "ios.host.saves.exportedSingle": "已导出 1 个存档文件为 JKSV 压缩包。",

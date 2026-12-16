@@ -113,4 +113,34 @@ final class ChoicePresentationTests: XCTestCase {
         XCTAssertFalse(CoverView.usesCompactStateDot(forWidth: 220))
         XCTAssertFalse(CoverView.usesCompactStateDot(forWidth: 320))
     }
+
+    func testPaneBannerPrefersBannerEvenWhenIconAlsoExists() throws {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmap = try XCTUnwrap(CGContext(
+            data: nil,
+            width: 16,
+            height: 9,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage())
+        let art = Artwork(id: "art", image: bitmap)
+
+        let both = GameTile(id: "g1", title: "Both", banner: art, icon: art)
+        XCTAssertTrue(PaneBanner.showsBanner(for: both))
+        XCTAssertEqual(PaneBanner.bannerHeight(for: both, width: 320), 176)
+
+        let bannerOnly = GameTile(id: "g2", title: "Banner Only", banner: art, icon: nil)
+        XCTAssertTrue(PaneBanner.showsBanner(for: bannerOnly))
+        XCTAssertEqual(PaneBanner.bannerHeight(for: bannerOnly, width: 160), 90)
+
+        let iconOnly = GameTile(id: "g3", title: "Icon Only", banner: nil, icon: art)
+        XCTAssertFalse(PaneBanner.showsBanner(for: iconOnly))
+        XCTAssertEqual(PaneBanner.bannerHeight(for: iconOnly, width: 320), 0)
+
+        let neither = GameTile(id: "g4", title: "Neither", banner: nil, icon: nil)
+        XCTAssertFalse(PaneBanner.showsBanner(for: neither))
+        XCTAssertEqual(PaneBanner.bannerHeight(for: neither, width: 320), 0)
+    }
 }

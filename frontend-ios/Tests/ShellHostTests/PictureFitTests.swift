@@ -277,4 +277,45 @@ import ShellUI
         await model.playNow(Fixtures.orbit)
         #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "fit")
     }
+
+    @Test func perGamePadLayoutPreventsShellPortraitPadLayoutFromLeaking() async throws {
+        let box = try box()
+        let url = box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var settings = try #require(json["settings"] as? [[String: Any]])
+        settings.append([
+            "env": "DM_PROF_PAD_LAYOUT",
+            "kind": "choice",
+            "section": "Controls",
+            "label": "Touch layout",
+            "note": "",
+            "default": "2",
+            "options": [["0", "2D"], ["1", "3D"], ["2", "Tap"]]
+        ])
+        json["settings"] = settings
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher)
+        // Global shell sets landscape 2D + portrait 3D (DM_PROF_PAD_LAYOUT=0, DM_PAD_LAYOUT_PORTRAIT=1).
+        model.shellSettings.storeTouchMode("2d", for: .landscape)
+        model.shellSettings.storeTouchMode("3d", for: .portrait)
+        #expect(model.shellSettings.gameDefaults["DM_PAD_LAYOUT_PORTRAIT"] == "1")
+
+        // When the game has an explicit per-game pad layout choice, DM_PAD_LAYOUT_PORTRAIT must not leak into launchEnvironment or EngineLaunchPlan.
+        model.change(Fixtures.orbit, setting: "DM_PROF_PAD_LAYOUT", value: "2")
+        await model.playNow(Fixtures.orbit)
+        let game = try #require(launcher.launched.last)
+        #expect(game.environment["DM_PROF_PAD_LAYOUT"] == "2")
+        #expect(game.environment["DM_PAD_LAYOUT_PORTRAIT"] == nil)
+        let plan = EngineLaunchPlan.make(game: game, appResources: box.root, documents: box.root, envFileText: nil)
+        #expect(plan.environment["DM_PROF_PAD_LAYOUT"] == "2")
+        #expect(plan.environment["DM_PAD_LAYOUT_PORTRAIT"] == nil)
+
+        // When the game follows the shell default, DM_PAD_LAYOUT_PORTRAIT still applies.
+        model.change(Fixtures.orbit, setting: "DM_PROF_PAD_LAYOUT", value: "0")
+        await model.playNow(Fixtures.orbit)
+        let shellGame = try #require(launcher.launched.last)
+        #expect(shellGame.environment["DM_PAD_LAYOUT_PORTRAIT"] == "1")
+    }
 }

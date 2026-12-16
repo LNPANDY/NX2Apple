@@ -614,8 +614,27 @@ static UIView *shell_find_metal_view(UIView *v) {
     for (UIView *sub in v.subviews) { UIView *m = shell_find_metal_view(sub); if (m) return m; }
     return nil;
 }
+static CGFloat shell_parse_screen_aspect(const char *screenAspect, CGSize containerSize) {
+    if (!screenAspect || !*screenAspect || strcmp(screenAspect, "0") == 0) {
+        return 16.0 / 9.0;
+    }
+    if (strcmp(screenAspect, "auto") == 0 || strcmp(screenAspect, "portrait-full") == 0) {
+        if (containerSize.width > 0 && containerSize.height > 0) {
+            CGFloat r = containerSize.width / containerSize.height;
+            if (r >= 0.85 && r < 1.77) return r;
+        }
+        return 16.0 / 9.0;
+    }
+    char *end = NULL;
+    double a = strtod(screenAspect, &end);
+    if (end != screenAspect && end && *end == '\0' && isfinite(a) && a >= 0.85 && a < 1.77) {
+        return (CGFloat)a;
+    }
+    return 16.0 / 9.0;
+}
 static CGAffineTransform shell_picture_stretch_transform(CGSize gameBounds, CGPoint gameCenter, CGSize containerSize,
-                                                         BOOL stretchEnabled, BOOL customViewport) {
+                                                         BOOL stretchEnabled, BOOL customViewport,
+                                                         const char *screenAspect) {
     if (!stretchEnabled || customViewport) return CGAffineTransformIdentity;
     if (containerSize.width <= containerSize.height || containerSize.height <= 0) return CGAffineTransformIdentity;
     if (gameBounds.width <= 0 || gameBounds.height <= 0) return CGAffineTransformIdentity;
@@ -627,9 +646,20 @@ static CGAffineTransform shell_picture_stretch_transform(CGSize gameBounds, CGPo
     if (gameBounds.width < containerSize.width * 0.98 && gameBounds.height < containerSize.height * 0.98) {
         return CGAffineTransformIdentity;
     }
-    CGFloat aspect = 16.0 / 9.0;
-    CGFloat fw = gameBounds.width, fh = gameBounds.width / aspect;
-    if (fh > gameBounds.height) { fh = gameBounds.height; fw = gameBounds.height * aspect; }
+    BOOL fillsContainer = (gameBounds.width >= containerSize.width - 1.0 &&
+                           gameBounds.height >= containerSize.height - 1.0);
+    CGFloat fw = gameBounds.width;
+    CGFloat fh = gameBounds.height;
+    if (fillsContainer) {
+        // Older engines keep the Metal view full-screen and letterbox inside Metal; modern engines under DM_SCREEN_ASPECT
+        // can also fill a taller container directly, in which case the parsed aspect matches containerSize and stays Identity.
+        CGFloat aspect = shell_parse_screen_aspect(screenAspect, containerSize);
+        fh = gameBounds.width / aspect;
+        if (fh > gameBounds.height) {
+            fh = gameBounds.height;
+            fw = gameBounds.height * aspect;
+        }
+    }
     if (fw <= 0 || fh <= 0) return CGAffineTransformIdentity;
     CGFloat sx = containerSize.width / fw;
     CGFloat sy = containerSize.height / fh;
@@ -663,9 +693,10 @@ static void shell_apply_picture_stretch(UIWindow *window) {
     }
     const char *fit = getenv("DM_PICTURE_FIT");
     const char *custom = getenv("DM_VIEWPORT_CUSTOM");
+    const char *screenAspect = getenv("DM_SCREEN_ASPECT");
     BOOL stretchOn = (fit && strcmp(fit, "stretch") == 0);
     BOOL customOn = (custom && atoi(custom) != 0);
-    CGAffineTransform want = shell_picture_stretch_transform(game.bounds.size, game.center, cs, stretchOn, customOn);
+    CGAffineTransform want = shell_picture_stretch_transform(game.bounds.size, game.center, cs, stretchOn, customOn, screenAspect);
     if (!CGAffineTransformEqualToTransform(game.transform, want)) {
         game.transform = want; g_stretch_set = want;
         g_stretch_container = CGAffineTransformIsIdentity(want) ? CGSizeZero : cs;

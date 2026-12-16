@@ -13569,6 +13569,70 @@
         }
       }
     },
+    "This save contains shared device data (save_device). Switch to Player 1 before importing it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Spielstand enthält gemeinsame Gerätedaten (save_device). Wechsle vor dem Import zu Spieler 1."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This save contains shared device data (save_device). Switch to Player 1 before importing it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta partida guardada contiene datos compartidos del dispositivo (save_device). Cambia al Jugador 1 antes de importarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette sauvegarde contient des données partagées de l'appareil (save_device). Passez au Joueur 1 avant de l'importer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo salvataggio contiene dati condivisi del dispositivo (save_device). Passa a Giocatore 1 prima di importarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このセーブデータには共有デバイスデータ（save_device）が含まれています。インポートする前にプレイヤー 1 に切り替えてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 저장 데이터에는 공유 기기 데이터(save_device)가 포함되어 있습니다. 가져오기 전에 플레이어 1로 전환하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este save contém dados compartilhados do dispositivo (save_device). Mude para o Jogador 1 antes de importá-lo."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här sparfilen innehåller delad enhetsdata (save_device). Byt till Spelare 1 innan du importerar den."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此存档包含共享设备数据（save_device），请先切换至玩家 1 再导入。"
+          }
+        }
+      }
+    },
     "Touch controls": {
       "localizations": {
         "de": {

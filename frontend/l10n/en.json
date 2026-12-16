@@ -1527,6 +1527,7 @@
   "ios.host.sameTitleId": "%@ has the same title ID %@ as %@, which is used instead.",
   "ios.host.saves.cloudSyncHint": "Your cloud save will sync on the next launch.",
   "ios.host.saves.destInsideSave": "Choose a destination outside the save folder.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "This save contains shared device data (save_device). Switch to Player 1 before importing it.",
   "ios.host.saves.exportSheetUnavailable": "The export sheet could not open here. Open the app on its own and try again.",
   "ios.host.saves.exportedPlural": "Exported %lld save files as a JKSV archive.",
   "ios.host.saves.exportedSingle": "Exported 1 save file as a JKSV archive.",

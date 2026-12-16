@@ -1528,6 +1528,7 @@
   "ios.host.sameTitleId": "%@의 타이틀 ID %@은(는) %@의 것과 같아서 후자가 대신 사용됩니다.",
   "ios.host.saves.cloudSyncHint": "다음 실행 시 클라우드 저장 데이터와 동기화됩니다.",
   "ios.host.saves.destInsideSave": "저장 폴더 외부의 대상을 선택하세요.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "이 저장 데이터에는 공유 기기 데이터(save_device)가 포함되어 있습니다. 가져오기 전에 플레이어 1로 전환하세요.",
   "ios.host.saves.exportSheetUnavailable": "여기에서 내보내기 시트를 열 수 없습니다. 앱을 단독으로 연 뒤 다시 시도하세요.",
   "ios.host.saves.exportedPlural": "저장 파일 %lld개를 JKSV 아카이브로 내보냈습니다.",
   "ios.host.saves.exportedSingle": "저장 파일 1개를 JKSV 아카이브로 내보냈습니다.",

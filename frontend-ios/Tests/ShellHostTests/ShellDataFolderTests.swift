@@ -720,4 +720,27 @@ final class MutablePicker: FolderPicker, @unchecked Sendable {
         try helpers.place(hollowData, at: wrongRoot.appendingPathComponent("空洞骑士.img"))
         #expect(DataFolderDiagnostics.diagnose(folder: wrongRoot, manifest: orbitManifest) == .wrongGame(otherTitleOrID: nil))
     }
+
+    @Test func scanningSmallerGameBeforeLargerTrailerlessImageDoesNotPoisonCache() throws {
+        let box = try Sandbox()
+        let shared = box.root.appendingPathComponent("SharedOrder", isDirectory: true)
+        let smallData = ShellDataFolderTests.dmromfs(ShellDataFolderTests.indexB)
+        let largeData = ShellDataFolderTests.dmromfs(ShellDataFolderTests.indexA, data: [UInt8](repeating: 0x42, count: 64))
+        let smallURL = shared.appendingPathComponent("Small/romfs.img")
+        let largeURL = shared.appendingPathComponent("Large/romfs.img")
+        let helpers = ShellDataFolderTests()
+        try helpers.place(smallData, at: smallURL)
+        try helpers.place(largeData, at: largeURL)
+
+        let identSmall = try #require(RomfsIdentity.ofImage(at: smallURL))
+        let identLarge = try #require(RomfsIdentity.ofImage(at: largeURL))
+        #expect(largeData.count > smallData.count)
+
+        let index = ShellDataIndex(folder: shared)
+        // Querying the smaller game inspects the larger trailerless image first (size > want.size, trailer == nil).
+        #expect(index.imageURL(matching: identSmall)?.resolvingSymlinksInPath().path == smallURL.resolvingSymlinksInPath().path)
+        // The larger trailerless image must still match when queried afterward on the same index.
+        #expect(index.imageURL(matching: identLarge)?.resolvingSymlinksInPath().path == largeURL.resolvingSymlinksInPath().path)
+        #expect(index.folder(matching: identLarge)?.resolvingSymlinksInPath().path == largeURL.deletingLastPathComponent().resolvingSymlinksInPath().path)
+    }
 }

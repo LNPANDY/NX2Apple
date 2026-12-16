@@ -21,6 +21,12 @@ enum LandscapeGridLayout {
         (width.isFinite && width >= 960) ? 14 : 12
     }
 
+    static let dockButtonMinHitSize: CGFloat = 44
+
+    static func showsDockSettingsButton(for state: GameState) -> Bool {
+        true
+    }
+
     static func horizontalPadding(width: CGFloat) -> CGFloat {
         (width.isFinite && width >= 960) ? 24 : 16
     }
@@ -210,7 +216,7 @@ struct LandscapeGridView: View, Equatable {
                             }
                         }
                         .onChange(of: focus.id) { _, id in
-                            guard let id, id.hasPrefix("lib.tile.") else { return }
+                            guard focus.visible, let id, id.hasPrefix("lib.tile.") else { return }
                             let gameID = String(id.dropFirst("lib.tile.".count))
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                                 proxy.scrollTo(gameID, anchor: .center)
@@ -314,8 +320,8 @@ struct LandscapeGridView: View, Equatable {
             }
         }
         .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .padding(.vertical, 7)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
         .frame(minHeight: 52)
         .background {
             Capsule().fill(.ultraThinMaterial)
@@ -340,7 +346,8 @@ struct LandscapeGridView: View, Equatable {
 
     private func dockActions(for game: GameTile) -> some View {
         let joining = game.state.isJoining
-        return HStack(spacing: 8) {
+        let minHit = LandscapeGridLayout.dockButtonMinHitSize
+        return HStack(spacing: 4) {
             Button { primary(selected) } label: {
                 Label(game.state.actionTitle, systemImage: game.state.actionSymbol)
                     .font(ShellFonts.font(14, weight: .bold, relativeTo: .subheadline))
@@ -351,6 +358,7 @@ struct LandscapeGridView: View, Equatable {
                     .frame(minHeight: 36)
                     .background(ShellPalette.cream, in: Capsule())
                     .opacity(joining ? 0.55 : 1)
+                    .frame(minHeight: minHit)
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -359,7 +367,7 @@ struct LandscapeGridView: View, Equatable {
             .accessibilityIdentifier("state.action")
             .shellTarget("lib.play", enabled: !joining, radius: ShellFocusTarget.capsule) { primary(selected) }
 
-            if game.state == .playable || joining {
+            if LandscapeGridLayout.showsDockSettingsButton(for: game.state) {
                 Button(action: openSettings) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 15, weight: .semibold))
@@ -367,6 +375,7 @@ struct LandscapeGridView: View, Equatable {
                         .frame(width: 36, height: 36)
                         .background(.white.opacity(0.12), in: Circle())
                         .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                        .frame(minWidth: minHit, minHeight: minHit)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)

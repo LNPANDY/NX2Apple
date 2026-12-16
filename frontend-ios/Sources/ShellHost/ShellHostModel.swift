@@ -595,12 +595,26 @@ public struct ShellHostConfig: Sendable {
         }
     }
 
+    nonisolated static func effectivePlayerSlot(in appFolder: URL, fallbackSlot: Int) -> Int {
+        let overrides = GameEnvFileSync.readOverrides(at: appFolder.appendingPathComponent("env.txt"))
+        if let raw = overrides["DM_USER"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let parsed = Int(raw),
+           (1...ShellPlayerValidation.maxUsers).contains(parsed) {
+            return parsed
+        }
+        return fallbackSlot
+    }
+
+    func effectivePlayerSlot(for id: String) -> Int {
+        Self.effectivePlayerSlot(in: appFolder(for: id), fallbackSlot: shellSettings.activePlayerSlot)
+    }
+
     func startBackupScan() {
         backupScanTask?.cancel()
         backupScanGeneration &+= 1
         let generation = backupScanGeneration
         let targets = entries.map { ($0.id, appFolder(for: $0.id)) }
-        let slot = activePlayerSlot
+        let fallbackSlot = shellSettings.activePlayerSlot
         guard !targets.isEmpty else {
             latestBackups.removeAll()
             localSaveSummaries.removeAll()
@@ -611,6 +625,7 @@ public struct ShellHostConfig: Sendable {
                 var foundBackups: [String: String] = [:]
                 var foundSaves: [String: SaveArchiveService.LocalSummary] = [:]
                 for (id, folder) in targets where !Task.isCancelled {
+                    let slot = Self.effectivePlayerSlot(in: folder, fallbackSlot: fallbackSlot)
                     if let backup = CloudSaveSyncCheck.latestBackup(in: folder, slot: slot) {
                         foundBackups[id] = backup.label
                     }
@@ -2001,14 +2016,7 @@ public struct ShellHostConfig: Sendable {
         case .off, .stale, .none: break
         }
         let currentPlayers = shellSettings.players
-        let activePlayer = shellSettings.activePlayer
-        let envOverrides = gameEnvOverrides(for: id)
-        let effectivePlayerSlot: Int = {
-            if let raw = envOverrides["DM_USER"], let parsed = Int(raw), (1...ShellPlayerValidation.maxUsers).contains(parsed) {
-                return parsed
-            }
-            return activePlayer.slot
-        }()
+        let effectivePlayerSlot = effectivePlayerSlot(for: id)
         let saveURLForSync = gameAppFolder.appendingPathComponent("save", isDirectory: true)
         await Task.detached(priority: .userInitiated) {
             _ = ShellAccountUsersRegistry.sync(saveURL: saveURLForSync, profiles: currentPlayers)
@@ -2171,7 +2179,7 @@ public struct ShellHostConfig: Sendable {
         cloudCheckGeneration &+= 1
         let checkGeneration = cloudCheckGeneration
         let folder = appFolder(for: id)
-        let slot = activePlayerSlot
+        let slot = effectivePlayerSlot(for: id)
         let now = config.now()
         let result = await Task.detached(priority: .userInitiated) { () -> CloudSaveSyncCheck.BackupInfo? in
             try? CloudSaveSyncCheck.restoreLatestBackup(in: folder, slot: slot, now: now)
@@ -2385,17 +2393,16 @@ public struct ShellHostConfig: Sendable {
         let envOverrides = gameEnvOverrides(for: id)
         let store = GameSettingsStore(profile: profile, defaults: config.defaults(id), shell: shellDefaults, envFile: envOverrides)
         var env = store.values()
+        let pairedPortraitOverrides: [(landscape: String, portrait: String)] = [
+            ("DM_TOUCH_SIZE", "DM_TOUCH_SIZE_PORTRAIT"),
+            ("DM_TOUCH_STICK", "DM_TOUCH_STICK_PORTRAIT"),
+            ("DM_PROF_PAD_LAYOUT", "DM_PAD_LAYOUT_PORTRAIT"),
+        ]
         for (key, value) in shellDefaults where env[key] == nil {
-            if key == "DM_TOUCH_SIZE_PORTRAIT",
-               let touchSize = profile.settings.first(where: { $0.env == "DM_TOUCH_SIZE" }),
-               !store.isFromShell(touchSize),
-               envOverrides["DM_TOUCH_SIZE_PORTRAIT"] == nil {
-                continue
-            }
-            if key == "DM_TOUCH_STICK_PORTRAIT",
-               let touchStick = profile.settings.first(where: { $0.env == "DM_TOUCH_STICK" }),
-               !store.isFromShell(touchStick),
-               envOverrides["DM_TOUCH_STICK_PORTRAIT"] == nil {
+            if let pair = pairedPortraitOverrides.first(where: { $0.portrait == key }),
+               let landscapeSetting = profile.settings.first(where: { $0.env == pair.landscape }),
+               !store.isFromShell(landscapeSetting),
+               envOverrides[pair.portrait] == nil {
                 continue
             }
             env[key] = value

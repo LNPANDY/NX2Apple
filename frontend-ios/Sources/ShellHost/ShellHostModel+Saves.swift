@@ -35,7 +35,7 @@ extension ShellHostModel {
             return .failed(hostText("Close the running game before modifying saves."))
         }
         let folder = appFolder(for: id)
-        let slot = activePlayerSlot
+        let slot = effectivePlayerSlot(for: id)
         guard !SaveArchiveService.hasPendingPullJournal(in: folder, slot: slot) else {
             return .failed(hostText("Launch this game once to finish syncing your previous cloud save before importing."))
         }
@@ -57,7 +57,7 @@ extension ShellHostModel {
 
             let lease = SecurityScopedLease(url: url)
             let previewResult: Result<SaveArchiveService.Preview, Error> = await Task.detached(priority: .userInitiated) {
-                Result { try SaveArchiveService.preview(url, expectedTitleID: id) }
+                Result { try SaveArchiveService.preview(url, expectedTitleID: id, slot: slot) }
             }.value
 
             guard saveOpGeneration[id] == gen,
@@ -117,7 +117,7 @@ extension ShellHostModel {
         let gen = nextSaveGeneration(for: id)
         let expectedFramework = initialEntry.frameworkURL
         let folder = appFolder(for: id)
-        let slot = activePlayerSlot
+        let slot = effectivePlayerSlot(for: id)
         let profilesSnapshot = players
         let now = config.now()
         let preview = pending.preview
@@ -176,7 +176,7 @@ extension ShellHostModel {
             return .failed(hostText("Close the running game before modifying saves."))
         }
         let folder = appFolder(for: id)
-        let slot = activePlayerSlot
+        let slot = effectivePlayerSlot(for: id)
         guard SaveArchiveService.hasLocalSaveEntries(in: folder, slot: slot) else {
             return .failed(hostText("This game has no save to export yet."))
         }
@@ -257,6 +257,8 @@ extension ShellHostModel {
             return hostText("Choose a destination outside the save folder.")
         case .sourceUnreadable:
             return hostText("The selected save could not be read. Download it in Files first if it is in iCloud Drive, then try again.")
+        case .deviceSaveRequiresPrimaryPlayer:
+            return hostText("This save contains shared device data (save_device). Switch to Player 1 before importing it.")
         }
     }
 }

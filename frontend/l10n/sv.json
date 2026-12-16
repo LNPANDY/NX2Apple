@@ -1528,6 +1528,7 @@
   "ios.host.sameTitleId": "%@ har samma titel-ID %@ som %@, som används i stället.",
   "ios.host.saves.cloudSyncHint": "Din molnsparfil synkroniseras vid nästa start.",
   "ios.host.saves.destInsideSave": "Välj en plats utanför sparmappen.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "Den här sparfilen innehåller delad enhetsdata (save_device). Byt till Spelare 1 innan du importerar den.",
   "ios.host.saves.exportSheetUnavailable": "Exportpanelen kunde inte öppnas här. Öppna appen fristående och försök igen.",
   "ios.host.saves.exportedPlural": "Exporterade %lld sparfiler som JKSV-arkiv.",
   "ios.host.saves.exportedSingle": "Exporterade 1 sparfil som JKSV-arkiv.",

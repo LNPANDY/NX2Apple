@@ -1528,6 +1528,7 @@
   "ios.host.sameTitleId": "%@ tem o mesmo ID de título %@ que %@, que é o usado.",
   "ios.host.saves.cloudSyncHint": "Seu salvamento na nuvem será sincronizado na próxima inicialização.",
   "ios.host.saves.destInsideSave": "Escolha um destino fora da pasta de salvamentos.",
+  "ios.host.saves.deviceSaveRequiresPlayer1": "Este save contém dados compartilhados do dispositivo (save_device). Mude para o Jogador 1 antes de importá-lo.",
   "ios.host.saves.exportSheetUnavailable": "Não foi possível abrir a janela de exportação aqui. Abra o app diretamente e tente novamente.",
   "ios.host.saves.exportedPlural": "%lld arquivos de salvamento exportados como arquivo JKSV.",
   "ios.host.saves.exportedSingle": "1 arquivo de salvamento exportado como arquivo JKSV.",
