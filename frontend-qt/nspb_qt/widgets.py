@@ -584,18 +584,29 @@ class LauncherSegmented(QWidget):
     """Capsule segmented control matching SwiftUI's LauncherSegmented (cream active pill + keyboard focus)."""
 
     changed = Signal(str)
+    _VISUAL_H = 40
     _RING = 2.0
     _PAD = 4.0
     _GAP = 6.0
 
-    def __init__(self, items: list[tuple[str, str]] | None = None, selected: str = '', parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        items: list[tuple[str, str]] | None = None,
+        selected: str = '',
+        parent: QWidget | None = None,
+        *,
+        hit_vpad: int = 0,
+    ) -> None:
         super().__init__(parent)
         self._items: list[tuple[str, str]] = list(items or [])
         self._selected = selected
+        self._hover_key = ''
         self._show_focus_ring = False
-        self.setFixedHeight(40)
+        self._hit_vpad = max(0, int(hit_vpad))
+        self.setFixedHeight(self._VISUAL_H + self._hit_vpad * 2)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
+        self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.updateGeometry()
 
@@ -615,6 +626,8 @@ class LauncherSegmented(QWidget):
             self._selected = selected
         elif self._items and self._selected and all(k != self._selected for k, _ in self._items):
             self._selected = self._items[0][0]
+        if self._hover_key and all(k != self._hover_key for k, _ in self._items):
+            self._hover_key = ''
         self.updateGeometry()
         self.update()
 
@@ -643,23 +656,30 @@ class LauncherSegmented(QWidget):
 
     def sizeHint(self) -> QSize:
         _, total = self._measure_segments()
-        return QSize(int(total + 0.5), self.height() or 40)
+        default_h = self._VISUAL_H + self._hit_vpad * 2
+        return QSize(int(total + 0.5), self.height() or default_h)
 
     def minimumSizeHint(self) -> QSize:
+        default_h = self._VISUAL_H + self._hit_vpad * 2
         if not self._items:
-            return QSize(96, self.height() or 40)
+            return QSize(96, self.height() or default_h)
         inset = self._RING + self._PAD
         min_w = inset * 2.0 + len(self._items) * 58.0 + self._GAP * max(0, len(self._items) - 1)
-        return QSize(int(min_w + 0.5), self.height() or 40)
+        return QSize(int(min_w + 0.5), self.height() or default_h)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
-        if event is not None and event.type() in (
+        if event is None:
+            return
+        if event.type() in (
             QEvent.Type.FontChange,
             QEvent.Type.StyleChange,
             QEvent.Type.ApplicationFontChange,
         ):
             self.updateGeometry()
+        elif event.type() == QEvent.Type.EnabledChange and not self.isEnabled() and self._hover_key:
+            self._hover_key = ''
+            self.update()
 
     def _segment_rects(self) -> list[tuple[str, str, QRectF]]:
         widths, total = self._measure_segments()
@@ -667,7 +687,9 @@ class LauncherSegmented(QWidget):
             return []
         avail_w = float(self.width()) if self.width() > 0 else total
         inset = self._RING + self._PAD
-        h = max(12.0, float(self.height()) - inset * 2.0)
+        vp = float(self._hit_vpad)
+        visual_h = max(float(self._VISUAL_H), float(self.height()) - vp * 2.0) if self.height() > 0 else float(self._VISUAL_H)
+        h = max(12.0, visual_h - inset * 2.0)
         gaps = self._GAP * max(0, len(widths) - 1)
         inner_avail = max(float(len(widths)) * 32.0, avail_w - inset * 2.0 - gaps)
         sum_w = sum(widths)
@@ -680,11 +702,30 @@ class LauncherSegmented(QWidget):
             seg_widths = [max(32.0, w * scale) for w in widths]
 
         x = inset
+        y = vp + inset
         out: list[tuple[str, str, QRectF]] = []
         for (key, label), seg_w in zip(self._items, seg_widths):
-            out.append((key, label, QRectF(x, inset, seg_w, h)))
+            out.append((key, label, QRectF(x, y, seg_w, h)))
             x += seg_w + self._GAP
         return out
+
+    def _key_at_x(self, px: float) -> str | None:
+        rects = self._segment_rects()
+        if not rects:
+            return None
+        for key, _label, r in rects:
+            if r.left() - self._GAP / 2.0 <= px <= r.right() + self._GAP / 2.0:
+                return key
+        return rects[0][0] if px < rects[0][2].left() else rects[-1][0]
+
+    def _activate_at_x(self, px: float) -> None:
+        if not self.isEnabled() or not self._items:
+            return
+        chosen_key = self._key_at_x(px)
+        if chosen_key and chosen_key != self._selected:
+            self._selected = chosen_key
+            self.update()
+            self.changed.emit(chosen_key)
 
     def _select_index(self, idx: int) -> None:
         if not self._items or not self.isEnabled():
@@ -726,41 +767,57 @@ class LauncherSegmented(QWidget):
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        # Accept the press so it does not reach the frameless title bar (TopBarFrame).
-        # Its startSystemMove() swallows the release on Windows, so a single click never selected.
+        # Commit selection immediately on left press so frameless title-bar dragging
+        # (TopBarFrame.startSystemMove) or pointer jitter before release cannot drop a tab click.
+        had_ring = self._show_focus_ring
         self._show_focus_ring = False
-        self.update()
+        if event.button() == Qt.LeftButton:
+            self._activate_at_x(float(event.position().x()))
+            if had_ring:
+                self.update()
+            event.accept()
+            return
+        if had_ring:
+            self.update()
         event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        # Keep a double click on a segment from toggling maximize in the title bar.
+        # Keep rapid clicks from toggling maximize in TopBarFrame while still honoring the second click.
+        had_ring = self._show_focus_ring
+        self._show_focus_ring = False
+        if event.button() == Qt.LeftButton:
+            self._activate_at_x(float(event.position().x()))
+        if had_ring:
+            self.update()
+        event.accept()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        hovered = (self._key_at_x(float(event.position().x())) or '') if self.isEnabled() else ''
+        if hovered != self._hover_key:
+            self._hover_key = hovered
+            self.update()
         event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() != Qt.LeftButton or not self.isEnabled() or not self._items:
-            return
-        px = float(event.position().x())
-        rects = self._segment_rects()
-        chosen_key = None
-        for key, _label, r in rects:
-            if r.left() - self._GAP / 2.0 <= px <= r.right() + self._GAP / 2.0:
-                chosen_key = key
-                break
-        if chosen_key is None and rects:
-            chosen_key = rects[0][0] if px < rects[0][2].left() else rects[-1][0]
-        if chosen_key and chosen_key != self._selected:
-            self._selected = chosen_key
+        # Selection already committed on press, accept release so it never leaks to the parent bar.
+        event.accept()
+
+    def leaveEvent(self, event) -> None:
+        if self._hover_key:
+            self._hover_key = ''
             self.update()
-            self.changed.emit(chosen_key)
+        super().leaveEvent(event)
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        vp = float(self._hit_vpad)
+        visual_h = max(float(self._VISUAL_H), float(self.height()) - vp * 2.0)
         outer = QRectF(
             self._RING + 0.5,
-            self._RING + 0.5,
+            vp + self._RING + 0.5,
             max(1.0, self.width() - (self._RING + 0.5) * 2.0),
-            max(1.0, self.height() - (self._RING + 0.5) * 2.0),
+            max(1.0, visual_h - (self._RING + 0.5) * 2.0),
         )
         p.setPen(QPen(QColor(255, 255, 255, 24), 1.0))
         p.setBrush(QColor(255, 255, 255, 13))
@@ -768,6 +825,7 @@ class LauncherSegmented(QWidget):
 
         for key, label, r in self._segment_rects():
             active = key == self._selected
+            hovered = (not active) and key == self._hover_key and self.isEnabled()
             f = QFont(self.font())
             f.setBold(active)
             p.setFont(f)
@@ -776,6 +834,11 @@ class LauncherSegmented(QWidget):
                 p.setBrush(QColor(style.ACCENT))
                 p.drawRoundedRect(r, r.height() / 2.0, r.height() / 2.0)
                 p.setPen(QColor(style.ACCENT_INK))
+            elif hovered:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 24))
+                p.drawRoundedRect(r, r.height() / 2.0, r.height() / 2.0)
+                p.setPen(QColor(255, 255, 255, 240))
             else:
                 p.setPen(QColor(255, 255, 255, 195))
             fm = QFontMetrics(f)
@@ -783,7 +846,7 @@ class LauncherSegmented(QWidget):
             p.drawText(r, Qt.AlignCenter, elided)
 
         if self.hasFocus() and self._show_focus_ring:
-            focus_rect = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
+            focus_rect = QRectF(1.0, vp + 1.0, self.width() - 2.0, visual_h - 2.0)
             p.setPen(QPen(QColor(style.ACCENT), 2.0))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(focus_rect, focus_rect.height() / 2.0, focus_rect.height() / 2.0)

@@ -434,6 +434,7 @@ class MainWindow(QMainWindow):
                 ('builds', self.m.t('nav.builds')),
             ],
             selected='library',
+            hit_vpad=8,
         )
         self.nav_seg.changed.connect(self._switch_page)
         nav_wrap.addWidget(self.nav_seg)
