@@ -77,12 +77,41 @@ class StyleTokenContractTests(unittest.TestCase):
         # Ensure LauncherSegmented.paintEvent never calls setFixedWidth
         tree = ast.parse(widgets_src)
         seg_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'LauncherSegmented')
-        paint_fn = next(n for n in seg_cls.body if isinstance(n, ast.FunctionDef) and n.name == 'paintEvent')
+        methods = {n.name: n for n in seg_cls.body if isinstance(n, ast.FunctionDef)}
         paint_calls = [
-            n.func.attr for n in ast.walk(paint_fn)
+            n.func.attr for n in ast.walk(methods['paintEvent'])
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
         ]
         self.assertNotIn('setFixedWidth', paint_calls)
+
+        # Ensure LauncherSegmented switches immediately on press and double click, tracks hover,
+        # never leaks mouse move/release to TopBarFrame, and nav_seg expands its vertical hit target.
+        init_calls = [
+            n.func.attr for n in ast.walk(methods['__init__'])
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        ]
+        self.assertIn('setMouseTracking', init_calls)
+        for handler_name in ('mousePressEvent', 'mouseDoubleClickEvent'):
+            calls = [
+                n.func.attr for n in ast.walk(methods[handler_name])
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            ]
+            self.assertIn('_activate_at_x', calls, f'LauncherSegmented.{handler_name} must commit on press')
+            self.assertIn('accept', calls, f'LauncherSegmented.{handler_name} must accept event')
+        for handler_name in ('mouseMoveEvent', 'mouseReleaseEvent'):
+            self.assertIn(handler_name, methods)
+            calls = [
+                n.func.attr for n in ast.walk(methods[handler_name])
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            ]
+            self.assertIn('accept', calls, f'LauncherSegmented.{handler_name} must accept event')
+        self.assertIn('leaveEvent', methods)
+        release_calls = [
+            n.func.attr for n in ast.walk(methods['mouseReleaseEvent'])
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        ]
+        self.assertNotIn('emit', release_calls, 'mouseReleaseEvent must not re-select at drift position')
+        self.assertIn('hit_vpad=', ui_src)
 
 
 @unittest.skipUnless(HAS_QT, 'PySide6 is not installed')
@@ -377,34 +406,74 @@ class QtUiPolishTests(unittest.TestCase):
                 self.events.append(event.type())
                 super().mousePressEvent(event)
 
+            def mouseMoveEvent(self, event) -> None:
+                self.events.append(event.type())
+                super().mouseMoveEvent(event)
+
+            def mouseReleaseEvent(self, event) -> None:
+                self.events.append(event.type())
+                super().mouseReleaseEvent(event)
+
             def mouseDoubleClickEvent(self, event) -> None:
                 self.events.append(event.type())
                 super().mouseDoubleClickEvent(event)
 
         parent = RecordingParent()
-        parent.resize(300, 60)
-        seg = LauncherSegmented([('library', 'Library'), ('builds', 'Builds')], selected='library', parent=parent)
-        seg.setGeometry(0, 0, 240, 40)
+        parent.resize(300, 64)
+        seg = LauncherSegmented(
+            [('library', 'Library'), ('builds', 'Builds')],
+            selected='library',
+            parent=parent,
+            hit_vpad=8,
+        )
+        seg.setGeometry(30, 4, 240, 56)
         parent.show()
         QApplication.processEvents()
         changed: list[str] = []
         seg.changed.connect(changed.append)
-        target = seg._segment_rects()[1][2].center()
-        pos = QPointF(target.x(), target.y())
+        lib_rect = seg._segment_rects()[0][2]
+        bld_rect = seg._segment_rects()[1][2]
+        lib_pos = QPointF(lib_rect.center().x(), lib_rect.center().y())
+        bld_pos = QPointF(bld_rect.center().x(), bld_rect.center().y())
 
-        def send(kind, buttons):
-            ev = QMouseEvent(kind, pos, seg.mapToGlobal(pos), Qt.LeftButton, buttons, Qt.NoModifier)
+        def send(kind, pos, button, buttons):
+            ev = QMouseEvent(kind, pos, seg.mapToGlobal(pos), button, buttons, Qt.NoModifier)
             QApplication.sendEvent(seg, ev)
             return ev
 
-        press = send(QEvent.Type.MouseButtonPress, Qt.LeftButton)
-        self.assertTrue(press.isAccepted())
-        self.assertEqual(parent.events, [])
-        send(QEvent.Type.MouseButtonRelease, Qt.NoButton)
-        self.assertEqual(changed, ['builds'])
+        # Hover tracking highlights segment under cursor and clears on leave
+        move_hover = send(QEvent.Type.MouseMove, bld_pos, Qt.NoButton, Qt.NoButton)
+        self.assertTrue(move_hover.isAccepted())
+        self.assertEqual(seg._hover_key, 'builds')
+        QApplication.sendEvent(seg, QEvent(QEvent.Type.Leave))
+        self.assertEqual(seg._hover_key, '')
 
-        dbl = send(QEvent.Type.MouseButtonDblClick, Qt.LeftButton)
+        # Left press commits immediately without waiting for release, and drag-jitter to the
+        # other segment before release must not undo or bubble to TopBarFrame.
+        press = send(QEvent.Type.MouseButtonPress, bld_pos, Qt.LeftButton, Qt.LeftButton)
+        self.assertTrue(press.isAccepted())
+        self.assertEqual(changed, ['builds'])
+        self.assertEqual(parent.events, [])
+        drag = send(QEvent.Type.MouseMove, lib_pos, Qt.NoButton, Qt.LeftButton)
+        self.assertTrue(drag.isAccepted())
+        rel = send(QEvent.Type.MouseButtonRelease, lib_pos, Qt.LeftButton, Qt.NoButton)
+        self.assertTrue(rel.isAccepted())
+        self.assertEqual(seg.selected(), 'builds')
+        self.assertEqual(changed, ['builds'])
+        self.assertEqual(parent.events, [])
+
+        # Rapid second click (MouseButtonDblClick) honors selection and never bubbles maximize
+        dbl = send(QEvent.Type.MouseButtonDblClick, lib_pos, Qt.LeftButton, Qt.LeftButton)
         self.assertTrue(dbl.isAccepted())
+        self.assertEqual(seg.selected(), 'library')
+        self.assertEqual(changed, ['builds', 'library'])
+        self.assertEqual(parent.events, [])
+
+        # Expanded vertical padding (above visual capsule) still hits the segment cleanly
+        top_edge_pos = QPointF(bld_rect.center().x(), 3.0)
+        edge_press = send(QEvent.Type.MouseButtonPress, top_edge_pos, Qt.LeftButton, Qt.LeftButton)
+        self.assertTrue(edge_press.isAccepted())
+        self.assertEqual(seg.selected(), 'builds')
         self.assertEqual(parent.events, [])
         self._delete(seg, parent)
 
