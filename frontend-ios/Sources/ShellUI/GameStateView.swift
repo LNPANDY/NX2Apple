@@ -103,8 +103,8 @@ public struct StateHelpView: View {
     private var message: String {
         switch game.state {
         case .broken(_, let detail, _) where !detail.isEmpty: detail
-        case .broken: ShellStrings.text("Build this game again on your Mac and install it on this device. The Mac app checks every file while it builds, so the new copy is complete.")
-        case .needsAppUpdate: ShellStrings.text("This game needs a newer version of this app. Update it with the Mac app on your Mac, then install it on this device again.")
+        case .broken: ShellStrings.text("Build this game again on your computer and install it on this device. NX2Apple checks every file while it builds, so the new copy is complete.")
+        case .needsAppUpdate: ShellStrings.text("This game needs a newer version of this app. Update it with NX2Apple on your computer, then install it on this device again.")
         default: ""
         }
     }

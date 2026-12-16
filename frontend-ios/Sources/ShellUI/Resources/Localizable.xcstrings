@@ -6401,66 +6401,66 @@
         }
       }
     },
-    "Build this game again on your Mac and install it on this device. The Mac app checks every file while it builds, so the new copy is complete.": {
+    "Build this game again on your computer and install it on this device. NX2Apple checks every file while it builds, so the new copy is complete.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baue dieses Spiel auf deinem Mac neu und installiere es auf diesem Gerät. Die Mac-App prüft beim Bauen jede Datei, die neue Kopie ist also vollständig."
+            "value": "Baue dieses Spiel auf deinem Computer neu und installiere es auf diesem Gerät. NX2Apple prüft beim Bauen jede Datei, die neue Kopie ist also vollständig."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build this game again on your Mac and install it on this device. The Mac app checks every file while it builds, so the new copy is complete."
+            "value": "Build this game again on your computer and install it on this device. NX2Apple checks every file while it builds, so the new copy is complete."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a compilar este juego en tu Mac e instálalo en este dispositivo. La app de Mac comprueba cada archivo mientras compila, así que la copia nueva está completa."
+            "value": "Vuelve a compilar este juego en tu ordenador e instálalo en este dispositivo. NX2Apple comprueba cada archivo mientras compila, así que la copia nueva está completa."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recompilez ce jeu sur votre Mac et installez-le sur cet appareil. L’app Mac vérifie chaque fichier pendant la compilation, la nouvelle copie est donc complète."
+            "value": "Recompilez ce jeu sur votre ordinateur et installez-le sur cet appareil. NX2Apple vérifie chaque fichier pendant la compilation, la nouvelle copie est donc complète."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ricompila questo gioco sul Mac e installalo su questo dispositivo. L’app per Mac controlla ogni file durante la compilazione, quindi la nuova copia è completa."
+            "value": "Ricompila questo gioco sul tuo computer e installalo su questo dispositivo. NX2Apple controlla ogni file durante la compilazione, quindi la nuova copia è completa."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac でこのゲームをもう一度ビルドし、このデバイスにインストールしてください。Mac アプリはビルド中にすべてのファイルを確認するので、新しいコピーは完全なものになります。"
+            "value": "パソコンでこのゲームをもう一度ビルドし、このデバイスにインストールしてください。NX2Apple はビルド中にすべてのファイルを確認するので、新しいコピーは完全なものになります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서 이 게임을 다시 빌드하고 이 기기에 설치하세요. Mac 앱이 빌드하는 동안 모든 파일을 검사하므로 새 사본은 완전합니다."
+            "value": "컴퓨터에서 이 게임을 다시 빌드하고 이 기기에 설치하세요. NX2Apple이 빌드하는 동안 모든 파일을 검사하므로 새 사본은 완전합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refaça o build deste jogo no seu Mac e instale-o neste dispositivo. O app para Mac confere cada arquivo durante o build, então a cópia nova fica completa."
+            "value": "Refaça o build deste jogo no seu computador e instale-o neste dispositivo. O NX2Apple confere cada arquivo durante o build, então a cópia nova fica completa."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bygg spelet igen på din Mac och installera det på den här enheten. Mac-appen kontrollerar varje fil när den bygger, så den nya kopian är komplett."
+            "value": "Bygg spelet igen på din dator och installera det på den här enheten. NX2Apple kontrollerar varje fil när det bygger, så den nya kopian är komplett."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 上重新构建此游戏并安装到本设备。Mac 应用构建时会检查每个文件，新副本是完整的。"
+            "value": "请在电脑上的 NX2Apple 中重新构建此游戏并安装到本设备。NX2Apple 构建时会检查每个文件，确保新副本完整。"
           }
         }
       }
@@ -8065,66 +8065,66 @@
         }
       }
     },
-    "Choose the same iCloud Drive folder you use on your Mac.": {
+    "Choose the same iCloud Drive folder you use on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle denselben iCloud-Drive-Ordner wie auf deinem Mac."
+            "value": "Wähle denselben iCloud-Drive-Ordner wie auf deinem Computer."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the same iCloud Drive folder you use on your Mac."
+            "value": "Choose the same iCloud Drive folder you use on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige la misma carpeta de iCloud Drive que usas en tu Mac."
+            "value": "Elige la misma carpeta de iCloud Drive que usas en tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez le même dossier iCloud Drive que sur votre Mac."
+            "value": "Choisissez le même dossier iCloud Drive que sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli la stessa cartella di iCloud Drive che usi sul Mac."
+            "value": "Scegli la stessa cartella di iCloud Drive che usi sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac で使っているのと同じ iCloud Drive のフォルダを選んでください。"
+            "value": "パソコンで使っているのと同じ iCloud Drive のフォルダを選んでください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서 쓰는 것과 같은 iCloud Drive 폴더를 선택하세요."
+            "value": "컴퓨터에서 쓰는 것과 같은 iCloud Drive 폴더를 선택하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha a mesma pasta do iCloud Drive que você usa no seu Mac."
+            "value": "Escolha a mesma pasta do iCloud Drive que você usa no seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Välj samma iCloud Drive-mapp som du använder på din Mac."
+            "value": "Välj samma iCloud Drive-mapp som du använder på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择与 Mac 上相同的 iCloud Drive 文件夹。"
+            "value": "选择与电脑上相同的 iCloud Drive 文件夹。"
           }
         }
       }
@@ -16129,66 +16129,66 @@
         }
       }
     },
-    "Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your Mac.": {
+    "Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spiele ohne eigenen Ordner sichern hier. Wähle denselben iCloud-Drive-Ordner wie auf deinem Mac."
+            "value": "Spiele ohne eigenen Ordner sichern hier. Wähle denselben iCloud-Drive-Ordner wie auf deinem Computer."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your Mac."
+            "value": "Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los juegos sin carpeta propia guardan aquí. Elige la misma carpeta de iCloud Drive que usas en tu Mac."
+            "value": "Los juegos sin carpeta propia guardan aquí. Elige la misma carpeta de iCloud Drive que usas en tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les jeux sans dossier propre sauvegardent ici. Choisissez le même dossier iCloud Drive que sur votre Mac."
+            "value": "Les jeux sans dossier propre sauvegardent ici. Choisissez le même dossier iCloud Drive que sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I giochi senza una cartella propria salvano qui. Scegli la stessa cartella di iCloud Drive che usi sul Mac."
+            "value": "I giochi senza una cartella propria salvano qui. Scegli la stessa cartella di iCloud Drive che usi sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "専用のフォルダがないゲームはここに保存されます。Mac で使っているのと同じ iCloud Drive のフォルダを選んでください。"
+            "value": "専用のフォルダがないゲームはここに保存されます。パソコンで使っているのと同じ iCloud Drive のフォルダを選んでください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자체 폴더가 없는 게임은 여기에 저장됩니다. Mac에서 쓰는 것과 같은 iCloud Drive 폴더를 선택하세요."
+            "value": "자체 폴더가 없는 게임은 여기에 저장됩니다. 컴퓨터에서 쓰는 것과 같은 iCloud Drive 폴더를 선택하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Os jogos sem pasta própria salvam aqui. Escolha a mesma pasta do iCloud Drive que você usa no seu Mac."
+            "value": "Os jogos sem pasta própria salvam aqui. Escolha a mesma pasta do iCloud Drive que você usa no seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spel utan egen mapp sparar här. Välj samma iCloud Drive-mapp som du använder på din Mac."
+            "value": "Spel utan egen mapp sparar här. Välj samma iCloud Drive-mapp som du använder på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有单独指定文件夹的游戏会把存档保存在这里。请选择与 Mac 相同的 iCloud Drive 文件夹。"
+            "value": "没有单独指定文件夹的游戏会把存档保存在这里。请选择与电脑上相同的 iCloud Drive 文件夹。"
           }
         }
       }
@@ -28481,6 +28481,70 @@
         }
       }
     },
+    "Player %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spieler %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jugador %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joueur %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giocatore %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイヤー %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이어 %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jogador %lld"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spelare %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %lld"
+          }
+        }
+      }
+    },
     "Player 1": {
       "localizations": {
         "de": {
@@ -35078,7 +35142,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gemeinsam: Alle Tastaturen und der erste Controller spielen als ein Spieler. Getrennt: Alle Tastaturen teilen sich einen eigenen Spielerplatz und treten beim ersten Drücken einer belegten Taste bei. Pro Tastatur: Jede physische Tastatur tritt beim ersten Drücken einer belegten Taste als eigener Spieler bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge über Tastaturen und Controller hinweg wählen. Pro Tastatur erfordert macOS-Eingabeüberwachung (wirksam nach einem Neustart des Spiels, bis zur Freigabe wird Getrennt verwendet)."
+            "value": "Gemeinsam: Alle Tastaturen und der erste Controller spielen als ein Spieler. Getrennt: Alle Tastaturen teilen sich einen eigenen Spielerplatz und treten beim ersten Drücken einer belegten Taste bei. Pro Tastatur: Jede physische Tastatur tritt beim ersten Drücken einer belegten Taste als eigener Spieler bei. Zusammen mit Zum Beitreten eine Taste drücken lässt sich die Reihenfolge über Tastaturen und Controller hinweg wählen."
           }
         },
         "en": {
@@ -35090,49 +35154,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartido: Todos los teclados y el primer mando juegan como un solo jugador. Separado: Todos los teclados comparten un jugador aparte y se unen al pulsar la primera tecla asignada. Por teclado: Cada teclado físico se une como su propio jugador al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden entre teclados y mandos. Por teclado requiere Monitorización de entrada de macOS (se aplica al reiniciar la app y usa Separado hasta concederlo)."
+            "value": "Compartido: Todos los teclados y el primer mando juegan como un solo jugador. Separado: Todos los teclados comparten un jugador aparte y se unen al pulsar la primera tecla asignada. Por teclado: Cada teclado físico se une como su propio jugador al pulsar la primera tecla asignada. Combínalo con Pulsa un botón para unirte para elegir el orden entre teclados y mandos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partagé : Tous les claviers et la première manette jouent comme un seul joueur. Séparé : Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Par clavier : Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes. Par clavier nécessite Surveillance de l'entrée sous macOS (appliqué au prochain lancement, le mode Séparé est utilisé jusque-là)."
+            "value": "Partagé : Tous les claviers et la première manette jouent comme un seul joueur. Séparé : Tous les claviers partagent une place de joueur distincte et rejoignent dès la première touche associée pressée. Par clavier : Chaque clavier physique rejoint comme son propre joueur dès la première touche associée pressée. Combinez avec Appuyer sur un bouton pour rejoindre pour choisir l'ordre entre claviers et manettes."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condivisa: Tutte le tastiere e il primo controller giocano come un solo giocatore. Separata: Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Per tastiera: Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller. Per tastiera richiede Monitoraggio input di macOS (applicato dopo il riavvio dell'app e usa Separata finché non viene concesso)."
+            "value": "Condivisa: Tutte le tastiere e il primo controller giocano come un solo giocatore. Separata: Tutte le tastiere condividono un giocatore separato e si uniscono alla prima pressione di un tasto assegnato. Per tastiera: Ogni tastiera fisica si unisce come giocatore autonomo alla prima pressione di un tasto assegnato. Combinalo con Premi un pulsante per unirti per scegliere l'ordine tra tastiere e controller."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "共有：すべてのキーボードと1台目のコントローラーが1人のプレイヤーとして操作します。個別：すべてのキーボードが1つの独立したプレイヤー枠を共有し、割り当てられたキーを最初に押した時点で参加します。キーボードごと：各物理キーボードが、割り当てられたキーを最初に押した時点でそれぞれ独立したプレイヤーとして参加します。「ボタンを押して参加」と組み合わせるとキーボードとコントローラーの参加順を選べます。キーボードごとにはmacOSの「入力監視」の許可が必要です（アプリの次回起動時に反映され、許可されるまでは「個別」で動作します）。"
+            "value": "共有：すべてのキーボードと1台目のコントローラーが1人のプレイヤーとして操作します。個別：すべてのキーボードが1つの独立したプレイヤー枠を共有し、割り当てられたキーを最初に押した時点で参加します。キーボードごと：各物理キーボードが、割り当てられたキーを最初に押した時点でそれぞれ独立したプレイヤーとして参加します。「ボタンを押して参加」と組み合わせるとキーボードとコントローラーの参加順を選べます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "공유: 모든 키보드와 첫 번째 컨트롤러가 한 플레이어로 플레이합니다. 개별: 모든 키보드가 하나의 별도 플레이어 슬롯을 공유하며 매핑된 키를 처음 누를 때 참가합니다. 키보드별: 각 물리 키보드가 매핑된 키를 처음 누를 때 개별 플레이어로 참가합니다. 버튼을 눌러 참가와 함께 사용하면 키보드와 컨트롤러의 참가 순서를 정할 수 있습니다. 키보드별 모드는 macOS 입력 모니터링 권한이 필요합니다(앱을 다시 시작한 후 적용되며 허용 전까지는 개별로 동작합니다)."
+            "value": "공유: 모든 키보드와 첫 번째 컨트롤러가 한 플레이어로 플레이합니다. 개별: 모든 키보드가 하나의 별도 플레이어 슬롯을 공유하며 매핑된 키를 처음 누를 때 참가합니다. 키보드별: 각 물리 키보드가 매핑된 키를 처음 누를 때 개별 플레이어로 참가합니다. 버튼을 눌러 참가와 함께 사용하면 키보드와 컨트롤러의 참가 순서를 정할 수 있습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartilhado: Todos os teclados e o primeiro controle jogam como um só jogador. Separado: Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Por teclado: Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles. Por teclado requer Monitoramento de Entrada do macOS (aplicado após reiniciar o app e usa Separado até ser concedido)."
+            "value": "Compartilhado: Todos os teclados e o primeiro controle jogam como um só jogador. Separado: Todos os teclados compartilham um jogador separado e entram ao pressionar a primeira tecla mapeada. Por teclado: Cada teclado físico entra como seu próprio jogador ao pressionar a primeira tecla mapeada. Combine com Pressione um botão para entrar para escolher a ordem entre teclados e controles."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delat: Alla tangentbord och den första handkontrollen spelar som en spelare. Separat: Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Per tangentbord: Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller. Per tangentbord kräver Inmatningsövervakning i macOS (tillämpas när appen startas om och använder Separat tills behörighet ges)."
+            "value": "Delat: Alla tangentbord och den första handkontrollen spelar som en spelare. Separat: Alla tangentbord delar på en egen spelarplats och går med vid första trycket på en tilldelad tangent. Per tangentbord: Varje fysiskt tangentbord går med som en egen spelare vid första trycket på en tilldelad tangent. Kombinera med Tryck på en knapp för att gå med för att välja ordningen mellan tangentbord och handkontroller."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "合用：所有键盘和第一只手柄共用一个席位。独立：所有键盘共占一个独立席位，按下映射按键时加入。多键盘：每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。多键盘需要 macOS「输入监控」权限（授权后重启游戏生效，生效前按「独立」运行）。"
+            "value": "合用：所有键盘和第一只手柄共用一个席位。独立：所有键盘共占一个独立席位，按下映射按键时加入。多键盘：每块物理键盘按下映射按键时各自占一个席位。配合「按任意键加入」可按按键顺序决定键盘与手柄的席位。"
           }
         }
       }
@@ -38913,66 +38977,66 @@
         }
       }
     },
-    "The game’s data on this device is deleted and the game leaves the list. A folder you chose yourself is not touched. Send the game data from your Mac again to bring it back.": {
+    "The game’s data on this device is deleted and the game leaves the list. A folder you chose yourself is not touched. Send the game data from your computer again to bring it back.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Spieldaten auf diesem Gerät werden gelöscht und das Spiel verschwindet aus der Liste. Ein Ordner, den du selbst gewählt hast, bleibt unberührt. Sende die Spieldaten erneut von deinem Mac, um es zurückzuholen."
+            "value": "Die Spieldaten auf diesem Gerät werden gelöscht und das Spiel verschwindet aus der Liste. Ein Ordner, den du selbst gewählt hast, bleibt unberührt. Sende die Spieldaten erneut von deinem Computer, um es zurückzuholen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The game’s data on this device is deleted and the game leaves the list. A folder you chose yourself is not touched. Send the game data from your Mac again to bring it back."
+            "value": "The game’s data on this device is deleted and the game leaves the list. A folder you chose yourself is not touched. Send the game data from your computer again to bring it back."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se eliminan los datos del juego en este dispositivo y el juego sale de la lista. Una carpeta que elegiste tú no se toca. Vuelve a enviar los datos del juego desde tu Mac para recuperarlo."
+            "value": "Se eliminan los datos del juego en este dispositivo y el juego sale de la lista. Una carpeta que elegiste tú no se toca. Vuelve a enviar los datos del juego desde tu ordenador para recuperarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les données du jeu sur cet appareil sont supprimées et le jeu quitte la liste. Un dossier que vous avez choisi vous-même n’est pas touché. Envoyez à nouveau les données du jeu depuis votre Mac pour le retrouver."
+            "value": "Les données du jeu sur cet appareil sont supprimées et le jeu quitte la liste. Un dossier que vous avez choisi vous-même n’est pas touché. Envoyez à nouveau les données du jeu depuis votre ordinateur pour le retrouver."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I dati del gioco su questo dispositivo vengono eliminati e il gioco viene rimosso dall’elenco. Un’eventuale cartella scelta da te non viene toccata. Invia nuovamente i dati del gioco dal tuo Mac per ripristinarlo."
+            "value": "I dati del gioco su questo dispositivo vengono eliminati e il gioco viene rimosso dall’elenco. Un’eventuale cartella scelta da te non viene toccata. Invia nuovamente i dati del gioco dal tuo computer per ripristinarlo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイス上のゲームのデータが削除され、ゲームは一覧から消えます。自分で選んだフォルダには手を加えません。元に戻すには、Mac からもう一度ゲームデータを送ってください。"
+            "value": "このデバイス上のゲームのデータが削除され、ゲームは一覧から消えます。自分で選んだフォルダには手を加えません。元に戻すには、パソコンからもう一度ゲームデータを送ってください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 기기의 게임 데이터가 삭제되고 게임이 목록에서 빠집니다. 직접 선택한 폴더는 건드리지 않습니다. 되돌리려면 Mac에서 게임 데이터를 다시 보내세요."
+            "value": "이 기기의 게임 데이터가 삭제되고 게임이 목록에서 빠집니다. 직접 선택한 폴더는 건드리지 않습니다. 되돌리려면 컴퓨터에서 게임 데이터를 다시 보내세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Os dados do jogo neste dispositivo são excluídos e o jogo sai da lista. Uma pasta que você mesmo escolheu não é tocada. Envie os dados do jogo do seu Mac de novo para trazê-lo de volta."
+            "value": "Os dados do jogo neste dispositivo são excluídos e o jogo sai da lista. Uma pasta que você mesmo escolheu não é tocada. Envie os dados do jogo do seu computador de novo para trazê-lo de volta."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speldatan på den här enheten raderas och spelet försvinner från listan. En mapp du själv har valt rörs inte. Skicka speldatan från din Mac igen för att få tillbaka det."
+            "value": "Speldatan på den här enheten raderas och spelet försvinner från listan. En mapp du själv har valt rörs inte. Skicka speldatan från din dator igen för att få tillbaka det."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台设备上的游戏数据会被删除，游戏也会从列表中移除。你自己选择的文件夹不受影响。从 Mac 再次发送游戏数据即可恢复。"
+            "value": "这台设备上的游戏数据会被删除，游戏也会从列表中移除。你自己选择的文件夹不受影响。从电脑上的 NX2Apple 再次发送游戏数据即可恢复。"
           }
         }
       }
@@ -39489,66 +39553,66 @@
         }
       }
     },
-    "This game needs a newer version of this app. Update it with the Mac app on your Mac, then install it on this device again.": {
+    "This game needs a newer version of this app. Update it with NX2Apple on your computer, then install it on this device again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Spiel braucht eine neuere Version dieser App. Aktualisiere sie mit der Mac-App auf deinem Mac und installiere sie dann erneut auf diesem Gerät."
+            "value": "Dieses Spiel braucht eine neuere Version dieser App. Aktualisiere sie mit NX2Apple auf deinem Computer und installiere sie dann erneut auf diesem Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game needs a newer version of this app. Update it with the Mac app on your Mac, then install it on this device again."
+            "value": "This game needs a newer version of this app. Update it with NX2Apple on your computer, then install it on this device again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este juego necesita una versión más nueva de esta app. Actualízala con la app de Mac en tu Mac y luego vuelve a instalarla en este dispositivo."
+            "value": "Este juego necesita una versión más nueva de esta app. Actualízala con NX2Apple en tu ordenador y luego vuelve a instalarla en este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce jeu nécessite une version plus récente de cette app. Mettez-la à jour avec l’app Mac sur votre Mac, puis réinstallez-la sur cet appareil."
+            "value": "Ce jeu nécessite une version plus récente de cette app. Mettez-la à jour avec NX2Apple sur votre ordinateur, puis réinstallez-la sur cet appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo gioco richiede una versione più recente dell’app. Aggiornala dal launcher sul tuo Mac, poi installala nuovamente su questo dispositivo."
+            "value": "Questo gioco richiede una versione più recente dell’app. Aggiornala con NX2Apple sul tuo computer, poi installala nuovamente su questo dispositivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームには、このアプリの新しいバージョンが必要です。Mac の Mac アプリでアップデートしてから、このデバイスにもう一度インストールしてください。"
+            "value": "このゲームには、このアプリの新しいバージョンが必要です。パソコンの NX2Apple でアップデートしてから、このデバイスにもう一度インストールしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임에는 이 앱의 새 버전이 필요합니다. Mac의 Mac 앱으로 업데이트한 뒤 이 기기에 다시 설치하세요."
+            "value": "이 게임에는 이 앱의 새 버전이 필요합니다. 컴퓨터의 NX2Apple로 업데이트한 뒤 이 기기에 다시 설치하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este jogo precisa de uma versão mais nova deste app. Atualize-o com o app para Mac no seu Mac e instale-o de novo neste dispositivo."
+            "value": "Este jogo precisa de uma versão mais nova deste app. Atualize-o com o NX2Apple no seu computador e instale-o de novo neste dispositivo."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Det här spelet behöver en nyare version av appen. Uppdatera den med Mac-appen på din Mac och installera den sedan igen på den här enheten."
+            "value": "Det här spelet behöver en nyare version av appen. Uppdatera den med NX2Apple på din dator och installera den sedan igen på den här enheten."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏需要本 App 的更新版本。请在 Mac 应用中更新。"
+            "value": "此游戏需要本 App 的更新版本。请使用电脑上的 NX2Apple 更新后再重新安装到本设备。"
           }
         }
       }
@@ -41853,70 +41917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "游戏未单独设置时使用。"
-          }
-        }
-      }
-    },
-    "User %lld": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benutzer %lld"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "User %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuario %lld"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilisateur %lld"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utente %lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ユーザー %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용자 %lld"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuário %lld"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Användare %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用户 %lld"
           }
         }
       }

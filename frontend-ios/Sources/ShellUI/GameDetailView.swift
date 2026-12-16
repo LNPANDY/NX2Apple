@@ -262,7 +262,7 @@ public struct GameDetailView: View {
         group(ShellStrings.text("Cloud saves")) {
             SourceRow(symbol: detail.cloudSaves == nil ? "icloud.slash" : "icloud",
                       title: detail.cloudSaves ?? ShellStrings.text("Off"),
-                      note: detail.cloudNote.isEmpty ? ShellStrings.text("Choose the same iCloud Drive folder you use on your Mac.") : detail.cloudNote) {
+                      note: detail.cloudNote.isEmpty ? ShellStrings.text("Choose the same iCloud Drive folder you use on your computer.") : detail.cloudNote) {
                 GameSettingsGlassButton(title: ShellStrings.text("Choose folder…")) { actions.onPickCloudSaves(detail.id) }.shellTarget("set.cloud") { actions.onPickCloudSaves(detail.id) }
                 if detail.cloudCanUseShell {
                     GameSettingsGlassButton(title: ShellStrings.text("Use Settings folder")) { actions.onUseShellCloud(detail.id) }.shellTarget("set.cloud.shell") { actions.onUseShellCloud(detail.id) }

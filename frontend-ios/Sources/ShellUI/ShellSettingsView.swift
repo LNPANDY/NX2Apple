@@ -216,7 +216,7 @@ struct ShellSettingsView: View {
                         .shellTarget("shs.cloud.off") { confirmingClearCloud = true }
                     }
                 } footer: {
-                    Text(ShellStrings.text("Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your Mac."))
+                    Text(ShellStrings.text("Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your computer."))
                 }
 
                 TouchControlsSection(

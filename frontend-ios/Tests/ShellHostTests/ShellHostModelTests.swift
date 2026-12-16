@@ -775,13 +775,13 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
             return (r, d, t)
         }
         let settings = try broken(Fixtures.badSettings)
-        #expect(settings.detail == "This game's settings list is damaged. Rebuild the game in the launcher on your Mac.")
+        #expect(settings.detail == "This game's settings list is damaged. Rebuild the game in the launcher on your computer.")
         #expect(settings.technical == "DM_X is a choice without [value, label] options.")
         let code = try broken(Fixtures.noFramework)
         #expect(code.detail == "The game's code is missing from this app. Rebuild and reinstall it.")
         #expect(code.technical.contains("DmGame.framework"))
-        #expect(try broken(Fixtures.badManifest).detail == "This game's manifest is damaged. Rebuild the game in the launcher on your Mac.")
-        #expect(try broken(Fixtures.missingKey).detail == "This game's manifest is damaged. Rebuild the game in the launcher on your Mac.")
+        #expect(try broken(Fixtures.badManifest).detail == "This game's manifest is damaged. Rebuild the game in the launcher on your computer.")
+        #expect(try broken(Fixtures.missingKey).detail == "This game's manifest is damaged. Rebuild the game in the launcher on your computer.")
         #expect(try broken(Fixtures.badManifest).technical.contains("not valid JSON"))
         for id in [Fixtures.badSettings, Fixtures.noFramework, Fixtures.badManifest, Fixtures.missingKey] {
             let b = try broken(id)
@@ -792,11 +792,11 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
     @Test func everyCauseHasItsOwnSentence() {
         let causes: [ProblemCause] = [.manifestMissing, .manifestDamaged, .manifestUnsupported, .settingsMissing, .settingsDamaged,
                                       .settingsUnsupported, .codeMissing, .filesDamaged]
-        #expect(ProblemCause.manifestMissing.message == "This game's manifest is missing. Rebuild the game in the launcher on your Mac.")
-        #expect(ProblemCause.settingsMissing.message == "This game's settings list is missing. Rebuild the game in the launcher on your Mac.")
-        #expect(ProblemCause.manifestUnsupported.message == "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your Mac.")
+        #expect(ProblemCause.manifestMissing.message == "This game's manifest is missing. Rebuild the game in the launcher on your computer.")
+        #expect(ProblemCause.settingsMissing.message == "This game's settings list is missing. Rebuild the game in the launcher on your computer.")
+        #expect(ProblemCause.manifestUnsupported.message == "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your computer.")
         #expect(ProblemCause.settingsUnsupported.message == ProblemCause.manifestUnsupported.message)
-        #expect(ProblemCause.filesDamaged.message == "This game's files are damaged. Rebuild the game in the launcher on your Mac.")
+        #expect(ProblemCause.filesDamaged.message == "This game's files are damaged. Rebuild the game in the launcher on your computer.")
         #expect(causes.allSatisfy { !$0.message.isEmpty && !$0.message.contains(";") })
         let problem = GameProblem(cause: .settingsDamaged, reason: "Settings list damaged", detail: "raw")
         #expect(problem.state == .broken(reason: "Settings list damaged", detail: ProblemCause.settingsDamaged.message, technical: "raw"))
