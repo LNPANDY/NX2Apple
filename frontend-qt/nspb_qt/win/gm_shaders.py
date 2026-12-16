@@ -161,8 +161,12 @@ def runner_builtins(main_img: bytes) -> list[tuple[str, bytes, str]] | None:
         )
 
     pos = _skip_padding(main_img, pos)
-    if not main_img[pos:pos + len(_FS_PREC_SIG)].startswith(_FS_PREC_SIG):
-        raise GMShaderError('GameMaker fragment precision header not found in ExeFS/main')
+    # Some runners (Katana ZERO) store the two contiguous blocks in reverse order.
+    fragment_first = not main_img.startswith(_FS_PREC_SIG, pos)
+    if fragment_first:
+        pos = main_img.rfind(_FS_PREC_SIG, 0, prec_idx)
+        if pos < 0:
+            raise GMShaderError('GameMaker fragment precision header not found in ExeFS/main')
     fs_prec, pos = _read_cstr(main_img, pos)
 
     pos = _skip_padding(main_img, pos)
@@ -181,6 +185,9 @@ def runner_builtins(main_img: bytes) -> list[tuple[str, bytes, str]] | None:
         raise GMShaderError(
             f'GameMaker fragment shader templates incomplete ({len(fs_templates)}/2) in ExeFS/main'
         )
+
+    if fragment_first and _skip_padding(main_img, pos) != prec_idx:
+        raise GMShaderError('GameMaker fragment table is not adjacent to the vertex table in ExeFS/main')
 
     out: list[tuple[str, bytes, str]] = []
     light_defs = (
