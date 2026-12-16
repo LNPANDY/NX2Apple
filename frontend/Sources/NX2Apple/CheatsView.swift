@@ -513,14 +513,47 @@ struct CheatsView: View {
         }
     }
 
-    private func startFastBakeCheats() {
-        guard canFastBake, let game, let cheatFiles else { return }
-        m.startFastRefresh(
+    struct FastBakeLaunchParams: Equatable {
+        let titleID: String
+        let targetName: String
+        let outDir: String?
+        let gameName: String
+        let existingMacAppPath: String?
+        let cheatsDir: String
+        let autoFetchCheats: Bool
+        let knownArchivePath: String?
+    }
+
+    static func fastBakeLaunchParams(for game: LibraryGame, libraryFolder: String, cheatsDir: String) -> FastBakeLaunchParams {
+        let resolvedOutDir = ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: libraryFolder)
+        return FastBakeLaunchParams(
             titleID: game.titleID,
             targetName: BuildTarget.ios,
+            outDir: resolvedOutDir.isEmpty ? nil : resolvedOutDir,
             gameName: game.name,
             existingMacAppPath: game.nxnativeMacBuildForRefresh?.appPath,
+            cheatsDir: cheatsDir,
+            autoFetchCheats: false,
+            knownArchivePath: game.archivePath.isEmpty ? nil : game.archivePath
+        )
+    }
+
+    private func startFastBakeCheats() {
+        guard canFastBake, let game, let cheatFiles else { return }
+        let params = Self.fastBakeLaunchParams(
+            for: game,
+            libraryFolder: library.folder,
             cheatsDir: cheatFiles.folder.path
+        )
+        m.startFastRefresh(
+            titleID: params.titleID,
+            targetName: params.targetName,
+            outDir: params.outDir,
+            gameName: params.gameName,
+            existingMacAppPath: params.existingMacAppPath,
+            cheatsDir: params.cheatsDir,
+            autoFetchCheats: params.autoFetchCheats,
+            knownArchivePath: params.knownArchivePath
         )
         onStartedFastBake?()
         dismiss()

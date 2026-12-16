@@ -65,7 +65,7 @@ from . import romfs_languages
 from . import s2arm_builder
 from . import upstream_store
 from .i18n import Lang
-from .l10n import ios_env_file_text, t
+from .l10n import adapt_windows_text, ios_env_file_text, t
 
 
 # ---------------------------------------------------------------- dependency rows
@@ -359,7 +359,11 @@ class Model(QObject):
         self.needs_replace_old_img_reminder = False
         self.updated_img_path = ''
         self.target = 'ios'   # 'ios' (an IPA) or 'mac-app' (a double-clickable Mac app; macOS only)
-        self.bc_on_cpu = False
+        raw_bc_on_cpu = self.settings.value('bcOnCPU', False)
+        if isinstance(raw_bc_on_cpu, str):
+            self.bc_on_cpu = raw_bc_on_cpu.strip().lower() in ('1', 'true', 'yes', 'on')
+        else:
+            self.bc_on_cpu = bool(raw_bc_on_cpu)
         raw_fetch_cheats = self.settings.value('autoFetchCheats', True)
         if isinstance(raw_fetch_cheats, str):
             self.auto_fetch_cheats = raw_fetch_cheats.strip().lower() not in ('0', 'false', 'no', 'off')
@@ -452,23 +456,7 @@ class Model(QObject):
     def t(self, key: str, *args: object) -> str:
         res = t(key, self.lang, *args)
         if pu.IS_WIN or getattr(self, 'target_platform', 'ios') == 'ios':
-            if key not in ('build.mac', 'build.macNote', 'target.macDone', 'msg.macAppDone', 'target.tip'):
-                res = (
-                    res.replace('在访达中显示', '在文件夹中显示')
-                    .replace('在访达里', '在文件夹中')
-                    .replace('在访达中', '在文件夹中')
-                    .replace('用访达复制', '用文件资源管理器复制')
-                    .replace('在访达边栏', '在文件资源管理器')
-                    .replace('访达', '文件夹')
-                    .replace('此 Mac', '此电脑')
-                    .replace('Reveal in Finder', 'Show in folder')
-                    .replace('Show in Finder', 'Show in folder')
-                    .replace('in the Finder', 'in the folder')
-                    .replace('in Finder', 'in folder')
-                    .replace('with Finder', 'with File Explorer')
-                    .replace('this Mac', 'this PC')
-                    .replace('This Mac', 'This PC')
-                )
+            res = adapt_windows_text(key, res, getattr(self.lang, 'code', ''))
         return res
 
     # ---- shell cache folder (mirrors BuildStore+ShellRoot.swift)
@@ -946,6 +934,14 @@ class Model(QObject):
         except OSError:
             return False
         return "'--romfs'" in text or '"--romfs"' in text
+
+    def set_bc_on_cpu(self, enabled: bool) -> None:
+        val = bool(enabled)
+        self.bc_on_cpu = val
+        try:
+            self.settings.setValue('bcOnCPU', val)
+        except Exception:
+            pass
 
     def set_separate_romfs(self, enabled: bool) -> None:
         val = bool(enabled)
@@ -3651,16 +3647,18 @@ class Model(QObject):
         cheat_dir: str | None = None,
         cheat_file: str | None = None,
         separate_romfs: bool | None = None,
-    ) -> None:
+    ) -> bool:
         """Run a fast-refresh build from a persistent build seed without requiring NSPs or prod.keys."""
         if self.running:
-            return
+            return False
         from . import build_seed_cache
         from . import cheats as cheats_mod
         from . import refresh_flow
         if not build_seed_cache.supports_build_seed(self.engine_path):
-            self.finished.emit(False, self.t('msg.noWorkDir') or 'engine does not support --from-seed')
-            return
+            err = self.t('msg.noWorkDir') or 'engine does not support --from-seed'
+            self._last_error = err
+            self.finished.emit(False, err)
+            return False
 
         tid = title_id.strip().upper()
         if target is not None and target.strip():
@@ -3694,6 +3692,24 @@ class Model(QObject):
         ipa_kind = self.ipa_kind
         mac_app = eff_target == 'mac-app'
         use_shell_fw = not mac_app and ipa_kind in ('shared', 'framework') and self.supports_shell_framework()
+        if not mac_app and ipa_kind == 'shared' and self.has_invalid_export_bundle_id():
+            err = self.t('shell.invalidBundleID')
+            self._last_error = err
+            self.finished.emit(False, err)
+            return False
+        if use_shell_fw and ipa_kind == 'shared' and pu.IS_WIN:
+            from .win import shell_export as se
+            tpl = se.find_shell_template(
+                self.engine_path,
+                root=self.shell_cache_path,
+                log=self.log,
+                allow_build=False,
+            )
+            if tpl is None or not (tpl / se.SCHEME).is_file():
+                err = self.t('shell.exportFailed', f'missing {se.APP_NAME} template')
+                self._last_error = err
+                self.finished.emit(False, err)
+                return False
         eff_separate_romfs = bool(
             not mac_app
             and ipa_kind == 'oneGame'
@@ -4185,6 +4201,7 @@ class Model(QObject):
 
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()
+        return True
 
     def can_fast_bake_cheats(self, title_id: str, *, work_dir: str | None = None, out_dir: str | None = None) -> tuple[bool, str]:
         """Check whether a game can run a ~10s `--from-seed` cheat bake right now."""
@@ -4223,16 +4240,34 @@ class Model(QObject):
         ok, why = self.can_fast_bake_cheats(title_id, work_dir=work_dir, out_dir=resolved_out_dir)
         if not ok:
             return False, why
-        self.start_fast_refresh(
-            title_id,
-            out_dir=resolved_out_dir,
-            game_name=game_name,
-            target='ios',
-            auto_fetch_cheats=False,
-            cheat_dir=cheat_dir,
-            cheat_file=cheat_file,
-            separate_romfs=separate_romfs,
-        )
+        if self.running:
+            return False, self.t('cheats.fastBakeBusy')
+        self._last_error = ''
+        early_errors: list[str] = []
+
+        def _capture_early(succeeded: bool, note: str) -> None:
+            if not succeeded and note:
+                early_errors.append(note)
+
+        self.finished.connect(_capture_early)
+        try:
+            started = self.start_fast_refresh(
+                title_id,
+                out_dir=resolved_out_dir,
+                game_name=game_name,
+                target='ios',
+                auto_fetch_cheats=False,
+                cheat_dir=cheat_dir,
+                cheat_file=cheat_file,
+                separate_romfs=separate_romfs,
+            )
+        finally:
+            try:
+                self.finished.disconnect(_capture_early)
+            except Exception:
+                pass
+        if started is False or (not self.running and early_errors):
+            return False, (early_errors[-1] if early_errors else (self._last_error or self.t('queue.cannotStart')))
         return True, ''
 
     def start_build(self, *, title_id: str | None = None) -> None:

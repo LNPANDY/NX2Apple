@@ -2257,7 +2257,7 @@ class MainWindow(QMainWindow):
         return grp
 
     def _on_bc_toggled(self, checked: bool) -> None:
-        self.m.bc_on_cpu = checked
+        self.m.set_bc_on_cpu(checked)
 
     def _on_auto_fetch_cheats_toggled(self, checked: bool) -> None:
         self.m.set_auto_fetch_cheats(checked)

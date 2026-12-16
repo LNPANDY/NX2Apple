@@ -158,8 +158,96 @@ class IosScreenshotToastContract(unittest.TestCase):
                 self.assertNotIn('\uff1b', part)
 
         bc_text = qt_l10n.ios_env_file_text(Lang('zh'), bc_on_cpu=True)
-        self.assertTrue(bc_text.startswith('DM_TEX_BC_CPU=1\n'))
+        self.assertTrue(bc_text.startswith('DM_PROF_TEX_BC_CPU=1\n'))
         self.assertIn('截图已保存到相册', bc_text)
+
+        swift_src = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'GameMenuText.swift').read_text(encoding='utf-8')
+        self.assertIn('DM_PROF_TEX_BC_CPU=1', swift_src)
+
+
+class WindowsFinderLocalizationContract(unittest.TestCase):
+    """Reverse contract: Windows text adaptation removes macOS Finder terminology across all 10 languages."""
+
+    def test_all_languages_have_zero_finder_leakage_after_windows_adaptation(self):
+        import sys
+        qt_root = str(ROOT / 'frontend-qt')
+        if qt_root not in sys.path:
+            sys.path.insert(0, qt_root)
+        from nspb_qt import l10n as qt_l10n
+
+        finder_re = re.compile(r'finder|访达', re.IGNORECASE)
+        lang_files = sorted((ROOT / 'frontend' / 'l10n').glob('*.json'))
+        self.assertGreaterEqual(len(lang_files), 10)
+
+        leaks: list[str] = []
+        for path in lang_files:
+            code = path.stem
+            data = json.loads(path.read_text(encoding='utf-8'))
+            for key, val in data.items():
+                if key == '_language' or not isinstance(val, str):
+                    continue
+                if key in qt_l10n.WINDOWS_TEXT_EXEMPT_KEYS:
+                    continue
+                adapted = qt_l10n.adapt_windows_text(key, val, code)
+                if finder_re.search(adapted):
+                    leaks.append(f'{code}:{key}: {adapted!r}')
+                if adapted != val:
+                    self.assertNotIn(';', adapted, f'semicolon introduced in {code}:{key}')
+                    self.assertNotIn('\uff1b', adapted, f'fullwidth semicolon introduced in {code}:{key}')
+
+        self.assertEqual(leaks, [], 'macOS Finder terminology leaked after Windows adaptation')
+
+        # Spot-check natural localized adaptations across all 10 languages
+        expected_reveals = {
+            'en': 'Show in folder',
+            'zh': '在文件夹中显示',
+            'de': 'Im Ordner zeigen',
+            'es': 'Mostrar en la carpeta',
+            'fr': 'Afficher dans le dossier',
+            'it': 'Mostra nella cartella',
+            'ja': 'フォルダで表示',
+            'ko': '폴더에서 보기',
+            'pt-br': 'Mostrar na pasta',
+            'sv': 'Visa i mappen',
+        }
+        for code, expected in expected_reveals.items():
+            raw = json.loads((ROOT / 'frontend' / 'l10n' / f'{code}.json').read_text(encoding='utf-8'))['install.reveal']
+            self.assertEqual(qt_l10n.adapt_windows_text('install.reveal', raw, code), expected, code)
+
+        zh_named = json.loads((ROOT / 'frontend' / 'l10n' / 'zh.json').read_text(encoding='utf-8'))['transfer.finderNamed']
+        self.assertEqual(qt_l10n.adapt_windows_text('transfer.finderNamed', zh_named, 'zh'), '在文件夹中显示 %@ 的数据')
+        en_data = json.loads((ROOT / 'frontend' / 'l10n' / 'en.json').read_text(encoding='utf-8'))
+        zh_data = json.loads((ROOT / 'frontend' / 'l10n' / 'zh.json').read_text(encoding='utf-8'))
+        ja_data = json.loads((ROOT / 'frontend' / 'l10n' / 'ja.json').read_text(encoding='utf-8'))
+
+        # Blocking 3: precise phrasing & spacing checks across en / zh / ja
+        en_drive = qt_l10n.adapt_windows_text('fail.driveMissing.next', en_data['fail.driveMissing.next'], 'en')
+        self.assertIn('in File Explorer', en_drive)
+        self.assertNotIn('in the folder', en_drive)
+        en_cache = qt_l10n.adapt_windows_text('shellCache.movedOldStays', en_data['shellCache.movedOldStays'], 'en')
+        self.assertIn('in File Explorer', en_cache)
+        self.assertNotIn('in the folder', en_cache)
+
+        zh_drive = qt_l10n.adapt_windows_text('fail.driveMissing.next', zh_data['fail.driveMissing.next'], 'zh')
+        self.assertIn('出现在文件资源管理器中', zh_drive)
+        zh_cache = qt_l10n.adapt_windows_text('shellCache.movedOldStays', zh_data['shellCache.movedOldStays'], 'zh')
+        self.assertIn('在文件资源管理器中删除 %@', zh_cache)
+        zh_ext = qt_l10n.adapt_windows_text('shell.copyExternalNote', zh_data['shell.copyExternalNote'], 'zh')
+        self.assertIn('不必经由此电脑传输', zh_ext)
+        self.assertNotIn('此电脑 传输', zh_ext)
+
+        ja_sep = qt_l10n.adapt_windows_text('shell.oneGameSeparateStep3Sub', ja_data['shell.oneGameSeparateStep3Sub'], 'ja')
+        self.assertIn('データフォルダやファイル共有から', ja_sep)
+        self.assertNotIn('や ファイル共有', ja_sep)
+        ja_refused = qt_l10n.adapt_windows_text('shell.sendRefused', ja_data['shell.sendRefused'], 'ja')
+        self.assertIn('代わりにエクスプローラーで', ja_refused)
+        self.assertNotIn('代わりに エクスプローラー', ja_refused)
+        ja_named = qt_l10n.adapt_windows_text('transfer.finderNamed', ja_data['transfer.finderNamed'], 'ja')
+        self.assertEqual(ja_named, '%@ のデータをフォルダで表示')
+
+        de_ext = json.loads((ROOT / 'frontend' / 'l10n' / 'de.json').read_text(encoding='utf-8'))['shell.copyExternalNote']
+        self.assertIn('diesem PC', qt_l10n.adapt_windows_text('shell.copyExternalNote', de_ext, 'de'))
+        self.assertIn('この PC', qt_l10n.adapt_windows_text('shell.copyExternalNote', ja_data['shell.copyExternalNote'], 'ja'))
 
 
 if __name__ == '__main__':

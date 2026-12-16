@@ -7,9 +7,11 @@ enum OnboardingStep: String, CaseIterable, Codable {
     var titleKey: String { "onboarding.\(rawValue).title" }
 }
 
-/// What NVN games' shaders need: the Metal compiler of Xcode 27.2, which itself needs macOS 26.6.
+/// What NVN games' shaders need: at least Xcode 27.0 (`own_compilers.py`: `MIN_XCODE_VERSION`),
+/// with Xcode 27.2 recommended/tested (which itself needs macOS 26.6).
 enum OnboardingNVN {
-    static let minimumXcode = [27, 2]
+    static let minimumXcode = [27, 0]
+    static let recommendedXcode = [27, 2]
     static let minimumOS = OperatingSystemVersion(majorVersion: 26, minorVersion: 6, patchVersion: 0)
 
     static func osTooOld(_ v: OperatingSystemVersion) -> Bool {

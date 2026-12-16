@@ -252,6 +252,24 @@ import NXModel
         XCTAssertFalse(DependencyCheck.metalDep(runs: true, lock: Self.lock, now: ["macosx": Self.newer], needsIOS: true).warning)
     }
 
+    func testMinimumAcceptedCompilerAtOrAbove32023_920IsNoWarning() {
+        let lock922 = "metal_macosx\tApple metal version 32023.922 (metalfe-32023.922.4)\nmetal_iphoneos\tApple metal version 32023.922 (metalfe-32023.922.4)\n"
+        let xcode270 = "Apple metal version 32023.920 (metalfe-32023.920.0)"
+        let xcode270Short = "Apple metal version 32023.920 (metalfe-32023.920)"
+        let xcode271 = Self.pinned
+
+        for accepted in [xcode270, xcode270Short, xcode271] {
+            XCTAssertTrue(MetalPin.buildsOn(tested: Self.newer, found: accepted), accepted)
+            XCTAssertTrue(MetalPin.mismatches(lock: lock922, now: ["macosx": accepted, "iphoneos": accepted], iOS: true).isEmpty, accepted)
+            XCTAssertFalse(DependencyCheck.metalDep(runs: true, lock: lock922, now: ["macosx": accepted, "iphoneos": accepted], needsIOS: true).warning, accepted)
+        }
+        // Below 32023.920 or from another generation still raises a warning
+        let tooOld = "Apple metal version 32023.919 (metalfe-32023.919.9)"
+        XCTAssertFalse(MetalPin.buildsOn(tested: Self.newer, found: tooOld))
+        XCTAssertEqual(MetalPin.mismatches(lock: lock922, now: ["macosx": tooOld], iOS: false).map(\.sdk), ["macosx"])
+        XCTAssertEqual(MetalPin.mismatches(lock: lock922, now: ["macosx": Self.foreign], iOS: false).map(\.sdk), ["macosx"])
+    }
+
     func testAnOlderOrForeignGenerationStaysAWarning() {
         for found in [Self.other, Self.foreign, "Apple metal 32023.922"] {
             let m = MetalPin.mismatches(lock: Self.lock, now: ["macosx": found], iOS: false)

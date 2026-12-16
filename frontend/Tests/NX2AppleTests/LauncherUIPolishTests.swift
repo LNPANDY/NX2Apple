@@ -333,8 +333,20 @@ import NXModel
         coordinator.pinnedOffset = 132
         coordinator.onPinChange = { pinnedStates.append($0) }
         coordinator.attach(scroll)
+
+        func drainMain(until ready: () -> Bool, timeout: TimeInterval = 2.0) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while !ready() && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            // Flush one extra main-queue turn so nested pin callbacks also settle.
+            let settled = expectation(description: "main queue flush")
+            DispatchQueue.main.async { settled.fulfill() }
+            wait(for: [settled], timeout: timeout)
+        }
+
         coordinator.restore("settings.general")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        drainMain { !coordinator.restoring && pinnedStates.last == false }
         XCTAssertEqual(scroll.contentView.bounds.origin.y, 0)
         XCTAssertEqual(pinnedStates.last, false)
 
@@ -343,18 +355,28 @@ import NXModel
         scroll.reflectScrolledClipView(scroll.contentView)
         NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         coordinator.restore("settings.controls")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        drainMain { !coordinator.restoring && scroll.contentView.bounds.origin.y == 28 }
         XCTAssertEqual(scroll.contentView.bounds.origin.y, 28)
 
         // Pinned scroll (y = 320 >= 132): switching to an unvisited category lands at the pin line (132), keeping the bar pinned.
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 320))
         scroll.reflectScrolledClipView(scroll.contentView)
         NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        drainMain { pinnedStates.last == true }
         XCTAssertEqual(pinnedStates.last, true)
         coordinator.restore("settings.tools")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        drainMain { !coordinator.restoring && scroll.contentView.bounds.origin.y == 132 }
         XCTAssertEqual(scroll.contentView.bounds.origin.y, 132)
         XCTAssertEqual(pinnedStates.last, true)
+
+        // Rapid back-to-back category switches: stale async restore must not unlock restoring early or overwrite target offset.
+        coordinator.offsets["settings.general"] = 200
+        coordinator.offsets["settings.controls"] = 480
+        coordinator.restore("settings.general")
+        coordinator.restore("settings.controls")
+        XCTAssertTrue(coordinator.restoring)
+        drainMain { !coordinator.restoring && scroll.contentView.bounds.origin.y == 480 }
+        XCTAssertEqual(scroll.contentView.bounds.origin.y, 480)
+        XCTAssertEqual(coordinator.key, "settings.controls")
     }
 }
