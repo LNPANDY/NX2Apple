@@ -56,53 +56,30 @@ enum LandscapeGridLayout {
     }
 }
 
-/// Compact dual-icon segmented capsule that switches the landscape library between Cover Flow and Grid.
+/// Single-icon chip that switches the landscape library between Cover Flow and Grid when native toolbars are absent.
 struct LandscapeModeToggleButton: View {
     let mode: ShellSettingsStore.LandscapeLibraryMode
-    var floating: Bool = false
     let action: () -> Void
     @Environment(\.shellIgnoresPress) private var ignoresPress
+
+    static func symbol(for mode: ShellSettingsStore.LandscapeLibraryMode) -> String {
+        mode == .coverFlow ? "square.grid.2x2" : "rectangle.stack"
+    }
+
+    private var accessibilityTitle: String {
+        mode == .coverFlow ? ShellStrings.text("Switch to grid view") : ShellStrings.text("Switch to cover flow")
+    }
 
     var body: some View {
         Button {
             if !ignoresPress() { action() }
         } label: {
-            HStack(spacing: 2) {
-                segment(symbol: "rectangle.stack", selected: mode == .coverFlow)
-                segment(symbol: "square.grid.2x2", selected: mode == .grid)
-            }
-            .padding(floating ? 3 : 2)
-            .background {
-                if floating {
-                    Capsule().fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(.black.opacity(0.5)))
-                }
-            }
-            .environment(\.colorScheme, .dark)
-            .overlay {
-                if floating {
-                    Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1)
-                }
-            }
-            .frame(minHeight: floating ? 44 : 28)
-            .contentShape(Capsule())
+            Image(systemName: Self.symbol(for: mode)).frame(minWidth: 18)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(mode == .coverFlow ? ShellStrings.text("Switch to grid view") : ShellStrings.text("Switch to cover flow"))
+        .buttonStyle(ChipButtonStyle())
+        .accessibilityLabel(accessibilityTitle)
         .accessibilityIdentifier("library.viewMode")
         .shellTarget("lib.viewMode", radius: 22, action: action)
-    }
-
-    private func segment(symbol: String, selected: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: floating ? 14 : 13, weight: .semibold))
-            .foregroundStyle(selected ? .black : .white.opacity(0.68))
-            .frame(width: floating ? 32 : 28, height: floating ? 30 : 24)
-            .background {
-                if selected {
-                    Capsule().fill(ShellPalette.cream)
-                }
-            }
     }
 }
 
@@ -242,7 +219,7 @@ struct LandscapeGridView: View, Equatable {
                 .padding(.leading, 4)
             Spacer(minLength: 12)
             if let toggleLayoutMode {
-                LandscapeModeToggleButton(mode: .grid, floating: true, action: toggleLayoutMode)
+                LandscapeModeToggleButton(mode: .grid, action: toggleLayoutMode)
             }
             ControllerChip(count: controllers, action: openControllers)
             ShellSettingsChip(action: openShellSettings)
