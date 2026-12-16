@@ -536,7 +536,7 @@ class AmiiboDialog(QDialog):
 
     def _open_folder(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        pu.open_folder(str(self.folder))
+        pu.reveal(str(self.folder))
 
     def _push_to_phone(self) -> None:
         if self._closed or self._pushing or not self._title_id:

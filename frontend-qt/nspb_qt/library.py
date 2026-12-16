@@ -875,6 +875,55 @@ class LibraryGame:
         )
 
 
+def resolve_build_target_game(
+    *,
+    game_folder: _inputs.GameFolderContents | None = None,
+    base_path: str = '',
+    keys_path: str = '',
+    out_dir: str = '',
+    library_games: list[LibraryGame] | tuple[LibraryGame, ...] = (),
+) -> LibraryGame | None:
+    """Resolve the active Build-page selection into a LibraryGame for Cheats / Amiibo sheets.
+
+    Matches `Model.build_key` and `Model.start_build`'s `work_dir` calculation so files saved
+    before the first build land in the same work directory that the build reads.
+    """
+    tid = ''
+    name = ''
+    src_path = ''
+    default_out = ''
+    if game_folder is not None:
+        src_path = game_folder.script_input
+        tid = (
+            game_folder.title_id_hex
+            if game_folder.has_title_id
+            else _inputs.build_key(src_path, keys_path)
+        )
+        folder_path = game_folder.folder or src_path
+        name = clean_game_name(folder_path) or Path(folder_path).name or tid
+        default_out = game_folder.folder or (str(Path(src_path).parent) if src_path else '')
+    elif base_path:
+        src_path = base_path
+        tid = _inputs.build_key(base_path, keys_path)
+        name = clean_game_name(base_path) or Path(base_path).stem or tid
+        default_out = str(Path(base_path).parent)
+    if not tid:
+        return None
+
+    tid_upper = tid.strip().upper()
+    existing = next((g for g in library_games if (g.title_id or '').strip().upper() == tid_upper), None)
+    if existing is not None:
+        return existing
+
+    out_base = out_dir or default_out
+    return LibraryGame(
+        title_id=tid,
+        name=name or tid,
+        output_dir=out_base,
+        inputs={'base': [src_path]} if src_path else {},
+    )
+
+
 @dataclass(frozen=True)
 class SkippedFile:
     path: str
