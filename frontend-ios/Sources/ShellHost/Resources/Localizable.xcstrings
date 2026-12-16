@@ -12929,66 +12929,66 @@
         }
       }
     },
-    "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your Mac.": {
+    "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Spiel wurde für eine andere Version dieser App gebaut. Aktualisiere die App oder baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Dieses Spiel wurde für eine andere Version dieser App gebaut. Aktualisiere die App oder baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your Mac."
+            "value": "This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este juego se compiló para otra versión de esta app. Actualiza la app o vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "Este juego se compiló para otra versión de esta app. Actualiza la app o vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce jeu a été compilé pour une autre version de cette app. Mettez l’app à jour ou recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "Ce jeu a été compilé pour une autre version de cette app. Mettez l’app à jour ou recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo gioco è stato compilato per un’altra versione di questa app. Aggiorna l’app o ricompila il gioco nel launcher sul Mac."
+            "value": "Questo gioco è stato compilato per un’altra versione di questa app. Aggiorna l’app o ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームは別のバージョンのアプリ用にビルドされています。アプリをアップデートするか、Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームは別のバージョンのアプリ用にビルドされています。アプリをアップデートするか、パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임은 이 앱의 다른 버전용으로 빌드되었습니다. 앱을 업데이트하거나 Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임은 이 앱의 다른 버전용으로 빌드되었습니다. 앱을 업데이트하거나 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este jogo foi compilado para outra versão deste app. Atualize o app ou refaça o build do jogo no launcher do seu Mac."
+            "value": "Este jogo foi compilado para outra versão deste app. Atualize o app ou refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Det här spelet byggdes för en annan version av appen. Uppdatera appen eller bygg om spelet i launchern på din Mac."
+            "value": "Det här spelet byggdes för en annan version av appen. Uppdatera appen eller bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏是为本 App 的其它版本构建的。请更新 App 或在 Mac 启动器中重新构建。"
+            "value": "此游戏是为本 App 的其它版本构建的。请更新 App 或在电脑上的启动器中重新构建。"
           }
         }
       }
@@ -13057,66 +13057,66 @@
         }
       }
     },
-    "This game's files are damaged. Rebuild the game in the launcher on your Mac.": {
+    "This game's files are damaged. Rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Dateien dieses Spiels sind beschädigt. Baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Die Dateien dieses Spiels sind beschädigt. Baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game's files are damaged. Rebuild the game in the launcher on your Mac."
+            "value": "This game's files are damaged. Rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los archivos de este juego están dañados. Vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "Los archivos de este juego están dañados. Vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les fichiers de ce jeu sont endommagés. Recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "Les fichiers de ce jeu sont endommagés. Recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I file di questo gioco sono danneggiati. Ricompila il gioco nel launcher sul Mac."
+            "value": "I file di questo gioco sono danneggiati. Ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームのファイルが破損しています。Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームのファイルが破損しています。パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임의 파일이 손상되었습니다. Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임의 파일이 손상되었습니다. 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Os arquivos deste jogo estão danificados. Refaça o build do jogo no launcher do seu Mac."
+            "value": "Os arquivos deste jogo estão danificados. Refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelets filer är skadade. Bygg om spelet i launchern på din Mac."
+            "value": "Spelets filer är skadade. Bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏文件已损坏。请在 Mac 上的启动器中重新构建。"
+            "value": "此游戏文件已损坏。请在电脑上的启动器中重新构建。"
           }
         }
       }
@@ -13313,258 +13313,258 @@
         }
       }
     },
-    "This game's manifest is damaged. Rebuild the game in the launcher on your Mac.": {
+    "This game's manifest is damaged. Rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Manifest dieses Spiels ist beschädigt. Baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Das Manifest dieses Spiels ist beschädigt. Baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game's manifest is damaged. Rebuild the game in the launcher on your Mac."
+            "value": "This game's manifest is damaged. Rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El manifiesto de este juego está dañado. Vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "El manifiesto de este juego está dañado. Vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le manifeste de ce jeu est endommagé. Recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "Le manifeste de ce jeu est endommagé. Recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il manifest di questo gioco è danneggiato. Ricompila il gioco nel launcher sul Mac."
+            "value": "Il manifest di questo gioco è danneggiato. Ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームのマニフェストが破損しています。Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームのマニフェストが破損しています。パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임의 매니페스트가 손상되었습니다. Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임의 매니페스트가 손상되었습니다. 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O manifesto deste jogo está danificado. Refaça o build do jogo no launcher do seu Mac."
+            "value": "O manifesto deste jogo está danificado. Refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelets manifest är skadat. Bygg om spelet i launchern på din Mac."
+            "value": "Spelets manifest är skadat. Bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏的清单已损坏。请在 Mac 上的启动器中重新构建。"
+            "value": "此游戏的清单已损坏。请在电脑上的启动器中重新构建。"
           }
         }
       }
     },
-    "This game's manifest is missing. Rebuild the game in the launcher on your Mac.": {
+    "This game's manifest is missing. Rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Manifest dieses Spiels fehlt. Baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Das Manifest dieses Spiels fehlt. Baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game's manifest is missing. Rebuild the game in the launcher on your Mac."
+            "value": "This game's manifest is missing. Rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falta el manifiesto de este juego. Vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "Falta el manifiesto de este juego. Vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le manifeste de ce jeu manque. Recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "Le manifeste de ce jeu manque. Recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manca il manifest di questo gioco. Ricompila il gioco nel launcher sul Mac."
+            "value": "Manca il manifest di questo gioco. Ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームのマニフェストがありません。Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームのマニフェストがありません。パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임의 매니페스트가 없습니다. Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임의 매니페스트가 없습니다. 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O manifesto deste jogo não existe. Refaça o build do jogo no launcher do seu Mac."
+            "value": "O manifesto deste jogo não existe. Refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelets manifest saknas. Bygg om spelet i launchern på din Mac."
+            "value": "Spelets manifest saknas. Bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏的清单缺失。请在 Mac 上的启动器中重新构建。"
+            "value": "此游戏的清单缺失。请在电脑上的启动器中重新构建。"
           }
         }
       }
     },
-    "This game's settings list is damaged. Rebuild the game in the launcher on your Mac.": {
+    "This game's settings list is damaged. Rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Einstellungsliste dieses Spiels ist beschädigt. Baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Die Einstellungsliste dieses Spiels ist beschädigt. Baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game's settings list is damaged. Rebuild the game in the launcher on your Mac."
+            "value": "This game's settings list is damaged. Rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La lista de ajustes de este juego está dañada. Vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "La lista de ajustes de este juego está dañada. Vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La liste des réglages de ce jeu est endommagée. Recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "La liste des réglages de ce jeu est endommagée. Recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’elenco delle impostazioni di questo gioco è danneggiato. Ricompila il gioco nel launcher sul Mac."
+            "value": "L’elenco delle impostazioni di questo gioco è danneggiato. Ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームの設定リストが破損しています。Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームの設定リストが破損しています。パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임의 설정 목록이 손상되었습니다. Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임의 설정 목록이 손상되었습니다. 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A lista de ajustes deste jogo está danificada. Refaça o build do jogo no launcher do seu Mac."
+            "value": "A lista de ajustes deste jogo está danificada. Refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelets inställningslista är skadad. Bygg om spelet i launchern på din Mac."
+            "value": "Spelets inställningslista är skadad. Bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏的设置列表已损坏。请在 Mac 上的启动器中重新构建。"
+            "value": "此游戏的设置列表已损坏。请在电脑上的启动器中重新构建。"
           }
         }
       }
     },
-    "This game's settings list is missing. Rebuild the game in the launcher on your Mac.": {
+    "This game's settings list is missing. Rebuild the game in the launcher on your computer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Einstellungsliste dieses Spiels fehlt. Baue das Spiel im Launcher auf deinem Mac neu."
+            "value": "Die Einstellungsliste dieses Spiels fehlt. Baue das Spiel im Launcher auf deinem Computer neu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This game's settings list is missing. Rebuild the game in the launcher on your Mac."
+            "value": "This game's settings list is missing. Rebuild the game in the launcher on your computer."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falta la lista de ajustes de este juego. Vuelve a compilar el juego en el lanzador de tu Mac."
+            "value": "Falta la lista de ajustes de este juego. Vuelve a compilar el juego en el lanzador de tu ordenador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La liste des réglages de ce jeu manque. Recompilez le jeu dans le lanceur sur votre Mac."
+            "value": "La liste des réglages de ce jeu manque. Recompilez le jeu dans le lanceur sur votre ordinateur."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manca l’elenco delle impostazioni di questo gioco. Ricompila il gioco nel launcher sul Mac."
+            "value": "Manca l’elenco delle impostazioni di questo gioco. Ricompila il gioco nel launcher sul tuo computer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このゲームの設定リストがありません。Mac のランチャーでゲームを再ビルドしてください。"
+            "value": "このゲームの設定リストがありません。パソコンのランチャーでゲームを再ビルドしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 게임의 설정 목록이 없습니다. Mac의 런처에서 게임을 다시 빌드하세요."
+            "value": "이 게임의 설정 목록이 없습니다. 컴퓨터의 런처에서 게임을 다시 빌드하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A lista de ajustes deste jogo não existe. Refaça o build do jogo no launcher do seu Mac."
+            "value": "A lista de ajustes deste jogo não existe. Refaça o build do jogo no launcher do seu computador."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelets inställningslista saknas. Bygg om spelet i launchern på din Mac."
+            "value": "Spelets inställningslista saknas. Bygg om spelet i launchern på din dator."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此游戏的设置列表缺失。请在 Mac 上的启动器中重新构建。"
+            "value": "此游戏的设置列表缺失。请在电脑上的启动器中重新构建。"
           }
         }
       }

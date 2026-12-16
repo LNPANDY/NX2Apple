@@ -172,7 +172,7 @@ struct ShellPlayersView: View {
                         Text(title)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        Text(isActive ? ShellStrings.text("Playing now") : ShellStrings.text("User \(profile.slot)"))
+                        Text(isActive ? ShellStrings.text("Playing now") : ShellStrings.text("Player \(profile.slot)"))
                             .font(.footnote)
                             .foregroundStyle(isActive ? ShellPalette.cream : .secondary)
                     }

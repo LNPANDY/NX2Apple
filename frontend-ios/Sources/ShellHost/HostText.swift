@@ -37,14 +37,14 @@ public enum ProblemCause: Equatable, Sendable {
     /// What happened and what to do, for the player. The technical message stays in `GameProblem.detail`.
     public var message: String {
         switch self {
-        case .manifestMissing: hostText("This game's manifest is missing. Rebuild the game in the launcher on your Mac.")
-        case .manifestDamaged: hostText("This game's manifest is damaged. Rebuild the game in the launcher on your Mac.")
+        case .manifestMissing: hostText("This game's manifest is missing. Rebuild the game in the launcher on your computer.")
+        case .manifestDamaged: hostText("This game's manifest is damaged. Rebuild the game in the launcher on your computer.")
         case .manifestUnsupported, .settingsUnsupported:
-            hostText("This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your Mac.")
-        case .settingsMissing: hostText("This game's settings list is missing. Rebuild the game in the launcher on your Mac.")
-        case .settingsDamaged: hostText("This game's settings list is damaged. Rebuild the game in the launcher on your Mac.")
+            hostText("This game was built for a different version of this app. Update the app or rebuild the game in the launcher on your computer.")
+        case .settingsMissing: hostText("This game's settings list is missing. Rebuild the game in the launcher on your computer.")
+        case .settingsDamaged: hostText("This game's settings list is damaged. Rebuild the game in the launcher on your computer.")
         case .codeMissing: hostText("The game's code is missing from this app. Rebuild and reinstall it.")
-        case .filesDamaged: hostText("This game's files are damaged. Rebuild the game in the launcher on your Mac.")
+        case .filesDamaged: hostText("This game's files are damaged. Rebuild the game in the launcher on your computer.")
         }
     }
 }
