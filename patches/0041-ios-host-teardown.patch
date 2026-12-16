@@ -10,8 +10,8 @@ Upstream-Status: fork-only
 Reason: Cleanly tear down host, GPU, audio, input, and background threads when returning to the shared iOS shell
 Issue: none
 ---
- dm/gfx/gl/hle_gl.m                          |   74 +-
- dm/gfx/gl/hle_gl_teardown.inc               |  124 ++
+ dm/gfx/gl/hle_gl.m                          |   92 +-
+ dm/gfx/gl/hle_gl_teardown.inc               |  133 ++
  dm/gfx/nvn/hle_nvn.c                        |  131 +-
  dm/gfx/nvn/hle_nvn_teardown.inc             |  151 ++
  dm/gfx/nvn/hle_nvn_teardown_decl.inc        |    3 +
@@ -32,8 +32,9 @@ Issue: none
  dm/gfx/nvn/nvn_teardown_decl.inc            |   35 +
  dm/gfx/nvn/nvn_tess.inc                     |    5 +
  dm/gfx/nvn/nvn_wline.inc                    |    7 +
- dm/gfx/tests/Makefile                       |    5 +
+ dm/gfx/tests/Makefile                       |   10 +
  dm/gfx/tests/t_dirty_slots.c                |   19 +-
+ dm/gfx/tests/t_gl_teardown.m                |  139 ++
  dm/gfx/tests/t_host_stubs.c                 |   13 +
  dm/gfx/tests/t_mtl_teardown.m               |  138 ++
  dm/gfx/tests/t_rt_recycle.m                 |   15 +-
@@ -80,7 +81,7 @@ Issue: none
  dm/host/hle_svc_teardown.inc                |   72 +
  dm/host/hle_svc_teardown_decl.inc           |    6 +
  dm/host/hle_thread.c                        |   83 +-
- dm/host/hle_thread_teardown.inc             |  131 ++
+ dm/host/hle_thread_teardown.inc             |  135 ++
  dm/host/hle_thread_teardown_decl.inc        |    6 +
  dm/host/hle_uemalloc.c                      |   33 +-
  dm/host/hle_web.c                           |   15 +-
@@ -94,6 +95,7 @@ Issue: none
  dm/host/session_events.c                    |   14 +
  dm/host/session_events.h                    |    1 +
  dm/host/tests/Makefile                      |    5 +-
+ dm/host/tests/t_account.c                   |   12 +
  dm/host/tests/t_audio_device.c              |   82 +-
  dm/host/tests/t_audren_sv.c                 |   41 +-
  dm/host/tests/t_cheats.c                    |    6 +
@@ -112,7 +114,7 @@ Issue: none
  dm/host/tests/t_system_event.c              |    1 +
  dm/host/thread.c                            |   26 +-
  dm/ios/Sources/DmGamepad.m                  |  101 +-
- dm/ios/Sources/front_ios.m                  |   97 +-
+ dm/ios/Sources/front_ios.m                  |   99 +-
  dm/ios/framework/ShellGlue.m                |    9 +-
  dm/ios/project-framework.yml                |   14 +-
  dm/ios/tests/duo/Sources/DuoStubsTeardown.m |   17 +
@@ -121,12 +123,13 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |   12 +-
  dm/ios/tools/compile_check.py               |   16 +-
  dm/ios/tools/gen_objc_namespace.py          |  381 +++++
- 111 files changed, 6733 insertions(+), 1122 deletions(-)
+ 113 files changed, 6921 insertions(+), 1123 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
  create mode 100644 dm/gfx/nvn/nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/nvn_teardown_decl.inc
+ create mode 100644 dm/gfx/tests/t_gl_teardown.m
  create mode 100644 dm/gfx/tests/t_mtl_teardown.m
  create mode 100644 dm/gfx/vk/hle_vk_teardown.inc
  create mode 100644 dm/gfx/vk/hle_vk_teardown_decl.inc
@@ -143,7 +146,7 @@ Issue: none
  create mode 100644 dm/ios/tools/gen_objc_namespace.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index dcefe5b..2924fe7 100644
+index dcefe5b..f139cb0 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -967,15 +967,16 @@ static MTLTextureSwizzleChannels tex_swz(const tex_t *t) {
@@ -301,7 +304,43 @@ index dcefe5b..2924fe7 100644
  static int program_current(GLuint name) {
      if (S.prog == name) return 1;
      for (gl_context *c = g_contexts; c; c = c->next)
-@@ -5066,9 +5074,8 @@ static void gl_wait_end(void) {
+@@ -5039,10 +5047,22 @@ static void context_activate(gl_context *next) {
+ }
+ static void gl_enter(void) {
+     if (t_gl_depth++ != 0) return;
++    if (dm_teardown_is_parking()) {
++        t_gl_depth = 0;
++        dm_teardown_check_current_thread();
++        return;
++    }
+     pthread_mutex_lock(&g_gl_mu);
++    if (dm_teardown_is_parking()) {
++        t_gl_depth = 0;
++        pthread_mutex_unlock(&g_gl_mu);
++        dm_teardown_check_current_thread();
++        return;
++    }
+     context_activate(t_cur.ctx ? t_cur.ctx : &g_default_context);
+ }
+ static void gl_leave(void) {
++    if (t_gl_depth == 0) return;
+     if (--t_gl_depth == 0) pthread_mutex_unlock(&g_gl_mu);
+ }
+ // A client wait may depend on another context submitting work. It has
+@@ -5053,6 +5073,12 @@ static void gl_wait_begin(void) {
+ static void gl_wait_end(void) {
+     if (t_gl_depth != 1) return;
+     pthread_mutex_lock(&g_gl_mu);
++    if (dm_teardown_is_parking()) {
++        t_gl_depth = 0;
++        pthread_mutex_unlock(&g_gl_mu);
++        dm_teardown_check_current_thread();
++        return;
++    }
+     context_activate(t_cur.ctx ? t_cur.ctx : &g_default_context);
+ }
+ static gl_context *context_find(EGLContext handle) {
+@@ -5066,9 +5092,8 @@ static void gl_wait_end(void) {
      return NULL;
  }
  static egl_surface *surface_new(int kind, EGLConfig cfg, uint32_t w, uint32_t h) {
@@ -312,11 +351,11 @@ index dcefe5b..2924fe7 100644
      s->kind = kind;
      s->config_id = cfg == es_config ? 2 : 1;
      s->w = w; s->h = h;
-@@ -5132,8 +5139,13 @@ static void context_release(gl_context *c) {
+@@ -5132,8 +5157,13 @@ static void context_release(gl_context *c) {
      if (c->destroyed) context_free(c);
  }
  static void cur_release(void *binding) {
-+    if (!binding) return;
++    if (!binding || dm_teardown_is_parking() || t_gl_depth > 0) return;
      pthread_mutex_lock(&g_gl_mu);
 -    context_release(binding);
 +    t_gl_depth++;
@@ -327,7 +366,7 @@ index dcefe5b..2924fe7 100644
      pthread_mutex_unlock(&g_gl_mu);
  }
  static void cur_key_init(void) { g_cur_key_ok = pthread_key_create(&g_cur_key, cur_release) == 0; }
-@@ -5186,8 +5198,7 @@ static void cur_release(void *binding) {
+@@ -5186,8 +5216,7 @@ static void cur_release(void *binding) {
      c->profile = c->use_fixed ? 2 : 1;
      // Initialize the compatibility matrices and current values in the new context.
      if (c->use_fixed) ff_init(&c->fixed);
@@ -337,7 +376,7 @@ index dcefe5b..2924fe7 100644
      c->next = g_contexts; g_contexts = c;
      GLOG("EGL context: OpenGL%s %d.%d%s%s", es ? " ES" : "", major, minor, c->use_fixed ? " (with fixed function)" : "", parent ? ", shared" : "");
      return c->handle;
-@@ -5289,9 +5300,9 @@ static void cur_release(void *binding) {
+@@ -5289,9 +5318,9 @@ static void cur_release(void *binding) {
  // compiles them all as it would on first use: the capture gets its own text. The calls come back into this layer (glCreateShader …), which a big-stack entry takes on the host
  // stack it already runs on
  static void renderprogs_job(void) {
@@ -350,17 +389,26 @@ index dcefe5b..2924fe7 100644
      const module_t *m = NULL; for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) m = &g_mod[i];
      FILE *f = fopen(path, "r"); char line[512]; unsigned long long fv = 0, ff = 0, slot = 0;
      if (!m || !f || !fgets(line, sizeof line, f) || sscanf(line, "renderprogs %llx %llx %llx", &fv, &ff, &slot) != 3 || slot + 8 > m->size) {
-@@ -5392,3 +5403,4 @@ static void note_miss(const char *name) {
+@@ -5392,3 +5421,4 @@ static void note_miss(const char *name) {
      pthread_mutex_unlock(&mu);
      return fn;
  }
 +#include "hle_gl_teardown.inc"
 diff --git a/dm/gfx/gl/hle_gl_teardown.inc b/dm/gfx/gl/hle_gl_teardown.inc
 new file mode 100644
-index 0000000..3d5a88e
+index 0000000..de99a73
 --- /dev/null
 +++ b/dm/gfx/gl/hle_gl_teardown.inc
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,133 @@
++void dm_gl_thread_teardown_unlock(void) {
++    if (g_cur_key_ok) pthread_setspecific(g_cur_key, NULL);
++    memset(&t_cur, 0, sizeof t_cur);
++    if (t_gl_depth > 0) {
++        t_gl_depth = 0;
++        pthread_mutex_unlock(&g_gl_mu);
++    }
++}
++
 +void dm_gl_teardown(void) { @autoreleasepool {
 +    if (g_cur_key_ok) pthread_setspecific(g_cur_key, NULL);
 +    t_egl_error = 0x3000;
@@ -6126,10 +6174,10 @@ index 3701e9b..3e1eefe 100644
 +    g_wl_segments = 0;
 +}
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 78298c0..207390e 100644
+index 78298c0..78f34f0 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
-@@ -187,6 +187,11 @@ check_t_arena_trim: t_arena_trim
+@@ -187,6 +187,16 @@ check_t_arena_trim: t_arena_trim
  	DM_NVN_ENC_THREAD=1 MTL_DEBUG_LAYER=1 ./t_arena_trim
  	DM_NVN_ARENA_TRIM=0 MTL_DEBUG_LAYER=1 ./t_arena_trim
  	DM_NVN_ARENA_SHARE=0 MTL_DEBUG_LAYER=1 ./t_arena_trim
@@ -6138,6 +6186,11 @@ index 78298c0..207390e 100644
 +.PHONY: check_t_mtl_teardown
 +check_t_mtl_teardown: t_mtl_teardown
 +	./t_mtl_teardown
++t_gl_teardown: t_gl_teardown.m ../gl/hle_gl.m ../gl/hle_gl_teardown.inc ../gl/gl_aliases.h $(OBJ_DIR)/up2/host/hle.c.o $(MTL_T_OBJ) $(NVN_MTL_OBJ)
++	clang $(CFLAGS) -O2 -fobjc-arc -o $@ t_gl_teardown.m $(OBJ_DIR)/up2/host/hle.c.o $(MTL_T_OBJ) $(NVN_MTL_OBJ) $(FW)
++.PHONY: check_t_gl_teardown
++check_t_gl_teardown: t_gl_teardown
++	./t_gl_teardown
  t_gfx_suspend: $(OBJ_DIR)/t/t_gfx_suspend.c.o $(MTL_T_NOHLE_OBJ) $(NVN_MTL_OBJ)
  	clang $(CFLAGS) -fobjc-arc -o $@ $^ $(FW)
  t_mtl_init: $(OBJ_DIR)/t/t_mtl_init.m.o $(MTL_T_OBJ)
@@ -6171,6 +6224,151 @@ index ed39bfc..d1775c9 100644
      munmap(blk, 4 * pg);
  
      // Written pages but those holding a byte of the host's own write (nvn_dirty_since_except: a GPU copy's bytes the host wrote into a texture's storage, nvn_mtl.m pkg_copy_absorb)
+diff --git a/dm/gfx/tests/t_gl_teardown.m b/dm/gfx/tests/t_gl_teardown.m
+new file mode 100644
+index 0000000..7d495c1
+--- /dev/null
++++ b/dm/gfx/tests/t_gl_teardown.m
+@@ -0,0 +1,139 @@
++// Regression test for GL shell teardown deadlock when a guest render thread holds g_gl_mu
++// (and has a g_cur_key EGL context binding) while dm_threads_park_all() parks it via pthread_exit().
++// Without dm_gl_thread_teardown_unlock() and cur_release() parking guard:
++// 1. Exiting from dm_gfx_enter() / dm_teardown_check_current_thread() inside a GLB/EGL call skips gl_leave(),
++//    leaving g_gl_mu locked.
++// 2. pthread_exit() invokes cur_release() on g_cur_key, which self-deadlocks on non-recursive g_gl_mu.
++// 3. dm_gl_teardown() then deadlocks forever on pthread_mutex_lock(&g_gl_mu).
++#import <Metal/Metal.h>
++#include "../gl/hle_gl.m"
++#include "../nvn/nvn_protos.h"
++#include <assert.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include <stdio.h>
++#include <unistd.h>
++
++static _Atomic int g_test_parking;
++static _Atomic int g_test_entered_gl;
++static _Atomic int g_test_waiter_started;
++static _Atomic int g_test_waiter_exited;
++static pthread_mutex_t g_test_park_mu = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t g_test_park_cv = PTHREAD_COND_INITIALIZER;
++
++int dm_teardown_is_parking(void) { return atomic_load(&g_test_parking); }
++
++void dm_teardown_check_current_thread(void) {
++    if (!atomic_load(&g_test_parking)) return;
++    // Mirrors hle_thread_teardown.inc:teardown_exit_locked()
++    dm_gl_thread_teardown_unlock();
++    pthread_exit(NULL);
++}
++
++void *front_metal_layer(void) { return NULL; }
++module_t *module_of(const void *p) { (void)p; return NULL; }
++module_t *g_mod; int g_nmod;
++struct dm_flags g_flag;
++pthread_key_t g_key18;
++void svc_thread_dump(void) {}
++void dm_vi_layer_size(int *w, int *h) { *w = 1280; *h = 720; }
++void dm_vi_layer_crop(int c[4]) { memset(c, 0, 4 * sizeof *c); }
++int dm_opmode(void) { return 1; }
++uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
++uint64_t guest_ns(void) { return 0; }
++uint64_t guest_ticks(void) { return 0; }
++void guest_clock_read_wait(void) {}
++void guest_applet_wait(void) {}
++void thr_svc_enter(uint64_t *r, uint64_t a) { (void)r; (void)a; }
++void thr_svc_leave(void) {}
++void dm_spin_wait(uint64_t r, uint64_t a) { (void)r; (void)a; }
++uint64_t svc_dispatch(int n, uint64_t *r, uint64_t a) { (void)n; (void)r; (void)a; return 0; }
++void dm_guest_frame_tick(void) {}
++uint64_t unimpl_stubs[4096];
++void *hlecount_wrap(const char *kind, const char *name, void *fn) { (void)kind; (void)name; return fn; }
++
++static void *render_thread_holding_gl_lock(void *arg) {
++    (void)arg;
++    pthread_once(&g_cur_once, cur_key_init);
++    gl_enter();
++    gl_context *ctx = zalloc(sizeof *ctx);
++    ctx->share = zalloc(sizeof *ctx->share);
++    ctx->share->users = 1;
++    ctx->state = (gl_state)GL_STATE_DEFAULT;
++    ctx->profile = 1;
++    ctx->owner = pthread_self();
++    ctx->next = g_contexts;
++    g_contexts = ctx;
++    t_cur.ctx = ctx;
++    if (g_cur_key_ok) pthread_setspecific(g_cur_key, ctx);
++
++    // Signal main thread that g_gl_mu is held and g_cur_key is bound (like inside eglSwapBuffers -> dm_gfx_enter).
++    pthread_mutex_lock(&g_test_park_mu);
++    atomic_store(&g_test_entered_gl, 1);
++    pthread_cond_broadcast(&g_test_park_cv);
++    while (!atomic_load(&g_test_parking)) pthread_cond_wait(&g_test_park_cv, &g_test_park_mu);
++    pthread_mutex_unlock(&g_test_park_mu);
++
++    // Trigger teardown exit directly while holding g_gl_mu (t_gl_depth == 1) and with g_cur_key set.
++    dm_teardown_check_current_thread();
++    gl_leave();
++    return NULL;
++}
++
++static void *second_thread_blocked_on_gl_enter(void *arg) {
++    (void)arg;
++    atomic_store(&g_test_waiter_started, 1);
++    gl_enter();
++    gl_leave();
++    atomic_store(&g_test_waiter_exited, 1);
++    return NULL;
++}
++
++int main(void) {
++    @autoreleasepool {
++        alarm(5);
++
++        g_dev = MTLCreateSystemDefaultDevice();
++        assert(g_dev != nil);
++
++        pthread_t th_render, th_waiter;
++        assert(pthread_create(&th_render, NULL, render_thread_holding_gl_lock, NULL) == 0);
++
++        pthread_mutex_lock(&g_test_park_mu);
++        while (!atomic_load(&g_test_entered_gl)) pthread_cond_wait(&g_test_park_cv, &g_test_park_mu);
++        pthread_mutex_unlock(&g_test_park_mu);
++
++        // Spawn a second thread that blocks on pthread_mutex_lock(&g_gl_mu) inside gl_enter().
++        assert(pthread_create(&th_waiter, NULL, second_thread_blocked_on_gl_enter, NULL) == 0);
++        while (!atomic_load(&g_test_waiter_started)) usleep(1000);
++        usleep(10000);
++
++        // Start teardown parking and wake the render thread.
++        pthread_mutex_lock(&g_test_park_mu);
++        atomic_store(&g_test_parking, 1);
++        pthread_cond_broadcast(&g_test_park_cv);
++        pthread_mutex_unlock(&g_test_park_mu);
++
++        // Both threads must exit cleanly without self-deadlocking in cur_release() or leaking g_gl_mu.
++        assert(pthread_join(th_render, NULL) == 0);
++        assert(pthread_join(th_waiter, NULL) == 0);
++        assert(atomic_load(&g_test_waiter_exited) == 0);   // exited via dm_teardown_check_current_thread() inside gl_enter()
++
++        // Main teardown must acquire g_gl_mu without deadlocking and reset GL state cleanly.
++        atomic_store(&g_test_parking, 0);
++        dm_gl_teardown();
++        assert(g_dev == nil);
++        assert(g_contexts == NULL);
++
++        // Defensive check: cur_release() while t_gl_depth > 0 or parking must never self-deadlock.
++        atomic_store(&g_test_parking, 1);
++        cur_release((void *)0x1);
++        atomic_store(&g_test_parking, 0);
++        t_gl_depth = 1;
++        cur_release((void *)0x1);
++        t_gl_depth = 0;
++
++        printf("t_gl_teardown passed\n");
++        return 0;
++    }
++}
 diff --git a/dm/gfx/tests/t_host_stubs.c b/dm/gfx/tests/t_host_stubs.c
 index 2b77636..30fe388 100644
 --- a/dm/gfx/tests/t_host_stubs.c
@@ -7574,7 +7772,7 @@ index 89885b1..3c7de96 100644
  typedef struct { const char *name; sf_answer answer; } sf_service_ent;
  #define SF_SERVICE(svc, fn) DM_REGISTER("swsf", sf_service_ent, sf_service_##fn, {svc, fn})
 diff --git a/dm/host/hle_account.c b/dm/host/hle_account.c
-index c6944a9..e62e384 100644
+index c6944a9..838dace 100644
 --- a/dm/host/hle_account.c
 +++ b/dm/host/hle_account.c
 @@ -258,3 +258,16 @@ HLE_FORCE("_ZN2nn7account12AsyncContext6CancelEv", "async context cancel; no req
@@ -7589,7 +7787,7 @@ index c6944a9..e62e384 100644
 +    for (account_session *s = g_account_sessions, *next; s; s = next) { next = s->next; free(s); }
 +    g_account_sessions = NULL;
 +    g_account_token = UINT64_C(0x5553455200000000);
-+    g_last_user = 0;
++    g_last_user = -1;
 +    g_pushed_users = 0;
 +    g_open_popped = 0;
 +    pthread_mutex_unlock(&g_account_lock);
@@ -10131,11 +10329,14 @@ index a700f55..bec066e 100644
 +#include "hle_thread_teardown.inc"
 diff --git a/dm/host/hle_thread_teardown.inc b/dm/host/hle_thread_teardown.inc
 new file mode 100644
-index 0000000..224dc2d
+index 0000000..b9b5d60
 --- /dev/null
 +++ b/dm/host/hle_thread_teardown.inc
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,135 @@
++__attribute__((weak)) void dm_gl_thread_teardown_unlock(void) {}
++
 +__attribute__((noreturn)) static void teardown_exit_locked(thr_t *t) {
++    dm_gl_thread_teardown_unlock();
 +    wait_unlink(t);
 +    t->wkind = 0;
 +    t->paused = 1;
@@ -10162,6 +10363,7 @@ index 0000000..224dc2d
 +    thr_t *t = pthread_getspecific(g_keythr);
 +    g_lock();
 +    if (t) teardown_exit_locked(t);
++    dm_gl_thread_teardown_unlock();
 +    g_unlock();
 +    pthread_exit(NULL);
 +}
@@ -10954,6 +11156,29 @@ index fa9504a..67a8d4d 100644
  $(B)/t_memstat: t_memstat.m ../memstat.m ../dm.h $(GAME_H) | $(B)
  	$(CLANG) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_memstat.m ../memstat.m -framework Foundation -framework Metal
  NET_SRC = ../hle_net.c ../hle_net.h ../hle_net_backend.c ../hle_net_resolve.c ../net_socket.h ../hle.h ../dm.h $(GAME_H)
+diff --git a/dm/host/tests/t_account.c b/dm/host/tests/t_account.c
+index 6e875f6..ce79c4a 100644
+--- a/dm/host/tests/t_account.c
++++ b/dm/host/tests/t_account.c
+@@ -286,6 +286,18 @@ int main(int argc, char **argv) {
+         if (!pid) { setenv("DM_USER", "2", 1); execl(argv[0], argv[0], "--preselect", save, NULL); _exit(127); }
+         int st; assert(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+     }
++    // Shell teardown must reset g_last_user to -1 so the next launch honors a changed DM_USER
++    // instead of returning slot 0 from GetLastOpenedUser().
++    {
++        UserHandle h0;
++        assert(h_acc_OpenUser(&h0, &k_uid) == RES_OK);
++        h_acc_CloseUser(&h0);
++        assert(h_acc_LastOpened(&out) == RES_OK && !memcmp(&out, &k_uid, 16));
++        dm_account_teardown();
++        setenv("DM_USER", "2", 1);
++        assert(h_acc_LastOpened(&out) == RES_OK && !memcmp(&out, &u2, 16));
++        unsetenv("DM_USER");
++    }
+     // Clearing all custom nicknames restores default names and writes v1 registry
+     assert(dm_account_set_nickname(0, NULL) == 0 && dm_account_set_nickname(1, "") == 0 && dm_account_set_nickname(3, NULL) == 0);
+     assert(h_acc_GetNick(nick, &k_uid) == RES_OK && !strcmp(nick, "Player"));
 diff --git a/dm/host/tests/t_audio_device.c b/dm/host/tests/t_audio_device.c
 index 5041e5f..fc3c505 100644
 --- a/dm/host/tests/t_audio_device.c
@@ -11944,7 +12169,7 @@ index 430f079..70b2d9e 100644
 +    k_idle = nil; k_on = nil; k_line = nil; k_ringFill = nil; k_text = nil; k_textOn = nil;
 +}
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 8719e6d..9e2c093 100644
+index 8719e6d..7a499d7 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -11,6 +11,7 @@
@@ -11984,6 +12209,15 @@ index 8719e6d..9e2c093 100644
          self.tv = [self registerSceneAccessory:[UISceneAccessory externalNonInteractiveSceneAccessoryWithConfiguration:c]];
      }
  #endif
+@@ -223,7 +230,7 @@ - (void)startGame {
+         dm_lan_discovery_start();   // A prompt still on screen does not hold the game or clear the player's choice.
+     }
+     dm_cloud_saves_env();   // DM_SAVE_SYNC from the launcher's Cloud saves pick, before the game's first save mount reads it (CloudSaves.m, save_sync.h)
+-    if (!getenv("DM_USER")) {   // saved account.user applies on DM_LAUNCHER=0 / multi-program launches too
++    if (!getenv("DM_USER") && !dlsym(RTLD_DEFAULT, "dm_shell_return_to_library")) {   // saved account.user applies on DM_LAUNCHER=0 / multi-program launches too (standalone app only)
+         NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:@"account.user"];
+         unsigned mask = dm_account_users_reload();
+         int slot = saved ? dm_account_parse_user_env(saved.UTF8String) : -1;
 @@ -361,10 +368,11 @@ static UIInterfaceOrientationMask plist_orientations(void) {
      return m ? m : UIInterfaceOrientationMaskAll;
  }

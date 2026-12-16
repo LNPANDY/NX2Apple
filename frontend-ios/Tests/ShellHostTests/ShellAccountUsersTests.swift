@@ -67,14 +67,15 @@ import ShellUI
         await model.playNow(Fixtures.orbit)
         #expect(launcher.launched.last?.environment["DM_USER"] == nil, "env.txt DM_USER takes precedence")
 
-        // Renamed slot 1 sends DM_NICK when env.txt does not override
+        // Switching back to slot 1 explicitly emits DM_USER=1 (preventing stale UserDefaults fallback)
+        // and still sends DM_NICK when renamed and env.txt does not override.
         try? FileManager.default.removeItem(at: envTxt)
         shell.selectPlayer(slot: 1)
         #expect(shell.renamePlayer(slot: 1, to: "Link"))
         model.refresh(Fixtures.orbit)
         await model.playNow(Fixtures.orbit)
         let env1 = try #require(launcher.launched.last?.environment)
-        #expect(env1["DM_USER"] == nil)
+        #expect(env1["DM_USER"] == "1")
         #expect(env1["DM_NICK"] == "Link")
     }
 }

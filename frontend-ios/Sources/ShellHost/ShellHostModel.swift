@@ -2437,11 +2437,11 @@ public struct ShellHostConfig: Sendable {
                                              game: GameKeyMapStore(defaults: config.defaults(id)).entries).envValue
         }
         // Native multi-user preselection (`DM_USER` / `DM_NICK`), honoring explicit per-game `env.txt` overrides.
+        // Always emit `DM_USER` (including slot 1) so `front_ios.m` never falls back to a stale `account.user` default.
         let activePlayer = shellSettings.activePlayer
         if envOverrides["DM_USER"] == nil && env["DM_USER"] == nil {
-            if activePlayer.slot > 1 {
-                env["DM_USER"] = String(activePlayer.slot)
-            } else {
+            env["DM_USER"] = String(activePlayer.slot)
+            if activePlayer.slot == 1 {
                 let trimmedNick = activePlayer.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedNick.isEmpty, ShellPlayerValidation.isValidNickname(trimmedNick),
                    envOverrides["DM_NICK"] == nil, env["DM_NICK"] == nil {
