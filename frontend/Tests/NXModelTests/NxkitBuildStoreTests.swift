@@ -582,4 +582,72 @@ import XCTest
         )
         XCTAssertEqual(failedWithLog.report(.doesNotStart) { _, _, _ in XCTFail("non-empty failed build log stays"); return "" }.log, "nxb failed")
     }
+
+    func testNxkitQueueExemptsIOSFastRefreshAndClearsAllActiveQueuedContextOnSkip() throws {
+        try bundlePair(version: "0.10.2")
+        let store = makeStore()
+        store.selectUpstream(.nxkit)
+        XCTAssertTrue(store.skipsQueuedIOS)
+
+        let qFile = temporary.appendingPathComponent("nxkit-queue.json")
+        let queue = BuildQueueStore(file: qFile, engineID: { "test" }, busy: { store.running }, start: { entry in store.startQueued(entry) })
+        store.queue = queue
+        devices.exportIPA = false
+        devices.installDevice = ""
+        devices.signingTeam = ""
+
+        // 1. Normal iOS queue entry under nxkit is skipped and must clear all 4 activeQueued* fields
+        var normalIOS = QueueEntry(
+            titleID: "0100111100001000",
+            name: "NormalIOS",
+            target: BuildTarget.ios,
+            inputs: [:],
+            gameFolder: nil,
+            outputDirectory: "",
+            engineID: "test"
+        )
+        normalIOS.gameID = UUID()
+        normalIOS.archivePath = "/Volumes/Games/games/NormalIOS"
+        normalIOS.rebuildsShaders = true
+        normalIOS.fastRefresh = false
+        queue.enqueue([normalIOS])
+        XCTAssertFalse(store.queueHasIOSTarget, "Normal iOS entry is skipped under nxkit so InstallCard stays hidden")
+        XCTAssertFalse(store.queueNeedsDevice, "Normal iOS entry is skipped under nxkit and needs no device")
+
+        let skipReason = store.startQueued(normalIOS)
+        XCTAssertEqual(skipReason, store.t(store.macOnlyNoteKey))
+        XCTAssertNil(store.activeQueuedGameID)
+        XCTAssertNil(store.activeQueuedEntryID)
+        XCTAssertNil(store.activeQueuedArchivePath)
+        XCTAssertFalse(store.activeQueuedRebuildsShaders)
+
+        // 2. Fast-refresh iOS queue entry is exempt from skipsQueuedIOS: needs device if direct-install, and runs via nxnative
+        queue.cancelQueued()
+        var fastIOS = QueueEntry(
+            titleID: "0100222200002000",
+            name: "FastIOS",
+            target: BuildTarget.ios,
+            inputs: [:],
+            gameFolder: nil,
+            outputDirectory: "",
+            engineID: "test"
+        )
+        fastIOS.gameID = UUID()
+        fastIOS.archivePath = "/Volumes/Games/games/FastIOS"
+        fastIOS.rebuildsShaders = true
+        fastIOS.fastRefresh = true
+        queue.enqueue([fastIOS])
+
+        XCTAssertTrue(store.queueHasIOSTarget, "Fast-refresh iOS entry under nxkit must surface InstallCard via queueHasIOSTarget")
+        XCTAssertTrue(store.queueNeedsDevice, "Fast-refresh iOS entry must not be hidden by skipsQueuedIOS")
+        devices.exportIPA = true
+        let fastReason = store.startQueued(fastIOS)
+        // Without a real synced repo it fails inside startFastRefresh (NOT nxkit mac-only skip) and still clears all activeQueued* fields.
+        XCTAssertNotEqual(fastReason, store.t(store.macOnlyNoteKey))
+        XCTAssertEqual(store.buildUpstream, EngineUpstreamKind.nxnative)
+        XCTAssertNil(store.activeQueuedGameID)
+        XCTAssertNil(store.activeQueuedEntryID)
+        XCTAssertNil(store.activeQueuedArchivePath)
+        XCTAssertFalse(store.activeQueuedRebuildsShaders)
+    }
 }

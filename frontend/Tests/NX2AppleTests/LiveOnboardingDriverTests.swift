@@ -734,8 +734,10 @@ import NXModel
     }
 
     func testXcodeHintFollowsProbeVersion() async {
+        XCTAssertEqual(OnboardingNVN.minimumXcode, [27, 0])
+        XCTAssertEqual(OnboardingNVN.recommendedXcode, [27, 2])
         let fake = Fake()
-        for (version, old) in [("26.4", true), ("27.0", true), ("27", true), ("27.1", true), ("27.2", false), ("27.3", false), ("28.0", false), (nil, false)] as [(String?, Bool)] {
+        for (version, old) in [("26.4", true), ("26.9", true), ("27.0", false), ("27", false), ("27.1", false), ("27.2", false), ("27.3", false), ("28.0", false), (nil, false)] as [(String?, Bool)] {
             fake.probe.version = version
             let (driver, _) = make(fake, deps: [dep("metal", present: true), dep("xcode", present: true)])
             await driver.refreshXcode()

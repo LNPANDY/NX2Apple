@@ -1220,6 +1220,34 @@ import NXModel
         )
     }
 
+    func testFastBakeLaunchParamsResolveOutDirArchiveAndDisableAutoFetch() {
+        var game = LibraryGame(titleID: "0100ABCD00001000", name: "Sample")
+        game.archivePath = "/Volumes/Games/games/Sample"
+        let params = CheatsView.fastBakeLaunchParams(
+            for: game,
+            libraryFolder: "/Users/test/LibraryFolder",
+            cheatsDir: "/tmp/cheats/0100ABCD00001000"
+        )
+        XCTAssertEqual(params.titleID, "0100ABCD00001000")
+        XCTAssertEqual(params.targetName, BuildTarget.ios)
+        XCTAssertEqual(params.outDir, ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: "/Users/test/LibraryFolder"))
+        XCTAssertEqual(params.outDir, "/Volumes/Games")
+        XCTAssertFalse(params.autoFetchCheats)
+        XCTAssertEqual(params.knownArchivePath, "/Volumes/Games/games/Sample")
+        XCTAssertEqual(params.cheatsDir, "/tmp/cheats/0100ABCD00001000")
+
+        var noArchiveGame = LibraryGame(titleID: "0100ABCD00002000", name: "NoArchive")
+        noArchiveGame.archivePath = ""
+        let noArchiveParams = CheatsView.fastBakeLaunchParams(
+            for: noArchiveGame,
+            libraryFolder: "/Users/test/LibraryFolder",
+            cheatsDir: "/tmp/cheats/0100ABCD00002000"
+        )
+        XCTAssertNil(noArchiveParams.knownArchivePath)
+        XCTAssertFalse(noArchiveParams.autoFetchCheats)
+        XCTAssertEqual(noArchiveParams.outDir, "/Users/test/LibraryFolder")
+    }
+
     func testCheatSlipsTokenSheetPersistAndRemoveCallbacks() throws {
         let store = InMemoryCheatSlipsTokenStore()
         var changedCount = 0

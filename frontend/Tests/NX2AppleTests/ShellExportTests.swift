@@ -1437,4 +1437,34 @@ import NXModel
         XCTAssertFalse(stores.deviceStore.hasInvalidExportBundleID)
         XCTAssertFalse(stores.build.hasInvalidExportBundleID)
     }
+
+    @MainActor func testActionCardReportsInvalidExportBundleIDForQueuedSharedShellExport() {
+        let stores = LauncherStores(defaults: testDefaults)
+        stores.dependencies.checked = true
+        stores.dependencies.deps = [Dep(id: "xcode", name: "Xcode", hint: "", present: true, installCmd: [])]
+        stores.deviceStore.exportIPA = true
+        stores.deviceStore.exportOneGame = false
+        stores.deviceStore.exportFramework = false
+        stores.deviceStore.exportBundleID = "bad..bundle..id"
+
+        var entry = QueueEntry(
+            titleID: "0100181900001899",
+            name: "QueuedInvalidID",
+            target: BuildTarget.ios,
+            inputs: [:],
+            gameFolder: nil,
+            outputDirectory: "",
+            engineID: "test"
+        )
+        entry.fastRefresh = true
+        stores.queue.enqueue([entry])
+
+        let card = ActionCard(build: stores.build, dependencies: stores.dependencies, repo: stores.repo)
+        XCTAssertTrue(stores.build.queueHasInvalidExportBundleID)
+        XCTAssertEqual(card.queueStatusKey, "shell.invalidBundleID")
+
+        stores.deviceStore.exportBundleID = "com.example.valid"
+        XCTAssertFalse(stores.build.queueHasInvalidExportBundleID)
+        XCTAssertNil(card.queueStatusKey)
+    }
 }

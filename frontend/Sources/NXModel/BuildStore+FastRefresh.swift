@@ -177,10 +177,17 @@ extension BuildStore {
             return
         }
 
-        if !isMac, !exportsOneGame, !exportsFramework, let why = shellRootProblem() {
-            fail(why)
-            clearFastRefreshContext()
-            return
+        if !isMac, !exportsOneGame, !exportsFramework {
+            if exportsShell && devices.hasInvalidExportBundleID {
+                fail(t("shell.invalidBundleID"))
+                clearFastRefreshContext()
+                return
+            }
+            if let why = shellRootProblem() {
+                fail(why)
+                clearFastRefreshContext()
+                return
+            }
         }
         if let why = seedRootProblem() {
             fail(why)
@@ -272,6 +279,17 @@ extension BuildStore {
         oneGameIPAPath = ""
 
         var tempEnvURL: URL?
+        if !isMac {
+            let envURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nspb-env-\(UUID().uuidString).txt")
+            do {
+                try GameMenuText.envFile(bcOnCPU: bcOnCPU, t).write(to: envURL, atomically: true, encoding: .utf8)
+                tempEnvURL = envURL
+                args += ["--env-file", envURL.path]
+                if bcOnCPU { say(t("msg.bcOn")) }
+            } catch {
+                say(String(format: t("msg.bcEnvFailed"), error.localizedDescription))
+            }
+        }
         if exportsOneGame {
             oneGameIPAPath = OneGameIPA.path(folder: resolvedOutDir, titleID: tid, upstream: .nxnative)
             args += OneGameIPA.arguments(
@@ -345,12 +363,6 @@ extension BuildStore {
                 args += ["--romfs-from", img]
             }
         } else {
-            let envURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nspb-env-\(UUID().uuidString).txt")
-            let envText = GameMenuText.envFile(bcOnCPU: bcOnCPU, t)
-            try? envText.write(to: envURL, atomically: true, encoding: .utf8)
-            tempEnvURL = envURL
-            args += ["--env-file", envURL.path]
-            if bcOnCPU { say(t("msg.bcOn")) }
             args += ShellInstall.buildArguments(workDir: workDir, team: exportsShell ? "" : devices.signingTeam)
         }
         let fetchCheatsEnabled = effectiveAutoFetchCheats && RepoLayout.supportsFetchCheats(repo.path)

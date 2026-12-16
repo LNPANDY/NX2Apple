@@ -211,6 +211,159 @@ def ios_screenshot_env_line(lang: Lang) -> str:
     return 'DM_SCREENSHOT_TEXT=' + _env_line_value(IOS_SCREENSHOT_TEXT_KEYS, lang)
 
 
+WINDOWS_TEXT_EXEMPT_KEYS: frozenset[str] = frozenset({
+    'build.mac',
+    'build.macNote',
+    'target.macDone',
+    'msg.macAppDone',
+    'target.tip',
+})
+
+_WINDOWS_LANG_REPLACEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
+    'zh': (
+        ('在访达中显示', '在文件夹中显示'),
+        ('在 Finder 中显示', '在文件夹中显示'),
+        ('在访达里', '在文件资源管理器中'),
+        ('在访达中', '在文件资源管理器中'),
+        ('用访达复制', '用文件资源管理器复制'),
+        ('在访达边栏', '在文件资源管理器'),
+        ('访达文件共享', '文件共享'),
+        ('访达', '文件资源管理器'),
+        ('Finder', '文件资源管理器'),
+        ('此 Mac ', '此电脑'),
+        ('此 Mac', '此电脑'),
+    ),
+    'en': (
+        ('Reveal in Finder', 'Show in folder'),
+        ('Show in Finder', 'Show in folder'),
+        ('in the Finder sidebar', 'in File Explorer'),
+        ('Finder File Sharing', 'File Sharing'),
+        ('in the Finder', 'in File Explorer'),
+        ('in Finder', 'in File Explorer'),
+        ('with Finder', 'with File Explorer'),
+        ('Finder', 'File Explorer'),
+        ('this Mac', 'this PC'),
+        ('This Mac', 'This PC'),
+    ),
+    'de': (
+        ('Im Finder zeigen', 'Im Ordner zeigen'),
+        ('in der Seitenleiste des Finders', 'im Explorer'),
+        ('Finder-Dateifreigabe', 'Dateifreigabe'),
+        ('Mit Finder kopieren', 'Mit dem Explorer kopieren'),
+        ('mit dem Finder', 'mit dem Explorer'),
+        ('im Finder', 'im Explorer'),
+        ('Der Finder', 'Der Explorer'),
+        ('Finders', 'Explorers'),
+        ('Finder', 'Explorer'),
+        ('diesem Mac', 'diesem PC'),
+        ('Diesem Mac', 'Diesem PC'),
+    ),
+    'es': (
+        ('Mostrar en el Finder', 'Mostrar en la carpeta'),
+        ('en la barra lateral del Finder', 'en el Explorador de archivos'),
+        ('Compartir archivos del Finder', 'Compartir archivos'),
+        ('con el Finder', 'con el Explorador de archivos'),
+        ('en el Finder', 'en el Explorador de archivos'),
+        ('El Finder', 'El Explorador de archivos'),
+        ('del Finder', 'del Explorador de archivos'),
+        ('Finder', 'Explorador de archivos'),
+        ('este Mac', 'este PC'),
+        ('Este Mac', 'Este PC'),
+    ),
+    'fr': (
+        ('Afficher dans le Finder', 'Afficher dans le dossier'),
+        ('dans la barre latérale du Finder', 'dans l’Explorateur de fichiers'),
+        ('le partage de fichiers du Finder', 'le partage de fichiers'),
+        ('avec le Finder', 'avec l’Explorateur de fichiers'),
+        ('dans le Finder', 'dans l’Explorateur de fichiers'),
+        ('Le Finder', 'L’Explorateur de fichiers'),
+        ('du Finder', 'de l’Explorateur de fichiers'),
+        ('Finder', 'Explorateur de fichiers'),
+        ('ce Mac', 'ce PC'),
+        ('Ce Mac', 'Ce PC'),
+    ),
+    'it': (
+        ('Mostra nel Finder', 'Mostra nella cartella'),
+        ('nella barra laterale del Finder', 'in Esplora file'),
+        ('Condivisione file del Finder', 'Condivisione file'),
+        ('con il Finder', 'con Esplora file'),
+        ('nel Finder', 'in Esplora file'),
+        ('Il Finder', 'Esplora file'),
+        ('del Finder', 'di Esplora file'),
+        ('Finder', 'Esplora file'),
+        ('questo Mac', 'questo PC'),
+        ('Questo Mac', 'Questo PC'),
+    ),
+    'ja': (
+        (' Finder で表示', 'フォルダで表示'),
+        ('Finder で表示', 'フォルダで表示'),
+        (' Finder のサイドバーで', 'エクスプローラーで'),
+        ('Finder のサイドバーで', 'エクスプローラーで'),
+        (' Finder のファイル共有', 'ファイル共有'),
+        ('Finder のファイル共有', 'ファイル共有'),
+        (' Finder でコピー', 'エクスプローラーでコピー'),
+        ('Finder でコピー', 'エクスプローラーでコピー'),
+        (' Finder に表示', 'エクスプローラーに表示'),
+        ('Finder に表示', 'エクスプローラーに表示'),
+        (' Finder で', 'エクスプローラーで'),
+        ('Finder で', 'エクスプローラーで'),
+        (' Finder', 'エクスプローラー'),
+        ('Finder', 'エクスプローラー'),
+        ('この Mac', 'この PC'),
+    ),
+    'ko': (
+        ('Finder에서 보기', '폴더에서 보기'),
+        ('Finder 사이드바에서', '파일 탐색기에서'),
+        ('Finder 파일 공유', '파일 공유'),
+        ('Finder로 복사', '파일 탐색기로 복사'),
+        ('Finder로', '파일 탐색기로'),
+        ('Finder에', '파일 탐색기에'),
+        ('Finder', '파일 탐색기'),
+        ('이 Mac', '이 PC'),
+    ),
+    'pt-br': (
+        ('Mostrar no Finder', 'Mostrar na pasta'),
+        ('na barra lateral do Finder', 'no Explorador de Arquivos'),
+        ('o Compartilhamento de Arquivos do Finder', 'o Compartilhamento de Arquivos'),
+        ('com o Finder', 'com o Explorador de Arquivos'),
+        ('no Finder', 'no Explorador de Arquivos'),
+        ('O Finder', 'O Explorador de Arquivos'),
+        ('do Finder', 'do Explorador de Arquivos'),
+        ('Finder', 'Explorador de Arquivos'),
+        ('este Mac', 'este PC'),
+        ('Este Mac', 'Este PC'),
+    ),
+    'sv': (
+        ('Visa i Finder', 'Visa i mappen'),
+        ('i Finders sidofält', 'i Utforskaren'),
+        ('Finder Fildelning', 'Fildelning'),
+        ('med Finder', 'med Utforskaren'),
+        ('i Finder', 'i Utforskaren'),
+        ('Finders', 'Utforskarens'),
+        ('Finder', 'Utforskaren'),
+        ('den här Mac-datorn', 'den här datorn'),
+        ('Den här Mac-datorn', 'Den här datorn'),
+        ('den här Macen', 'den här datorn'),
+        ('Den här Macen', 'Den här datorn'),
+    ),
+}
+
+
+def adapt_windows_text(key: str, text: str, lang_code: str = '') -> str:
+    """Adapt macOS Finder / This Mac wording to Windows equivalents across all launcher languages."""
+    if key in WINDOWS_TEXT_EXEMPT_KEYS:
+        return text
+    code = (lang_code or '').strip().lower()
+    # Apply the active language rules first, then English fallback (for keys missing in non-en locales).
+    res = text
+    for old, new in _WINDOWS_LANG_REPLACEMENTS.get(code, ()):
+        res = res.replace(old, new)
+    if code != 'en':
+        for old, new in _WINDOWS_LANG_REPLACEMENTS['en']:
+            res = res.replace(old, new)
+    return res
+
+
 def ios_env_file_text(lang: Lang, *, bc_on_cpu: bool = False) -> str:
-    prefix = 'DM_TEX_BC_CPU=1\n' if bc_on_cpu else ''
+    prefix = 'DM_PROF_TEX_BC_CPU=1\n' if bc_on_cpu else ''
     return f'{prefix}{ios_game_menu_env_line(lang)}\n{ios_touch_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'

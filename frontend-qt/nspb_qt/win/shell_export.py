@@ -646,7 +646,8 @@ def place_banner(
 
 
 def find_shell_template(repo: str | os.PathLike, root: str | os.PathLike | None = None,
-                        log: Callable[[str], None] = lambda _: None) -> Path | None:
+                        log: Callable[[str], None] = lambda _: None,
+                        *, allow_build: bool = True) -> Path | None:
     """Locate the pre-built `DmShell.app` template bundle."""
     cands: list[Path] = []
     env_tpl = os.environ.get('NSPB_SHELL_TEMPLATE')
@@ -666,7 +667,7 @@ def find_shell_template(repo: str | os.PathLike, root: str | os.PathLike | None 
             return c
 
     # On a macOS source checkout without a pre-built template, build one once into <root>/template/DmShell.app
-    if not pu.IS_WIN and root:
+    if allow_build and not pu.IS_WIN and root:
         repo_p = Path(repo)
         builder = repo_p.parent / 'tools' / 'build_shell_template.py'
         if not builder.is_file():

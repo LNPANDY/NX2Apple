@@ -24,6 +24,7 @@ package struct ScrollMemory: NSViewRepresentable {
         var observer: NSObjectProtocol?
         weak var scrollView: NSScrollView?
         var restoring = false
+        var restoreGeneration: UInt64 = 0
 
         private static func groupPrefix(of key: String) -> Substring? {
             guard let dot = key.firstIndex(of: ".") else { return nil }
@@ -72,6 +73,8 @@ package struct ScrollMemory: NSViewRepresentable {
             }
             let previousKey = self.key
             self.key = key
+            restoreGeneration &+= 1
+            let generation = restoreGeneration
             restoring = true
 
             let computeWanted: (NSScrollView) -> CGFloat = { [weak self] view in
@@ -93,11 +96,12 @@ package struct ScrollMemory: NSViewRepresentable {
             }
 
             DispatchQueue.main.async { [weak self] in
-                guard let self, let view = self.scrollView else { return }
+                guard let self, self.restoreGeneration == generation else { return }
+                defer { self.restoring = false }
+                guard let view = self.scrollView else { return }
                 let wanted = computeWanted(view)
                 self.apply(wanted, in: view)
                 self.offsets[key] = view.contentView.bounds.origin.y
-                self.restoring = false
             }
         }
         deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }

@@ -73,19 +73,30 @@ extension BuildStore {
         return (entry.upstream ?? buildUpstream).buildsIOSStandaloneOnly
     }
 
-    private var queueHasIOSTarget: Bool {
+    private func skipsQueuedEntry(_ entry: QueueEntry) -> Bool {
+        skipsQueuedIOS && !entry.fastRefresh && effectiveQueuedTarget(for: entry) != BuildTarget.mac
+    }
+
+    private func clearActiveQueuedEntryContext() {
+        activeQueuedGameID = nil
+        activeQueuedEntryID = nil
+        activeQueuedArchivePath = nil
+        activeQueuedRebuildsShaders = false
+    }
+
+    package var queueHasIOSTarget: Bool {
         guard hasQueuedBuilds else { return false }
-        guard !skipsQueuedIOS else { return false }
-        return queue?.queued.contains { effectiveQueuedTarget(for: $0) != BuildTarget.mac } ?? false
+        return queue?.queued.contains {
+            effectiveQueuedTarget(for: $0) != BuildTarget.mac && !skipsQueuedEntry($0)
+        } ?? false
     }
 
     /// True when the staged queue holds at least one iOS entry that uses the shared shell or direct device install
     /// (excluding standalone-only variants like Kid with Sword that always export a one-game IPA).
     private var queueHasSharedIOSTarget: Bool {
         guard hasQueuedBuilds else { return false }
-        guard !skipsQueuedIOS else { return false }
         return queue?.queued.contains {
-            effectiveQueuedTarget(for: $0) != BuildTarget.mac && !entryForcesStandaloneIOS($0)
+            effectiveQueuedTarget(for: $0) != BuildTarget.mac && !skipsQueuedEntry($0) && !entryForcesStandaloneIOS($0)
         } ?? false
     }
 
@@ -94,11 +105,16 @@ extension BuildStore {
         queueHasSharedIOSTarget && !iosExportsShell && !iosInstallsDirectly
     }
 
+    /// True when a staged queue exports the shared-shell IPA with an invalid custom bundle ID.
+    package var queueHasInvalidExportBundleID: Bool {
+        queueHasSharedIOSTarget && iosExportsShell && iosPackagesSharedApp && devices.hasInvalidExportBundleID
+    }
+
     /// Whether the Build page's primary Start button (or step 1's Build & export) can start right now.
     package var canStartBuildOrQueue: Bool {
         guard !running else { return false }
         if hasQueuedBuilds {
-            return (usesExternalUpstreamRepo || repo.isRepo) && deps.allPresent && !queueNeedsDevice
+            return (usesExternalUpstreamRepo || repo.isRepo) && deps.allPresent && !queueNeedsDevice && !queueHasInvalidExportBundleID
         }
         return canBuild && keyProblem == nil
     }
@@ -150,6 +166,11 @@ extension BuildStore {
                 done = false
                 return
             }
+            if queueHasInvalidExportBundleID {
+                doneNote = t("shell.invalidBundleID")
+                done = false
+                return
+            }
             let hasIOS = queueHasIOSTarget
             let hasSharedIOS = queueHasSharedIOSTarget
             if hasSharedIOS, iosPackagesSharedApp {
@@ -160,7 +181,7 @@ extension BuildStore {
                 }
                 let rebuilding = Set(
                     queue.queued
-                        .filter { effectiveQueuedTarget(for: $0) != BuildTarget.mac && !entryForcesStandaloneIOS($0) }
+                        .filter { effectiveQueuedTarget(for: $0) != BuildTarget.mac && !skipsQueuedEntry($0) && !entryForcesStandaloneIOS($0) }
                         .map(\.titleID)
                 )
                 if askAboutStaleFrameworks(except: rebuilding, then: { [weak self] in self?.startBuildOrQueue() }) {
@@ -209,8 +230,8 @@ extension BuildStore {
                 }
             }
         }
-        if skipsQueuedIOS, normalizedTarget != BuildTarget.mac {   // queued for iOS before nxkit was chosen
-            activeQueuedGameID = nil
+        if skipsQueuedEntry(entry) {   // queued for iOS before nxkit was chosen
+            clearActiveQueuedEntryContext()
             return t(macOnlyNoteKey)
         }
         let targetUpstream: EngineUpstreamKind = {
@@ -316,10 +337,7 @@ extension BuildStore {
             queuedIOSSeenShaders = nil
             queuedAutoFetchCheats = nil
             deferShellPackaging = false
-            activeQueuedGameID = nil
-            activeQueuedEntryID = nil
-            activeQueuedArchivePath = nil
-            activeQueuedRebuildsShaders = false
+            clearActiveQueuedEntryContext()
             return doneNote.isEmpty ? t("queue.cannotStart") : doneNote
         }
 
@@ -368,10 +386,7 @@ extension BuildStore {
         queuedAutoFetchCheats = nil
         deferShellPackaging = false
         skipStaleCheckForQueuedEntry = false
-        activeQueuedGameID = nil
-        activeQueuedEntryID = nil
-        activeQueuedArchivePath = nil
-        activeQueuedRebuildsShaders = false
+        clearActiveQueuedEntryContext()
         return doneNote.isEmpty ? t("queue.cannotStart") : doneNote
     }
 

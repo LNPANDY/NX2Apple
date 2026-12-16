@@ -1520,57 +1520,76 @@ class RefreshQueueManager:
 
     def start_if_idle(self) -> bool:
         m = self._model
-        if m is None or getattr(m, 'running', False):
+        if m is None or getattr(m, 'running', False) or getattr(m, 'engine_syncing', False):
             return False
-        ipa_kind = getattr(m, 'ipa_kind', 'shared')
-        nxt, export_now = self.pop_next_with_export_plan(ipa_kind=ipa_kind)
-        if nxt is None:
-            if self._dirty_shared_shell and not self._finalizing_shell:
-                self._dirty_shared_shell = False
-                repack_fn = getattr(m, 'start_repack_shell_ipa', None)
-                if callable(repack_fn):
-                    self._finalizing_shell = True
-                    if repack_fn():
-                        return True
-                    self._finalizing_shell = False
-            return False
+        while True:
+            ipa_kind = getattr(m, 'ipa_kind', 'shared')
+            nxt, export_now = self.pop_next_with_export_plan(ipa_kind=ipa_kind)
+            if nxt is None:
+                if self._dirty_shared_shell and not self._finalizing_shell:
+                    self._dirty_shared_shell = False
+                    repack_fn = getattr(m, 'start_repack_shell_ipa', None)
+                    if callable(repack_fn):
+                        self._finalizing_shell = True
+                        if repack_fn():
+                            return True
+                        self._finalizing_shell = False
+                return False
 
-        self._notify_state_changed()
+            self._notify_state_changed()
 
-        if nxt.fast_refresh:
-            if hasattr(m, 'log') and hasattr(m, 't'):
-                m.log(m.t('queue.fastRefreshSummary') + '\n')
-            m.start_fast_refresh(
-                nxt.title_id,
-                out_dir=nxt.out_dir or None,
-                game_name=nxt.game_name,
-                target=nxt.target,
-                external_img_path=nxt.external_img_path,
-                export_shell_at_end=export_now,
-            )
-            return True
-
-        m.target = nxt.target
-        g = next((x for x in m.library.games if x.title_id.upper() == nxt.title_id), None)
-        if g is not None:
-            m.load_game_from_library(g)
-        if nxt.base_path:
-            if lib.GameFolder.is_candidate(nxt.base_path):
-                m.take_game_folder(nxt.base_path)
+            if nxt.fast_refresh:
+                if hasattr(m, 'log') and hasattr(m, 't'):
+                    m.log(m.t('queue.fastRefreshSummary') + '\n')
+                m.start_fast_refresh(
+                    nxt.title_id,
+                    out_dir=nxt.out_dir or None,
+                    game_name=nxt.game_name,
+                    target=nxt.target,
+                    external_img_path=nxt.external_img_path,
+                    export_shell_at_end=export_now,
+                )
             else:
-                m.leave_game_folder()
-                m.base_path = nxt.base_path
-                m.update_path = nxt.update_path
-                m.dlc_paths = list(nxt.dlc_paths)
-        if nxt.keys_path:
-            m.keys_path = nxt.keys_path
-        if nxt.out_dir:
-            m.out_dir = nxt.out_dir
-        m.target = nxt.target
-        m._defer_shell_export = (nxt.target == 'ios' and ipa_kind == 'shared' and not export_now)
-        m._queued_external_img_path = nxt.external_img_path or ''
-        m.start_build(title_id=nxt.title_id)
-        return True
+                m.target = nxt.target
+                g = next((x for x in m.library.games if x.title_id.upper() == nxt.title_id), None)
+                if g is not None:
+                    m.load_game_from_library(g)
+                if nxt.base_path:
+                    if lib.GameFolder.is_candidate(nxt.base_path):
+                        m.take_game_folder(nxt.base_path)
+                    else:
+                        m.leave_game_folder()
+                        m.base_path = nxt.base_path
+                        m.update_path = nxt.update_path
+                        m.dlc_paths = list(nxt.dlc_paths)
+                if nxt.keys_path:
+                    m.keys_path = nxt.keys_path
+                if nxt.out_dir:
+                    m.out_dir = nxt.out_dir
+                m.target = nxt.target
+                m._defer_shell_export = (nxt.target == 'ios' and ipa_kind == 'shared' and not export_now)
+                m._queued_external_img_path = nxt.external_img_path or ''
+                m.start_build()
+
+            with self._lock:
+                still_active = self._active_item is nxt
+            if not still_active:
+                return True
+            if getattr(m, 'running', False) or getattr(m, 'engine_syncing', False):
+                return True
+
+            # Launch returned silently without starting an async job or emitting finished:
+            # clear the stale active slot and continue with the next queued item.
+            if hasattr(m, 'log'):
+                m.log(f'[queue] skipped {nxt.title_id} ({nxt.target}): build did not start\n')
+            with self._lock:
+                if self._active_item is nxt:
+                    self._active_item = None
+            if hasattr(m, '_defer_shell_export'):
+                m._defer_shell_export = False
+            if hasattr(m, '_queued_external_img_path'):
+                m._queued_external_img_path = ''
+            self._notify_state_changed()
 
     def _on_model_finished(self, ok: bool, _note: str) -> None:
         if self._finalizing_shell:

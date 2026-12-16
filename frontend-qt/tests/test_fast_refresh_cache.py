@@ -1531,6 +1531,145 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         self.assertTrue(ok_p)
         self.assertEqual((local_aoc / '1.img').read_bytes(), b'DMROMFS1_DLC1')
 
+    def test_bc_on_cpu_persists_in_settings_and_writes_prof_env_var(self):
+        model_mod = _load_model_with_qt_fallback()
+        shared_settings = model_mod._IsolatedTestSettings()
+        with mock.patch.object(model_mod, 'QSettings', return_value=shared_settings), \
+                mock.patch.object(model_mod.Model, 'check_deps', lambda self: None):
+            m1 = model_mod.Model()
+            self.assertFalse(m1.bc_on_cpu)
+            m1.set_bc_on_cpu(True)
+            self.assertTrue(m1.bc_on_cpu)
+            self.assertTrue(shared_settings.value('bcOnCPU', False))
+
+            m2 = model_mod.Model()
+            self.assertTrue(m2.bc_on_cpu)
+            m2.set_bc_on_cpu(False)
+            self.assertFalse(model_mod.Model().bc_on_cpu)
+
+            # Windows INI string round-trip ('false' / 'true')
+            shared_settings.setValue('bcOnCPU', 'false')
+            self.assertFalse(model_mod.Model().bc_on_cpu)
+            shared_settings.setValue('bcOnCPU', 'true')
+            self.assertTrue(model_mod.Model().bc_on_cpu)
+            shared_settings.setValue('bcOnCPU', False)
+
+        # Verify start_fast_refresh writes DM_PROF_TEX_BC_CPU=1 into _env.txt
+        m = self.m
+        m.set_bc_on_cpu(True)
+        m.target = 'ios'
+        m.ipa_kind = 'oneGame'
+        tid = '0100BC0000001000'
+        seed_root = self.root / 'seeds_bc'
+        seed_root.mkdir()
+        out_dir = self.root / 'out_bc'
+        out_dir.mkdir()
+        env_texts: list[str] = []
+
+        def fake_popen(cmd, **_kw):
+            s = [str(c) for c in cmd]
+            if '--env-file' in s:
+                env_texts.append(Path(s[s.index('--env-file') + 1]).read_text(encoding='utf-8'))
+            return mock.MagicMock(stdout=iter(['[1/1] done\n']), returncode=0)
+
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('nspb_qt.build_seed_cache.default_seed_root', return_value=seed_root), \
+                mock.patch('nspb_qt.build_seed_cache.inspect_seed', return_value={'valid': True, 'path_type': 'A'}), \
+                mock.patch('subprocess.Popen', side_effect=fake_popen), \
+                mock.patch('threading.Thread', side_effect=lambda *, target, daemon: mock.MagicMock(start=target)), \
+                mock.patch.object(m, '_record_library_ios_completion'):
+            m.start_fast_refresh(tid, out_dir=str(out_dir))
+
+        self.assertEqual(len(env_texts), 1)
+        self.assertTrue(env_texts[0].startswith('DM_PROF_TEX_BC_CPU=1\n'))
+        self.assertNotIn('DM_TEX_BC_CPU=', env_texts[0])
+
+    def test_start_fast_refresh_preflight_blocks_invalid_bundle_id_and_missing_shell_template(self):
+        from nspb_qt import platform_util as pu
+        from nspb_qt.win import shell_export as se
+
+        m = self.m
+        tid = '0100PRE000001000'
+        m.target = 'ios'
+        m.ipa_kind = 'shared'
+
+        events: list[tuple[bool, str]] = []
+        m.finished.connect(lambda ok, note: events.append((ok, note)))
+
+        # 1. Invalid custom exportBundleID blocks at entry before starting a worker thread
+        m.set_export_bundle_id('invalid..bundle..id')
+        with mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('threading.Thread') as mock_thread:
+            m.start_fast_refresh(tid)
+
+        mock_thread.assert_not_called()
+        self.assertFalse(m.running)
+        self.assertEqual(events, [(False, m.t('shell.invalidBundleID'))])
+
+        # 2. On Windows, valid bundle ID with missing DmShell.app template blocks via pure-FS allow_build=False check
+        events.clear()
+        m.set_export_bundle_id('com.example.customshell')
+        with mock.patch.object(pu, 'IS_WIN', True), \
+                mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch.object(m, 'supports_shell_framework', return_value=True), \
+                mock.patch.object(se, 'find_shell_template', return_value=None) as mock_find_tpl, \
+                mock.patch('threading.Thread') as mock_thread:
+            m.start_fast_refresh(tid)
+
+        mock_thread.assert_not_called()
+        mock_find_tpl.assert_called_once()
+        self.assertIs(mock_find_tpl.call_args.kwargs.get('allow_build'), False)
+        self.assertFalse(m.running)
+        self.assertEqual(events, [(False, m.t('shell.exportFailed', f'missing {se.APP_NAME} template'))])
+
+        # 3. find_shell_template(allow_build=False) never invokes build_shell_template.py subprocess even on non-Windows
+        fake_repo = self.root / 'repo_nobuild' / 'engine'
+        fake_repo.mkdir(parents=True)
+        fake_builder = fake_repo.parent / 'tools' / 'build_shell_template.py'
+        fake_builder.parent.mkdir(parents=True)
+        fake_builder.write_text('# stub\n', encoding='utf-8')
+        shell_root = self.root / 'shell_nobuild'
+        with mock.patch.object(pu, 'IS_WIN', False), \
+                mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch('subprocess.run') as mock_sub:
+            os.environ.pop('NSPB_SHELL_TEMPLATE', None)
+            self.assertIsNone(se.find_shell_template(fake_repo, root=shell_root, allow_build=False))
+            mock_sub.assert_not_called()
+
+    def test_start_fast_bake_cheats_returns_false_when_start_fast_refresh_blocks(self):
+        from nspb_qt import platform_util as pu
+        from nspb_qt.win import shell_export as se
+
+        m = self.m
+        tid = '0100BAKE00001000'
+        m.target = 'ios'
+        m.ipa_kind = 'shared'
+
+        # 1. Invalid bundle ID must cause start_fast_bake_cheats to return (False, invalidBundleID)
+        m.set_export_bundle_id('bad..id')
+        with mock.patch.object(m, 'can_fast_bake_cheats', return_value=(True, '')), \
+                mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch('threading.Thread') as mock_thread:
+            ok, reason = m.start_fast_bake_cheats(tid)
+
+        mock_thread.assert_not_called()
+        self.assertFalse(ok)
+        self.assertEqual(reason, m.t('shell.invalidBundleID'))
+
+        # 2. Missing DmShell.app template on Windows must also return (False, missing template error)
+        m.set_export_bundle_id('com.example.customshell')
+        with mock.patch.object(pu, 'IS_WIN', True), \
+                mock.patch.object(m, 'can_fast_bake_cheats', return_value=(True, '')), \
+                mock.patch('nspb_qt.build_seed_cache.supports_build_seed', return_value=True), \
+                mock.patch.object(m, 'supports_shell_framework', return_value=True), \
+                mock.patch.object(se, 'find_shell_template', return_value=None), \
+                mock.patch('threading.Thread') as mock_thread:
+            ok2, reason2 = m.start_fast_bake_cheats(tid)
+
+        mock_thread.assert_not_called()
+        self.assertFalse(ok2)
+        self.assertEqual(reason2, m.t('shell.exportFailed', f'missing {se.APP_NAME} template'))
+
 
 if __name__ == '__main__':
     unittest.main()

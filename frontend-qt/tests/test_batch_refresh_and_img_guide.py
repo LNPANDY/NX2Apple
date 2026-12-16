@@ -351,8 +351,8 @@ class RefreshFlowCoreTests(unittest.TestCase):
                 self.running = False
                 self.finished.emit(True, 'ok')
 
-            def start_build(self, title_id: str = '') -> None:
-                self.started.append(('full', title_id, self.target, not self._defer_shell_export))
+            def start_build(self, *, title_id: str | None = None) -> None:
+                self.started.append(('full', title_id or '', self.target, not self._defer_shell_export))
                 self.running = False
                 self.finished.emit(True, 'ok')
 
@@ -378,8 +378,87 @@ class RefreshFlowCoreTests(unittest.TestCase):
         self.assertEqual(fm.started, [
             ('fast', tid_a, 'mac-app', False),
             ('fast', tid_a, 'ios', False),
-            ('full', tid_b, 'ios', True),
+            ('full', '', 'ios', True),
         ])
+
+    def test_refresh_queue_full_rebuild_does_not_deadlock_on_empty_selectable_titles_and_recovers_from_silent_noop(self) -> None:
+        class _Sig:
+            def __init__(self) -> None:
+                self._cbs: list = []
+
+            def connect(self, fn) -> None:
+                self._cbs.append(fn)
+
+            def emit(self, *args) -> None:
+                for fn in list(self._cbs):
+                    fn(*args)
+
+        class _StrictModel:
+            """Mirrors Model.start_build's selectable_titles gate and silent-return behavior."""
+            def __init__(self, games: list[lib_mod.LibraryGame]) -> None:
+                self.running = False
+                self.engine_syncing = False
+                self.ipa_kind = 'shared'
+                self.target = 'ios'
+                self.base_path = ''
+                self.update_path = ''
+                self.dlc_paths: list[str] = []
+                self.keys_path = ''
+                self.out_dir = ''
+                self.finished = _Sig()
+                self._defer_shell_export = False
+                self._queued_external_img_path = ''
+                self.selectable_titles: tuple[str, ...] = ()
+                self.started: list[tuple[str, str]] = []
+                self.library = mock.Mock(games=games)
+
+            def t(self, key: str, *_a) -> str:
+                return key
+
+            def log(self, _txt: str) -> None:
+                pass
+
+            def load_game_from_library(self, g: lib_mod.LibraryGame) -> None:
+                self.base_path = (g.inputs.get('base') or [''])[0]
+
+            def leave_game_folder(self) -> None:
+                pass
+
+            def start_fast_refresh(self, tid: str, **_kw) -> None:
+                self.started.append(('fast', tid))
+                self.running = False
+                self.finished.emit(True, 'ok')
+
+            def start_build(self, *, title_id: str | None = None) -> None:
+                # Exact gate from Model.start_build (model.py:4239): passing title_id when selectable_titles is empty silently returns.
+                if self.running or (title_id is not None and title_id not in self.selectable_titles):
+                    return
+                if not self.base_path:
+                    # Exact gate from Model.start_build (model.py:4268): missing base_path returns silently without emitting finished.
+                    return
+                self.started.append(('full', self.base_path))
+                self.running = False
+                self.finished.emit(True, 'ok')
+
+        tid_missing = '0100111100001000'
+        tid_valid = '0100222200002000'
+        fm = _StrictModel([
+            lib_mod.LibraryGame(title_id=tid_missing, name='MissingBase', inputs={}),
+            lib_mod.LibraryGame(title_id=tid_valid, name='ValidFull', inputs={'base': ['/games/valid.nsp']}),
+        ])
+        qm = rf.RefreshQueueManager(fm)
+        qm.enqueue_many([
+            rf.RefreshQueueItem(title_id=tid_missing, target='ios', fast_refresh=False),
+            rf.RefreshQueueItem(title_id=tid_valid, target='ios', fast_refresh=False),
+        ])
+
+        qm.start_if_idle()
+        # First item returned silently without running/emitting; queue must clear _active_item and advance to second item.
+        self.assertEqual(fm.started, [('full', '/games/valid.nsp')])
+        self.assertIsNone(qm.active_item)
+        self.assertEqual(len(qm.items), 0)
+        self.assertFalse(fm._defer_shell_export)
+        self.assertEqual(fm._queued_external_img_path, '')
 
     def test_pull_img_from_ios_device_strict_subdir_dir_copy_and_cleanup(self) -> None:
         src = self.tmp / 'pull-src'

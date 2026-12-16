@@ -34,6 +34,8 @@ import XCTest
         var signingTeam = ""
         var exportIPA = false
         var exportOneGame = false
+        var exportFramework = false
+        var exportBundleID = ""
         var driveFolder = ""
         var devices: [AppleDevice] = []
         var xcrun = "/usr/bin/true"
@@ -976,5 +978,92 @@ import XCTest
         XCTAssertTrue(bundleLaunch.arguments.contains("--romfs-from"))
         XCTAssertTrue(bundleLaunch.arguments.contains(existingImg))
         XCTAssertFalse(store.activeSeparateRomfsBuild)
+    }
+
+    func testFastRefreshOneGamePassesEnvFileWithBCOnCPUAndMenuText() throws {
+        let tid = "0100181900001820"
+        let runner = StartRecordingRunner()
+        let store = makeStore(runner: runner)
+        let repoDir = temporary.appendingPathComponent("repo-onegame-env").path
+        try setupMockRepo(in: repoDir)
+        let buildScript = repoDir + "/scripts/build_ipa_from_nsp.py"
+        let origScript = try String(contentsOfFile: buildScript, encoding: .utf8)
+        try (origScript + "\nap.add_argument('--romfs')\n").write(toFile: buildScript, atomically: true, encoding: .utf8)
+        self.repo.path = repoDir
+
+        self.devices.exportIPA = true
+        self.devices.exportOneGame = true
+        store.bcOnCPU = true
+
+        let outDir = temporary.appendingPathComponent("out-onegame-env").path
+        try fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+        for separate in [false, true] {
+            store.running = false
+            store.startFastRefresh(
+                titleID: tid,
+                targetName: BuildTarget.ios,
+                outDir: outDir,
+                gameName: "EnvGame",
+                separateRomfs: separate
+            )
+            let launch = try XCTUnwrap(runner.launches.last { $0.arguments.contains("--from-seed") })
+            let envIdx = try XCTUnwrap(launch.arguments.firstIndex(of: "--env-file"), "oneGame fast refresh (separate=\(separate)) must pass --env-file")
+            let envPath = launch.arguments[envIdx + 1]
+            let envContent = try String(contentsOfFile: envPath, encoding: .utf8)
+            XCTAssertTrue(envContent.hasPrefix("DM_PROF_TEX_BC_CPU=1\n"), envContent)
+            XCTAssertTrue(envContent.contains("DM_GAME_MENU_TEXT="), envContent)
+            XCTAssertTrue(envContent.contains("DM_TOUCH_MENU_TEXT="), envContent)
+            XCTAssertTrue(envContent.contains("DM_SCREENSHOT_TEXT="), envContent)
+            try? fm.removeItem(atPath: envPath)
+        }
+    }
+
+    func testSharedShellExportBlocksInvalidExportBundleIDInQueueAndFastRefresh() throws {
+        let runner = StartRecordingRunner()
+        let store = makeStore(runner: runner)
+        let repoDir = temporary.appendingPathComponent("repo-invalid-bid").path
+        try setupMockRepo(in: repoDir)
+        self.repo.path = repoDir
+        self.deps.deps = [Dep(id: "xcode", name: "Xcode", hint: "", present: true, installCmd: [])]
+
+        self.devices.exportIPA = true
+        self.devices.exportOneGame = false
+        self.devices.exportFramework = false
+        self.devices.exportBundleID = "not..valid..bundle"
+
+        // 1. Single-game fast refresh rejects invalid custom bundle ID at entry
+        store.startFastRefresh(titleID: "0100181900001821", targetName: BuildTarget.ios)
+        XCTAssertFalse(store.running)
+        XCTAssertEqual(store.doneNote, store.t("shell.invalidBundleID"))
+        XCTAssertTrue(runner.launches.isEmpty)
+
+        // 2. Staged queue with shared-shell iOS export rejects invalid custom bundle ID in canStartBuildOrQueue & startBuildOrQueue
+        let qFile = temporary.appendingPathComponent("queue-invalid-bid.json")
+        let queue = BuildQueueStore(file: qFile, engineID: { "test" }, busy: { store.running }, start: { entry in store.startQueued(entry) })
+        store.queue = queue
+        var iosEntry = QueueEntry(
+            titleID: "0100181900001821",
+            name: "QueuedGame",
+            target: BuildTarget.ios,
+            inputs: [:],
+            gameFolder: nil,
+            outputDirectory: "",
+            engineID: "test"
+        )
+        iosEntry.fastRefresh = true
+        queue.enqueue([iosEntry])
+
+        XCTAssertTrue(store.queueHasInvalidExportBundleID)
+        XCTAssertFalse(store.canStartBuildOrQueue)
+        store.doneNote = ""
+        store.startBuildOrQueue()
+        XCTAssertEqual(store.doneNote, store.t("shell.invalidBundleID"))
+        XCTAssertEqual(queue.entries.first?.status, QueueEntry.Status.queued)
+
+        // Valid custom bundle ID restores canStartBuildOrQueue
+        self.devices.exportBundleID = "com.example.nx2apple"
+        XCTAssertFalse(store.queueHasInvalidExportBundleID)
+        XCTAssertTrue(store.canStartBuildOrQueue)
     }
 }

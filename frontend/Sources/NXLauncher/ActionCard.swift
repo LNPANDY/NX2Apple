@@ -69,6 +69,13 @@ package struct ActionCard: View {
         .staleFrameworksPrompt(build)
     }
 
+    package var queueStatusKey: String? {
+        guard build.hasQueuedBuilds else { return nil }
+        if build.queueNeedsDevice { return "shell.needsDevice" }
+        if build.queueHasInvalidExportBundleID { return "shell.invalidBundleID" }
+        return nil
+    }
+
     @ViewBuilder private var statusText: some View {
         if !build.running && build.choosesTitle {
             // the one thing missing is the choice: the folder's files are there
@@ -86,8 +93,8 @@ package struct ActionCard: View {
         } else if !repo.isRepo && !build.usesExternalUpstreamRepo {
             Text(loc.t("status.chooseRepo")).font(DS.Font.body).foregroundStyle(LauncherPalette.building).fixedSize(horizontal: false, vertical: true)
         } else if build.hasQueuedBuilds {
-            if build.queueNeedsDevice {
-                Text(loc.t("shell.needsDevice")).font(DS.Font.body).foregroundStyle(LauncherPalette.building).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            if let key = queueStatusKey {
+                Text(loc.t(key)).font(DS.Font.body).foregroundStyle(LauncherPalette.building).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         } else if build.gameFolderRefused {
             Text(loc.t("status.fixFolder")).font(DS.Font.body).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
