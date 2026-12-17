@@ -16,20 +16,43 @@ enum PackageControl {
     private static let maxIconBytes: UInt64 = 512 << 10
 
     /// The control data of the package's Control NCA for `titleID` (any Control NCA when nil or when none has that ID), nil when the
-    /// package cannot be read, has no control data or the keys do not open it.
+    /// package cannot be read, has no control data or the keys do not open it. When a merged package holds both Base and Update
+    /// Control NCAs (which share the base `ProgramId` in real NCA headers), returns the highest display version.
     static func read(package path: String, keysFile: String, titleID: UInt64?) -> Data? {
-        guard let keys = loadKeys(from: keysFile) else { return nil }
-        return read(package: path, keys: keys, titleID: titleID)
+        readAll(package: path, keysFile: keysFile, titleID: titleID).last
     }
 
     static func read(package path: String, keys: [String: [UInt8]], titleID: UInt64?) -> Data? {
-        guard let opened = openControlNCAs(package: path, keys: keys, titleID: titleID) else { return nil }
-        for control in opened.controls {
+        readAll(package: path, keys: keys, titleID: titleID).last
+    }
+
+    /// All readable `control.nacp` payloads for `titleID` (including `titleID | 0x800` update IDs) in `package`, ordered from oldest
+    /// to newest `displayVersion` so merged `(1G+1U)` XCIs/NSPs apply update metadata on top of base metadata.
+    static func readAll(package path: String, keysFile: String, titleID: UInt64?) -> [Data] {
+        guard let keys = loadKeys(from: keysFile) else { return [] }
+        return readAll(package: path, keys: keys, titleID: titleID)
+    }
+
+    static func readAll(package path: String, keys: [String: [UInt8]], titleID: UInt64?) -> [Data] {
+        guard let opened = openControlNCAs(package: path, keys: keys, titleID: titleID) else { return [] }
+        var nacps: [(index: Int, version: [Int], data: Data)] = []
+        for (idx, control) in opened.controls.enumerated() {
             guard let key = sectionKey(header: control.header, keys: keys, tickets: opened.tickets, file: opened.file),
                   let nacp = controlNACP(opened.file, nca: control.entry.offset, header: control.header, key: key) else { continue }
-            return nacp
+            let parts = (GameTitleNames.displayVersion(nacp: nacp) ?? "")
+                .split(separator: ".").map { Int($0) ?? 0 }
+            nacps.append((idx, parts, nacp))
         }
-        return nil
+        nacps.sort { a, b in
+            let n = max(a.version.count, b.version.count)
+            for i in 0..<n {
+                let va = i < a.version.count ? a.version[i] : 0
+                let vb = i < b.version.count ? b.version[i] : 0
+                if va != vb { return va < vb }
+            }
+            return a.index < b.index
+        }
+        return nacps.map(\.data)
     }
 
     /// Reads the official 256×256 JPEG `icon_<Lang>.dat` directly from the Control NCA RomFS, preferring `preferredLanguage` and
@@ -121,7 +144,11 @@ enum PackageControl {
             controls.append((entry, header, le(header, 0x210, 8)))
         }
         guard !controls.isEmpty else { return nil }
-        let wanted = controls.filter { $0.id == titleID }
+        let wanted = controls.filter { c in
+            guard let titleID else { return false }
+            let baseID = titleID & ~UInt64(0x800)
+            return c.id == baseID || c.id == (baseID | 0x800)
+        }
         let tickets = entries.filter { $0.name.hasSuffix(".tik") }
         return (file, wanted.isEmpty ? controls : wanted, tickets)
     }

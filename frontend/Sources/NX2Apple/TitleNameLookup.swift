@@ -10,23 +10,32 @@ import NXCore
 /// A game with neither (the package deleted, no keys or keys too old for it) keeps showing the bundle name. Blocking: call it off the main thread.
 enum TitleNameLookup {
     /// The names from the game's control data, nil when none could be read.
+    /// Precedence per language key: base package → bundled multi-NCA update → standalone updates from lowest to highest version,
+    /// so newer updates override older titles while languages omitted by an update (e.g. NUP `type=9` on base only) keep the base title.
     static func names(for game: LibraryGame, fallbackKeys: String = "", fm: FileManager = .default) -> [String: String]? {
         if let leftover = leftoverControl(for: game, fm: fm), let data = try? Data(contentsOf: leftover) {
             let names = GameTitleNames.names(nacp: data)
             if !names.isEmpty { return names }
         }
-        if let nup = nupFile(of: game, fm: fm), let data = readNupControl(at: nup, fm: fm) {
-            let names = GameTitleNames.names(nacp: data)
+        if let nup = nupFile(of: game, fm: fm) {
+            let names = readNupNames(at: nup, fm: fm)
             if !names.isEmpty { return names }
         }
-        guard let package = packageFile(of: game, fm: fm) else { return nil }
+        let keysList = candidateKeys(of: game, fallbackKeys: fallbackKeys, fm: fm)
+        guard !keysList.isEmpty else { return nil }
         let tid = UInt64(game.titleID, radix: 16)
-        for keys in candidateKeys(of: game, fallbackKeys: fallbackKeys, fm: fm) {
-            guard let data = PackageControl.read(package: package, keysFile: keys, titleID: tid) else { continue }
-            let names = GameTitleNames.names(nacp: data)
-            if !names.isEmpty { return names }
+        let packages = [packageFile(of: game, fm: fm)].compactMap { $0 } + updatePackages(of: game, fm: fm).reversed()
+        var merged: [String: String] = [:]
+        for pkg in packages {
+            for keys in keysList {
+                let found = PackageControl.readAll(package: pkg, keysFile: keys, titleID: tid)
+                    .map(GameTitleNames.names(nacp:)).filter { !$0.isEmpty }
+                guard !found.isEmpty else { continue }
+                for pkgNames in found { merged.merge(pkgNames) { _, newer in newer } }
+                break
+            }
         }
-        return nil
+        return merged.isEmpty ? nil : merged
     }
 
     /// The human-readable display version of an unbuilt game's highest available package (`control.nacp` at `0x3060..<0x3070`),
@@ -138,8 +147,16 @@ enum TitleNameLookup {
         return nil
     }
 
-    /// Reads `T_NACP` (`type == 2`) from the highest-version update (or base) package's `meta` block in a v1 `.nup` container (`scripts/pack_nup.py`).
-    static func readNupControl(at path: String, fm: FileManager = .default) -> Data? {
+    private struct NupMetaRef { let kind: UInt8; let version: UInt32; let off: UInt64; let size: UInt32 }
+    private static func nupU16(_ b: [UInt8], _ o: Int) -> UInt16 { UInt16(b[o]) | (UInt16(b[o + 1]) << 8) }
+    private static func nupU32(_ b: [UInt8], _ o: Int) -> UInt32 {
+        UInt32(b[o]) | (UInt32(b[o + 1]) << 8) | (UInt32(b[o + 2]) << 16) | (UInt32(b[o + 3]) << 24)
+    }
+    private static func nupU64(_ b: [UInt8], _ o: Int) -> UInt64 {
+        (0..<8).reduce(0) { $0 | (UInt64(b[o + $1]) << ($1 * 8)) }
+    }
+
+    private static func withNupMetaRecords<T>(at path: String, ascending: Bool, fm: FileManager, body: ([UInt16: [UInt8]]) -> T?) -> T? {
         guard fm.fileExists(atPath: path), let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
         guard let actualSize = try? handle.seekToEnd(), actualSize >= 0x80 else { return nil }
@@ -147,68 +164,123 @@ enum TitleNameLookup {
         guard let superData = try? handle.read(upToCount: 0x80), superData.count == 0x80 else { return nil }
         let sb = [UInt8](superData)
         guard sb[0] == 0x4E, sb[1] == 0x55, sb[2] == 0x50, sb[3] == 0x01 else { return nil }   // "NUP\x01"
-        func u16(_ b: [UInt8], _ o: Int) -> UInt16 { UInt16(b[o]) | (UInt16(b[o + 1]) << 8) }
-        func u32(_ b: [UInt8], _ o: Int) -> UInt32 {
-            UInt32(b[o]) | (UInt32(b[o + 1]) << 8) | (UInt32(b[o + 2]) << 16) | (UInt32(b[o + 3]) << 24)
-        }
-        func u64(_ b: [UInt8], _ o: Int) -> UInt64 {
-            var v: UInt64 = 0
-            for i in 0..<8 { v |= UInt64(b[o + i]) << (i * 8) }
-            return v
-        }
-        let hsize = u16(sb, 4)
-        let tocOff = u64(sb, 8)
-        let tocSize = u64(sb, 16)
-        let blob = u64(sb, 56)
-        let fsize = u64(sb, 64)
-        let npkg = u32(sb, 72)
-        let flags = u32(sb, 76)
+        let hsize = nupU16(sb, 4), tocOff = nupU64(sb, 8), tocSize = nupU64(sb, 16)
+        let blob = nupU64(sb, 56), fsize = nupU64(sb, 64), npkg = nupU32(sb, 72), flags = nupU32(sb, 76)
+        guard npkg > 0, npkg <= 4096 else { return nil }
+        let needToc = 0x30 + Int(npkg) * 0x40
         guard hsize >= 0x80, tocOff == UInt64(hsize), flags == 0, fsize == actualSize,
-              tocSize >= 0x30, tocSize <= 32 << 20,
-              !tocOff.addingReportingOverflow(tocSize).overflow,
-              tocOff + tocSize <= blob, blob <= actualSize,
-              npkg > 0, npkg <= 4096 else { return nil }
+              tocSize >= UInt64(needToc), !tocOff.addingReportingOverflow(tocSize).overflow,
+              tocOff + tocSize <= blob, blob <= actualSize else { return nil }
 
+        // Read only the TOC header + package table (<= ~256 KB), skipping the multi-megabyte file entry pool.
         try? handle.seek(toOffset: tocOff)
-        guard let tocData = try? handle.read(upToCount: Int(tocSize)), tocData.count == Int(tocSize) else { return nil }
+        guard let tocData = try? handle.read(upToCount: needToc), tocData.count == needToc else { return nil }
         let toc = [UInt8](tocData)
-        guard toc[0] == 0x54, toc[1] == 0x4F, toc[2] == 0x43, toc[3] == 0x01,   // "TOC\x01"
-              u32(toc, 4) == npkg else { return nil }
-        let pkgBytes = Int(npkg) * 0x40
-        guard pkgBytes <= toc.count - 0x30 else { return nil }
+        guard toc[0] == 0x54, toc[1] == 0x4F, toc[2] == 0x43, toc[3] == 0x01, nupU32(toc, 4) == npkg else { return nil }
 
-        struct MetaRef { let kind: UInt8; let version: UInt32; let off: UInt64; let size: UInt32 }
-        var metas: [MetaRef] = []
+        var metas: [NupMetaRef] = []
         for i in 0..<Int(npkg) {
             let base = 0x30 + i * 0x40
-            let version = u32(toc, base + 20)
-            let kind = toc[base + 24]
-            let metaOff = u64(toc, base + 32)
-            let metaSize = u32(toc, base + 40)
+            let version = nupU32(toc, base + 20), kind = toc[base + 24]
+            let metaOff = nupU64(toc, base + 32), metaSize = nupU32(toc, base + 40)
             guard (kind == 0 || kind == 1), metaSize >= 8, metaSize <= 4 << 20,
                   !metaOff.addingReportingOverflow(UInt64(metaSize)).overflow,
                   metaOff + UInt64(metaSize) <= actualSize else { continue }
-            metas.append(MetaRef(kind: kind, version: version, off: metaOff, size: metaSize))
+            metas.append(NupMetaRef(kind: kind, version: version, off: metaOff, size: metaSize))
         }
         metas.sort { a, b in
-            if a.kind != b.kind { return a.kind > b.kind }   // update (1) ahead of base (0)
-            return a.version > b.version
+            let (x, y) = ascending ? (a, b) : (b, a)
+            return x.kind != y.kind ? x.kind < y.kind : x.version < y.version
         }
         for m in metas {
             try? handle.seek(toOffset: m.off)
             guard let rawMeta = try? handle.read(upToCount: Int(m.size)), rawMeta.count == Int(m.size) else { continue }
-            let bytes = [UInt8](rawMeta)
-            var p = 0
-            while p <= bytes.count - 8 {
-                let t = u16(bytes, p)
-                let n = Int(u32(bytes, p + 4))
-                p += 8
-                guard n >= 0, n <= bytes.count - p else { break }
-                if t == 2 { return Data(bytes[p..<(p + n)]) }   // T_NACP
-                p += n
-            }
+            if let found = body(decodeNupMetaRecords([UInt8](rawMeta))) { return found }
         }
         return nil
+    }
+
+    /// Parses a NUP package's TLV block in SPEC §5 numbering, shifting records up by 1 when written by `nup` PR #20 (`scripts/pack_nup.py`).
+    private static func decodeNupMetaRecords(_ bytes: [UInt8]) -> [UInt16: [UInt8]] {
+        var recs: [UInt16: [UInt8]] = [:]
+        var p = 0
+        while p <= bytes.count - 8 {
+            let t = nupU16(bytes, p), n = Int(nupU32(bytes, p + 4))
+            p += 8
+            guard n >= 0, n <= bytes.count - p else { break }
+            if recs[t] == nil { recs[t] = Array(bytes[p..<(p + n)]) }
+            p += n
+        }
+        func isImage(_ v: [UInt8]?) -> Bool {
+            guard let v else { return false }
+            return (v.count >= 2 && v[0] == 0xFF && v[1] == 0xD8)
+                || (v.count >= 4 && v[0] == 0x89 && v[1] == 0x50 && v[2] == 0x4E && v[3] == 0x47)
+        }
+        func isNPDM(_ v: [UInt8]) -> Bool {
+            guard v.count >= 0x80, v[0] == 0x4D, v[1] == 0x45, v[2] == 0x54, v[3] == 0x41 else { return false }   // "META"
+            let off = Int(nupU32(v, 0x70)), size = Int(nupU32(v, 0x74))
+            return off >= 0x80 && size >= 0x18 && off + size <= v.count
+                && v[off] == 0x41 && v[off + 1] == 0x43 && v[off + 2] == 0x49 && v[off + 3] == 0x30   // "ACI0"
+        }
+        func isNACPLike(_ v: [UInt8]?) -> Bool {
+            guard let v, v.count == 0x4000, !isImage(v) else { return false }
+            return !isNPDM(v)
+        }
+        let shifted: Bool = {
+            let lowNACP = isNACPLike(recs[1]), specNACP = isNACPLike(recs[2])
+            if lowNACP != specNACP { return lowNACP }
+            let lowIcon = isImage(recs[2]), specIcon = isImage(recs[3])
+            if lowIcon != specIcon { return lowIcon }
+            return recs[0] != nil || (recs[7].map { $0.count != 32 } ?? false)
+        }()
+        if shifted {
+            recs = Dictionary(uniqueKeysWithValues: recs.compactMap { t, v in t < UInt16.max ? (t + 1, v) : nil })
+        }
+        if let nacp = recs[2], nacp.count != 0x4000 { recs.removeValue(forKey: 2) }
+        return recs
+    }
+
+    /// Parses SPEC §5.1 `0x0009` localized title entries (`<u8 tag_len><ascii tag><u32 text_len><utf8 text>`).
+    private static func parseNupLocalizedNames(_ payload: [UInt8]) -> [String: String] {
+        let offered = RomFSLanguages.table.map(\.code)
+        var out: [String: String] = [:]
+        var p = 0
+        while p < payload.count {
+            let tagLen = Int(payload[p])
+            p += 1
+            guard tagLen > 0, p + tagLen + 4 <= payload.count else { break }
+            let rawTag = String(decoding: payload[p..<(p + tagLen)], as: UTF8.self)
+            p += tagLen
+            let textLen = Int(nupU32(payload, p))
+            p += 4
+            guard textLen >= 0, p + textLen <= payload.count else { break }
+            let textBytes = payload[p..<(p + textLen)]
+            p += textLen
+            guard let code = SavedChoices.gameLanguage(preferred: [rawTag], offered: offered),
+                  out[code] == nil,
+                  let name = String(bytes: textBytes, encoding: .utf8),
+                  !name.unicodeScalars.contains(where: { [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }),
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            out[code] = name
+        }
+        return out
+    }
+
+    /// Reads localized titles across base and update records in a `.nup` container (`T_NACP = 2`, falling back to SPEC §5.1 `0x0009` localized titles).
+    static func readNupNames(at path: String, fm: FileManager = .default) -> [String: String] {
+        var merged: [String: String] = [:]
+        _ = withNupMetaRecords(at: path, ascending: true, fm: fm) { recs -> Void? in
+            let pkgNames = recs[2].map { GameTitleNames.names(nacp: Data($0)) }.flatMap { $0.isEmpty ? nil : $0 }
+                ?? recs[9].map(parseNupLocalizedNames) ?? [:]
+            merged.merge(pkgNames) { _, newer in newer }
+            return nil
+        }
+        return merged
+    }
+
+    /// Reads `T_NACP` (`type == 2`) from the highest-version update (or base) package's `meta` block in a v1 `.nup` container (`scripts/pack_nup.py`).
+    static func readNupControl(at path: String, fm: FileManager = .default) -> Data? {
+        withNupMetaRecords(at: path, ascending: false, fm: fm) { $0[2].map { Data($0) } }
     }
 
     static func candidateKeys(of game: LibraryGame, fallbackKeys: String = "", fm: FileManager = .default) -> [String] {
@@ -253,6 +325,13 @@ enum TitleNameLookup {
         let mtime = (attr[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         return "\(canonical)|\(inode)|\(size)|\(String(format: "%.6f", mtime))"
     }
+    /// Whether `TitleNameLookup.names(for:)` should run for `game`: either it has no names yet, or it has update/XCI packages and its
+    /// built Mac app (if any) carries no authoritative `DMTitleNames` of its own (so adding an update upgrades base-only names).
+    fileprivate static func needsNameLookup(_ game: LibraryGame, fm: FileManager = .default) -> Bool {
+        if game.titleNames.isEmpty { return true }
+        let ext = ((packageFile(of: game, fm: fm) ?? "") as NSString).pathExtension.lowercased()
+        return (!updatePackages(of: game, fm: fm).isEmpty || ext == "xci" || ext == "xcz") && !game.appHasPackedTitleNames
+    }
 }
 
 extension GameLibrary {
@@ -261,18 +340,19 @@ extension GameLibrary {
     /// and allows a fresh lookup.
     func fillMissingTitleNames() {
         let fallbackKeys = keysFile()
-        let wanted: [(game: LibraryGame, signature: String)] = games.compactMap { game in
-            guard !game.titleID.hasPrefix("/"),
-                  (game.titleNames.isEmpty || game.primary == .build) else { return nil }
+        let wanted: [(game: LibraryGame, signature: String, wantNames: Bool)] = games.compactMap { game in
+            guard !game.titleID.hasPrefix("/") else { return nil }
+            let wantNames = TitleNameLookup.needsNameLookup(game)
+            guard wantNames || game.primary == .build else { return nil }
             let sig = TitleNameLookup.attemptSignature(for: game, fallbackKeys: fallbackKeys)
             guard TitleNameAttempts.shared.begin(sig) else { return nil }
-            return (game, sig)
+            return (game, sig, wantNames)
         }
         guard !wanted.isEmpty else { return }
         TitleNameAttempts.queue.async { [weak self] in
             for item in wanted {
                 let currentSig = TitleNameLookup.attemptSignature(for: item.game, fallbackKeys: fallbackKeys)
-                let names = item.game.titleNames.isEmpty ? TitleNameLookup.names(for: item.game, fallbackKeys: fallbackKeys) : nil
+                let names = item.wantNames ? TitleNameLookup.names(for: item.game, fallbackKeys: fallbackKeys) : nil
                 let version = item.game.primary == .build ? TitleNameLookup.sourceVersion(for: item.game, fallbackKeys: fallbackKeys) : nil
                 TitleNameAttempts.shared.finish(item.signature, recordCompleted: currentSig == item.signature)
                 guard names != nil || version != nil else { continue }
