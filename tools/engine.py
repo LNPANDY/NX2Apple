@@ -361,8 +361,12 @@ def extract_tree(eng, out):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 os.symlink(m.linkname, dest)
                 count += 1
+    while proc.stdout.read(1 << 16): pass   # tarfile stops at the end-of-archive blocks; git may still be writing the record's padding
     proc.stdout.close()
-    if proc.wait(): raise Fail(f'git archive failed: {proc.stderr.read().decode(errors="replace").strip()[-500:]}')
+    code = proc.wait()
+    if code:
+        how = f'was killed by signal {-code}' if code < 0 else f'exited {code}'
+        raise Fail(f'git archive {how} in {eng}: {proc.stderr.read().decode(errors="replace").strip()[-500:] or "no message"}')
     return count
 
 
