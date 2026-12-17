@@ -34,15 +34,15 @@ struct ManageItem: Identifiable {
     let run: () -> Void
 
     /// The menu's rows, in order, built in one place: a new item is one line here. The rules are the ones the system menu had:
-    /// Build again is off while a build runs or with no recorded inputs, Remove while this game is the one building.
+    /// Checking the seed can scan gigabytes of shaders. Only do it when recorded inputs cannot decide the row.
     static func list(game: LibraryGame, labels t: (String) -> String, running: Bool, olderTools: Bool, activeBuildID: UUID?,
                      hasBuildFolder: Bool, buildFilesTitle: String? = nil, hasLog: Bool = false, deviceName: String, launching: Bool = false,
                      activeUpstream: EngineUpstreamKind? = nil, builtUpstreams: [EngineUpstreamKind] = [],
-                     canRebuildFromSeed: Bool = false,
+                     canRebuildFromSeed: @autoclosure () -> Bool = false,
                      actions a: ManageActions) -> [ManageItem] {
         let hasInputs = !game.inputs["base", default: []].isEmpty || game.inputs[GameLibrary.folderInput] != nil
         var items = [ManageItem(id: "rebuild", symbol: "arrow.clockwise", title: t(olderTools ? "library.rebuild" : "library.buildAgain"),
-                                enabled: !running && (hasInputs || canRebuildFromSeed), run: a.rebuild)]
+                                enabled: !running && (hasInputs || canRebuildFromSeed()), run: a.rebuild)]
         if builtUpstreams.count > 1 {
             let current = activeUpstream ?? builtUpstreams.first
             for upstream in builtUpstreams where upstream != current {
