@@ -3265,10 +3265,27 @@ class WindowsBuildFixesTest(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_shader_limit_is_specific_to_windows_arm_hosts(self) -> None:
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch.object(shim, 'shim_dir', return_value=Path(td)), \
+                mock.patch('nspb_qt.win.big_result.win_build_tmp_root', return_value=None), \
+                mock.patch('os.cpu_count', return_value=12), \
+                mock.patch.dict(os.environ, {'PROCESSOR_ARCHITECTURE': 'AMD64'}):
+            # The x64 interpreter reports AMD64 in its environment even on a Snapdragon.
+            for windows, machine, expected in [(True, 'ARM64', '12'), (True, 'aarch64', '12'),
+                                               (True, 'AMD64', '24'), (False, 'arm64', '24'),
+                                               (False, 'x86_64', '24')]:
+                with self.subTest(windows=windows, machine=machine), \
+                        mock.patch.object(shim, '_IS_WINDOWS', windows), \
+                        mock.patch('platform.machine', return_value=machine):
+                    self.assertEqual(shim.build_env(base={})['J'], expected)
+                    self.assertEqual(shim.build_env(base={'J': '16'})['J'], '16')
+
     def test_high_core_cpu_caps_j_and_process_pool_executor_to_61(self) -> None:
-        """On a 32+ thread CPU, J and ProcessPoolExecutor(max_workers) must cap at 61 (_MAX_WINDOWS_WORKERS)."""
+        """Preserve the original default and process pool limit on high-core x64 hosts."""
         with tempfile.TemporaryDirectory() as td:
             with mock.patch.dict(os.environ, {'LOCALAPPDATA': td}, clear=False), \
+                    mock.patch('platform.machine', return_value='AMD64'), \
                     mock.patch('os.cpu_count', return_value=32):
                 env = shim.build_env(base={})
                 self.assertEqual(env['J'], '61')
