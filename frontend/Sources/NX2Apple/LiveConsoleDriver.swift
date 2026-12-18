@@ -702,7 +702,9 @@ import NXModel
         var snapshots = pads()
         if devicePads {
             devices = [:]
-            var all = GCController.controllers().filter { $0 !== excluding }
+            // A Switch Pro Controller that the raw-HID reader drives (macOS 27.3 GameController sends no input
+            // for it) is listed from the HID reader below, not from its GameController entry.
+            var all = GCController.controllers().filter { $0 !== excluding && !(devicePads && HIDGamepads.shared.covers($0)) }
             if let including, !all.contains(where: { $0 === including }) { all.append(including) }
             snapshots = all.compactMap { c in   // every controller, whatever its vendor or profile, read fresh from its own instance
                 let id = String(UInt(bitPattern: ObjectIdentifier(c).hashValue), radix: 16)
@@ -724,7 +726,7 @@ import NXModel
         // entry) that a GameController snapshot already covers, so a merged Joy-Con (L/R) is not joined by
         // two Xbox-labelled "Joy-Con (L)" / "(R)" rows from the raw reader.
         let covered = snapshots.map { (vendor: $0.name as String?, category: $0.category ?? "") }
-        snapshots += hidPads().filter { !HIDGamepads.coveredByGameController(productName: $0.name, controllers: covered) }
+        snapshots += hidPads().filter { HIDGamepads.shared.owns(snapshotID: $0.id) || !HIDGamepads.coveredByGameController(productName: $0.name, controllers: covered) }
         // Joy-Con: prefer HID report 0x30 (pair → min of L/R). GameController's merge stays at default 0 (#1811).
         snapshots = snapshots.map { snap in
             guard let hid = joyBattery(snap.name) else { return snap }

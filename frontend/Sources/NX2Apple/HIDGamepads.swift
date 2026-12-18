@@ -27,17 +27,84 @@ final class HIDGamepads {
         var state: HIDPadState
     }
 
+    /// Nintendo Switch Pro Controller in NS mode (USB or Bluetooth): "Pro Controller".
+    static let proVendor = 0x057E
+    static let proProduct = 0x2009
+
+    /// Decodes a Switch Pro Controller input report 0x30 (USB 64 bytes, Bluetooth 49 bytes, report ID first)
+    /// into the launcher's pad state: face buttons by the labels printed on them (A is the right button,
+    /// matching how GameController names a Nintendo-layout controller), L/R, +/−, the D-pad hat (0 up,
+    /// clockwise, 8 neutral) and both 12-bit sticks (rest 2048, y grows up as the launcher reads it).
+    static func proState(fromReport report: UnsafePointer<UInt8>, length: Int) -> HIDPadState? {
+        guard length >= 12, report[0] == 0x30 else { return nil }
+        let b3 = report[3], b4 = report[4], b5 = report[5]
+        var state = HIDPadState()
+        state.y = b3 & 0x01 != 0   // Y (left)
+        state.x = b3 & 0x02 != 0   // X (top)
+        state.b = b3 & 0x04 != 0   // B (bottom)
+        state.a = b3 & 0x08 != 0   // A (right)
+        state.r = b3 & 0x40 != 0
+        state.back = b4 & 0x01 != 0    // −
+        state.start = b4 & 0x02 != 0   // +
+        state.l = b5 & 0x40 != 0
+        // The D-pad is four bits in report 0x30 (Down 1, Up 2, Right 4, Left 8); the launcher reads a hat.
+        switch (b5 & 0x0F) {
+        case 0x02: state.hat = 0   // up
+        case 0x06: state.hat = 1   // up-right
+        case 0x04: state.hat = 2   // right
+        case 0x05: state.hat = 3   // down-right
+        case 0x01: state.hat = 4   // down
+        case 0x09: state.hat = 5   // down-left
+        case 0x08: state.hat = 6   // left
+        case 0x0A: state.hat = 7   // up-left
+        default: state.hat = -1    // neutral or opposing directions
+        }
+        let lx = Int(report[6]) | (Int(report[7]) & 0x0F) << 8
+        let ly = Int(report[7]) >> 4 | Int(report[8]) << 4
+        let rx = Int(report[9]) | (Int(report[10]) & 0x0F) << 8
+        let ry = Int(report[10]) >> 4 | Int(report[11]) << 4
+        state.lx = proAxis(lx); state.ly = proAxis(ly)
+        state.rx = proAxis(rx); state.ry = proAxis(ry)
+        return state
+    }
+
+    /// A 12-bit Pro Controller stick value (rest 2048) as −1…1, with a 15 % dead zone and the remaining travel rescaled.
+    private static func proAxis(_ raw: Int) -> Float {
+        let n = Float(max(-1, min(1, Double(raw - 2048) / 1500)))
+        let dead: Float = 0.15
+        let m = abs(n)
+        return m <= dead ? 0 : (n < 0 ? -1 : 1) * (m - dead) / (1 - dead)
+    }
+
+    /// Whether GameController's controller is one this reader already drives from raw HID (the Switch Pro
+    /// Controller in NS mode), so its dead GameController profile is not attached a second time.
+    func covers(_ pad: GCController) -> Bool {
+        guard pad.productCategory == "Switch Pro Controller" else { return false }
+        return devices.values.contains { $0.pro && $0.name == (pad.vendorName ?? "Pro Controller") }
+    }
+
+    /// Whether a snapshot in the console inventory comes from the raw Switch Pro reader: it stays listed
+    /// even though GameController also lists a "Pro Controller".
+    func owns(snapshotID id: String) -> Bool { devices[id]?.pro == true }
+
     private struct Device {
         var hid: IOHIDDevice
         var name: String
         var state = HIDPadState()
         var values = 0
+        /// A Switch Pro Controller in NS mode (057e:2009): read from its report 0x30, because macOS 27.3's
+        /// GameController lists it as "Pro Controller" yet sends no button or stick input to apps.
+        var pro = false
+        var proBuffer: UnsafeMutablePointer<UInt8>?
     }
 
     private var manager: IOHIDManager?
     private var devices: [String: Device] = [:]
     private var status: [String: String] = [:]
     private var waiting: [String: DispatchWorkItem] = [:]
+    /// I/O Registry entry of each device seen, mapped to its id: IOHIDManager hands one entry over once per
+    /// matching dictionary (a Bluetooth Pro Controller matches both the gamepad usage and its vendor/product).
+    private var entries: [UInt64: String] = [:]
     private var managerResult: IOReturn = kIOReturnSuccess
     private var observers: [NSObjectProtocol] = []
 
@@ -45,8 +112,13 @@ final class HIDGamepads {
         guard observeSystem else { return }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOHIDManagerOptions.independentDevices.rawValue)
         self.manager = manager
-        // Matching is already restricted before we enumerate devices or receive any values.
-        let matches = [[kIOHIDDeviceUsagePageKey: 1, kIOHIDDeviceUsageKey: 5] as [String: Int]]
+        // Matching is already restricted before we enumerate devices or receive any values. The Switch Pro
+        // Controller is matched by its vendor and product too: over USB its primary usage is Joystick (4),
+        // not GamePad (5).
+        let matches: [[String: Int]] = [
+            [kIOHIDDeviceUsagePageKey: 1, kIOHIDDeviceUsageKey: 5],
+            [kIOHIDVendorIDKey as String: Self.proVendor, kIOHIDProductIDKey as String: Self.proProduct],
+        ]
         IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
         let context = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager, { context, result, _, hid in
@@ -69,7 +141,7 @@ final class HIDGamepads {
 
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
-        for device in devices.values { close(device.hid) }
+        for device in devices.values { close(device) }
         for item in waiting.values { item.cancel() }
         if let manager {
             IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
@@ -99,11 +171,13 @@ final class HIDGamepads {
         }
     }
 
-    /// Product category for the console list: keep a Joy-Con name so it is not labelled Xbox; other HID pads
-    /// (8BitDo and similar) keep the Xbox layout that the launcher already maps.
+    /// Product category for the console list: keep a Joy-Con name so it is not labelled Xbox; a Switch Pro
+    /// Controller keeps GameController's category (Nintendo glyphs and kind); other HID pads (8BitDo and
+    /// similar) keep the Xbox layout that the launcher already maps.
     static func category(forProductName name: String) -> String {
         let n = name.lowercased().replacingOccurrences(of: "-", with: "")
         if n.contains("joycon") { return name }
+        if n.contains("pro controller") { return "Switch Pro Controller" }
         return "Xbox"
     }
 
@@ -124,6 +198,12 @@ final class HIDGamepads {
         "hid-" + String(UInt(bitPattern: Unmanaged.passUnretained(hid).toOpaque()), radix: 16)
     }
 
+    private func entryID(_ hid: IOHIDDevice) -> UInt64 {
+        var entry: UInt64 = 0
+        IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(hid), &entry)
+        return entry
+    }
+
     private func name(_ hid: IOHIDDevice) -> String {
         (IOHIDDeviceGetProperty(hid, kIOHIDProductKey as CFString) as? String) ?? ""
     }
@@ -134,12 +214,22 @@ final class HIDGamepads {
 
     private func found(_ hid: IOHIDDevice) {
         let id = id(hid)
-        guard status[id] == nil else { return }
+        let entry = entryID(hid)
+        guard status[id] == nil, entries[entry] == nil else { return }
         func number(_ key: String) -> Int { (IOHIDDeviceGetProperty(hid, key as CFString) as? NSNumber)?.intValue ?? 0 }
         let name = name(hid)
-        let prefix = "\(String(format: "%04x:%04x", number(kIOHIDVendorIDKey), number(kIOHIDProductIDKey))) \(name.isEmpty ? "(unnamed)" : name)"
+        let vendor = number(kIOHIDVendorIDKey), product = number(kIOHIDProductIDKey)
+        let prefix = "\(String(format: "%04x:%04x", vendor, product)) \(name.isEmpty ? "(unnamed)" : name)"
         guard number(kIOHIDVirtualHIDevice) == 0, number("GCSyntheticDevice") == 0 else {
             status[id] = prefix + ": skipped, virtual device"
+            return
+        }
+        // Switch Pro Controller in NS mode: GameController lists it as "Pro Controller" but on macOS 27.3
+        // sends no input to apps, and its Nintendo report descriptor does not describe its report 0x30
+        // layout, so read that report directly instead of its elements.
+        if vendor == Self.proVendor, product == Self.proProduct {
+            entries[entry] = id
+            claim(hid, id: id, prefix: prefix, pro: true)
             return
         }
         let elements = IOHIDDeviceCopyMatchingElements(hid, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] ?? []
@@ -156,6 +246,7 @@ final class HIDGamepads {
             status[id] = prefix + ": skipped, not a readable gamepad layout (buttons \(buttons.count), axes \(axes.count), hat \(hats.count))"
             return
         }
+        entries[entry] = id
         if GCController.supportsHIDDevice(hid) {
             // The call is a hint: wait out GameController's hotplug notification, then take the device
             // only if GameController still lists no pad of this name.
@@ -170,35 +261,61 @@ final class HIDGamepads {
         claim(hid, id: id, prefix: prefix)
     }
 
-    private func claim(_ hid: IOHIDDevice, id: String, prefix: String) {
-        guard devices[id] == nil, let manager else { return }
+    private func claim(_ hid: IOHIDDevice, id: String, prefix: String, pro: Bool = false) {
+        guard devices[id] == nil, let manager else { entries = entries.filter { $0.value != id }; return }
         waiting.removeValue(forKey: id)
-        guard !Self.coveredByGameController(productName: name(hid), controllers: gameControllerListing()) else {
-            status[id] = prefix + ": skipped, GameController lists a pad of this name"
-            return
+        if !pro {
+            guard !Self.coveredByGameController(productName: name(hid), controllers: gameControllerListing()) else {
+                status[id] = prefix + ": skipped, GameController lists a pad of this name"
+                entries = entries.filter { $0.value != id }
+                return
+            }
         }
         let result = IOHIDDeviceOpen(hid, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
             status[id] = prefix + String(format: ": open failed 0x%08x", result)
+            entries = entries.filter { $0.value != id }
             return
         }
-        status[id] = prefix + ": raw HID, GameController does not list it"
-        devices[id] = Device(hid: hid, name: name(hid))
-        IOHIDDeviceRegisterInputValueCallback(hid, { context, result, _, value in
-            guard let context, result == kIOReturnSuccess else { return }
-            Unmanaged<HIDGamepads>.fromOpaque(context).takeUnretainedValue().read(value)
-        }, Unmanaged.passUnretained(self).toOpaque())
+        status[id] = prefix + (pro ? ": raw HID, Switch Pro Controller report 0x30" : ": raw HID, GameController does not list it")
+        if pro {
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
+            devices[id] = Device(hid: hid, name: name(hid), pro: true, proBuffer: buffer)
+            IOHIDDeviceRegisterInputReportCallback(hid, buffer, 64, { context, result, sender, _, reportID, report, length in
+                guard let context, let sender, result == kIOReturnSuccess, reportID == 0x30 else { return }
+                let device = Unmanaged<IOHIDDevice>.fromOpaque(sender).takeUnretainedValue()
+                Unmanaged<HIDGamepads>.fromOpaque(context).takeUnretainedValue().readPro(hid: device, report: report, length: length)
+            }, Unmanaged.passUnretained(self).toOpaque())
+        } else {
+            devices[id] = Device(hid: hid, name: name(hid))
+            IOHIDDeviceRegisterInputValueCallback(hid, { context, result, _, value in
+                guard let context, result == kIOReturnSuccess else { return }
+                Unmanaged<HIDGamepads>.fromOpaque(context).takeUnretainedValue().read(value)
+            }, Unmanaged.passUnretained(self).toOpaque())
+        }
         IOHIDDeviceScheduleWithRunLoop(hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         NotificationCenter.default.post(name: .hidPadsChanged, object: self)
+    }
+
+    /// A Switch Pro Controller report 0x30: decode it and publish the new state when anything changed.
+    private func readPro(hid: IOHIDDevice, report: UnsafePointer<UInt8>, length: Int) {
+        let key = devices.first { $0.value.pro && ($0.value.hid as AnyObject) === (hid as AnyObject) }?.key ?? id(hid)
+        guard var device = devices[key], device.pro, let state = Self.proState(fromReport: report, length: length) else { return }
+        guard state != device.state else { return }
+        device.state = state
+        device.values += 1
+        devices[key] = device
+        NotificationCenter.default.post(name: .hidPadInput, object: self, userInfo: ["input": Input(id: key, state: state)])
     }
 
     /// Drop HID entries that GameController has since taken over (a merged Joy-Con pair after the halves).
     func dropCoveredDevices() {
         let listing = gameControllerListing()
         var removed: [String] = []
-        for (id, device) in devices where Self.coveredByGameController(productName: device.name, controllers: listing) {
-            close(device.hid)
+        for (id, device) in devices where !device.pro && Self.coveredByGameController(productName: device.name, controllers: listing) {
+            close(device)
             devices.removeValue(forKey: id)
+            entries = entries.filter { $0.value != id }
             status[id] = (status[id] ?? device.name) + ": released, GameController now covers it"
             removed.append(id)
         }
@@ -223,18 +340,24 @@ final class HIDGamepads {
         NotificationCenter.default.post(name: .hidPadInput, object: self, userInfo: ["input": Input(id: id, state: device.state)])
     }
 
-    private func close(_ hid: IOHIDDevice) {
-        IOHIDDeviceRegisterInputValueCallback(hid, nil, nil)
-        IOHIDDeviceUnscheduleFromRunLoop(hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        IOHIDDeviceClose(hid, IOOptionBits(kIOHIDOptionsTypeNone))
+    private func close(_ device: Device) {
+        if let buffer = device.proBuffer {
+            IOHIDDeviceRegisterInputReportCallback(device.hid, buffer, 64, nil, nil)
+            buffer.deallocate()
+        }
+        IOHIDDeviceRegisterInputValueCallback(device.hid, nil, nil)
+        IOHIDDeviceUnscheduleFromRunLoop(device.hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        IOHIDDeviceClose(device.hid, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
     private func removed(_ hid: IOHIDDevice) {
-        let id = id(hid)
+        let entry = entryID(hid)
+        let id = entries[entry] ?? id(hid)
+        entries.removeValue(forKey: entry)
         waiting.removeValue(forKey: id)?.cancel()
         status.removeValue(forKey: id)
         guard let device = devices.removeValue(forKey: id) else { return }
-        close(device.hid)
+        close(device)
         NotificationCenter.default.post(name: .hidPadsChanged, object: self, userInfo: ["removed": id])
     }
 }
