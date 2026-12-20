@@ -43,3 +43,4 @@
 0088-build-seed-preserve-dlc-aoc-and-harden-shader-ma.patch
 0089-tools-arm32-xlate-use-binary-stdin-and-lf-fixups.patch
 0090-tools-romfs-image-include-supplemental-gl-shader.patch
+0091-build-seed-accept-packed-romfs-defaults-overlays.patch
