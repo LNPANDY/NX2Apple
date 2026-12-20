@@ -932,6 +932,16 @@ if rf.HAS_QT:
                     self.assertEqual(len(bd._checkboxes), 2)
                     self.assertTrue(bd._checkboxes[0][0].isEnabled())
                     self.assertFalse(bd._checkboxes[1][0].isEnabled())
+                    self.assertFalse(bd.select_all_cb.isHidden())
+                    self.assertTrue(bd.select_all_cb.isEnabled())
+                    self.assertTrue(bd.select_all_cb.isChecked())
+                    bd._toggle_all()
+                    self.assertFalse(bd._checkboxes[0][0].isChecked())
+                    self.assertFalse(bd.select_all_cb.isChecked())
+                    bd._toggle_all()
+                    self.assertTrue(bd._checkboxes[0][0].isChecked())
+                    self.assertFalse(bd._checkboxes[1][0].isChecked())
+                    self.assertTrue(bd.select_all_cb.isChecked())
                     from PySide6.QtWidgets import QLabel
                     bd_texts = [lbl.text() for lbl in bd.findChildren(QLabel)]
                     self.assertIn(m.t('batchRefresh.missingPackage'), bd_texts)
