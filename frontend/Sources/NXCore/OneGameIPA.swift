@@ -62,13 +62,12 @@ package enum OneGameIPA {
         return dir.isEmpty ? "" : dir + "/romfs.img"
     }
 
-    /// Locates the extracted `RomFS.img` inside `<workDir>/extract/<version>/` when present and non-empty.
+    /// Locates the extracted `RomFS.defaults.img` or `RomFS.img` inside `<workDir>/extract/<version>/` when present and non-empty.
     package nonisolated static func locateExtractedRomFSImage(in workDir: String, fm: FileManager = .default) -> String? {
         guard !workDir.isEmpty else { return nil }
         let extract = workDir + "/extract"
         guard let version = RomFSArchive.extractedVersion(in: extract) else { return nil }
-        let imagePath = extract + "/" + version + "/RomFS.img"
-        return isRegularNonEmptyFile(imagePath, fm: fm) ? imagePath : nil
+        return RomFSArchive.extractedRomFSImage(in: extract + "/" + version, fm: fm)
     }
 
     /// Exposes the extracted `RomFS.img` beside `ipaPath` as `romfs.img` using a zero-cost APFS clone or same-volume

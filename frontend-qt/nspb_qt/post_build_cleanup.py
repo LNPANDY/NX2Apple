@@ -420,8 +420,44 @@ def _clean_stale_legacy_images(dst_img: Path) -> None:
                 child.unlink(missing_ok=True)
 
 
+def extracted_romfs_image(
+    version_dir: str | os.PathLike,
+    expected_identity: str | None = None,
+) -> Path | None:
+    """Return the packed RomFS image in `<work>/extract/v<N>/`, preferring `RomFS.defaults.img`.
+
+    When `expected_identity` (such as `game.manifest.json`'s `romfs_identity`) is provided, an
+    image whose `DMROMFS1` header matches it wins so a stale defaults overlay from an earlier
+    build cannot shadow the active image.
+    """
+    ver_p = Path(version_dir)
+    candidates: list[Path] = []
+    for name in ('RomFS.defaults.img', 'RomFS.img'):
+        cand = ver_p / name
+        try:
+            if cand.is_file() and not cand.is_symlink() and cand.stat().st_size > 0:
+                candidates.append(cand)
+        except OSError:
+            continue
+    if not candidates:
+        return None
+    exp = (expected_identity or '').strip()
+    if exp:
+        try:
+            from . import refresh_flow
+            for cand in candidates:
+                if refresh_flow.matches_romfs_identity(cand, exp):
+                    return cand
+        except Exception:
+            pass
+    return candidates[0]
+
+
 def _remove_source_image_sidecars(src_img: Path) -> None:
-    for p in (src_img, Path(f'{src_img}.id'), Path(f'{src_img}.formats')):
+    sidecars = [src_img, Path(f'{src_img}.id'), Path(f'{src_img}.formats')]
+    if src_img.suffix.lower() == '.img':
+        sidecars.append(src_img.with_suffix('.key'))
+    for p in sidecars:
         try:
             p.unlink(missing_ok=True)
         except OSError:
@@ -474,6 +510,7 @@ def place_image(
             preserve_legacy_id = (
                 not id_src.is_file()
                 and not id_dst.is_file()
+                and src_p.name != 'RomFS.defaults.img'
                 and dst_p.name.lower() != 'romfs.img'
                 and (dst_p.parent / 'romfs.img.id').is_file()
             )
@@ -495,6 +532,7 @@ def place_image(
     preserve_legacy_id = (
         not has_id
         and not id_dst.is_file()
+        and src_p.name != 'RomFS.defaults.img'
         and dst_p.name.lower() != 'romfs.img'
         and (dst_p.parent / 'romfs.img.id').is_file()
     )
@@ -718,7 +756,16 @@ def clean_work_dir(
                 if child.name.endswith('.partial'):
                     _remove_entry(child)
                 elif child.name.startswith('v') and child.is_dir() and not child.is_symlink():
-                    for rom_name in ('RomFS.img', 'RomFS.img.id', 'RomFS.img.formats', 'RomFS'):
+                    for rom_name in (
+                        'RomFS.defaults.img',
+                        'RomFS.defaults.img.id',
+                        'RomFS.defaults.img.formats',
+                        'RomFS.defaults.key',
+                        'RomFS.img',
+                        'RomFS.img.id',
+                        'RomFS.img.formats',
+                        'RomFS',
+                    ):
                         _remove_entry(child / rom_name)
         _remove_entry(work_p / 'aoc')
         _remove_entry(work_p / 'aoc.partial')

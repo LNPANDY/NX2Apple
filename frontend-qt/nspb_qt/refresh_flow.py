@@ -1167,7 +1167,11 @@ def assess_game_refresh(
         if ext_dir.is_dir():
             try:
                 has_extracted_romfs = any(
-                    d.is_dir() and d.name.startswith('v') and ((d / 'RomFS').is_dir() or (d / 'RomFS.img').is_file())
+                    d.is_dir() and d.name.startswith('v') and (
+                        (d / 'RomFS').is_dir()
+                        or (d / 'RomFS.defaults.img').is_file()
+                        or (d / 'RomFS.img').is_file()
+                    )
                     for d in ext_dir.iterdir()
                 )
             except OSError:

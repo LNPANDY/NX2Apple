@@ -357,14 +357,30 @@ extension BuildStore {
             let dest = gamesRoot + "/" + folderName
             let targetImg = dest + "/" + folderName + ".img"
             let romfs = extract + "/" + v + "/RomFS"
-            let romfsImage = extract + "/" + v + "/RomFS.img"
+            let manifestIdentity: String? = {
+                guard let fw = ShellInstall.builtFramework(workDir: workDir, fm: fm),
+                      let data = fm.contents(atPath: fw + "/game.manifest.json"),
+                      let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      let raw = (obj["romfs_identity"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !raw.isEmpty else { return nil }
+                return raw
+            }()
+            let romfsImage = RomFSArchive.extractedRomFSImage(
+                in: extract + "/" + v,
+                expectedIdentity: manifestIdentity,
+                fm: fm
+            ) ?? (extract + "/" + v + "/RomFS.img")
 
             try? fm.createDirectory(atPath: dest, withIntermediateDirectories: true)
             Self.migrateLegacyArchiveIfNeeded(gamesRoot: gamesRoot, tid: tid, folderName: folderName, dest: dest, targetImg: targetImg, fm: fm)
             try? (tid.uppercased() + "\n").write(toFile: dest + "/.titleid", atomically: true, encoding: .utf8)
 
             let stampPath = dest + "/.packstamp"
-            if fm.fileExists(atPath: targetImg),
+            let existingMatchesManifest = manifestIdentity.map {
+                RomfsImageIdentity.matches(imagePath: targetImg, expectedIdentityLine: $0)
+            } ?? true
+            if existingMatchesManifest,
+               fm.fileExists(atPath: targetImg),
                RomFSArchive.isValidPrimaryRomFSImage(atPath: targetImg),
                let stamp = try? String(contentsOfFile: stampPath, encoding: .utf8), !stamp.isEmpty,
                let reused = RomFSArchive.archiveReusable(source: romfs, version: v, stamp: stamp) {

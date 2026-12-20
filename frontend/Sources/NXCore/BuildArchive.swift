@@ -32,10 +32,39 @@ package enum RomFSArchive {
     package nonisolated static func extractedVersion(in extract: String) -> String? {
         let fm = FileManager.default
         return ((try? fm.contentsOfDirectory(atPath: extract)) ?? [])
-            .filter { $0.hasPrefix("v") && (fm.fileExists(atPath: extract + "/" + $0 + "/RomFS") ||
-                                            fm.fileExists(atPath: extract + "/" + $0 + "/RomFS.img")) }
+            .filter {
+                $0.hasPrefix("v") && (
+                    fm.fileExists(atPath: extract + "/" + $0 + "/RomFS") ||
+                    fm.fileExists(atPath: extract + "/" + $0 + "/RomFS.defaults.img") ||
+                    fm.fileExists(atPath: extract + "/" + $0 + "/RomFS.img")
+                )
+            }
             .sorted { (Int($0.dropFirst()) ?? 0) < (Int($1.dropFirst()) ?? 0) }
             .last
+    }
+
+    /// Selects the packed RomFS image inside `extract/v<N>/`, preferring `RomFS.defaults.img`
+    /// produced by `packed_romfs()` over stock `RomFS.img`. When `expectedIdentity` (e.g. from
+    /// `game.manifest.json`) is given, an image whose `DMROMFS1` header matches it wins so a
+    /// stale overlay image from an older build is never chosen over the active image.
+    package nonisolated static func extractedRomFSImage(
+        in versionDir: String,
+        expectedIdentity: String? = nil,
+        fm: FileManager = .default
+    ) -> String? {
+        let candidates = [versionDir + "/RomFS.defaults.img", versionDir + "/RomFS.img"].filter { path in
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { return false }
+            let size = ((try? fm.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
+            return size > 0
+        }
+        guard !candidates.isEmpty else { return nil }
+        if let expected = expectedIdentity?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !expected.isEmpty,
+           let matched = candidates.first(where: { RomfsImageIdentity.matches(imagePath: $0, expectedIdentityLine: expected) }) {
+            return matched
+        }
+        return candidates.first
     }
 
     package nonisolated static func archiveReusable(source: String, version: String, stamp: String) -> Int? {
@@ -463,16 +492,26 @@ package enum RomFSArchive {
                 let verDir = joinPath(extractRoot, entry)
                 var isVerDir: ObjCBool = false
                 guard fm.fileExists(atPath: verDir, isDirectory: &isVerDir), isVerDir.boolValue else { continue }
-                let imgPath = joinPath(verDir, "RomFS.img")
-                let idPath = imgPath + ".id"
-                var isImgDir: ObjCBool = false
-                guard fm.fileExists(atPath: imgPath, isDirectory: &isImgDir), !isImgDir.boolValue,
-                      fm.fileExists(atPath: idPath) else { continue }
-                if isTitleID {
-                    guard let owner = titleIDFromIdentityFile(idPath),
-                          owner.caseInsensitiveCompare(key) == .orderedSame else { continue }
+                for name in ["RomFS.defaults.img", "RomFS.img"] {
+                    let imgPath = joinPath(verDir, name)
+                    var isImgDir: ObjCBool = false
+                    guard fm.fileExists(atPath: imgPath, isDirectory: &isImgDir), !isImgDir.boolValue else { continue }
+                    let idPath = imgPath + ".id"
+                    if fm.fileExists(atPath: idPath) {
+                        if isTitleID {
+                            guard let owner = titleIDFromIdentityFile(idPath),
+                                  owner.caseInsensitiveCompare(key) == .orderedSame else { continue }
+                        }
+                        results.append(imgPath)
+                    } else if name == "RomFS.defaults.img" {
+                        if isTitleID {
+                            let stockIDPath = joinPath(verDir, "RomFS.img.id")
+                            guard let owner = titleIDFromIdentityFile(stockIDPath),
+                                  owner.caseInsensitiveCompare(key) == .orderedSame else { continue }
+                        }
+                        results.append(imgPath)
+                    }
                 }
-                results.append(imgPath)
             }
         }
         return results

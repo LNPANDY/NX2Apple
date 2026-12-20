@@ -3562,8 +3562,8 @@ class Model(QObject):
             except OSError:
                 vdirs = []
             for vd in vdirs:
-                cand = vd / 'RomFS.img'
-                if cand.is_file() and not cand.is_symlink() and cand.stat().st_size > 0:
+                cand = pbc.extracted_romfs_image(vd)
+                if cand is not None:
                     src_img = cand
                     break
         ipa_p = Path(ipa_path)
@@ -3612,8 +3612,11 @@ class Model(QObject):
         try:
             pbc.link_or_copy_file(src_img, dest_img)
             src_id = Path(f'{src_img}.id')
+            dest_id = Path(f'{dest_img}.id')
             if src_id.is_file():
-                pbc.link_or_copy_file(src_id, Path(f'{dest_img}.id'))
+                pbc.link_or_copy_file(src_id, dest_id)
+            else:
+                dest_id.unlink(missing_ok=True)
             return str(dest_img)
         except OSError:
             return str(src_img)
@@ -6361,7 +6364,9 @@ class Model(QObject):
         if work and extract.is_dir():
             for d in sorted(extract.iterdir()):
                 if d.is_dir() and d.name.startswith('v') and (
-                        (d / 'RomFS').is_dir() or (d / 'RomFS.img').is_file()):
+                        (d / 'RomFS').is_dir()
+                        or (d / 'RomFS.defaults.img').is_file()
+                        or (d / 'RomFS.img').is_file()):
                     try:
                         versions.append((int(d.name[1:]), d))
                     except ValueError:
@@ -6436,7 +6441,19 @@ class Model(QObject):
 
             if versions:
                 ver_dir = versions[-1][1]
-                romfs_img = ver_dir / 'RomFS.img'
+                manifest_id = ''
+                if work:
+                    fw_root = Path(work, 'shell-framework')
+                    if fw_root.is_dir():
+                        for mf in sorted(fw_root.glob('DmGame*.framework/game.manifest.json')):
+                            try:
+                                raw_id = json.loads(mf.read_text(encoding='utf-8')).get('romfs_identity', '')
+                                if isinstance(raw_id, str) and raw_id.strip():
+                                    manifest_id = raw_id.strip()
+                                    break
+                            except (OSError, ValueError):
+                                continue
+                romfs_img = pbc.extracted_romfs_image(ver_dir, expected_identity=manifest_id) or (ver_dir / 'RomFS.img')
                 romfs = str(ver_dir / 'RomFS')
                 id_src = Path(f'{romfs_img}.id')
                 id_dst = Path(f'{out_img}.id')
