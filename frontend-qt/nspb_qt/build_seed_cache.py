@@ -1066,6 +1066,7 @@ def prefill_candidates(
         if (work_p / 'extract').is_dir():
             for vdir in (work_p / 'extract').glob('v*'):
                 if vdir.is_dir():
+                    add(vdir / 'RomFS.defaults.img')
                     add(vdir / 'RomFS.img')
         if (work_p / 'data').is_dir():
             for pdir in (work_p / 'data').iterdir():
@@ -1126,6 +1127,7 @@ def find_romfs_candidates(
         if (work_p / 'extract').is_dir():
             for vdir in (work_p / 'extract').glob('v*'):
                 if vdir.is_dir():
+                    add(vdir / 'RomFS.defaults.img')
                     add(vdir / 'RomFS.img')
         if (work_p / 'data').is_dir():
             for pdir in (work_p / 'data').iterdir():

@@ -167,6 +167,7 @@ package enum PostBuildCleanup {
                 if entry.hasSuffix(".partial") {
                     try? fm.removeItem(atPath: versionDir)
                 } else if entry.hasPrefix("v") {
+                    removeExtractedImageArtifacts(at: versionDir + "/RomFS.defaults.img", fm: fm)
                     removeExtractedImageArtifacts(at: versionDir + "/RomFS.img", fm: fm)
                     try? fm.removeItem(atPath: versionDir + "/RomFS")
                 }
@@ -205,5 +206,9 @@ package enum PostBuildCleanup {
         try? fm.removeItem(atPath: imagePath)
         try? fm.removeItem(atPath: imagePath + ".id")
         try? fm.removeItem(atPath: imagePath + ".formats")
+        if imagePath.hasSuffix(".img") {
+            let keyPath = String(imagePath.dropLast(4)) + ".key"
+            try? fm.removeItem(atPath: keyPath)
+        }
     }
 }
