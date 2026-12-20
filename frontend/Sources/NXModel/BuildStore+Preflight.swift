@@ -44,9 +44,22 @@ extension BuildStore {
     package func preflightSpaceProblem() -> String? {
         let folder = effectiveOutputFolder
         let inputPaths = [basePath, updatePath] + dlcPaths
+        let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+        if let selectedWorkRoot {
+            if BuildCacheRoots.unreachable(selectedWorkRoot, volumes: volumesRoot) {
+                return String(format: t("buildWorkspace.driveMissing"), shortPath(selectedWorkRoot))
+            }
+            do {
+                try FileManager.default.createDirectory(atPath: selectedWorkRoot, withIntermediateDirectories: true)
+            } catch {
+                return String(format: t("buildWorkspace.unwritable"), shortPath(selectedWorkRoot))
+            }
+            guard FileManager.default.isWritableFile(atPath: selectedWorkRoot) else {
+                return String(format: t("buildWorkspace.unwritable"), shortPath(selectedWorkRoot))
+            }
+        }
         if !folder.isEmpty, let free = spaceAvailable(folder) {
-            // A build again into the same folder keeps the game files it extracted before
-            let reused = fastRefreshActive ? 0 : BuildSpace.finishedExtraction(in: nxnativeWorkDirectory(baseOut: folder, tidHex: buildKey))
+            let reused = (fastRefreshActive || selectedWorkRoot != nil) ? 0 : BuildSpace.finishedExtraction(in: nxnativeWorkDirectory(baseOut: folder, tidHex: buildKey))
             let needed = fastRefreshActive ? 500_000_000 : max(0, BuildSpace.estimatedNeeded(for: inputPaths) - reused)
             let space = BuildSpace(needed: needed, available: free)
             if space.isShort {
@@ -57,6 +70,13 @@ extension BuildStore {
                     BuildSpace.text(space.available)
                 )
             }
+        }
+        if let selectedWorkRoot, let free = spaceAvailable(selectedWorkRoot) {
+            let workDir = nxnativeWorkDirectory(baseOut: selectedWorkRoot, tidHex: buildKey)
+            let reused = fastRefreshActive ? 0 : BuildSpace.finishedExtraction(in: workDir)
+            let needed = fastRefreshActive ? 500_000_000 : max(0, BuildSpace.estimatedNeeded(for: inputPaths) - reused)
+            let space = BuildSpace(needed: needed, available: free)
+            if space.isShort { return String(format: t("space.short"), shortPath(selectedWorkRoot), BuildSpace.text(space.needed), BuildSpace.text(space.available)) }
         }
         if target != BuildTarget.mac, !exportsOneGame, !exportsFramework {
             let root = shellRoot

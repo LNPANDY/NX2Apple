@@ -22,8 +22,10 @@ extension BuildStore {
         s2armRun = true
         let initialPy = resolveBuildPython(includeS2Arm: true)
         let baseDir = inputFolder
+        let outputFolder = outDir.isEmpty ? baseDir : outDir
         let tidHex = buildKey
-        let workDir = nxnativeWorkDirectory(baseOut: outDir.isEmpty ? baseDir : outDir, tidHex: tidHex, upstream: .s2arm)
+        let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+        let workDir = nxnativeWorkDirectory(baseOut: selectedWorkRoot ?? outputFolder, tidHex: tidHex, upstream: .s2arm)
         if cloudFolderCheck(workDir) {
             failure = BuildFailure(kind: .cloudFolder, gameName: nil, detail: workDir)
             fail(failureWhat(failure!))
@@ -485,9 +487,11 @@ extension BuildStore {
                 let workDir = effectiveWorkDir.isEmpty ? (root as NSString).deletingLastPathComponent : effectiveWorkDir
                 let tid = gameTitleID ?? buildKey
                 let name = gameName
-                let macOutput = MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: buildKey, titleID: gameTitleID, upstream: .s2arm, preferred: macAppPath)
+                let macOutput = MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: buildKey, titleID: gameTitleID, upstream: .s2arm, preferred: macAppPath,
+                                                   outputDirectory: URL(fileURLWithPath: outDir.isEmpty ? inputFolder : outDir))
                 let tree = s2armPath
-                let upstreamsRoot = upstreamsRootURL
+                let upstreamsRoot = BuildCacheRoots.workRoot(defaults: defaults)
+                    .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? upstreamsRootURL
                 let homeDir = home
                 let runner = self.runner
                 archiveGeneration &+= 1

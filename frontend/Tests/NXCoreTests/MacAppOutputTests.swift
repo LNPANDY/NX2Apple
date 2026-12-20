@@ -27,6 +27,48 @@ final class MacAppPlacementTests: XCTestCase {
         MacAppOutput(workDir: folder.appendingPathComponent(key + "_build"), key: key, titleID: known ? key : nil, preferred: "")
     }
 
+    func testSeparateWorkspaceKeepsFinishedAppInOutputDirectory() throws {
+        let workspace = folder.appendingPathComponent("external-workspace", isDirectory: true)
+        let output = folder.appendingPathComponent("internal-output", isDirectory: true)
+        try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+
+        let workDir = workspace.appendingPathComponent(id + "_build", isDirectory: true)
+        let plan = MacAppOutput(workDir: workDir, key: id, titleID: id, preferred: "",
+                                outputDirectory: output)
+        XCTAssertEqual(plan.builderURL.deletingLastPathComponent().standardizedFileURL, workDir.standardizedFileURL)
+        try makeApp(plan.builderURL, id, name: "External Workspace Test")
+
+        let result = try plan.finish()
+        XCTAssertEqual(result.deletingLastPathComponent().standardizedFileURL, output.standardizedFileURL)
+        XCTAssertTrue(fm.fileExists(atPath: result.path))
+        XCTAssertFalse(fm.fileExists(atPath: workDir.appendingPathComponent(id + ".app").path))
+    }
+
+    func testSeparateWorkspaceStagesExistingAppRebuildBeforeReplacingOutput() throws {
+        let workspace = folder.appendingPathComponent("rebuild-workspace", isDirectory: true)
+        let output = folder.appendingPathComponent("rebuild-output", isDirectory: true)
+        try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+
+        let prior = output.appendingPathComponent("My Manually Named Game.app")
+        try makeApp(prior, id, name: "Old Game")
+        let workDir = workspace.appendingPathComponent(id + "_build", isDirectory: true)
+        let plan = MacAppOutput(workDir: workDir, key: id, titleID: id, preferred: prior.path,
+                                outputDirectory: output)
+
+        XCTAssertNotEqual(plan.builderURL.standardizedFileURL, prior.standardizedFileURL)
+        XCTAssertEqual(plan.builderURL.deletingLastPathComponent().standardizedFileURL, workDir.standardizedFileURL)
+        XCTAssertTrue(fm.fileExists(atPath: plan.builderURL.path), "the previous app is copied to the workspace")
+        let marker = plan.builderURL.appendingPathComponent("Contents/rebuilt-on-workspace")
+        try Data([1]).write(to: marker)
+
+        let result = try plan.finish()
+        XCTAssertEqual(result.standardizedFileURL, prior.standardizedFileURL)
+        XCTAssertTrue(fm.fileExists(atPath: prior.appendingPathComponent("Contents/rebuilt-on-workspace").path))
+        XCTAssertFalse(fm.fileExists(atPath: plan.builderURL.path))
+    }
+
     func testConcurrentFirstBuildsWithTheSameSanitizedNameKeepBothGames() throws {
         let first = output(id), second = output(other)
         try makeApp(first.builderURL, id, name: "雪 / Journey")
