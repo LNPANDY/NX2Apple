@@ -125,6 +125,31 @@ final class ManageMenuTests: IsolatedDefaultsTestCase {
         XCTAssertTrue(list.first { $0.id == "remove" }!.enabled, "another game's build does not block removing this one")
     }
 
+    func testRebuildChecksSeedOnlyWhenNeeded() {
+        var game = LibraryGame(titleID: titleID, name: "Test")
+        var probes = 0
+        func probe(_ available: Bool) -> Bool {
+            probes += 1
+            return available
+        }
+        func enabled(running: Bool = false, seed: Bool = false) -> Bool {
+            ManageItem.list(game: game, labels: { $0 }, running: running, olderTools: false, activeBuildID: nil,
+                            hasBuildFolder: false, deviceName: "", canRebuildFromSeed: probe(seed),
+                            actions: ManageActions()).first { $0.id == "rebuild" }?.enabled == true
+        }
+
+        game.inputs = ["base": ["/preview/Test.nsp"]]
+        XCTAssertTrue(enabled())
+        game.inputs = [GameLibrary.folderInput: ["/preview/Test"]]
+        XCTAssertTrue(enabled())
+        game.inputs = [:]
+        XCTAssertFalse(enabled(running: true, seed: true))
+        XCTAssertEqual(probes, 0)
+        XCTAssertTrue(enabled(seed: true))
+        XCTAssertFalse(enabled())
+        XCTAssertEqual(probes, 2)
+    }
+
     func testOlderToolsRenameTheFirstRow() throws {
         let game = try readyGame()
         XCTAssertNotEqual(items(game)[0].title, items(game, older: true)[0].title)
