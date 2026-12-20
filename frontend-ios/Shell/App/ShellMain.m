@@ -29,6 +29,7 @@
 #include <unistd.h>
 #include "SegSnap.h"
 #include "ShellEngine.h"
+#include "ShellMetalHud.h"
 #include "ShellOrientation.h"
 
 _Static_assert(DM_SHELL_ORIENT_PORTRAIT == UIInterfaceOrientationMaskPortrait, "Portrait mask mismatch");
@@ -805,15 +806,96 @@ static NSURL *shell_pick_launch_url(NSSet<UIOpenURLContext *> *contexts) {
 - (void)sceneDidBecomeActive:(UIScene *)s { (void)s; g_app_resigned = 0; if (g_boot_ok) [ShellLibrary gameDidResume]; shell_sync_focus(); }
 @end
 
-// The performance HUD (the per-game setting DM_METAL_HUD) needs MTL_HUD_ENABLED in the environment before Metal starts in this
-// process, and the library's views start it long before Play: set at Play it comes too late and the HUD stays off. So the shell turns
-// Metal's HUD on for every start, here before UIApplicationMain, and the game's own setting decides at Play: front_ios.m sets the game
-// layer's developerHUDProperties mode to default, or with DM_HUD_PER_LAYER to disabled. A change of the setting in the library applies
-// at the next Play, as every other setting does (verified on an iPhone 2026-10-30: on and off in one start each, no HUD over the
-// library). MTL_HUD_HIDE_METALFX_METRICS stays unset, so the HUD shows MetalFX's rows (input and output size) while the Upscaling
-// setting MetalFX scales the picture.
+// Apple's libMTLHud hooks Metal when MTL_HUD_ENABLED is set before Metal initializes, and on iPadOS 26.2
+// keeping it armed while hidden leaks memory and degrades Metal 4 frame pacing (issue #1961). Only opt into
+// MTL_HUD_ENABLED + DM_HUD_PER_LAYER at launch when the shell default, a game's saved preference, or an env.txt
+// actually enables DM_METAL_HUD, matching the standalone app's opt-in policy in dm/ios/Sources/main.m.
+static int read_env_file_hud_state(NSString *path) {
+    NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    if (!text) return -1;
+    return dm_shell_env_text_metal_hud(text.UTF8String);
+}
+
+static int read_game_pref_hud_state(NSString *titleID) {
+    NSArray<NSString *> *candidates = @[titleID, titleID.uppercaseString];
+    for (NSString *tid in candidates) {
+        NSString *suite = [@"dev.nx2apple.shell.game." stringByAppendingString:tid];
+        NSUserDefaults *ud = [[NSUserDefaults alloc] initWithSuiteName:suite];
+        id raw = [ud objectForKey:@"launcher.DM_METAL_HUD"];
+        if ([raw isKindOfClass:NSString.class]) {
+            return dm_shell_hud_value_state(((NSString *)raw).UTF8String);
+        }
+        if ([raw isKindOfClass:NSNumber.class]) {
+            return ((NSNumber *)raw).boolValue ? 1 : 0;
+        }
+    }
+    return -1;
+}
+
+static bool shell_any_game_requests_metal_hud(void) {
+    NSUserDefaults *shellUD = [[NSUserDefaults alloc] initWithSuiteName:@"shell-settings"];
+    id shellRaw = [shellUD objectForKey:@"performanceHUD"];
+    int shell_default = [shellRaw isKindOfClass:NSNumber.class] ? (((NSNumber *)shellRaw).boolValue ? 1 : 0) : -1;
+
+    NSString *docs = documents();
+    int shared_env = read_env_file_hud_state([docs stringByAppendingPathComponent:@"env.txt"]);
+
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSMutableDictionary<NSString *, NSString *> *frameworkPaths = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSString *> *gameDirPaths = [NSMutableDictionary dictionary];
+    NSMutableSet<NSString *> *titleIDs = [NSMutableSet set];
+
+    NSString *bundledDir = NSBundle.mainBundle.privateFrameworksPath;
+    NSString *hotDir = [docs stringByAppendingPathComponent:@"Frameworks"];
+    for (NSString *dir in @[bundledDir ?: @"", hotDir ?: @""]) {
+        if (dir.length == 0) continue;
+        for (NSString *entry in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            char tidBuf[128];
+            if (dm_shell_extract_framework_title_id(entry.UTF8String, tidBuf, sizeof(tidBuf))) {
+                NSString *tid = [NSString stringWithUTF8String:tidBuf];
+                NSString *key = tid.uppercaseString;
+                [titleIDs addObject:key];
+                frameworkPaths[key] = [dir stringByAppendingPathComponent:entry];
+            }
+        }
+    }
+
+    NSString *gamesDir = [docs stringByAppendingPathComponent:@"games"];
+    for (NSString *entry in [fm contentsOfDirectoryAtPath:gamesDir error:nil]) {
+        if ([entry hasPrefix:@"."] || entry.length == 0) continue;
+        BOOL isDir = NO;
+        NSString *full = [gamesDir stringByAppendingPathComponent:entry];
+        if ([fm fileExistsAtPath:full isDirectory:&isDir] && isDir) {
+            NSString *key = entry.uppercaseString;
+            [titleIDs addObject:key];
+            gameDirPaths[key] = full;
+        }
+    }
+
+    if (titleIDs.count == 0) {
+        return dm_shell_effective_hud_state(-1, -1, shell_default, shared_env, -1) == 1;
+    }
+
+    for (NSString *tid in titleIDs) {
+        int game_pref = read_game_pref_hud_state(tid);
+        NSString *gameDir = gameDirPaths[tid] ?: [gamesDir stringByAppendingPathComponent:tid];
+        NSString *gameEnvPath = [gameDir stringByAppendingPathComponent:@"env.txt"];
+        int game_env = read_env_file_hud_state(gameEnvPath);
+        NSString *fwPath = frameworkPaths[tid];
+        int fw_env = fwPath ? read_env_file_hud_state([fwPath stringByAppendingPathComponent:@"dm/env.txt"]) : -1;
+        if (dm_shell_effective_hud_state(game_pref, game_env, shell_default, shared_env, fw_env) == 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void metal_hud_per_layer(void) {
     if (getenv("MTL_HUD_ENABLED")) { fprintf(stderr, "shell: MTL_HUD_ENABLED given at launch, the HUD follows it\n"); return; }   // Xcode, devicectl: it wins
+    if (!shell_any_game_requests_metal_hud()) {
+        fprintf(stderr, "shell: Metal performance HUD off at launch (libMTLHud not loaded)\n");
+        return;
+    }
     setenv("MTL_HUD_ENABLED", "1", 1);
     setenv("DM_HUD_PER_LAYER", "1", 1);
     fprintf(stderr, "shell: Metal's HUD is ready, each game's Performance HUD setting turns it on at Play\n");

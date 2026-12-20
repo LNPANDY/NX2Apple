@@ -185,6 +185,58 @@ class ShellMainProvidesWhatFrontIosTakes(unittest.TestCase):
             subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-I', str(shell_dir), str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    @unittest.skipUnless(shutil.which('clang'), 'requires clang to exercise ShellMetalHud.h')
+    def test_shell_metal_hud_opt_in(self):
+        shell_dir = ROOT / 'frontend-ios/Shell/App'
+        shell_main = (shell_dir / 'ShellMain.m').read_text()
+        self.assertIn('#include "ShellMetalHud.h"', shell_main)
+        self.assertIn('shell_any_game_requests_metal_hud()', shell_main)
+        self.assertIn('dm_shell_effective_hud_state(', shell_main)
+        self.assertIn('if (!shell_any_game_requests_metal_hud())', shell_main)
+        c_src = '\n'.join([
+            '#include <assert.h>',
+            '#include <stddef.h>',
+            '#include <string.h>',
+            '#include "ShellMetalHud.h"',
+            'int main(void) {',
+            '    assert(dm_shell_hud_value_state(NULL) == -1);',
+            '    assert(dm_shell_hud_value_state("") == 0);',
+            '    assert(dm_shell_hud_value_state("0") == 0);',
+            '    assert(dm_shell_hud_value_state("false") == 0);',
+            '    assert(dm_shell_hud_value_state("1") == 1);',
+            '    assert(dm_shell_hud_value_state(" 1 ") == 1);',
+            '    assert(dm_shell_hud_value_state("TRUE") == 1);',
+            '    assert(dm_shell_hud_value_state("yes") == 1);',
+            '    assert(dm_shell_env_text_metal_hud(NULL) == -1);',
+            '    assert(dm_shell_env_text_metal_hud("# DM_METAL_HUD=1\\nDM_SHOW_FPS=1\\n") == -1);',
+            '    assert(dm_shell_env_text_metal_hud("  # DM_METAL_HUD=1\\r\\nDM_METAL_HUD=1\\r\\n") == 1);',
+            '    assert(dm_shell_env_text_metal_hud("DM_METAL_HUD=0\\nDM_METAL_HUD=1\\n") == 0);',
+            '    assert(dm_shell_env_text_metal_hud("DM_METAL_HUD=\\nDM_METAL_HUD=1\\n") == 0);',
+            '    assert(dm_shell_effective_hud_state(-1, -1, -1, -1, -1) == 0);',
+            '    assert(dm_shell_effective_hud_state(-1, -1, 0, 1, 1) == 0);',
+            '    assert(dm_shell_effective_hud_state(-1, -1, 1, 0, 0) == 1);',
+            '    assert(dm_shell_effective_hud_state(0, 1, 1, 1, 1) == 0);',
+            '    assert(dm_shell_effective_hud_state(1, 0, 0, 0, 0) == 1);',
+            '    assert(dm_shell_effective_hud_state(-1, 1, 0, 0, 0) == 1);',
+            '    assert(dm_shell_effective_hud_state(-1, 0, 1, 1, 1) == 0);',
+            '    assert(dm_shell_effective_hud_state(-1, -1, -1, 1, 0) == 1);',
+            '    assert(dm_shell_effective_hud_state(-1, -1, -1, -1, 1) == 1);',
+            '    char tid[32];',
+            '    assert(dm_shell_extract_framework_title_id("DmGame0100217023F6C000.framework", tid, sizeof(tid)));',
+            '    assert(strcmp(tid, "0100217023F6C000") == 0);',
+            '    assert(!dm_shell_extract_framework_title_id("DmGame.framework", tid, sizeof(tid)));',
+            '    assert(!dm_shell_extract_framework_title_id("Other.framework", tid, sizeof(tid)));',
+            '    assert(!dm_shell_extract_framework_title_id("DmGame0100217023F6C000.framework", tid, 8));',
+            '    return 0;',
+            '}',
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'metal_hud_test.c'
+            exe = Path(tmp) / 'metal_hud_test'
+            src.write_text(c_src)
+            subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-I', str(shell_dir), str(src), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
 
 @unittest.skipUnless(HAS_TOOLS and font_python() and (ENGINE / 'dm/gfx/nvn/dmsh_chain.h').is_file(),
                      'needs macOS, XcodeGen, an iPhoneOS SDK, synced engine/ and a python with fontTools')
