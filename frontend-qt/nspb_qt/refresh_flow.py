@@ -2040,6 +2040,7 @@ if HAS_QT:
             summary_row.setSpacing(10)
             from .widgets import LauncherCheckBox
             self.select_all_cb = LauncherCheckBox('')
+            self.select_all_cb.setTristate(True)
             self.select_all_cb.setCursor(Qt.CursorShape.PointingHandCursor)
             self.select_all_cb.clicked.connect(self._toggle_all)
             if not self._checkboxes:
@@ -2196,10 +2197,17 @@ if HAS_QT:
             self.all_selected_btn.setText(self.m.t('batchRefresh.allSelected', total_cnt))
             self.all_selected_btn.setEnabled(total_cnt > 0)
             enabled_cbs = [cb for cb, _it, _fg in self._checkboxes if cb.isEnabled()]
-            all_checked = bool(enabled_cbs) and all(cb.isChecked() for cb in enabled_cbs)
+            checked_cnt = sum(1 for cb in enabled_cbs if cb.isChecked())
+            all_checked = bool(enabled_cbs) and checked_cnt == len(enabled_cbs)
+            if not enabled_cbs or checked_cnt == 0:
+                check_state = Qt.CheckState.Unchecked
+            elif all_checked:
+                check_state = Qt.CheckState.Checked
+            else:
+                check_state = Qt.CheckState.PartiallyChecked
             self.select_all_cb.blockSignals(True)
             self.select_all_cb.setEnabled(bool(enabled_cbs))
-            self.select_all_cb.setChecked(all_checked)
+            self.select_all_cb.setCheckState(check_state)
             self.select_all_cb.setToolTip(self.m.t('shell.clearSelection' if all_checked else 'shell.selectAll'))
             self.select_all_cb.blockSignals(False)
 

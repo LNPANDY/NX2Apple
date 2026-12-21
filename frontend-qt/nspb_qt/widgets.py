@@ -322,11 +322,22 @@ class CenteredColumnWidget(QWidget):
 
 
 class LauncherCheckBox(QCheckBox):
-    """Dark Glass QCheckBox that paints a crisp ink checkmark inside the cream checked indicator."""
+    """Dark Glass QCheckBox that paints a crisp ink checkmark or partial dash inside the cream indicator."""
+
+    def nextCheckState(self) -> None:
+        if self.isTristate():
+            self.setCheckState(
+                Qt.CheckState.Unchecked
+                if self.checkState() == Qt.CheckState.Checked
+                else Qt.CheckState.Checked
+            )
+        else:
+            super().nextCheckState()
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        if not self.isChecked():
+        state = self.checkState()
+        if state == Qt.CheckState.Unchecked:
             return
         opt = QStyleOptionButton()
         self.initStyleOption(opt)
@@ -340,8 +351,11 @@ class LauncherCheckBox(QCheckBox):
         p.setPen(pen)
         cx = float(ind.center().x())
         cy = float(ind.center().y())
-        p.drawLine(QPointF(cx - 3.6, cy + 0.2), QPointF(cx - 1.0, cy + 3.0))
-        p.drawLine(QPointF(cx - 1.0, cy + 3.0), QPointF(cx + 4.0, cy - 2.8))
+        if state == Qt.CheckState.PartiallyChecked:
+            p.drawLine(QPointF(cx - 3.6, cy), QPointF(cx + 3.6, cy))
+        else:
+            p.drawLine(QPointF(cx - 3.6, cy + 0.2), QPointF(cx - 1.0, cy + 3.0))
+            p.drawLine(QPointF(cx - 1.0, cy + 3.0), QPointF(cx + 4.0, cy - 2.8))
         p.end()
 
 
