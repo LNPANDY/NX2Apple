@@ -237,6 +237,67 @@ class ShellMainProvidesWhatFrontIosTakes(unittest.TestCase):
             subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-I', str(shell_dir), str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    @unittest.skipUnless(shutil.which('clang'), 'requires clang to exercise ShellPictureStretch.h')
+    def test_shell_picture_stretch_gameclip_and_reentry(self):
+        shell_dir = ROOT / 'frontend-ios/Shell/App'
+        shell_main = (shell_dir / 'ShellMain.m').read_text()
+        self.assertIn('#include "ShellPictureStretch.h"', shell_main)
+        self.assertIn('shell_find_stretch_target(', shell_main)
+        self.assertIn('parent && parent != root && parent.superview == root', shell_main)
+        self.assertIn('dm_shell_picture_stretch_scale(', shell_main)
+        self.assertIn('dm_shell_stretch_needs_relayout(', shell_main)
+        c_src = '\n'.join([
+            '#include <assert.h>',
+            '#include <math.h>',
+            '#include <stddef.h>',
+            '#include "ShellPictureStretch.h"',
+            'static int near(double a, double b) { return fabs(a - b) < 1e-3; }',
+            'int main(void) {',
+            '    // Regression for #1966: when game is wrapped in gameClip (699x393 on 852x393 iPhone 14 Pro),',
+            '    // scaling gameClip against the root view stretches horizontally without clipping.',
+            '    dm_stretch_size_t root14 = { 852.0, 393.0 };',
+            '    dm_stretch_size_t clip14 = { 698.667, 393.0 };',
+            '    dm_stretch_point_t center14 = { 425.5, 196.5 };',
+            '    dm_stretch_scale_t s14 = dm_shell_picture_stretch_scale(clip14, center14, root14, true, false, NULL);',
+            '    assert(near(s14.sx, 852.0 / 698.667) && near(s14.sy, 1.0));',
+            '    // Negative check: using gameClip itself as container degenerates to 1:1 (the old bug).',
+            '    dm_stretch_scale_t broken = dm_shell_picture_stretch_scale(clip14, (dm_stretch_point_t){ clip14.width * 0.5, clip14.height * 0.5 }, clip14, true, false, NULL);',
+            '    assert(near(broken.sx, 1.0) && near(broken.sy, 1.0));',
+            '    // iPad landscape (1366x1024, 4:3): 16:9 gameClip stretches vertically to fill height.',
+            '    dm_stretch_size_t rootPad = { 1366.0, 1024.0 };',
+            '    dm_stretch_size_t clipPad = { 1366.0, 768.375 };',
+            '    dm_stretch_scale_t sPad = dm_shell_picture_stretch_scale(clipPad, (dm_stretch_point_t){ 683.0, 512.0 }, rootPad, true, false, NULL);',
+            '    assert(near(sPad.sx, 1.0) && near(sPad.sy, 1024.0 / 768.375));',
+            '    // Fit, custom viewport, portrait, and off-center split layouts stay 1:1.',
+            '    dm_stretch_scale_t sFit = dm_shell_picture_stretch_scale(clip14, center14, root14, false, false, NULL);',
+            '    assert(near(sFit.sx, 1.0) && near(sFit.sy, 1.0));',
+            '    dm_stretch_scale_t sCustom = dm_shell_picture_stretch_scale(clip14, center14, root14, true, true, NULL);',
+            '    assert(near(sCustom.sx, 1.0) && near(sCustom.sy, 1.0));',
+            '    dm_stretch_scale_t sPort = dm_shell_picture_stretch_scale((dm_stretch_size_t){ 393.0, 221.0 }, (dm_stretch_point_t){ 196.5, 170.0 }, (dm_stretch_size_t){ 393.0, 852.0 }, true, false, NULL);',
+            '    assert(near(sPort.sx, 1.0) && near(sPort.sy, 1.0));',
+            '    dm_stretch_scale_t sSplit = dm_shell_picture_stretch_scale(clip14, (dm_stretch_point_t){ 426.0, 150.0 }, root14, true, false, NULL);',
+            '    assert(near(sSplit.sx, 1.0) && near(sSplit.sy, 1.0));',
+            '    // Legacy engine filling root directly still stretches 16:9 content inside Metal.',
+            '    dm_stretch_scale_t sLegacy = dm_shell_picture_stretch_scale(root14, (dm_stretch_point_t){ 426.0, 196.5 }, root14, true, false, NULL);',
+            '    assert(near(sLegacy.sx, 852.0 / (393.0 * 16.0 / 9.0)) && near(sLegacy.sy, 1.0));',
+            '    // Modern engine matching taller container aspect under DM_SCREEN_ASPECT=auto stays 1:1.',
+            '    dm_stretch_scale_t sAspect = dm_shell_picture_stretch_scale(rootPad, (dm_stretch_point_t){ 683.0, 512.0 }, rootPad, true, false, "auto");',
+            '    assert(near(sAspect.sx, 1.0) && near(sAspect.sy, 1.0));',
+            '    // Relayout guard catches viewDidLayoutSubviews shrinking bounds after frame assignment over non-identity transform.',
+            '    assert(!dm_shell_stretch_needs_relayout(false, clip14, root14, clip14, root14));',
+            '    assert(!dm_shell_stretch_needs_relayout(true, clip14, root14, clip14, root14));',
+            '    assert(dm_shell_stretch_needs_relayout(true, (dm_stretch_size_t){ 573.0, 393.0 }, root14, clip14, root14));',
+            '    assert(dm_shell_stretch_needs_relayout(true, clip14, rootPad, clip14, root14));',
+            '    return 0;',
+            '}',
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'stretch_test.c'
+            exe = Path(tmp) / 'stretch_test'
+            src.write_text(c_src)
+            subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-I', str(shell_dir), str(src), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
 
 @unittest.skipUnless(HAS_TOOLS and font_python() and (ENGINE / 'dm/gfx/nvn/dmsh_chain.h').is_file(),
                      'needs macOS, XcodeGen, an iPhoneOS SDK, synced engine/ and a python with fontTools')
