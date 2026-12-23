@@ -375,6 +375,7 @@ def compile_all(clang: Path, sdk: Path, files: list[Path], incs: list[Path],
     invalidates every object instead of silently mixing ABIs.
     """
     common = common_flags(sdk, incs, deployment) + list(extra or [])
+    libcxx_headers = sdk / 'usr/include/c++/v1'
     obj_dir.mkdir(parents=True, exist_ok=True)
     jobs: list[tuple[Path, Path, list[str]]] = []
     objs: list[Path] = []
@@ -383,6 +384,12 @@ def compile_all(clang: Path, sdk: Path, files: list[Path], incs: list[Path],
         flags = flags_for(f, common, _HOST_MAIN)
         if not flags:
             continue
+        if f.suffix == '.cpp':
+            # LLVM-MinGW's headers assume new libc++ symbols are always available.
+            # The Apple headers honor the iOS deployment target.
+            if not (libcxx_headers / '__config_site').is_file():
+                die(f'iPhoneOS SDK libc++ headers are missing: {libcxx_headers}')
+            flags += ['-nostdinc++', '-isystem', str(libcxx_headers)]
         key = hashlib.sha256((str(f) + '\0' + '\0'.join(flags)).encode()).hexdigest()[:12]
         o = obj_dir / f'{f.stem}-{key}.o'
         objs.append(o)
