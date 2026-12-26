@@ -1,3 +1,4 @@
+import MotionInput
 import Foundation
 
 /// One row of `launcher.json` (docs/launcher.schema.json). The same fields, rules and defaults as the per-game app's
@@ -50,6 +51,9 @@ public struct LauncherProfile: Decodable, Equatable, Sendable {
     public var schema: Int?
     public var game: String
     public var settings: [LauncherSetting]
+    /// Routing overrides from the shared and bundled files, outside launcher.json.
+    var motionRouting: [String: String] = [:]
+    enum CodingKeys: String, CodingKey { case schema, game, settings }
 
     public static func parse(_ data: Data) throws(GameProblem) -> LauncherProfile {
         let profile: LauncherProfile
@@ -102,6 +106,21 @@ public struct LauncherProfile: Decodable, Equatable, Sendable {
             copy.settings[i].options = options
             if !copy.settings[i].note.isEmpty { copy.settings[i].note += " " }
             copy.settings[i].note += Self.stretchNote
+        }
+        return copy
+    }
+
+    /// Use a profile's own motion rows when present. A shared or packed env.txt can change
+    /// the baseline (notably a build made with --no-motion), so On must be able to override Off.
+    func withMotion(_ inherited: [String: String]) -> LauncherProfile {
+        var copy = self
+        copy.motionRouting = inherited.filter { ["DM_PHONE_MOTION", "DM_PAD_MERGE", "DM_PAD_PRESS_TO_JOIN"].contains($0.key) }
+        for item in MotionSetting.missing(from: Set(settings.map(\.env)), mac: false) {
+            var row = LauncherSetting(env: item.env, kind: item.kind, section: "Motion", label: item.label,
+                                      note: item.note, def: item.value, needs: item.needs, options: item.options,
+                                      min: item.minimum, max: item.maximum, step: item.step, on: item.on, off: item.off)
+            if let value = inherited[item.env], row.accepts(value) { row.def = value }
+            copy.settings.append(row)
         }
         return copy
     }

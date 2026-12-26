@@ -294,12 +294,13 @@ import Testing
         #expect(EngineLaunchPlan.parseEnvFile(template).isEmpty)
         for key in [
             "DM_LANG", "DM_SHOW_FPS", "DM_METAL_HUD", "DM_FPS_TARGET", "DM_OPMODE",
-            "DM_NETWORK", "DM_PRESENT_UPSCALE", "DM_RENDER_SCALE", "DM_AUDIO_MIX", "DM_RUMBLE"
+            "DM_NETWORK", "DM_PRESENT_UPSCALE", "DM_RENDER_SCALE", "DM_AUDIO_MIX", "DM_RUMBLE",
+            "DM_MOTION", "DM_MOTION_AXES", "DM_MOTION_ACC_SIGN", "DM_MOTION_GAIN"
         ] {
             #expect(template.contains("# \(key)="), "Expected commented template line for \(key)")
         }
-        for invalidKey in ["DM_RES_SCALE", "DM_UPSCALE", "DM_DOCKED", "DM_MOTION"] {
-            #expect(!template.contains(invalidKey), "Unexpected non-existent engine key \(invalidKey)")
+        for invalidKey in ["DM_RES_SCALE", "DM_UPSCALE", "DM_DOCKED", "DM_MOTION_HID"] {
+            #expect(!template.contains(invalidKey), "Unexpected key in the iOS template \(invalidKey)")
         }
 
         let rig = try Rig()

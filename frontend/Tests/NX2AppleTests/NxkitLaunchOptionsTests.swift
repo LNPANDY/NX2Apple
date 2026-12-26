@@ -62,6 +62,8 @@ final class NxkitLaunchOptionsTests: IsolatedDefaultsTestCase {
     func testAnNxkitAppGetsExactlyTheRowsOfItsOwnList() throws {
         let app = try nxkitApp()
         XCTAssertTrue(NxkitLaunch.isNxkit(app: app))
+        let game = LibraryGame(titleID: titleID, name: "Fixture", appPath: app)
+        XCTAssertFalse(try XCTUnwrap(game.desktopSettings(repo: "", labels: { $0 })).contains { $0.env.hasPrefix("DM_MOTION") })
         XCTAssertEqual(LaunchSetting.listURL(app: app).path, app + "/Contents/Resources/nxkit/launcher.json")
         let list = try rows(app)
         XCTAssertEqual(list.map(\.env), ["NXKIT_OP_MODE", "NXKIT_FULLSCREEN", "NXKIT_LANGUAGE", "NXKIT_PAUSE_UNFOCUSED", "NXKIT_RUMBLE",
