@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "Impossibile avviare romfs_image.py",
   "msg.archiveReused": "archivio invariato, riutilizzo di %@",
   "msg.archiveSkipped": "Dati di gioco saltati: nessun %@/v*/RomFS",
-  "msg.bcEnvFailed": "Impossibile scrivere il file di ambiente: %@. La build procede senza la modalità di compatibilità",
+  "msg.bcEnvFailed": "Impossibile scrivere il file di ambiente del gioco: %@. La build procede con i testi predefiniti del menu",
   "msg.buildFailed": "Build non riuscita (codice di uscita %d): vedi il log qui sotto",
   "msg.buildFailedReason": "Build non riuscita: vedi il log qui sotto. Ultima riga: %@",
   "msg.devicePullFallbackMSL": "Impossibile recuperare .img da %@ (%@), uso della cartella shader msl/",

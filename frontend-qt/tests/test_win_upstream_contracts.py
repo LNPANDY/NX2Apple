@@ -731,14 +731,55 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                 'screenshot', 'touchControls', 'quitGame', 'currentSetInEnvFile',
             ])
 
-    def test_driver_gamemod_extra_dirs_accepts_optional_env_arg(self) -> None:
-        from nspb_qt.win import driver
+    def test_driver_shim_and_build_app_extra_dirs_env_and_json_array_contract(self) -> None:
+        from nspb_qt.win import build_app, driver, shim
 
         if not (ENGINE / 'scripts' / 'build_ipa_from_nsp.py').is_file():
             self.skipTest('engine/ not synced')
+
+        json_val = json.dumps([r'C:\Games\Semi;Folder\Prof1', r'D:\[Brackets]\Prof2', ''])
+        plain_val = r'C:\Games\Prof1;D:\Games\Prof2'
+        expected_json = [r'C:\Games\Semi;Folder\Prof1', r'D:\[Brackets]\Prof2']
+        expected_plain = [r'C:\Games\Prof1', r'D:\Games\Prof2']
+
+        # 1. driver.load_upstream() -> gamemod.extra_dirs(env) + JSON array encoding
         mod = driver.load_upstream(ENGINE)
-        res = mod.gamemod.extra_dirs({'DM_GAMES_DIR': r'C:\Games\Prof1;D:\Games\Prof2'})
-        self.assertEqual([str(p) for p in res], [r'C:\Games\Prof1', r'D:\Games\Prof2'])
+        self.assertEqual([str(p) for p in mod.gamemod.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in mod.gamemod.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in mod.gamemod.extra_dirs()], expected_json)
+
+        # 2. shim._SITECUSTOMIZE_SRC -> _patch_game_module() -> extra_dirs(env) + JSON array encoding
+        src = shim._SITECUSTOMIZE_SRC
+        m_split = re.search(
+            r'(?m)^([ \t]*)def _split_dm_games_dir\(raw\):.*?(?=^\1class |^\1def |\Z)',
+            src,
+            re.S,
+        )
+        m_patch = re.search(
+            r'(?m)^([ \t]*)def _patch_game_module\(mod\):.*?(?=^\1def |\Z)',
+            src,
+            re.S,
+        )
+        self.assertIsNotNone(m_split)
+        self.assertIsNotNone(m_patch)
+        assert m_split is not None and m_patch is not None
+        ns: dict[str, object] = {'os': os, 'json': json}
+        exec(textwrap.dedent(m_split.group(0)) + '\n' + textwrap.dedent(m_patch.group(0)), ns)
+        fake_gm = types.SimpleNamespace(Path=Path)
+        ns['_patch_game_module'](fake_gm)
+        self.assertEqual([str(p) for p in fake_gm.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in fake_gm.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in fake_gm.extra_dirs()], expected_json)
+
+        # 3. build_app -> _patch_game_module_extra_dirs() -> extra_dirs(env) + JSON array encoding
+        fake_ba_gm = types.SimpleNamespace(Path=Path)
+        build_app._patch_game_module_extra_dirs(fake_ba_gm)
+        self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs()], expected_json)
 
     def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:
         from nspb_qt.win import shim

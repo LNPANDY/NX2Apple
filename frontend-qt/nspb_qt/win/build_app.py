@@ -1189,6 +1189,48 @@ def resolve_bundle_id(game: str, env: Mapping[str, str]) -> str:
     return base
 
 
+def _split_games_dir(raw: str) -> list[str]:
+    """Parse `DM_GAMES_DIR` supporting upstream JSON arrays, existing single paths, and Windows drive colons."""
+    s = str(raw or '')
+    if not s:
+        return []
+    if s.startswith('['):
+        try:
+            items = json.loads(s)
+        except ValueError:
+            items = None
+        if isinstance(items, list) and all(isinstance(p, str) for p in items):
+            return [p for p in items if p]
+    if (';' in s or ':' in s) and os.path.isdir(s):
+        return [s]
+    out: list[str] = []
+    for semi in s.split(';'):
+        parts = semi.split(':')
+        i = 0
+        while i < len(parts):
+            cur = parts[i]
+            if len(cur) == 1 and cur.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ('\\', '/'):
+                out.append(cur + ':' + parts[i + 1])
+                i += 2
+            else:
+                if cur:
+                    out.append(cur)
+                i += 1
+    return out
+
+
+def _patch_game_module_extra_dirs(gm) -> None:
+    """Patch `dm/games/game.py` so `extra_dirs(env=None)` honors JSON arrays and Windows drive letters."""
+    if getattr(gm, '_nspb_patched', False):
+        return
+    _Path = getattr(gm, 'Path', Path)
+    gm.extra_dirs = lambda env=None: [
+        _Path(p) for p in _split_games_dir((os.environ if env is None else env).get('DM_GAMES_DIR', ''))
+    ]
+    if hasattr(gm, 'parse_games_dir'):
+        gm.parse_games_dir = lambda value: [_Path(p) for p in _split_games_dir(value)]
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv: list[str] | None = None) -> int:
@@ -1207,24 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
         import game as gm  # noqa: N813  (the upstream module name)
     except ImportError as e:
         die(f'cannot import dm/games/game.py from {repo}: {e}')
-    if not getattr(gm, '_nspb_patched', False):
-        def _split_games_dir(raw: str) -> list[str]:
-            out: list[str] = []
-            for semi in str(raw or '').split(';'):
-                parts = semi.split(':')
-                i = 0
-                while i < len(parts):
-                    cur = parts[i]
-                    if len(cur) == 1 and cur.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ('\\', '/'):
-                        out.append(cur + ':' + parts[i + 1])
-                        i += 2
-                    else:
-                        if cur:
-                            out.append(cur)
-                        i += 1
-            return out
-
-        gm.extra_dirs = lambda: [Path(p) for p in _split_games_dir(os.environ.get('DM_GAMES_DIR', ''))]
+    _patch_game_module_extra_dirs(gm)
     try:
         prof = gm.load(game)
     except Exception as e:

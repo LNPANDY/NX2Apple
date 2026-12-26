@@ -2687,7 +2687,7 @@
   "msg.archiveNoStart": "romfs_image.py を起動できませんでした",
   "msg.archiveReused": "アーカイブは変更なし。%@ を再利用します",
   "msg.archiveSkipped": "ゲームデータをスキップしました：%@/v*/RomFS がありません",
-  "msg.bcEnvFailed": "環境ファイルを書き込めませんでした：%@，互換モードなしでビルドします",
+  "msg.bcEnvFailed": "ゲーム環境設定ファイルを書き込めませんでした：%@。デフォルトのゲーム内メニュー文言でビルドを続行します",
   "msg.buildFailed": "ビルドに失敗しました（終了コード %d），下のログを確認してください",
   "msg.buildFailedReason": "ビルドに失敗しました，下のログを確認してください。最後の行：%@",
   "msg.devicePullFallbackMSL": "%@ から .img を取得できませんでした（%@）。msl/ シェーダーフォルダにフォールバックします",

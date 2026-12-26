@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "无法启动 romfs_image.py",
   "msg.archiveReused": "归档未变，复用 %@",
   "msg.archiveSkipped": "游戏数据已跳过：找不到 %@/v*/RomFS",
-  "msg.bcEnvFailed": "无法写入环境文件：%@，继续构建，但兼容模式未启用",
+  "msg.bcEnvFailed": "无法写入游戏环境配置文件：%@，将以默认局内菜单文案继续构建",
   "msg.buildFailed": "构建失败（退出码 %d），见下方日志",
   "msg.buildFailedReason": "构建失败，见下方日志。最后一行：%@",
   "msg.devicePullFallbackMSL": "未能从 %@ 读取 .img（%@），已降级使用 msl/ 着色器目录",

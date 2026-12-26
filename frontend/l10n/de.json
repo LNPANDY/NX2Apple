@@ -2689,7 +2689,7 @@
   "msg.archiveNoStart": "romfs_image.py konnte nicht gestartet werden",
   "msg.archiveReused": "Archiv unverändert, %@ wird wiederverwendet",
   "msg.archiveSkipped": "Spieldaten übersprungen: kein %@/v*/RomFS",
-  "msg.bcEnvFailed": "Die Umgebungsdatei konnte nicht geschrieben werden: %@. Der Build läuft ohne Kompatibilitätsmodus",
+  "msg.bcEnvFailed": "Die Spiel-Umgebungsdatei konnte nicht geschrieben werden: %@. Der Build wird mit den Standard-Menütexten fortgesetzt",
   "msg.buildFailed": "Build fehlgeschlagen (Exit-Code %d). Siehe das Protokoll unten",
   "msg.buildFailedReason": "Build fehlgeschlagen. Siehe das Protokoll unten. Letzte Zeile: %@",
   "msg.devicePullFallbackMSL": ".img konnte nicht von %@ abgerufen werden (%@), Wechsel auf msl/-Shaderordner",

@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "Impossible de lancer romfs_image.py",
   "msg.archiveReused": "archive inchangée, réutilisation de %@",
   "msg.archiveSkipped": "IPA compilée, archive ignorée : pas de %@/v*/RomFS",
-  "msg.bcEnvFailed": "Impossible d’écrire le fichier d’environnement : %@. Compilation sans le mode de compatibilité",
+  "msg.bcEnvFailed": "Impossible d’écrire le fichier d’environnement du jeu : %@. Compilation avec les textes de menu par défaut",
   "msg.buildFailed": "Échec de la compilation (code de sortie %d). Voir le journal ci-dessous",
   "msg.buildFailedReason": "Échec de la compilation. Voir le journal ci-dessous. Dernière ligne : %@",
   "msg.devicePullFallbackMSL": "Impossible de récupérer .img depuis %@ (%@), repli vers le dossier de shaders msl/",

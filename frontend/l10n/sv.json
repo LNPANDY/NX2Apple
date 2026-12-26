@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "Kunde inte starta romfs_image.py",
   "msg.archiveReused": "arkivet är oförändrat, återanvänder %@",
   "msg.archiveSkipped": "Speldata hoppades över eftersom %@/v*/RomFS inte hittades",
-  "msg.bcEnvFailed": "Kunde inte skriva miljöfilen: %@. Bygget fortsätter men kompatibilitetsläget aktiveras inte.",
+  "msg.bcEnvFailed": "Kunde inte skriva spelets miljöfil: %@. Bygget fortsätter med standardtexter för menyn.",
   "msg.buildFailed": "Bygget misslyckades med slutkod %d. Se loggen nedan.",
   "msg.buildFailedReason": "Bygget misslyckades. Se loggen nedan. Sista raden: %@",
   "msg.devicePullFallbackMSL": "Kunde inte hämta .img från %@ (%@), faller tillbaka till shaderkatalogen msl/",

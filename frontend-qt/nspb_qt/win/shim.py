@@ -643,8 +643,21 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         mod.compile = _win_ios_compile
 
     def _split_dm_games_dir(raw):
+        import json as _json
+        s = str(raw or '')
+        if not s:
+            return []
+        if s.startswith('['):
+            try:
+                items = _json.loads(s)
+            except ValueError:
+                items = None
+            if isinstance(items, list) and all(isinstance(p, str) for p in items):
+                return [p for p in items if p]
+        if (';' in s or ':' in s) and os.path.isdir(s):
+            return [s]
         out = []
-        for semi in str(raw or '').split(';'):
+        for semi in s.split(';'):
             parts = semi.split(':')
             i = 0
             while i < len(parts):
@@ -670,7 +683,11 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         mod._nspb_patched = True
         from pathlib import Path as _FallbackPath
         _Path = getattr(mod, 'Path', _FallbackPath)
-        mod.extra_dirs = lambda: [_Path(p) for p in _split_dm_games_dir(os.environ.get('DM_GAMES_DIR', ''))]
+        mod.extra_dirs = lambda env=None: [
+            _Path(p) for p in _split_dm_games_dir((os.environ if env is None else env).get('DM_GAMES_DIR', ''))
+        ]
+        if hasattr(mod, 'parse_games_dir'):
+            mod.parse_games_dir = lambda value: [_Path(p) for p in _split_dm_games_dir(value)]
         if hasattr(mod, 'find_dir'):
             _orig_find_dir = mod.find_dir
 

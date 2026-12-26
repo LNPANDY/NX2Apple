@@ -2687,7 +2687,7 @@
   "msg.archiveNoStart": "Could not start romfs_image.py",
   "msg.archiveReused": "archive unchanged, reusing %@",
   "msg.archiveSkipped": "Game data skipped: no %@/v*/RomFS",
-  "msg.bcEnvFailed": "Could not write the environment file: %@. Building without the compatibility mode",
+  "msg.bcEnvFailed": "Could not write the game environment file: %@. Building with default in-game menu texts",
   "msg.buildFailed": "Build failed (exit code %d). See the log below",
   "msg.buildFailedReason": "Build failed. See the log below. Last line: %@",
   "msg.devicePullFallbackMSL": "Could not retrieve .img from %@ (%@), falling back to msl/ shader directory",

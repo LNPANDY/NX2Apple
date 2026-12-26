@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "romfs_image.py를 시작하지 못했습니다",
   "msg.archiveReused": "아카이브 변경 없음, %@ 재사용",
   "msg.archiveSkipped": "게임 데이터 건너뜀: %@/v*/RomFS 없음",
-  "msg.bcEnvFailed": "환경 파일을 쓸 수 없음: %@. 호환 모드 없이 빌드합니다",
+  "msg.bcEnvFailed": "게임 환경 설정 파일을 쓸 수 없음: %@. 기본 게임 내 메뉴 문구로 빌드를 계속합니다",
   "msg.buildFailed": "빌드 실패 (종료 코드 %d). 아래 로그를 확인하세요",
   "msg.buildFailedReason": "빌드 실패. 아래 로그를 확인하세요. 마지막 줄: %@",
   "msg.devicePullFallbackMSL": "%@에서 .img를 가져올 수 없어(%@) msl/ 셰이더 디렉터리로 전환했습니다",

@@ -2688,7 +2688,7 @@
   "msg.archiveNoStart": "Não foi possível iniciar romfs_image.py",
   "msg.archiveReused": "arquivo sem mudanças, reutilizando %@",
   "msg.archiveSkipped": "Dados do jogo ignorados: não há %@/v*/RomFS",
-  "msg.bcEnvFailed": "Não foi possível gravar o arquivo de ambiente: %@. Compilando sem o modo de compatibilidade",
+  "msg.bcEnvFailed": "Não foi possível gravar o arquivo de ambiente do jogo: %@. Compilando com os textos padrão do menu",
   "msg.buildFailed": "Falha no build (código de saída %d). Veja o registro abaixo",
   "msg.buildFailedReason": "Falha no build. Veja o registro abaixo. Última linha: %@",
   "msg.devicePullFallbackMSL": "Não foi possível obter .img de %@ (%@), usando o diretório de shaders msl/",
