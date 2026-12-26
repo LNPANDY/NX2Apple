@@ -85,10 +85,10 @@ class BuildPagesRealRepoTests(unittest.TestCase):
 
     def test_real_repo_counts_and_files(self) -> None:
         counts = self.catalog['counts']
-        self.assertEqual(counts['all'], 645)
-        self.assertEqual(counts['switch2'], 51)
+        self.assertEqual(counts['all'], 754)
+        self.assertEqual(counts['switch2'], 82)
         self.assertEqual(counts['ios'], 100)
-        self.assertEqual(counts['fps60'], 52)
+        self.assertEqual(counts['fps60'], 71)
         self.assertNotIn('featured', counts)
 
         for rel in ('index.html', 'zh/index.html', 'games.json', 'sitemap.xml', 'robots.txt', '.nojekyll'):
@@ -116,8 +116,8 @@ class BuildPagesRealRepoTests(unittest.TestCase):
 
         games_raw = (self.out / 'games.json').read_text(encoding='utf-8')
         games_json = json.loads(games_raw)
-        self.assertEqual(games_json['counts']['all'], 645)
-        self.assertEqual(len(games_json['games']), 645)
+        self.assertEqual(games_json['counts']['all'], 754)
+        self.assertEqual(len(games_json['games']), 754)
         self.assertEqual(games_json['version'], bp.read_app_version(REPO_ROOT))
         self.assertEqual(games_json['engine_pin'], bp.read_upstream_ref(REPO_ROOT))
 
@@ -128,7 +128,7 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertIsNone(FORBIDDEN_IMAGE_URL_RE.search(games_raw))
 
         by_id = {g['id']: g for g in games_json['games']}
-        self.assertEqual(len(by_id), 645)
+        self.assertEqual(len(by_id), 754)
         for g in games_json['games']:
             self.assertNotIn('image_url', g)
             self.assertNotIn('featured', g['tags'])
@@ -161,6 +161,14 @@ class BuildPagesRealRepoTests(unittest.TestCase):
         self.assertNotIn('ios', by_id['040019A01E2F2001']['tags'])
         self.assertIn('fps60', by_id['0400A3A01EE4C000']['tags'])
         self.assertNotIn('ios', by_id['0400A3A01EE4C000']['tags'])
+        self.assertIn('switch2', by_id['04008BE0262BC000']['tags'])
+        self.assertIn('fps60', by_id['04008BE0262BC000']['tags'])
+        self.assertNotIn('ios', by_id['04008BE0262BC000']['tags'])
+        self.assertIn('switch2', by_id['0400000000010000']['tags'])
+        self.assertIn('fps60', by_id['0400000000010000']['tags'])
+        self.assertNotIn('ios', by_id['0400000000010000']['tags'])
+        self.assertIn('switch2', by_id['04008150213A2000']['tags'])
+        self.assertNotIn('ios', by_id['04008150213A2000']['tags'])
         self.assertIn('href="./10k/"', (self.out / 'index.html').read_text(encoding='utf-8'))
         self.assertIn('href="./10k/"', (self.out / 'zh/index.html').read_text(encoding='utf-8'))
         self.assertFalse(bp.text_confirms_ios('Mac opening and Lumiose Station verified at 60 fps.'))
