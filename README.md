@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
 - **Multi-engine workbench and Dark Glass UI**: Switch in one click between **General Engines** (`nxnative`, `nxkit (Beta)` with Ed25519 self-updates and `NXKIT_OVERLAY`) and **Game-Tuned Engines** (`MacNativeGames` supporting all 12 ports, `Kid with Sword`, and `No Lag Kart`) with per-game multi-engine coexistence, per-engine save isolation, and a unified Dark Glass UI.
 - **Zero-JIT iOS cheats, in-game Memory Scanner, and virtual Amiibo library**: Fetch public cheats online on Mac, Windows, and iOS with ARM64 safety screening, ~10-second `--cheat-dir` trampoline baking, and an in-game iOS Memory Scanner (`u8` to `f32`). Built-in Mac and Windows virtual Amiibo managers generate and sync 540-byte NTAG215 `.bin` cards for one-tap in-game scanning across iOS and Mac.
 - **Multi-user accounts, cloud saves, and 3DS-style Activity Log**: Switch players (`DM_USER`) across Mac and iOS with per-user `save_user<N>.dmsync` cloud sync, smart JKSV/Checkpoint import and export, and playtime calendars across Mac, iOS, and iPadOS.
-- **Frame generation, LAN play, HDR screenshots, and slim hot-loaded iOS shell**: Adds 30-to-60 MetalFX optical-flow frame generation (`DM_FRAMEGEN`), LDN local wireless/LAN networking (`DM_NETWORK`), GPU BC-to-ASTC transcoding, `portrait-full` (past Dynamic Island) and `Stretch` picture modes, iOS HDR Photos screenshots, hot-loaded `DmGame.framework` with `.p12` on-device signing, custom shared-shell Bundle IDs, and **10 UI languages**.
-- **Compressed build seeds, queue editing, and 754 game profiles (82 Switch 2)**: Zstd-compressed `build-seeds` cut refresh storage by ~90% while preserving DLCs, paired with in-place Mac build queue editing, Windows multi-game `BuildQueue` with up to 2 GiB emulated Oodle heap, and **754 game profiles** including **82 Switch 2 games** (no `prod.keys` needed).
+- **Switch-style iOS landscape grid, live Picture Stretch, and slim hot-loaded shell**: Toggle in one tap between Cover Flow and a 6-to-7 column square-icon grid in the iOS shared shell with 2D controller navigation, live `Stretch` toggling in the in-game gear menu, hot-loaded `DmGame.framework` with on-device `.p12` signing, custom Bundle IDs, and **10 UI languages**.
+- **32-bit ARM32 games, Windows menu parity, and 754 game profiles (82 Switch 2)**: Adds native 32-bit ARM32 packaging across Mac, iOS, and Windows alongside full Windows-to-Mac in-game gear menu parity, tri-state batch refresh selection, Mac High Memory re-signing, native 120 Hz pacing, Vulkan 1.3, RayQuery, MetalFX frame generation (`DM_FRAMEGEN`), LDN LAN play (`DM_NETWORK`), HDR Photos capture, zstd-compressed `build-seeds` (~90% smaller), and **754 game profiles** including **82 Switch 2 games** (no `prod.keys` needed).
 
 Every release is in the [changelog](CHANGELOG.md).
 
@@ -115,7 +115,7 @@ Rebuilding or refreshing in the same library keeps that progress.
 
 The **iPhone / iPad** target builds one shell app that holds all your games, the way the Mac launcher
 does. Its library shows each game with its key art. In portrait it is one column with the chosen game
-at the top. On its side it is a Cover Flow. An iPad shows a grid.
+at the top. On its side you can switch with one tap between Cover Flow and a Switch-style square-icon grid. An iPad shows a grid.
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="The iPhone app in portrait: the library with a hero and two game covers, one game's settings, and a game that needs its game data">
 
@@ -129,7 +129,7 @@ at the top. On its side it is a Cover Flow. An iPad shows a grid.
 - **Play.** Pick a game and tap **Play**. A game that is missing its data, or needs a newer app,
   says so on its card and offers the fix.
 - **Settings for each game.** The settings button (or X on a controller) opens that game's launch
-  options, including 30-to-60 frame generation (`DM_FRAMEGEN`), `portrait-full` and `Stretch` picture modes, and live in-game toggles. **Reset** puts every choice back to its default.
+  options, including 30-to-60 frame generation (`DM_FRAMEGEN`), landscape `Stretch` picture mode, and live in-game gear-menu toggles. **Reset** puts every choice back to its default.
 - **Players, cloud saves, and Activity Log.** Switch between multiple player profiles (`DM_USER`), keep saves synced with your Mac via iCloud Drive (`save_user<N>.dmsync`), import or export JKSV `.zip` saves, and browse playtime in the 3DS-style Activity Log.
 - **Cheats and virtual Amiibo.** Fetch and bake zero-JIT ARM64 cheats, toggle them or run the live Memory Scanner in the in-game gear menu, and scan synced virtual Amiibo `.bin` cards in one tap.
 - **Home Screen shortcuts.** Use the built-in 6-step **Add to Home Screen** wizard (with an optional

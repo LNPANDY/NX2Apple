@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/2b431fe0-94ed-4692-81a7-f4023a65a3b0
 - **Espace de travail multi-moteurs et interface Dark Glass** : basculez en un clic entre **Moteurs généraux** (`nxnative`, `nxkit (Beta)` avec mise à jour Ed25519 et `NXKIT_OVERLAY`) et **Moteurs spécialisés** (`MacNativeGames` pour les 12 titres pris en charge, `Kid with Sword` et `No Lag Kart`), avec coexistence par jeu, isolation des sauvegardes par moteur et interface Dark Glass unifiée.
 - **Codes de triche iOS sans JIT, scanner mémoire intégré et bibliothèque Amiibo virtuelle** : récupérez les codes en ligne sur Mac, Windows et iOS avec filtrage de sécurité ARM64, préparation rapide `--cheat-dir` en ~10 secondes et scanner mémoire en jeu sur iOS (`u8` à `f32`). Les gestionnaires Amiibo virtuels intégrés sur Mac et Windows génèrent et synchronisent des cartes NTAG215 `.bin` de 540 octets pour un scan en un geste en jeu.
 - **Comptes multi-utilisateurs, sauvegardes cloud et journal d’activité façon 3DS** : changez de joueur (`DM_USER`) sur Mac et iOS avec synchronisation cloud par utilisateur (`save_user<N>.dmsync`), import/export JKSV et Checkpoint et calendrier de temps de jeu sur Mac, iOS et iPadOS.
-- **Génération d’images, réseau LAN, captures HDR et coque partagée allégée** : ajoute la génération d’images MetalFX 30 vers 60 ips (`DM_FRAMEGEN`), le réseau local LDN (`DM_NETWORK`), le transcodage GPU BC vers ASTC, les modes `portrait-full` (au-delà de la Dynamic Island) et `Stretch`, les captures HDR vers Photos sur iOS, le chargement à chaud de `DmGame.framework` avec signature `.p12` sur l’appareil, l’identifiant de paquet personnalisé à l’export et **10 langues**.
-- **Graines compressées en zstd, édition de file d’attente et 754 profils de jeux (82 Switch 2)** : les `build-seeds` compressés en zstd réduisent l’espace de ~90 % tout en conservant les DLC, avec édition en place de la file sur Mac, `BuildQueue` et tas Oodle émulé jusqu’à 2 Gio sur Windows, et **754 profils de jeux** dont **82 jeux Switch 2** (sans `prod.keys`).
+- **Grille paysage iOS façon Switch, étirement en direct et coque partagée allégée** : basculez en un toucher entre Cover Flow et une grille d’icônes carrées de 6 à 7 colonnes avec navigation manette 2D, activation à chaud du mode `Stretch` dans le menu en jeu, chargement à chaud de `DmGame.framework` avec signature `.p12` locale, identifiant de paquet personnalisé et **10 langues**.
+- **Jeux 32 bits ARM32, parité des menus Windows et 754 profils de jeux (82 Switch 2)** : empaquetage natif 32 bits ARM32 sur Mac, iOS et Windows, parité complète du menu en jeu Windows avec Mac, case de sélection globale à trois états pour le rafraîchissement par lot, préservation du mode grande mémoire lors de la resignature Mac, 120 Hz natif, Vulkan 1.3, RayQuery, génération d’images MetalFX (`DM_FRAMEGEN`), réseau local LDN (`DM_NETWORK`), captures HDR, `build-seeds` compressés en zstd (~90 % plus compacts) et **754 profils de jeux** dont **82 jeux Switch 2** (sans `prod.keys`).
 
 Toutes les versions sont dans le [journal des modifications](CHANGELOG.md).
 
@@ -105,7 +105,7 @@ dans le même dossier de sortie. Vos sauvegardes restent hors du `.app` par iden
 
 La cible **iPhone / iPad** compile une app coque qui contient tous vos jeux, comme le fait le lanceur Mac. Sa
 bibliothèque montre chaque jeu avec son visuel. En portrait, c’est une colonne avec le jeu choisi en haut. À
-l’horizontale, c’est un Cover Flow. Un iPad affiche une grille.
+l’horizontale, vous pouvez basculer en un toucher entre Cover Flow et une grille d’icônes façon Switch. Un iPad affiche une grille.
 
 <img src="frontend/screenshots/ios-library-en.webp" width="100%" alt="L’app iPhone en portrait : la bibliothèque avec un visuel principal et deux jaquettes, les réglages d’un jeu et un jeu qui a besoin de ses données">
 
