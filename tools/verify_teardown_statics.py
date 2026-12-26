@@ -63,6 +63,8 @@ class AllowEntry:
 DEFAULT_TARGETS: tuple[TargetSpec, ...] = (
     TargetSpec('dm/gfx/nvn/nvn_mtl.m', ('dm/gfx/nvn/nvn_teardown.inc',)),
     TargetSpec('dm/gfx/nvn/hle_nvn.c', ('dm/gfx/nvn/hle_nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_dirty.c', (), ('nvn_dirty_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_owner.m', (), ('own_teardown',)),
     TargetSpec('dm/gfx/vk/hle_vk.m', ('dm/gfx/vk/hle_vk_teardown.inc',)),
     TargetSpec('dm/gfx/gl/hle_gl.m', ('dm/gfx/gl/hle_gl_teardown.inc',)),
     TargetSpec('dm/host/hle_audio.c', ('dm/host/hle_audio_teardown.inc',), ('dm_audio_stop_all',)),

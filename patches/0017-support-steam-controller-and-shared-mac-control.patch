@@ -24,7 +24,7 @@ Issue: seedds/nxnative#221
  dm/host/haptics_apple.h             |   10 +
  dm/host/haptics_apple.m             |   54 +-
  dm/host/hle_haptics.h               |    2 +-
- dm/host/hle_hid.c                   |  176 ++--
+ dm/host/hle_hid.c                   |  175 ++--
  dm/host/home_quit.h                 |    4 +-
  dm/host/input_map.h                 |    3 +-
  dm/host/input_preferences_mac.h     |   47 +
@@ -47,7 +47,7 @@ Issue: seedds/nxnative#221
  docs/frontends.md                   |   31 +
  docs/mac-controllers.md             |  250 ++++++
  docs/reference/services.md          |   36 +-
- 32 files changed, 3798 insertions(+), 710 deletions(-)
+ 32 files changed, 3797 insertions(+), 710 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -2494,7 +2494,7 @@ index bfaf9612..f57ab3cf 100644
  // The sink copies/enqueues each snapshot in order; called under the state lock, it must not reenter.
  // No hardware calls on the sending thread. A changed epoch invalidates all older queued snapshots.
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index a279e972..f6dddded 100644
+index a279e972..bae8aa40 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -3,7 +3,7 @@
@@ -2581,7 +2581,7 @@ index a279e972..f6dddded 100644
  static live_motion g_phone_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
  static live_motion g_stick_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
  // Cross-source arbitration when GameController (g_motion) and paired passive HID (g_hid_motion) both stream for the same player (#4372):
-@@ -1445,9 +1449,47 @@ void dm_motion_clear(int p) {
+@@ -1445,9 +1449,46 @@ void dm_motion_clear(int p) {
  }
  void dm_motion_clear_hid(int p) {
      if (p < 0 || p >= DM_PLAYERS) return;
@@ -2625,12 +2625,11 @@ index a279e972..f6dddded 100644
 +    }
 +    pthread_mutex_unlock(&m->mu);
 +    return t;
-+>>>>>>> Support Steam Controller and shared Mac control mappings
 +}
  static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's timestamp while it is fresh (0 when not), and a copy of its state when out is given
      uint64_t t;
      pthread_mutex_lock(&m->mu);
-@@ -1456,29 +1498,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
+@@ -1456,29 +1497,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
      pthread_mutex_unlock(&m->mu);
      return t;
  }
@@ -2669,7 +2668,7 @@ index a279e972..f6dddded 100644
  // One Joy-Con's sensor: its own stream while fresh; NULL (the host's flat sensor) once it has reported its own motion and is still attached but its stream went quiet (a
  // Joy-Con 2 skipping reports, for any length of time), as the pad's merged stream holds the controller in another frame (a sideways Joy-Con's, a quarter turn away); else
  // the pad's merged one (a controller that reports no per-Joy-Con motion, or a Joy-Con not attached)
-@@ -1487,11 +1533,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
+@@ -1487,11 +1532,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
      if (motion_copy(&g_joy_motion[p][side], NULL)) return 1;
      return atomic_load(&g_joy_reported[p]) >> side & atomic_load(&g_joy_sides[p]) >> side & 1 ? 0 : -1;
  }
@@ -2684,7 +2683,7 @@ index a279e972..f6dddded 100644
  }
  // A stream's history from guest time `from` on, copied under its lock while the stream is still fresh (the input thread holds that lock only to add a sample): the newest samples
  // back to the first at or before `from` (one before the window, for interpolating its start), oldest first, their times turned into guest ns with the guest clock's lag now;
-@@ -1586,21 +1632,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
+@@ -1586,21 +1631,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
      atomic_store(&w->delay[at], d); atomic_store(&w->delay_at[at], now ? now : 1);
      return d;
  }
@@ -2717,7 +2716,7 @@ index a279e972..f6dddded 100644
          s->acc[0] = (float)(SHAKE_G * sin(ph));
          s->gyro[2] = (float)(SHAKE_REV * sin(ph));
          yaw = SHAKE_REV / (2 * M_PI * SHAKE_HZ) * (1 - cos(ph)); s->angle[2] = (float)yaw;
-@@ -1608,19 +1660,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
+@@ -1608,19 +1659,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
      float c = (float)cos(2 * M_PI * yaw), sn = (float)sin(2 * M_PI * yaw);
      s->dir[0] = c; s->dir[1] = sn; s->dir[3] = -sn; s->dir[4] = c; s->dir[8] = 1;
  }
@@ -2738,7 +2737,7 @@ index a279e972..f6dddded 100644
      return (int)(idx - SIX_IDX_FULLKEY);   // FullKey .. JoyRight are style bits 0 .. 4
  }
  static int six_connected(uint32_t h) { int b = six_style_bit(h); return b >= 0 && (style_of(h >> 8 & 0xff) >> b & 1); }
-@@ -1636,7 +1679,7 @@ static uint32_t six_style_index(uint32_t style) {
+@@ -1636,7 +1678,7 @@ static uint32_t six_style_index(uint32_t style) {
  }
  // The motion behind a handle: a Joy-Con npad's own Joy-Con, else its player's controller. Fills src with that stream's history (live_ring_copy) and returns its count: 0 when no
  // live stream is fresh (the sensor lies flat). Also whether it shakes
@@ -2747,7 +2746,7 @@ index a279e972..f6dddded 100644
  static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DELAY and the rest (below, at the IMU state)
  // The stream behind a handle (NULL: the host's flat sensor). A Joy-Con npad reads its own Joy-Con, a real L + R pair the game takes as a pair (KIND_DUAL) each handle its own
  // half. A whole controller reads its player's merged stream, except Joy-Cons the game is shown as a pair (pad_style: a game such as Nintendo Switch Sports Resort supports JoyDual
-@@ -1645,16 +1688,16 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
+@@ -1645,16 +1687,16 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
  // handle its own half. A single Joy-Con from the start: both handles read it, not one of them a flat sensor, as Switch Sports Resort read device 0 (the left half's) 50 times as
  // often as device 1 with a right Joy-Con alone, so a flat device 0 would leave its racket still. A pair that lost a half: the missing half's handle lies flat, as its sensor is
  // gone, rather than taking the other half's stream mid-game (a jump to another controller's frame)
@@ -2767,7 +2766,7 @@ index a279e972..f6dddded 100644
          for (int q = 0; q < DM_PLAYERS; q++) if (src >> q & 1 && joy_active(q)) {
              uint32_t sides = atomic_load(&g_joy_sides[q]); int side = sides == 3 ? dev : sides == 2;
              if (sides != 3 && side != dev && atomic_load(&g_joy_paired[q])) return NULL;
-@@ -1663,16 +1706,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
+@@ -1663,16 +1705,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
              if (!own) return NULL;   // it went quiet: flat, not the merged stream's frame
          }
      }
@@ -2790,7 +2789,7 @@ index a279e972..f6dddded 100644
      if (!m) return 0;
      pthread_once(&g_imu_once, imu_env_read);
      uint64_t lag; live_ring_copy(m, from > LIVE_DELAY_MAX_NS ? from - LIVE_DELAY_MAX_NS : 0, src->r, &src->n, &lag);
-@@ -1690,15 +1735,17 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
+@@ -1690,15 +1734,17 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
  static int six_offset_known(uint32_t h) {
      npad_ref ref = npad_resolve(h >> 8 & 0xff);
      int pl = ref.kind >= KIND_DUAL ? ref.pad : player_of(h >> 8 & 0xff);
@@ -2812,7 +2811,7 @@ index a279e972..f6dddded 100644
  }
  static int six_states(SixAxisState *out, int n, uint32_t h) {
      if (!out || n <= 0) return 0;
-@@ -1711,9 +1758,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+@@ -1711,9 +1757,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
      }
      static _Thread_local live_hist src;   // 10 KB: off the guest thread's stack
      int64_t samp = answer_tick(&g_hwm_states, h, (int64_t)(guest_ns() / SIX_PERIOD_NS)), first = samp - n + 1;
@@ -2824,7 +2823,7 @@ index a279e972..f6dddded 100644
      static _Atomic uint64_t out_count;
      if (imu_log_due(&out_count))
          LOG("six out h=%#x n=%d s=%lld..%lld acc %+.3f %+.3f %+.3f G gyro %+.3f %+.3f %+.3f rev/s ang %+.3f %+.3f %+.3f rev dir (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) %s (%d held, delay %.1f ms)",
-@@ -1727,6 +1774,24 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+@@ -1727,6 +1773,24 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
              live ? "live" : "synthetic", live ? held : 0, (double)src.delay / 1e6);
      return n;
  }
@@ -2849,7 +2848,7 @@ index a279e972..f6dddded 100644
  // A style set of several styles (FullKey | JoyDual, as a game that takes either passes) gets the style the npad's controller is shown in, when it is one of them (else the first, as
  // the SDK's utility). A selected single Joy-Con has one sensor. For other styles the existing mixed-mask answer is two handles when the mask includes Handheld or JoyDual.
  HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "six-axis sensor handles: two for handheld / dual Joy-Cons, one otherwise",
-@@ -2415,11 +2480,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
+@@ -2415,11 +2479,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
      if (imu_log_setup_due(&stop_count)) LOG("six stop h=%#x", h ? *h : 0u);
  }
  HLE_FORCE("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", "six-axis sensor current state", void, h_hid_SixState, SixAxisState *s, const uint32_t *h) { six_states(s, 1, *h); }
@@ -2862,7 +2861,7 @@ index a279e972..f6dddded 100644
  // SDK 4's ConsoleSixAxisSensor is the console's built-in sensor, separate from the Npad sensors.
  // The SDK's standard getter writes the 32-bit handle 0x13. The host provides no console sensor to
  // activate, so these calls leave Npad motion alone.
-@@ -2427,7 +2488,6 @@ HLE_FORCE("_ZN2nn3hid30InitializeConsoleSixAxisSensorEv", "initialize the consol
+@@ -2427,7 +2487,6 @@ HLE_FORCE("_ZN2nn3hid30InitializeConsoleSixAxisSensorEv", "initialize the consol
  HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorHandleEPNS0_26ConsoleSixAxisSensorHandleE", "return the console's built-in motion sensor handle (0x13)", void, h_hid_ConsoleSensorHandle, uint32_t *out) { if (out) *out = 0x13; }
  HLE_FORCE("_ZN2nn3hid18StartSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "start the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStart, const uint32_t *handle) { (void)handle; }
  HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "stop the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStop, const uint32_t *handle) { (void)handle; }

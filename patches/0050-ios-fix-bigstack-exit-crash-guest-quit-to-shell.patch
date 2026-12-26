@@ -1214,10 +1214,10 @@ index a4541063..1b16ba11 100644
      dm_switch2_teardown();
      dm_audren_teardown_post();
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 874965f9..6eca1ba0 100644
+index 71896bb6..147b535c 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
-@@ -1580,6 +1580,9 @@ static void *regions_thread(void *arg) {
+@@ -1581,6 +1581,9 @@ static void *regions_thread(void *arg) {
  }
  
  int svc_thread(int num, uint64_t *regs);   // hle_thread.c: thread and synchronization kind
@@ -1227,7 +1227,7 @@ index 874965f9..6eca1ba0 100644
  
  uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
      { void hlecount_svc(int); hlecount_svc(num); }   // DM_HLECOUNT: svc counts by number
-@@ -1911,6 +1914,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1912,6 +1915,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          // Returning success let nro6's Sys_Error → Plat_ExitProcess → _exit fall through into nn::diag::Abort and crash the host; a guest exit ends the process cleanly
          LOG("svcExitProcess: the guest ended the process");
          dm_host_shutdown("svcExitProcess");
@@ -1235,7 +1235,7 @@ index 874965f9..6eca1ba0 100644
          for (;;) pause();   // dm_host_shutdown does not return
      }
      case 0x26: {  // Break(reason, ptr, size): SDK fatal abort
-@@ -1921,6 +1925,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1922,6 +1926,11 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          dm_backtrace(regs[29]);
          if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
          dm_session_events_end_crash_exit(42);

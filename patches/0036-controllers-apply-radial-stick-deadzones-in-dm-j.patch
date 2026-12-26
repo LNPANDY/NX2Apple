@@ -10,14 +10,14 @@ Upstream-Status: pending
 Reason: Complete fork controller mapping, deadzone, motion test, and Joy-Con hold-type behavior on top of #221 and #2101
 Issue: none
 ---
- dm/host/hle_hid.c                 |  56 +++++++++++++++--
+ dm/host/hle_hid.c                 |  55 ++++++++++++++--
  dm/host/input_preferences_mac.h   |   2 +-
  dm/host/tests/t_controllers_mac.m |  42 +++++++++++--
  dm/host/tests/t_hid.c             | 101 ++++++++++++++++++++++++++++++
- 4 files changed, 190 insertions(+), 11 deletions(-)
+ 4 files changed, 190 insertions(+), 10 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 5e5ab2f9..55b0937d 100644
+index c1f622ec..ec0763a2 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -612,10 +612,11 @@ void dm_joy_attach(int p, uint32_t sides) {
@@ -97,18 +97,10 @@ index 5e5ab2f9..55b0937d 100644
      // The physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
      if (atomic_load_explicit(&g_rec_on, memory_order_relaxed))
          rec_read(pl, (b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | (!pl ? ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) : 0), a);
-@@ -1488,7 +1531,6 @@ static uint64_t direct_ready(live_motion *m, uint64_t upto_guest_ns) {
-     }
-     pthread_mutex_unlock(&m->mu);
-     return t;
-->>>>>>> Support Steam Controller and shared Mac control mappings
- }
- static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's timestamp while it is fresh (0 when not), and a copy of its state when out is given
-     uint64_t t;
-@@ -2455,6 +2497,8 @@ static int touch_read(void *s, int N, int want) {
- }
- static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
+@@ -2456,6 +2499,8 @@ static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
  void dm_hid_touch_teardown(void) {
+     atomic_store(&g_rails_off, 0);
+     atomic_store(&g_seats, SEATS_HOME);
 +    atomic_store(&g_hold_type, 0);
 +    memset(g_single_joy_rumble, 0, sizeof g_single_joy_rumble);
      pthread_mutex_lock(&g_touch_mu);

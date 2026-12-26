@@ -1009,7 +1009,19 @@ dm/gfx/nvn/nvn_mtl.m	t_defer_fence	process_lifetime	thread-local reentrancy fenc
 dm/gfx/nvn/nvn_mtl.m	t_defer_in	process_lifetime	thread-local reentrancy depth guard cleared on scope exit
 dm/gfx/nvn/nvn_mtl.m	t_pc_tl	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/gfx/nvn/nvn_mtl.m	t_present_vi	process_lifetime	thread-local scratch state scoped to active worker or call stack
+dm/gfx/nvn/nvn_dirty.c	g_adds_total	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_faults	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_mp_calls	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_mp_pages	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_mp_ticks	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_now	process_lifetime	monotonic dirty-page generation clock kept increasing across game switches
+dm/gfx/nvn/nvn_dirty.c	g_pg	readonly	host page size initialized once in dirty_init
+dm/gfx/nvn/nvn_dirty.c	g_preps	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_dirty.c	g_shift	readonly	host page-size shift initialized once in dirty_init
+dm/gfx/nvn/nvn_dirty.c	g_tb	readonly	Mach timebase info initialized once in dirty_init
+dm/gfx/nvn/nvn_dirty.c	g_touches	process_lifetime	monotonic touch counter folded into span generation
 dm/gfx/nvn/nvn_mtl.m	t_tex_upload_lookup	process_lifetime	thread-local scratch state scoped to active worker or call stack
+dm/gfx/nvn/nvn_owner.m	t_own_notes	process_lifetime	thread-local monotonic self-note counter
 dm/gfx/vk/hle_vk.m	g_device	process_lifetime	process-singleton Vulkan device placeholder struct
 dm/gfx/vk/hle_vk.m	g_done	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/vk/hle_vk.m	g_ev_val	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

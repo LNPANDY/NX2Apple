@@ -1155,7 +1155,7 @@ index e1466217..ea1d3451 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 55b0937d..683b695c 100644
+index ec0763a2..5d0bd5d8 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -964,16 +964,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
