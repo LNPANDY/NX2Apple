@@ -781,6 +781,61 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
             self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs()], expected_json)
 
+    def test_win_cdll_none_guard_protects_dmsh_mtlcache_and_pack_ipa(self) -> None:
+        import ctypes
+        import importlib.util
+        from nspb_qt.win import driver, shim
+
+        if not (ENGINE / 'dm' / 'gfx' / 'tools' / 'dmsh_mtlcache.py').is_file():
+            self.skipTest('engine/ not synced')
+
+        class _FakeWinCDLL:
+            def __init__(self, name, *args, **kwargs):
+                if name is None or ('/' not in name and '\\' not in name and not isinstance(name, str)):
+                    raise TypeError("argument of type 'NoneType' is not iterable")
+                self.name = name
+
+        def _load_fresh(path: Path, mod_name: str):
+            spec = importlib.util.spec_from_file_location(mod_name, path)
+            assert spec is not None and spec.loader is not None
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+
+        # Negative check: without the Windows guard, importing dmsh_mtlcache under Windows CDLL(None) raises TypeError.
+        with mock.patch.object(ctypes, 'CDLL', _FakeWinCDLL):
+            with self.assertRaises(TypeError):
+                _load_fresh(ENGINE / 'dm' / 'gfx' / 'tools' / 'dmsh_mtlcache.py', '_test_dmsh_mtlcache_unguarded')
+
+        # 1. driver._install_cdll_none_stub() protects dmsh_mtlcache import and pack_ipa.clone fallback.
+        with mock.patch.object(ctypes, 'CDLL', _FakeWinCDLL):
+            driver._install_cdll_none_stub()
+            mtlcache = _load_fresh(ENGINE / 'dm' / 'gfx' / 'tools' / 'dmsh_mtlcache.py', '_test_dmsh_mtlcache_guarded')
+            self.assertIsNone(mtlcache._clonefile)
+            pack_ipa = _load_fresh(ENGINE / 'dm' / 'ios' / 'tools' / 'pack_ipa.py', '_test_pack_ipa_guarded')
+            self.assertFalse(pack_ipa.clone(types.SimpleNamespace(fileno=lambda: 0), Path('out.ipa')))
+            real_dll = ctypes.CDLL('kernel32.dll')
+            self.assertIsInstance(real_dll, _FakeWinCDLL)
+            self.assertIsInstance(real_dll, ctypes.CDLL)
+            self.assertEqual(real_dll.name, 'kernel32.dll')
+
+        # 2. shim._SITECUSTOMIZE_SRC installs the same guard for all Windows child processes.
+        m_guard = re.search(
+            r'(?m)^([ \t]*)def _install_cdll_none_stub\(\):.*?(?=^\1_install_cdll_none_stub\(\))',
+            shim._SITECUSTOMIZE_SRC,
+            re.S,
+        )
+        self.assertIsNotNone(m_guard)
+        assert m_guard is not None
+        ns: dict[str, object] = {}
+        exec(textwrap.dedent(m_guard.group(0)), ns)
+        with mock.patch.object(ctypes, 'CDLL', _FakeWinCDLL):
+            ns['_install_cdll_none_stub']()
+            self.assertIsNone(getattr(ctypes.CDLL(None, use_errno=True), 'clonefile', None))
+            with self.assertRaises(AttributeError):
+                _ = ctypes.CDLL(None, use_errno=True).fclonefileat
+            self.assertEqual(ctypes.CDLL('msvcrt.dll').name, 'msvcrt.dll')
+
     def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:
         from nspb_qt.win import shim
 
