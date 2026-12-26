@@ -157,6 +157,8 @@ def load_upstream(repo: Path) -> ModuleType:
         _install_sighup_stub()
     if not hasattr(os, 'getuid'):
         os.getuid = lambda: 0  # type: ignore[attr-defined]
+    if os.name == 'nt':
+        _install_cdll_none_stub()
     path = repo / 'scripts' / 'build_ipa_from_nsp.py'
     if not path.is_file():
         raise SystemExit(f'no engine: {path} is missing. Run `python3 tools/engine.py sync` in the checkout first.')
@@ -253,6 +255,34 @@ def _install_fcntl_stub() -> None:
     fcntl.fcntl = lambda fd, cmd, arg=0: 0
     fcntl.ioctl = lambda fd, req, arg=0, mutate_flag=True: 0
     sys.modules['fcntl'] = fcntl
+
+
+def _install_cdll_none_stub() -> None:
+    """Prevent Windows `ctypes.CDLL(None)` TypeError in upstream macOS APFS helpers.
+
+    Upstream scripts probe macOS libc symbols via `ctypes.CDLL(None, use_errno=True)`
+    (e.g. `dmsh_mtlcache.py` at module import time and `pack_ipa.py:clone()`). On Windows
+    Python raises `TypeError: argument of type 'NoneType' is not iterable`. Returning an
+    empty stand-in object for `name is None` makes `getattr(..., 'clonefile', None)` return
+    `None` and direct attribute access raise `AttributeError`, falling back cleanly to
+    plain copies while leaving all real DLL loads untouched.
+    """
+    if getattr(ctypes.CDLL, '_nspb_none_safe', False):
+        return
+    _orig_cdll = ctypes.CDLL
+
+    class _NullCDLL:
+        pass
+
+    class _WinCDLL(_orig_cdll):
+        _nspb_none_safe = True
+
+        def __new__(cls, name, *args, **kwargs):
+            if name is None:
+                return _NullCDLL()
+            return super().__new__(cls)
+
+    ctypes.CDLL = _WinCDLL  # type: ignore[misc]
 
 
 def _install_sighup_stub() -> None:
