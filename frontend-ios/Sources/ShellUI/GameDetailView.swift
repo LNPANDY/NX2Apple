@@ -1,3 +1,4 @@
+import MotionInput
 import SwiftUI
 
 /// One game's settings: what it is and its state, then the setting groups, game data, cloud saves and the reset.
@@ -170,6 +171,10 @@ public struct GameDetailView: View {
                     KeyMappingEntryRow(gameID: detail.id, rows: section.rows, targetID: "set.row.keyMapping")
                         .id("set.row.keyMapping")
                 } else {
+                    if let preview = section.motionPreview {
+                        MotionSourceRow(preview: preview)
+                        divider
+                    }
                     ForEach(section.rows) { row in
                         // Equatable on its row: a change re-renders the changed row only, not every row of the game.
                         SettingControl(gameID: detail.id, row: row) { actions.onChange(detail.id, row.id, $0) }.equatable()
@@ -847,6 +852,7 @@ struct NativeChoiceControl: View {
                 }
                 if !row.note.isEmpty {
                     Text(row.note).shellType(ShellType.note).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if row.fromEnvFile {
                     FromEnvFileMark(rowID: row.id)
@@ -912,5 +918,36 @@ struct NativeChoiceControl: View {
         guard !options.isEmpty else { return nil }
         let index = options.firstIndex { $0.id == value } ?? -1
         return options[(index + 1) % options.count].id
+    }
+}
+
+private struct MotionSourceRow: View {
+    let preview: MotionPreview
+    @Environment(\.scenePhase) private var phase
+    @State private var source = MotionSource.none
+
+    private var name: String {
+        switch source {
+        case .none: ShellStrings.setting("No signal")
+        case .gameController: "GameController"
+        case .hid: "HID"
+        case .device: ShellStrings.setting("Device sensors")
+        case .off: ShellStrings.setting("Off")
+        }
+    }
+
+    var body: some View {
+        HStack {
+            Text(ShellStrings.setting("Player 1 preview"))
+            Spacer(minLength: 8)
+            Text(name).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("motion.source")
+        .task(id: phase == .active ? preview : nil) {
+            guard phase == .active else { source = .none; return }
+            await preview.observe { source = $0 }
+        }
     }
 }

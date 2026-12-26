@@ -280,6 +280,12 @@ public struct EngineLaunchPlan: Equatable, Sendable {
             "#",
             "# Controller rumble (0 = off, 1 = on)",
             "# DM_RUMBLE=1",
+            "#",
+            "# Live motion. Axes and acceleration sign apply only to GameController.",
+            "# DM_MOTION=1",
+            "# DM_MOTION_AXES=x,y,z",
+            "# DM_MOTION_ACC_SIGN=1",
+            "# DM_MOTION_GAIN=0.5",
             ""
         ].joined(separator: "\n")
     }

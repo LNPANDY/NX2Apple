@@ -1581,6 +1581,34 @@ import XCTest
         XCTAssertFalse(homeTitle.exists)
     }
 
+    func testMotionControlsFollowTheGameSwitch() {
+        extraArguments = ["--host", "--select", "0100000000010000", "-AppleLanguages", "(en)"]
+        launch("settings")
+        let sheet = settingsScroll
+        let live = sheet.switches["setting.DM_MOTION"].firstMatch
+        let invert = sheet.switches["setting.DM_MOTION_ACC_SIGN"].firstMatch
+        for _ in 0..<6 where !invert.isHittable {
+            sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+                       withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(live.isHittable && invert.isHittable)
+        let axes = sheet.buttons["setting.DM_MOTION_AXES"].firstMatch
+        XCTAssertTrue(axes.isHittable)
+        axes.tap()
+        let preset = app.buttons["X, −Z, Y"].firstMatch
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.tap()
+        invert.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertEqual(invert.value as? String, "1")
+        let toggle = live.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        toggle.tap()
+        XCTAssertTrue(invert.waitForNonExistence(timeout: 5))
+        live.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(invert.waitForExistence(timeout: 5))
+        XCTAssertEqual(invert.value as? String, "1")
+    }
+
     func testPerGameEnvOverrideShowsAndClearsOnManualChangeAndReset() {
         extraArguments = ["--host", "--mock-env-override", "--select", "0100000000010000", "-AppleLanguages", "(en)"]
         launch("settings")

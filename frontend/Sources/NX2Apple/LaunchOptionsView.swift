@@ -43,7 +43,7 @@ struct LaunchOptionsView: View {
 
     private var game: LibraryGame? { library.games.first { $0.id == gameID } }
     private var settings: [LaunchSetting]? {
-        game.flatMap { LaunchSetting.forMac(app: $0.appPath, titleID: $0.titleID, repo: m.repo.path, labels: loc.t) }
+        game.flatMap { $0.desktopSettings(repo: m.repo.path, labels: loc.t) }
     }
     private var store: SavedChoices? { game.map { SavedChoices(app: $0.appPath, titleID: $0.titleID) } }
     /// A saved choice for a row of the list, else the tested default; what only this launcher has comes from the library.
@@ -300,6 +300,10 @@ struct LaunchOptionsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 heading(sectionName(section))
                 card {
+                    if inSection.contains(where: { $0.env == "DM_MOTION" }) {
+                        MotionSourceRow(preview: .init(motionValues(game, all)))
+                        divider
+                    }
                     ForEach(inSection) { s in
                         row(s, game, all: all)
                         if s.id != inSection.last?.id { divider }
@@ -307,6 +311,15 @@ struct LaunchOptionsView: View {
                 }
             }
         }
+    }
+
+    private func motionValues(_ game: LibraryGame, _ settings: [LaunchSetting]) -> [String: String] {
+        var values = game.motionDefaults()
+        if globalControls?.padMerge == true { values["DM_PAD_MERGE"] = "1" }
+        for row in settings where ["DM_MOTION", "DM_MOTION_HID", "DM_PAD_PRESS_TO_JOIN", "DM_PAD_MERGE", "DM_KBD_PLAYER"].contains(row.env) {
+            if !row.storeBacked || values[row.env] == nil { values[row.env] = value(row, game) }
+        }
+        return values.merging(game.controllerLaunchOverrides) { _, explicit in explicit }
     }
 
     private func heading(_ text: String) -> some View {
@@ -436,12 +449,13 @@ struct LaunchOptionsView: View {
                 }
             case "range":
                 let lo = s.min ?? 0, hi = s.max ?? 1
+                let readout = pixels ?? (s.env == "DM_MOTION_GAIN" ? (Double(value) ?? lo).formatted(.number.precision(.fractionLength(2))) : "\(Int(((Double(value) ?? 0) * 100).rounded()))%")
                 LauncherSlider(value: Double(value) ?? Double(s.def) ?? lo, range: lo...hi, step: s.step ?? 0.05) {
                     set(s, String(format: "%.2f", $0))
                 }
                 .accessibilityLabel(label(s))
-                .accessibilityValue(pixels ?? "\(Int(((Double(value) ?? 0) * 100).rounded()))%")
-                Text(pixels ?? "\(Int(((Double(value) ?? 0) * 100).rounded()))%")
+                .accessibilityValue(readout)
+                Text(readout)
                     .font(DS.Font.bodyStrong).monospacedDigit().foregroundStyle(LauncherPalette.secondaryText)
                     .frame(width: LaunchControl.valueWidth, alignment: .trailing)
                 ZStack {
