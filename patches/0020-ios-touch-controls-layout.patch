@@ -11,19 +11,15 @@ Issue: LNPANDY/NX2Apple#347
  dm/ios/Sources/DmGamepad.m                    | 325 ++++++++-----
  dm/ios/Sources/DmLayout.h                     |  26 +-
  dm/ios/Sources/DmPadGeometry.h                | 457 ++++++++++++++++++
- dm/ios/Sources/front_ios.m                    |  30 +-
+ dm/ios/Sources/front_ios.m                    |  33 +-
  dm/ios/tests/duo/Tests/DuoHarnessTests.m      |  63 +++
  dm/ios/tests/pad_geometry/UIKit/UIKit.h       |  20 +
  .../tests/pad_geometry/pad_geometry_check.m   | 354 ++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
- 8 files changed, 1173 insertions(+), 139 deletions(-)
- create mode 100644 dm/ios/Sources/DmPadGeometry.h
- create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
- create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
- create mode 100644 dm/ios/tests/test_pad_geometry.py
+ 8 files changed, 1176 insertions(+), 139 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 16ab2e53..62d3c605 100644
+index 16ab2e5..62d3c60 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -8,9 +8,12 @@
@@ -570,7 +566,7 @@ index 16ab2e53..62d3c605 100644
  - (void)refresh {   // pressed state → fill, sticks → knob position
      uint64_t all = _faceBits | _dpadBits | _btnBits;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index d3dd98b9..5bec5ff2 100644
+index d3dd98b..5bec5ff 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -5,7 +5,11 @@
@@ -634,7 +630,7 @@ index d3dd98b9..5bec5ff2 100644
  }
 diff --git a/dm/ios/Sources/DmPadGeometry.h b/dm/ios/Sources/DmPadGeometry.h
 new file mode 100644
-index 00000000..d2efd777
+index 0000000..d2efd77
 --- /dev/null
 +++ b/dm/ios/Sources/DmPadGeometry.h
 @@ -0,0 +1,457 @@
@@ -1096,7 +1092,7 @@ index 00000000..d2efd777
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index f26f786b..a2ee8df6 100644
+index f26f786..eb0dae0 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -104,6 +104,7 @@ - (void)updateConstraints {
@@ -1124,7 +1120,7 @@ index f26f786b..a2ee8df6 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -248,12 +253,20 @@ - (void)viewDidLayoutSubviews {
+@@ -248,12 +253,23 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1135,7 +1131,10 @@ index f26f786b..a2ee8df6 100644
          layout = dm_layout_custom_picture(layout, b, self.pictureScale, self.pictureX, self.pictureY);
 -    if (!onTV) self.game.frame = layout.game;
 +    if (!onTV) {
-+        self.gameClip.frame = layout.gameClip;
++        // Assign bounds + center instead of frame so an external stretch transform on gameClip (ShellMain.m) is never
++        // collapsed or clipped when FPS label updates or constraint passes re-run viewDidLayoutSubviews.
++        self.gameClip.bounds = CGRectMake(0, 0, layout.gameClip.size.width, layout.gameClip.size.height);
++        self.gameClip.center = CGPointMake(CGRectGetMidX(layout.gameClip), CGRectGetMidY(layout.gameClip));
 +        self.game.frame = self.game.superview == self.gameClip ? CGRectOffset(layout.game, -layout.gameClip.origin.x, -layout.gameClip.origin.y) : layout.game;
 +    }
      layout.topSafeOnly = duoPortrait;
@@ -1147,7 +1146,7 @@ index f26f786b..a2ee8df6 100644
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -344,7 +357,11 @@ static void tv_attach(void) {
+@@ -344,7 +360,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1160,7 +1159,7 @@ index f26f786b..a2ee8df6 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -539,7 +556,8 @@ void front_edr_poll(void) {
+@@ -539,7 +559,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;
@@ -1171,7 +1170,7 @@ index f26f786b..a2ee8df6 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index f96ac035..ec0e9f93 100644
+index f96ac03..ec0e9f9 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 @@ -2710,4 +2710,67 @@ - (void)testInGameQuitHonorsExitLockAndTimeout {
@@ -1244,7 +1243,7 @@ index f96ac035..ec0e9f93 100644
  @end
 diff --git a/dm/ios/tests/pad_geometry/UIKit/UIKit.h b/dm/ios/tests/pad_geometry/UIKit/UIKit.h
 new file mode 100644
-index 00000000..e638d5a6
+index 0000000..e638d5a
 --- /dev/null
 +++ b/dm/ios/tests/pad_geometry/UIKit/UIKit.h
 @@ -0,0 +1,20 @@
@@ -1270,7 +1269,7 @@ index 00000000..e638d5a6
 +@class UIView;
 diff --git a/dm/ios/tests/pad_geometry/pad_geometry_check.m b/dm/ios/tests/pad_geometry/pad_geometry_check.m
 new file mode 100644
-index 00000000..617cb253
+index 0000000..617cb25
 --- /dev/null
 +++ b/dm/ios/tests/pad_geometry/pad_geometry_check.m
 @@ -0,0 +1,354 @@
@@ -1630,7 +1629,7 @@ index 00000000..617cb253
 +}
 diff --git a/dm/ios/tests/test_pad_geometry.py b/dm/ios/tests/test_pad_geometry.py
 new file mode 100644
-index 00000000..44d03443
+index 0000000..44d0344
 --- /dev/null
 +++ b/dm/ios/tests/test_pad_geometry.py
 @@ -0,0 +1,37 @@
