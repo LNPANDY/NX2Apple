@@ -113,8 +113,11 @@ extension BuildStore {
             nxkitRun = true
             let tidHex = buildKey
             // The work folder is a cache of the game (a second build reuses its stages). The app is built in the output folder's `<id>_build` and placed beside it.
-            let workDir = NxkitBuilder.workDirectory(root: nxkitWorkRoot, key: tidHex)
-            let appFolder = nxnativeWorkDirectory(baseOut: outDir.isEmpty ? inputFolder : outDir, tidHex: tidHex, upstream: .nxkit)
+            let outputFolder = outDir.isEmpty ? inputFolder : outDir
+            let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+            let nxkitRoot = selectedWorkRoot.map { ($0 as NSString).appendingPathComponent("nxkit") } ?? nxkitWorkRoot
+            let workDir = NxkitBuilder.workDirectory(root: nxkitRoot, key: tidHex)
+            let appFolder = nxnativeWorkDirectory(baseOut: selectedWorkRoot ?? outputFolder, tidHex: tidHex, upstream: .nxkit)
             if cloudFolderCheck(appFolder) {
                 failure = BuildFailure(kind: .cloudFolder, gameName: nil, detail: appFolder)
                 fail(failureWhat(failure!))
@@ -132,7 +135,8 @@ extension BuildStore {
                 }
                 input = folder
             }
-            let macOutput = MacAppOutput(workDir: URL(fileURLWithPath: appFolder), key: tidHex, titleID: gameTitleID, upstream: .nxkit, preferred: macAppPath)
+            let macOutput = MacAppOutput(workDir: URL(fileURLWithPath: appFolder), key: tidHex, titleID: gameTitleID, upstream: .nxkit, preferred: macAppPath,
+                                               outputDirectory: URL(fileURLWithPath: outputFolder))
             oneGameIPAPath = ""
             macAppPath = ""
             effectiveWorkDir = workDir
@@ -224,7 +228,12 @@ extension BuildStore {
             }
         }
         let tidHex = buildKey
-        let workDir = nxnativeWorkDirectory(baseOut: outDir.isEmpty ? baseDir : outDir, tidHex: tidHex)
+        let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+        if let selectedWorkRoot, BuildCacheRoots.unreachable(selectedWorkRoot, volumes: volumesRoot) {
+            fail(String(format: t("buildWorkspace.driveMissing"), shortPath(selectedWorkRoot))); return
+        }
+        let workBase = selectedWorkRoot ?? (outDir.isEmpty ? baseDir : outDir)
+        let workDir = nxnativeWorkDirectory(baseOut: workBase, tidHex: tidHex)
         // The build's signing step refuses the attributes a cloud folder adds, after the long steps: stop here instead.
         if cloudFolderCheck(workDir) {
             failure = BuildFailure(kind: .cloudFolder, gameName: nil, detail: workDir)
@@ -265,9 +274,8 @@ extension BuildStore {
         // it the script's own default (<input>/<title ID>_build) is used and the archive step follows
         // whatever folder the build reports.
         let hasWorkDir = RepoLayout.supportsWorkDir(capabilityDir)
-        if !hasWorkDir {
-            say(t("msg.noWorkDir"))
-        }
+        if selectedWorkRoot != nil && !hasWorkDir { fail(t("buildWorkspace.unsupported")); return }
+        if !hasWorkDir { say(t("msg.noWorkDir")) }
         // A compressed dump (NSZ / XCZ) needs `nsz` either in `py` or as an `nsz` executable on PATH
         // (`build_ipa_from_nsp.py:nsz_command`). Never run bare `pip install` against an externally managed
         // interpreter (PEP 668): reuse BundledTools or an app-managed `nsz-venv` and prepend its bin dir to PATH.
@@ -357,7 +365,8 @@ extension BuildStore {
             for image in reusable { args += ["--romfs-from", image] }
         }
         let macApp = target == BuildTarget.mac
-        let macOutput = macApp ? MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: tidHex, titleID: gameTitleID, upstream: buildUpstream, preferred: macAppPath) : nil
+        let macOutput = macApp ? MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: tidHex, titleID: gameTitleID, upstream: buildUpstream, preferred: macAppPath,
+                                              outputDirectory: URL(fileURLWithPath: outDir.isEmpty ? baseDir : outDir)) : nil
         oneGameIPAPath = ""
         if exportsOneGame {
             // One game's own IPA (BuildStore+OneGame.swift, #540, #1627)

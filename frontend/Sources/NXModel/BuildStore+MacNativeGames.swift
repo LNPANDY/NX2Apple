@@ -254,7 +254,8 @@ extension BuildStore {
         let tidHex = buildKey
         let resolvedTitleID = gameTitleID
         let outputRoot = outDir.isEmpty ? baseDir : outDir
-        let workDir = nxnativeWorkDirectory(baseOut: outputRoot, tidHex: tidHex, upstream: .macNativeGames)
+        let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+        let workDir = nxnativeWorkDirectory(baseOut: selectedWorkRoot ?? outputRoot, tidHex: tidHex, upstream: .macNativeGames)
         if cloudFolderCheck(workDir) {
             failure = BuildFailure(kind: .cloudFolder, gameName: nil, detail: workDir)
             fail(failureWhat(failure!))
@@ -265,15 +266,16 @@ extension BuildStore {
             return
         }
         try? FileManager.default.createDirectory(atPath: workDir, withIntermediateDirectories: true)
-        // Keep first-build `-o` outside `--work` (required by games/tmnt/build.py: --out and --work must be separate).
-        let stageDir = URL(fileURLWithPath: outputRoot + "/" + tidHex + "_mng_stage")
+        // Keep first-build `-o` separate from `--work`; stage on the selected workspace and place the finished app in outputRoot.
+        let stageDir = URL(fileURLWithPath: workDir).appendingPathComponent("output-staging", isDirectory: true)
         let macOutput = MacAppOutput(
             workDir: URL(fileURLWithPath: workDir),
             key: tidHex,
             titleID: resolvedTitleID,
             upstream: .macNativeGames,
             preferred: macAppPath,
-            stagingDirectory: stageDir
+            stagingDirectory: stageDir,
+            outputDirectory: URL(fileURLWithPath: outputRoot)
         )
         oneGameIPAPath = ""
         macAppPath = ""

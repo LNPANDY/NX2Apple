@@ -131,7 +131,9 @@ extension BuildStore {
         }()
 
         try? FileManager.default.createDirectory(atPath: resolvedOutDir, withIntermediateDirectories: true)
-        let workDir = resolvedOutDir + "/" + tid + "_build"
+        let selectedWorkRoot = BuildCacheRoots.workRoot(defaults: defaults)
+        let workDir = selectedWorkRoot.map { ($0 as NSString).appendingPathComponent(tid + "_build") }
+            ?? (resolvedOutDir + "/" + tid + "_build")
 
         // Configure store state for fast refresh (external image path is set after device verification succeeds)
         fastRefreshActive = true
@@ -274,7 +276,8 @@ extension BuildStore {
             return candidate
         }()
         let macOutput = isMac
-            ? MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: tid, titleID: tid, upstream: .nxnative, preferred: nxnativeExistingApp)
+            ? MacAppOutput(workDir: URL(fileURLWithPath: workDir), key: tid, titleID: tid, upstream: .nxnative, preferred: nxnativeExistingApp,
+                           outputDirectory: URL(fileURLWithPath: resolvedOutDir))
             : nil
         oneGameIPAPath = ""
 

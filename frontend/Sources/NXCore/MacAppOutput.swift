@@ -9,15 +9,32 @@ package struct MacAppOutput {
     package let stagingDirectoryURL: URL?
     package let upstream: EngineUpstreamKind
     private let directory: URL
-    private let rebuilding: Bool
+    private let preferredPath: String
 
-    package init(workDir: URL, key: String, titleID: String?, upstream: EngineUpstreamKind = .nxnative, preferred: String, stagingDirectory: URL? = nil) {
+    package init(workDir: URL, key: String, titleID: String?, upstream: EngineUpstreamKind = .nxnative, preferred: String,
+                  stagingDirectory: URL? = nil, outputDirectory: URL? = nil) {
         workDirectoryURL = workDir
         self.upstream = upstream
-        directory = workDir.deletingLastPathComponent()
+        directory = outputDirectory ?? workDir.deletingLastPathComponent()
+        preferredPath = preferred
         let prior = Self.existing(in: directory, titleID: titleID, upstream: upstream, preferred: preferred)
-        rebuilding = prior != nil
-        if let prior {
+        let separateOutput = outputDirectory.map {
+            $0.standardizedFileURL.path != workDir.deletingLastPathComponent().standardizedFileURL.path
+        } ?? false
+        if let prior, separateOutput {
+            // Rebuild on the workspace volume, not in the final output folder. Copy the prior bundle so engines
+            // that update an existing .app in place can still reuse its contents before it is atomically replaced.
+            let stageRoot = stagingDirectory ?? workDir
+            let stagedApp = stageRoot.appendingPathComponent(key + "-rebuild-" + UUID().uuidString + ".app")
+            try? FileManager.default.createDirectory(at: stageRoot, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: prior, to: stagedApp)
+            let priorKey = prior.appendingPathExtension("key")
+            if FileManager.default.fileExists(atPath: priorKey.path) {
+                try? FileManager.default.copyItem(at: priorKey, to: stagedApp.appendingPathExtension("key"))
+            }
+            stagingDirectoryURL = stagingDirectory
+            builderURL = stagedApp
+        } else if let prior {
             stagingDirectoryURL = nil
             builderURL = prior
         } else if let stagingDirectory {
@@ -66,8 +83,8 @@ package struct MacAppOutput {
         do {
             let info = try MacGameBundle.read(packed)
             let resolvedUpstream = info.upstream == .nxnative && upstream != .nxnative ? upstream : info.upstream
-            let prior = rebuilding ? packed : Self.existing(in: directory, titleID: info.titleID, upstream: resolvedUpstream)
-            if let prior, !rebuilding {
+            let prior = Self.existing(in: directory, titleID: info.titleID, upstream: resolvedUpstream, preferred: preferredPath)
+            if let prior, prior.standardizedFileURL.path != packed.standardizedFileURL.path {
                 // A package without an ID in its filename can only identify an earlier app of the same engine now.
                 _ = try fm.replaceItemAt(prior, withItemAt: packed, options: .usingNewMetadataOnly)
                 movePackingKey(from: packed, to: prior)
