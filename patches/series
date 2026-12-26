@@ -16,10 +16,7 @@
 0029-pack-app-the-game-s-name-in-each-of-its-language.patch
 0030-mac-app-an-update-without-control-data-gets-no-b.patch
 0031-mac-library-folder.patch
-0032-shader-prefetch-a-launcher-setting-and-a-profile.patch
-0033-launcher-a-frame-rate-choice-for-games-shown-at.patch
 0035-mac-home-menu-and-background-pause.patch
-0038-bc-cpu-decode.patch
 0039-ios-game-framework.patch
 0040-ios-support-standalone-touch-settings-and.patch
 0041-ios-host-teardown.patch
@@ -27,13 +24,9 @@
 0050-ios-fix-bigstack-exit-crash-guest-quit-to-shell.patch
 0052-host-gfx-tools-ios-support-dmmsltr1-shader-trail.patch
 0053-build-add-persistent-build-seeds-and-fast-refres.patch
-0055-gfx-adaptive-ios-memory-pressure-convergence.patch
-0056-gfx-add-dm-nvn-tex-mip-skip-static-texture-mip.patch
 0058-gfx-maximize-concurrent-metal-shader-compilatio.patch
 0036-controllers-apply-radial-stick-deadzones-in-dm-j.patch
 0075-cheats-ios-trampoline-and-scanner.patch
-0080-hid-games-0400a3a01ee4c000-add-virtual-switch-2.patch
-0081-gfx-gpu-bc-to-astc-4x4-transcode.patch
 0082-host-nfc-use-nx2apple-as-the-default-amiibo-nick.patch
 0083-ios-add-in-game-amiibo-bin-picker-and-remove-men.patch
 0084-mac-localize-game-menus-across-10-languages-and.patch

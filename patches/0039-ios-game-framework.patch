@@ -14,12 +14,12 @@ Issue: none
  dm/ios/Sources/FrameworkBootstrap.h  |  25 ++
  dm/ios/Sources/FrameworkBootstrap.m  |  47 +++
  dm/ios/Sources/front_ios.m           |   5 +-
- dm/ios/Sources/main.m                |  25 +-
+ dm/ios/Sources/main.m                |  22 ++
  dm/ios/framework/DmGameMarker.m      |  10 +
  dm/ios/framework/ShellGlue.h         |  11 +
  dm/ios/framework/ShellGlue.m         |  76 ++++
  dm/ios/project-framework.yml         | 213 ++++++++++
- dm/ios/tests/test_bc_device_check.py |  56 +++
+ dm/ios/tests/test_bc_device_check.py |  53 +++
  dm/ios/tests/test_bundle_id.py       | 351 +++++++++++++++++
  dm/ios/tests/test_framework_build.py | 564 +++++++++++++++++++++++++++
  dm/ios/tests/test_framework_link.py  | 191 +++++++++
@@ -28,8 +28,8 @@ Issue: none
  dm/ios/tools/compile_check.py        |  24 +-
  dm/ios/tools/gen_manifest.py         | 130 ++++++
  dm/tools/tests/test_nsp_progress.py  | 329 ++++++++++++++++
- scripts/build_ipa_from_nsp.py        | 310 +++++++++++++--
- 19 files changed, 2527 insertions(+), 54 deletions(-)
+ scripts/build_ipa_from_nsp.py        | 311 +++++++++++++--
+ 19 files changed, 2524 insertions(+), 52 deletions(-)
  create mode 100644 dm/ios/Sources/FrameworkBootstrap.h
  create mode 100644 dm/ios/Sources/FrameworkBootstrap.m
  create mode 100644 dm/ios/framework/DmGameMarker.m
@@ -43,10 +43,10 @@ Issue: none
  create mode 100644 dm/ios/tools/gen_manifest.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index e10df6d..6df0684 100644
+index 39a3c25c..622aa734 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -25,6 +25,7 @@ void dm_pad_custom_reset(void);   // restores all touch customizations to defaul
+@@ -26,6 +26,7 @@ void dm_pad_custom_reset(void);   // restores all touch customizations to defaul
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
  void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
@@ -56,7 +56,7 @@ index e10df6d..6df0684 100644
  #endif
 diff --git a/dm/ios/Sources/FrameworkBootstrap.h b/dm/ios/Sources/FrameworkBootstrap.h
 new file mode 100644
-index 0000000..a2049d4
+index 00000000..a2049d4d
 --- /dev/null
 +++ b/dm/ios/Sources/FrameworkBootstrap.h
 @@ -0,0 +1,25 @@
@@ -87,7 +87,7 @@ index 0000000..a2049d4
 +#endif
 diff --git a/dm/ios/Sources/FrameworkBootstrap.m b/dm/ios/Sources/FrameworkBootstrap.m
 new file mode 100644
-index 0000000..663ebe8
+index 00000000..663ebe8d
 --- /dev/null
 +++ b/dm/ios/Sources/FrameworkBootstrap.m
 @@ -0,0 +1,47 @@
@@ -139,10 +139,10 @@ index 0000000..663ebe8
 +}
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 6cd32c1..1622880 100644
+index a2ee8df6..8b0cf5c9 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -255,7 +255,10 @@ - (void)startGame {
+@@ -223,7 +223,10 @@ - (void)startGame {
      [self.gameClip addSubview:self.game];
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
@@ -155,18 +155,10 @@ index 6cd32c1..1622880 100644
      self.pad = dm_gamepad_view(self.view.bounds);
      self.pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index f07fdc3..a07c68a 100644
+index 07334b45..52d726ad 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
-@@ -10,7 +10,6 @@
- #include <sys/stat.h>
- #include <unistd.h>
- #include "hle_profile.h"   // the runtime game profile (DM_PROFILE): the RomFS marker path comes from it
--#include "game_profile.h"   // DM_GAME_TEX_BC_CPU: a game whose BC textures are decoded on the CPU runs on a GPU without BC
- #include "front.h"
- #include "romfs_image.h"
- #include "DataBookmark.h"
-@@ -20,6 +19,14 @@
+@@ -19,6 +19,14 @@
  #ifndef DM_PLAYER_BUILD
  #define DM_PLAYER_BUILD 0
  #endif
@@ -181,16 +173,7 @@ index f07fdc3..a07c68a 100644
  
  extern char **environ;
  
-@@ -215,7 +222,7 @@ static void aoc_locate(void) {
-     static char msg[320]; static int done;
-     if (done++) return msg[0] ? msg : NULL;
-     id<MTLDevice> gpu = MTLCreateSystemDefaultDevice();   // the system default device, the one the graphics layers take (mtl_init repeats this check for the other routes)
--    if (gpu.supportsBCTextureCompression || DM_GAME_TEX_BC_CPU) return NULL;   // tex_bc_cpu: nvn_mtl.m decodes BC on the CPU (nvn_bcdec.c)
-+    if (gpu.supportsBCTextureCompression || dm_profile()->tex_bc_cpu) return NULL;   // tex_bc_cpu: nvn_mtl.m decodes BC on the CPU (nvn_bcdec.c)
-     snprintf(msg, sizeof msg, "This device's GPU (%s) cannot read BC-compressed textures, which the games use. It needs an iPhone 15 Pro or newer (A17 Pro chip or later) or an iPad with an M1 chip or later.",
-              gpu ? gpu.name.UTF8String : "no Metal device");
-     fprintf(stderr, "[RED] boot: %s\n", msg);
-@@ -314,6 +321,14 @@ static int boot_env(void) {
+@@ -318,6 +326,14 @@ static int boot_env(void) {
      // First line of the log: the fork's patches this build carries (Info.plist DMForkPatches), so a report says whether it comes from a build beyond upstream's support
      NSString *fork_patches = [NSBundle.mainBundle objectForInfoDictionaryKey:@"DMForkPatches"];
      fprintf(stderr, "fork patches: %s\n", [fork_patches isKindOfClass:NSString.class] && fork_patches.length ? fork_patches.UTF8String : "none");
@@ -205,7 +188,7 @@ index f07fdc3..a07c68a 100644
      bool switches_ok = boot_switches(doc, res);
      dm_session_events_init(doc.fileSystemRepresentation, NULL, 1);   // before program_env so a missing variant or RomFS writes boot_failed
      if (!switches_ok) { dm_session_events_end_boot_failed(); return 0; }
-@@ -348,6 +363,12 @@ static int boot_env(void) {
+@@ -352,6 +368,12 @@ static int boot_env(void) {
      setenv("DM_SDCARD", [doc stringByAppendingPathComponent:@"sdmc"].fileSystemRepresentation, 0);   // SD card (hle_fs.c MountSdCard), visible in Files; created lazily on first mount
      setenv("DM_SYSTEM_DIR", [doc stringByAppendingPathComponent:@"system"].fileSystemRepresentation, 0);
      setenv("DM_GUEST_FILE_DIR", NSTemporaryDirectory().fileSystemRepresentation, 0);   // DM_GUEST_FILE (hle_svc.c) keeps the guest's memory in files there
@@ -220,7 +203,7 @@ index f07fdc3..a07c68a 100644
      // the app's shared <App>/msl (the program's <App>/msl/p<N> in a game of several programs).
 diff --git a/dm/ios/framework/DmGameMarker.m b/dm/ios/framework/DmGameMarker.m
 new file mode 100644
-index 0000000..c03357d
+index 00000000..c03357d4
 --- /dev/null
 +++ b/dm/ios/framework/DmGameMarker.m
 @@ -0,0 +1,10 @@
@@ -236,7 +219,7 @@ index 0000000..c03357d
 +const char dmgame_image_marker[] = "DmGame";
 diff --git a/dm/ios/framework/ShellGlue.h b/dm/ios/framework/ShellGlue.h
 new file mode 100644
-index 0000000..e5b52e2
+index 00000000..e5b52e21
 --- /dev/null
 +++ b/dm/ios/framework/ShellGlue.h
 @@ -0,0 +1,11 @@
@@ -253,7 +236,7 @@ index 0000000..e5b52e2
 +typedef void (*dm_glue_focus_fn)(int ev);
 diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
 new file mode 100644
-index 0000000..4bc48ff
+index 00000000..4bc48ff1
 --- /dev/null
 +++ b/dm/ios/framework/ShellGlue.m
 @@ -0,0 +1,76 @@
@@ -335,7 +318,7 @@ index 0000000..4bc48ff
 +bool dm_show_launcher(void *view_controller, void (*done)(void)) { (void)view_controller; (void)done; return false; }
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
 new file mode 100644
-index 0000000..1a9326e
+index 00000000..1a9326e5
 --- /dev/null
 +++ b/dm/ios/project-framework.yml
 @@ -0,0 +1,213 @@
@@ -554,11 +537,11 @@ index 0000000..1a9326e
 +      config: Release
 diff --git a/dm/ios/tests/test_bc_device_check.py b/dm/ios/tests/test_bc_device_check.py
 new file mode 100644
-index 0000000..6c443e5
+index 00000000..c545617f
 --- /dev/null
 +++ b/dm/ios/tests/test_bc_device_check.py
-@@ -0,0 +1,56 @@
-+"""Exercise the one-game iOS device check with synthetic GPU capabilities and a runtime profile."""
+@@ -0,0 +1,53 @@
++"""Exercise the one-game iOS device check with synthetic GPU capabilities."""
 +from pathlib import Path
 +import subprocess
 +import sys
@@ -582,10 +565,7 @@ index 0000000..6c443e5
 +#import <Metal/Metal.h>
 +#include <stdio.h>
 +#include <stdlib.h>
-+#define DM_GAME_TEX_BC_CPU 0
-+static int supports_bc, cpu_decode;
-+typedef struct { int tex_bc_cpu; } dm_game_profile;
-+static const dm_game_profile *dm_profile(void) { static dm_game_profile p; p.tex_bc_cpu = cpu_decode; return &p; }
++static int supports_bc;
 +@interface FixtureGPU : NSObject
 +@property(readonly) BOOL supportsBCTextureCompression;
 +@property(readonly) NSString *name;
@@ -598,17 +578,17 @@ index 0000000..6c443e5
 +#define MTLCreateSystemDefaultDevice fixture_device
 +''' + check + '''
 +int main(int argc, char **argv) { @autoreleasepool {
-+    supports_bc = atoi(argv[1]); cpu_decode = atoi(argv[2]);
++    supports_bc = atoi(argv[1]);
 +    return front_ios_device_check() ? 1 : 0;
 +} }
 +''')
 +        cls.executable = root / 'check'
 +        subprocess.run(['clang', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'Metal', str(source), '-o', str(cls.executable)], check=True)
 +
-+    def test_effective_runtime_profile_allows_cpu_decoding_on_older_gpu(self):
-+        for supports_bc, cpu_decode, expected in [(0, 0, 1), (0, 1, 0), (1, 0, 0)]:
-+            with self.subTest(supports_bc=supports_bc, cpu_decode=cpu_decode):
-+                result = subprocess.run([str(self.executable), str(supports_bc), str(cpu_decode)], capture_output=True, text=True)
++    def test_device_check_requires_bc_texture_support(self):
++        for supports_bc, expected in [(0, 1), (1, 0)]:
++            with self.subTest(supports_bc=supports_bc):
++                result = subprocess.run([str(self.executable), str(supports_bc)], capture_output=True, text=True)
 +                self.assertEqual(result.returncode, expected, result.stderr)
 +
 +
@@ -616,7 +596,7 @@ index 0000000..6c443e5
 +    unittest.main()
 diff --git a/dm/ios/tests/test_bundle_id.py b/dm/ios/tests/test_bundle_id.py
 new file mode 100644
-index 0000000..6d8fda2
+index 00000000..1d6b4f38
 --- /dev/null
 +++ b/dm/ios/tests/test_bundle_id.py
 @@ -0,0 +1,351 @@
@@ -916,7 +896,7 @@ index 0000000..6d8fda2
 +class BuildIpaShellDefaultsAndEntitlementsTests(unittest.TestCase):
 +    def run_bundle_block(self, **extra):
 +        env = {k: v for k, v in os.environ.items() if not k.startswith('DM_')}
-+        env.update(GAME=GAME, **extra)
++        env.update(GAME=GAME, TITLE_ID=GAME, **extra)
 +        script = (
 +            'set -u\n'
 +            'gp() {\n  printf "public.app-category.games\\n"\n}\n'
@@ -973,7 +953,7 @@ index 0000000..6d8fda2
 +    unittest.main()
 diff --git a/dm/ios/tests/test_framework_build.py b/dm/ios/tests/test_framework_build.py
 new file mode 100644
-index 0000000..37a4a4c
+index 00000000..37a4a4cc
 --- /dev/null
 +++ b/dm/ios/tests/test_framework_build.py
 @@ -0,0 +1,564 @@
@@ -1543,7 +1523,7 @@ index 0000000..37a4a4c
 +    unittest.main()
 diff --git a/dm/ios/tests/test_framework_link.py b/dm/ios/tests/test_framework_link.py
 new file mode 100644
-index 0000000..5c6d3d0
+index 00000000..5c6d3d03
 --- /dev/null
 +++ b/dm/ios/tests/test_framework_link.py
 @@ -0,0 +1,191 @@
@@ -1739,7 +1719,7 @@ index 0000000..5c6d3d0
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/ios/tests/test_xcode_workflow.py b/dm/ios/tests/test_xcode_workflow.py
-index f9a6009..69d08b5 100644
+index 5f35f0c1..5d4c02dc 100644
 --- a/dm/ios/tests/test_xcode_workflow.py
 +++ b/dm/ios/tests/test_xcode_workflow.py
 @@ -32,7 +32,12 @@ class XcodePipelineTests(unittest.TestCase):
@@ -1775,7 +1755,7 @@ index f9a6009..69d08b5 100644
              register.assert_called_once()
              derive_profile = mocks['derive_profile']
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 245ab14..b25d046 100755
+index dcac74f4..013d6cc9 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -8,9 +8,15 @@
@@ -1809,15 +1789,15 @@ index 245ab14..b25d046 100755
  OUT_IPA=${1:-$(dirname "$W")/$(gp ipa)}; O=$W/build/ios/pkg; DD=$O/dd
  XCODE_DD=${DM_XCODE_DERIVED_DATA:-$W/build/ios/xcode-dd}
  MARKER=$(gp romfs_marker)
-@@ -68,7 +81,16 @@ NACP=$W/data/v0/control.nacp; [ -f "$NACP" ] || NACP=$(dirname "$ROMFS")/control
+@@ -70,7 +83,16 @@ NACP=$W/data/v0/control.nacp; [ -f "$NACP" ] || NACP=$(dirname "$ROMFS")/control
  VNACP=$(dirname "$ROMFS")/control.nacp; [ -f "$VNACP" ] || VNACP=$W/data/v0/control.nacp
  [ -n "${DM_APP_VERSION:-}" ] || DM_APP_VERSION=$("${DM_PYTHON:-python3}" "$DM/tools/nacp.py" --version "$VNACP") || { t "no display version in $VNACP: the app version is 1.0"; DM_APP_VERSION=1.0; }
  VNACP=${CONTROL:-$VNACP}   # from here on, the file that lists the game's languages for the launcher's settings
--export LC_ALL=C DM_BUNDLE_ID=${DM_BUNDLE_ID:-org.nxnative.$(echo "$GAME" | tr 'A-Z' 'a-z')} DM_DISPLAY_NAME DM_APP_VERSION DM_APP_CATEGORY=$(gp app_category) DM_TEAM_ID=${DM_TEAM_ID:-0000000000}   # placeholder identity: unsigned, the install tool replaces it
+-export LC_ALL=C DM_BUNDLE_ID=${DM_BUNDLE_ID:-org.nxnative.$(printf '%s' "$TITLE_ID" | tr 'A-Z' 'a-z')} DM_DISPLAY_NAME DM_APP_VERSION DM_APP_CATEGORY=$(gp app_category) DM_TEAM_ID=${DM_TEAM_ID:-0000000000}   # placeholder identity: unsigned, the install tool replaces it
 +DM_TEAM_ID=${DM_TEAM_ID:-0000000000}
 +if [ -z "${DM_BUNDLE_ID:-}" ]
 +then
-+  DM_BUNDLE_ID=org.nxnative.$(echo "$GAME" | tr 'A-Z' 'a-z')
++  DM_BUNDLE_ID=org.nxnative.$(printf '%s' "$TITLE_ID" | tr 'A-Z' 'a-z')
 +  if [ -z "${FRAMEWORK_ONLY:-}" ] && [ -n "$DM_TEAM_ID" ] && [ "$DM_TEAM_ID" != 0000000000 ]
 +  then
 +    DM_BUNDLE_ID="$DM_BUNDLE_ID.$DM_TEAM_ID"
@@ -1827,7 +1807,7 @@ index 245ab14..b25d046 100755
  if [ "${DM_SHOW_FPS:-0}" = 1 ]; then export DM_SHOW_FPS=YES; else export DM_SHOW_FPS=NO; fi
  export DM_LANG=${DM_LANG:-en-US}
  export DM_FORK_PATCHES=$(paste -sd, "$DM/fork_patches.txt" 2>/dev/null || true)   # DMForkPatches in Info.plist (scripts/patches.py writes the list; empty on a build without fork patches)
-@@ -79,7 +101,10 @@ if [ "$PREPARE_XCODE" = YES ]; then
+@@ -81,7 +103,10 @@ if [ "$PREPARE_XCODE" = YES ]; then
    [ "$IOS" != "$IOS_SOURCE" ] || die "the per-game Xcode project must be outside dm/ios"
    # Source links follow repository edits; generated files and build products belong to this game only. Linked again each time: a project prepared from another checkout (a removed worktree) follows this one
    for item in Sources tools; do ln -sfn "$IOS_SOURCE/$item" "$IOS/$item" || die "link $item"; done
@@ -1886,7 +1866,7 @@ index 245ab14..b25d046 100755
 +# template copied in as project.yml, and the in-place build uses dm/ios/project.yml (the default template is never edited)
 +if [ "$PREPARE_XCODE" = YES ] || [ "$FRAMEWORK" != 1 ]; then xcodegen generate -q > /dev/null || die "xcodegen"
 +else xcodegen generate -q --spec project-framework.yml > /dev/null || die "xcodegen"; fi
- plutil -replace DMTitleID -string "$GAME" -- Gen/Info.plist || die "DMTitleID"
+ plutil -replace DMTitleID -string "$TITLE_ID" -- Gen/Info.plist || die "DMTitleID"
  PREWARM_URL=${DM_PREWARM_UPLOAD_URL-}
  if [ -z "${DM_PREWARM_UPLOAD_URL+x}" ] && [ -f "$DM/services/prewarm-inbox/endpoint.txt" ]; then
 @@ -291,6 +350,129 @@ if [ "$PREPARE_XCODE" = YES ]; then
@@ -2039,21 +2019,21 @@ index 245ab14..b25d046 100755
  # the entitlements of the signature they replace; the Xcode project gets them through CODE_SIGN_ENTITLEMENTS, above). The executable gets an ad-hoc signature that carries them: the sideloader
  # replaces the signature and keeps the entitlements. Only the executable is signed: the bundle's resources are packed from elsewhere and the signature is replaced anyway
 diff --git a/dm/ios/tools/compile_check.py b/dm/ios/tools/compile_check.py
-index c811471..f328416 100755
+index d1b99f73..c8a32c4a 100755
 --- a/dm/ios/tools/compile_check.py
 +++ b/dm/ios/tools/compile_check.py
 @@ -4,7 +4,9 @@
  The source list, header paths and -D flags come from the expanded compile commands of dm/host/Makefile, as gen_build.py takes them for the Xcode project:
  the _mac sources stay out, main.c is compiled with -Dmain=dm_main, and dm/ios/Sources (Objective-C; Launcher.swift is not compiled) is added.
  Each file is compiled to nothing (-c -o /dev/null), so the assembler sees entry.S and the embedded-segment files (Gen/embed.S) are not needed.
--Usage: DM_GAME=<base game title ID> compile_check.py   (or GAME=)   Exit status 1 when any file fails."""
+-Usage: DM_GAME=<base game title ID> compile_check.py [--skip-third-party]   (or GAME=)   Exit status 1 when any file fails."""
 +Two passes: the default build, then the same sources with DM_FRAMEWORK_BUILD=1 (project-framework.yml: main.m's dlopen path and
 +FrameworkBootstrap.m's real body), so a change to either build breaks here rather than in a device build.
-+Usage: DM_GAME=<base game title ID> compile_check.py   (or GAME=)   Exit status 1 when any file fails in either pass."""
- import concurrent.futures, os, shlex, subprocess, sys
- repo = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..'))
- host, ios = f'{repo}/dm/host', f'{repo}/dm/ios'
-@@ -30,18 +32,22 @@ srcs = [s for s in dict.fromkeys(srcs) if not os.path.splitext(s)[0].endswith('_
++Usage: DM_GAME=<base game title ID> compile_check.py [--skip-third-party]   (or GAME=)   Exit status 1 when any file fails in either pass."""
+ import argparse, concurrent.futures, os, shlex, subprocess, sys
+ ap = argparse.ArgumentParser(description=__doc__)
+ ap.add_argument('--skip-third-party', action='store_true',
+@@ -37,18 +39,22 @@ if args.skip_third_party:
  srcs += sorted(os.path.join(ios_src, f) for f in os.listdir(ios_src) if f.endswith(('.c', '.m')))
  dirs = list(dict.fromkeys(os.path.dirname(s) for s in srcs))
  flags = ['-arch', 'arm64', '-miphoneos-version-min=26.0', '-mcpu=apple-m1', '-fobjc-arc', '-O1', '-w'] + defs + [f'-I{d}' for d in incs + dirs]
@@ -2086,7 +2066,7 @@ index c811471..f328416 100755
  sys.exit(1 if bad else 0)
 diff --git a/dm/ios/tools/gen_manifest.py b/dm/ios/tools/gen_manifest.py
 new file mode 100644
-index 0000000..963156f
+index 00000000..963156fd
 --- /dev/null
 +++ b/dm/ios/tools/gen_manifest.py
 @@ -0,0 +1,130 @@
@@ -2221,10 +2201,10 @@ index 0000000..963156f
 +if __name__ == '__main__':
 +    main()
 diff --git a/dm/tools/tests/test_nsp_progress.py b/dm/tools/tests/test_nsp_progress.py
-index a47bd0a..566432e 100644
+index ee41d0fe..45100570 100644
 --- a/dm/tools/tests/test_nsp_progress.py
 +++ b/dm/tools/tests/test_nsp_progress.py
-@@ -322,5 +322,334 @@ class HumanModes(unittest.TestCase):
+@@ -378,5 +378,334 @@ class HumanModes(unittest.TestCase):
              self.assertEqual('\r' in text, mode == 'bar')
              self.assertEqual(ticker is None, mode == 'off')
  
@@ -2549,8 +2529,8 @@ index a47bd0a..566432e 100644
 +            self.assertIn(marker, ipa_sh)
 +        for marker in (
 +            'pso_offline: {arch}: metal-tt, {len(bases)} bases, {len(computes)} compute pipelines',
-+            'pso_offline: {arch}: batch {index}/{total}:',
-+            'pso_offline: {arch}: batch {index}/{total}: ready (',
++            'pso_offline: {arch}: {kind} batch {index}/{kind_total}:',
++            'pso_offline: {arch}: {kind} batch {index}/{kind_total}: ready (',
 +            'pso_offline: {arch}: merging {total} batches',
 +            'metal-pack.{arch}.log',
 +        ):
@@ -2560,10 +2540,10 @@ index a47bd0a..566432e 100644
  if __name__ == '__main__':
      unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 8c7c224..89d222a 100755
+index 06706677..76544f13 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -73,7 +73,7 @@ WORK_DIR = ''                           # the game's build folder (empty = <titl
+@@ -72,7 +72,7 @@ WORK_DIR = ''                           # the game's build folder (empty = <titl
  BUILD_ROOT = ''                         # one folder for every game's build folders, in place of the NSP folder: <this>/<title ID>_build; the survey goes there too (empty = the NSP folder; WORK_DIR overrides it)
  OUT_IPA = ''                            # output IPA (empty = <the profile's ipa> in the NSP folder); with PLATFORM 'mac-app' the output app (empty = <game name>.app in the NSP folder); an existing folder (not an .app) = that name in that folder
  APP_NAME = ''                           # app name on the home screen (empty = the game name in the base NSP)
@@ -2572,7 +2552,7 @@ index 8c7c224..89d222a 100755
  ICON = ''                               # the app icon, a JPEG or PNG of any size (empty = the game's icon from its control data; a dump or NUP may have none)
  FALLBACK_ICON = ''                      # the app icon only when ICON is empty and the game has none of its own (a dump or NUP without one); empty = such an app's icon is blank
  ROMFS = 'bundle'                        # 'bundle' = the game files go into the IPA (or the Xcode app), as always; 'separate' = they stay out (DM_COPY_ROMFS=NO): the IPA is small, and its rebuilds do not pack or send the RomFS again.
-@@ -84,7 +84,7 @@ PREPARE_XCODE = False                   # prepare a per-game Xcode project and a
+@@ -83,7 +83,7 @@ PREPARE_XCODE = False                   # prepare a per-game Xcode project and a
  PLATFORM = 'ios'                        # 'ios' = the IPA (or the Xcode project); 'mac-app' = a double-clickable Mac app of the game; 'mac' = development: build only what running the game on this Mac needs (Mac shaders, the Mac host), no iOS shaders,
                                          #   Xcode project or IPA; keeps the extracted files and prints the command that runs the game (needs Apple silicon)
  MAC_SIGN = ''                            # PLATFORM 'mac-app': the codesign identity for the app, e.g. 'Developer ID Application: <name> (<team>)' (empty = ad-hoc); never with the hardened runtime
@@ -2581,7 +2561,7 @@ index 8c7c224..89d222a 100755
  XCODE_WORKSPACE = ''                    # shared .xcworkspace (empty = NxNative.xcworkspace beside the game's NSP folder)
  LANGUAGE = ''                           # game language, a code or a name: 'ja', 'fr', 'de', 'es', 'zh-Hans', 'zh-Hant', 'ko', 'Japanese', ... (empty = English); it must be one the game supports (the console line lists them);
                                          #   DM_LANG=<code> in the app's Documents/env.txt changes it without a rebuild
-@@ -4165,60 +4165,192 @@ class PsoLines:
+@@ -4427,60 +4427,193 @@ class PsoLines:
  
  
  class IpaWatch:
@@ -2642,14 +2622,15 @@ index 8c7c224..89d222a 100755
 +                self.pso_arch = m.group(1)
 +                self.pso_done, self.pso_logged = set(), False
 +                self.state, self.t = 'pso', time.time()
-+            elif (m := re.match(r'pso_offline: (\S+): batch (\d+)/(\d+): (.*)', s)):
-+                arch, idx, tot, tail = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
-+                if arch != self.pso_arch:
-+                    self.pso_arch, self.pso_done = arch, set()
++            elif (m := re.match(r'pso_offline: (\S+): (?:(render|compute) )?batch (\d+)/(\d+): (.*)', s)):
++                arch, kind, idx, tot, tail = m.group(1), m.group(2) or '', int(m.group(3)), int(m.group(4)), m.group(5)
++                key = f'{arch}:{kind}' if kind else arch
++                if key != self.pso_arch:
++                    self.pso_arch, self.pso_done = key, set()
 +                if tail.startswith('ready'):
 +                    self.pso_done.add(idx)
 +                self.state, self.pso_logged = 'pso', True
-+                PROG.set(done=len(self.pso_done), total=tot, unit='batches', note='')
++                PROG.set(done=len(self.pso_done), total=tot, unit='batches', note=kind)
 +            elif (m := re.match(r'pso_offline: (\S+): merging (\d+) batches', s)):
 +                tot = int(m.group(2))
 +                self.state, self.pso_logged = 'pso', True
@@ -2804,7 +2785,7 @@ index 8c7c224..89d222a 100755
  
  
  def env_file_pairs(path):   # an environment file's switches (one KEY=VALUE per line, # starts a comment), read as the iOS app reads them (dm/ios/Sources/main.m)
-@@ -4618,12 +4750,16 @@ def parse_args(argv):
+@@ -4890,12 +5023,16 @@ def parse_args(argv):
      ap.add_argument('-p', '--package', help='version packed into the IPA, e.g. v327680 / v0 (default: the newest in the folder)')
      ap.add_argument('-o', '--out', help='output IPA, or app with --platform mac-app (default: <the profile\'s ipa>, or <game name>.app, in the NSP folder); an existing folder that is not an .app, or a path ending in /, puts that default name in that folder')
      ap.add_argument('--app-name', help='app name on the home screen (default: the game name in the base NSP)')
@@ -2820,9 +2801,9 @@ index 8c7c224..89d222a 100755
 +                    '(its code, tables, settings list, shader libraries and icon), for dm/ios/tools/build_shell.sh to embed in the one app for all games; no IPA or Xcode project, '
 +                    'the game files stay separate (implies --romfs separate and --keep-extracted)')
      ap.add_argument('--acnh-speedfix', type=Path, metavar='DIR', help='opt in to Animal Crossing 60 fps on iOS using a checkout of tmouh/acnh-60fps v1.4.6')
-     ap.add_argument('--romfs-overlay', action='append', metavar='DIR', help='iOS: mod folder(s) of game files (each a RomFS root, as DM_ROMFS_OVERLAY takes one) packed into the app and layered over its RomFS, in priority order: the first wins (repeatable or :-separated)')
+     ap.add_argument('--romfs-overlay', action='append', metavar='DIR', help='mod folder(s) of game files (each a RomFS root, as DM_ROMFS_OVERLAY takes one) layered over the game\'s RomFS, in priority order: the first wins (repeatable or :-separated; packed into the iPhone or Mac app, or set in the Mac run command)')
      ap.add_argument('--exefs-patches', action='append', metavar='DIR', help='folder(s) of Atmosphère/IPSwitch ExeFS code patches (*.ips, *.pchtxt) to bake into modules before rewriting, in priority order (repeatable or :-separated; default: EXEFS_PATCHES / DM_EXEFS_PATCHES)')
-@@ -4634,7 +4770,7 @@ def parse_args(argv):
+@@ -4906,7 +5043,7 @@ def parse_args(argv):
      ap.add_argument('--fallback-icon', help='the app icon only when --icon / ICON is not given and the game has none of its own (a dump or NUP without one), a JPEG or PNG of any size: a game with its own icon '
                      'keeps it, so a front end can pass a stand-in without knowing what the game carries (default: the FALLBACK_ICON setting, else such an app\'s icon is blank)')
      ap.add_argument('--mac-sign', help='--platform mac-app: the codesign identity for the app, e.g. "Developer ID Application: <name> (<team>)" (default: the MAC_SIGN setting, else ad-hoc)')
@@ -2831,7 +2812,7 @@ index 8c7c224..89d222a 100755
      ap.add_argument('--xcode-workspace', help='workspace collecting prepared games (default: NxNative.xcworkspace beside the NSP folder; use with --prepare-xcode)')
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
-@@ -4676,6 +4812,89 @@ def parse_args(argv):
+@@ -4946,6 +5083,89 @@ def parse_args(argv):
      return ap.parse_args(argv)
  
  
@@ -2921,7 +2902,7 @@ index 8c7c224..89d222a 100755
  def icon_file(value, option):
      """The image an icon option or setting names, None when it is empty. Checked when the build starts, not after the extraction: build_ipa.sh would only log a missing one"""
      if not value: return None
-@@ -4893,6 +5112,11 @@ def _main(args, cleanup):
+@@ -5161,6 +5381,11 @@ def _main(args, cleanup):
      if args.mac_sign and not mac_pack: raise BuildError('--mac-sign signs the Mac app: it needs --platform mac-app')
      if args.prebake and not mac_pack: raise BuildError('--prebake makes the Mac app\'s prewarm pipelines: it needs --platform mac-app')
      if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')
@@ -2933,7 +2914,7 @@ index 8c7c224..89d222a 100755
      if mac and not apple_silicon(): raise BuildError(f'--platform {platform} runs the game in the Mac host, which runs the game\'s own arm64 code natively: it needs a Mac with Apple silicon, and this Mac has an Intel processor')
      check_native_python()
      keep = KEEP_EXTRACTED if args.keep_extracted is None else args.keep_extracted
-@@ -5168,8 +5392,8 @@ def _main(args, cleanup):
+@@ -5453,8 +5678,8 @@ def _main(args, cleanup):
      if not app_name and not (mac and not mac_pack):
          if existing: raise BuildError(f'no game name in {base / "control.nacp"} or the game profile: give --app-name')
          raise BuildError(f'no game name in the base extraction ({base / "control.nacp"}; an older extraction did not save it: delete extract/ and run again, or give --app-name)')
@@ -2944,7 +2925,7 @@ index 8c7c224..89d222a 100755
      if prepare_xcode:
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
-@@ -5374,6 +5598,7 @@ def _main(args, cleanup):
+@@ -5677,6 +5902,7 @@ def _main(args, cleanup):
      else: ipa_env.pop('DM_IOS_ROMFS_OVERLAY', None)
      ipa_env.pop('FONT_PY', None)
      if prepare_xcode: ipa_env['DM_XCODE_PROJECT_DIR'] = str(project.parent)
@@ -2952,7 +2933,7 @@ index 8c7c224..89d222a 100755
      separate = romfs_mode == 'separate'
      if separate: ipa_env['DM_COPY_ROMFS'] = 'NO'; say('game files: separate (DM_COPY_ROMFS=NO), left out of the app; the image stays at ' + str(romfs))
      if shader_files: ipa_env['DM_SHADER_FILES'] = '1'; say('shader library: its separate files (DM_SHADER_FILES=1), for install tools that cannot copy a large file')
-@@ -5392,6 +5617,19 @@ def _main(args, cleanup):
+@@ -5695,6 +5921,19 @@ def _main(args, cleanup):
          rows = [(0, g.id, patched, romfs, ios, gfx)] + [programs[n]['row'] for n in sorted(programs)]
          tsv.write_text('# program\tprofile\trewritten modules\tRomFS\tiOS shaders\tgraphics API (build_ipa.sh PROGRAMS_TSV)\n' + ''.join('\t'.join(map(str, r)) + '\n' for r in rows))
          say(f'one app holding programs {", ".join(str(r[0]) for r in rows)}')

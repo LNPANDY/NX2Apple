@@ -48,7 +48,6 @@ dm/gfx/nvn/hle_nvn.c	g_fs	process_lifetime	diagnostic counter, monotonic sequenc
 dm/gfx/nvn/hle_nvn.c	g_fs_k	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_fs_pshare	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_fs_start	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_fs_timer_slip	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_fs_wait	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_fscr	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_ft_edge_skips	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -85,14 +84,11 @@ dm/gfx/nvn/hle_nvn.c	g_sync_ns	process_lifetime	diagnostic counter, monotonic se
 dm/gfx/nvn/hle_nvn.c	g_tn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_tw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_unimpl_seen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_variable_due	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_vp_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_kept	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_released	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_unmap_lost	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vp_waits	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	g_vrr_fps	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/hle_nvn.c	g_vrr_ms_ring	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/hle_nvn.c	t_rw_span	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/gfx/nvn/nvn_mtl.m	S	helper_reset	reset to NVN default draw state by state_reset() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	census_flags_key	readonly	Objective-C associated object address key never written
@@ -108,6 +104,7 @@ dm/gfx/nvn/nvn_mtl.m	g_ab_pass0	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_ab_pass1	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ab_ph	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ab_phase	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_active_fence_between	process_lifetime	unit-test hook pointer (t_sparse_shadow), never set in production
 dm/gfx/nvn/nvn_mtl.m	g_active_queue	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_alloc_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_alloc_frame	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -124,10 +121,17 @@ dm/gfx/nvn/nvn_mtl.m	g_arch_bundle_tag	readonly	Objective-C associated object ad
 dm/gfx/nvn/nvn_mtl.m	g_arch_compat_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_deaths	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_discarded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_comp_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_comp_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_dir_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_dir_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_unopen_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_hit_unopen_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_indexed_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_kinds_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arch_period_max	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arch_pkg_max_retries	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_arch_sweep_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_arch_use_tag	readonly	Objective-C associated object address key never written
 dm/gfx/nvn/nvn_mtl.m	g_arena_epoch	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_arena_freed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -142,6 +146,7 @@ dm/gfx/nvn/nvn_mtl.m	g_args_geo_only	process_lifetime	diagnostic counter, monoto
 dm/gfx/nvn/nvn_mtl.m	g_args_hull	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_args_mesh	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_args_ngen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_args_other_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_args_reg_seen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_args_seq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_args_ser_seen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -165,6 +170,12 @@ dm/gfx/nvn/nvn_mtl.m	g_b2b_pending_n	process_lifetime	diagnostic counter, monoto
 dm/gfx/nvn/nvn_mtl.m	g_b2b_runs	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bar_full	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bar_skip	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_bc_alias_tail_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_bc_draws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_bc_failed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_bc_loaded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_bc_lock	lock	process-wide synchronization primitive kept initialized across game switches
+dm/gfx/nvn/nvn_mtl.m	g_bc_skipped_fs	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bcp_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bcrt_gpu_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bf_fn_lock	lock	process-wide synchronization primitive kept initialized across game switches
@@ -172,6 +183,7 @@ dm/gfx/nvn/nvn_mtl.m	g_bgl_done	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_bgl_found	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bgl_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_bgl_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_big_ind_resolve_force	readonly	unit-test override flag, left at -1 in production
 dm/gfx/nvn/nvn_mtl.m	g_blit_alias	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_blit_barriers	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_blit_ct	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -280,15 +292,16 @@ dm/gfx/nvn/nvn_mtl.m	g_deferred_draining	process_lifetime	diagnostic counter, mo
 dm/gfx/nvn/nvn_mtl.m	g_depth_dev_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_depth_zero	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_direct_dispatches	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_direct_upload_on	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_direct_uploads	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_dispatch_dim	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_dlss_has_queue	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_dlss_no_native_subout	process_lifetime	test hook set by t_dlss_mfx.m, not game state
 dm/gfx/nvn/nvn_mtl.m	g_done	process_lifetime	monotonic GPU completion fence value
+dm/gfx/nvn/nvn_mtl.m	g_done_mu	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_dr_hi	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_dr_lo	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_dr_n	readonly	environment or profile configuration cache initialized once per process
+dm/gfx/nvn/nvn_mtl.m	g_drain_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_drain_other	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_drain_sub	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_draw_binst	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -317,6 +330,7 @@ dm/gfx/nvn/nvn_mtl.m	g_exec_cur	readonly	environment or profile configuration ca
 dm/gfx/nvn/nvn_mtl.m	g_exec_next	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_fan_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_depth_m	readonly	environment or profile configuration cache initialized once per process
+dm/gfx/nvn/nvn_mtl.m	g_fb_done	process_lifetime	monotonic GPU feedback completion fence kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_fb_dsnap_reuse	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_dsnaps	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_fb_dsplit	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -384,6 +398,7 @@ dm/gfx/nvn/nvn_mtl.m	g_gmem_behind	process_lifetime	diagnostic counter, monotoni
 dm/gfx/nvn/nvn_mtl.m	g_gmem_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_older	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_words	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_gml_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_gml_hi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gml_last	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gml_lo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -409,11 +424,7 @@ dm/gfx/nvn/nvn_mtl.m	g_gpu_lost	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_gs_miss_draws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gsb_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gsb_stores	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gsbh_full	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gsbh_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gsbh_hi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gsbh_lo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gsbh_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gsr	process_lifetime	fixed-size GPU store range ring buffer gated by fence comparison
 dm/gfx/nvn/nvn_mtl.m	g_gsr_mu	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_gsr_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -422,6 +433,7 @@ dm/gfx/nvn/nvn_mtl.m	g_gws_mu	lock	process-wide synchronization primitive kept i
 dm/gfx/nvn/nvn_mtl.m	g_gws_new	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hdr_test_peak	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_htab_next	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_hu_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_hw_overflow_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hw_virtual_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_hwr	process_lifetime	fixed-size hardware write range ring buffer gated by fence comparison
@@ -500,30 +512,6 @@ dm/gfx/nvn/nvn_mtl.m	g_mdi_wr	process_lifetime	diagnostic counter, monotonic seq
 dm/gfx/nvn/nvn_mtl.m	g_mdxc	process_lifetime	per-draw multi-draw indirect cursor overwritten before each draw
 dm/gfx/nvn/nvn_mtl.m	g_mesh_scr	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_mpso_sgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_apass	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_aser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_cur	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_curf	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_drawn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_dropped	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_every	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_f0	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_f1	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_first	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_hitf	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_init	readonly	environment or profile configuration cache initialized once per process
-dm/gfx/nvn/nvn_mtl.m	g_ms_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_lv	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_maxblk	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_pframe	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_plen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_pmag	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_ppass	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_pscan	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_s	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_sc	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_seq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ms_sl	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_msl_slot_data	helper_reset	reset by msl_image_reset() called from teardown
 dm/gfx/nvn/nvn_mtl.m	g_msl_slots	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ndrw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -532,7 +520,6 @@ dm/gfx/nvn/nvn_mtl.m	g_nhwr	process_lifetime	diagnostic counter, monotonic seque
 dm/gfx/nvn/nvn_mtl.m	g_nlc	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nrest	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ns_read	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_nsbw_w	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nsd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nubd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_nvn_deswz_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -584,6 +571,7 @@ dm/gfx/nvn/nvn_mtl.m	g_pkg_uploads	process_lifetime	diagnostic counter, monotoni
 dm/gfx/nvn/nvn_mtl.m	g_pm_on_until	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_probe_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_skipped_since_tu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_pm_split_deferred	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_split_draws	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_split_skipped	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pm_tu_probe_fence	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -606,6 +594,7 @@ dm/gfx/nvn/nvn_mtl.m	g_pp_stolen	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_pp_submit_mark	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pp_taken	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pq_done	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_pre_export	readonly	offline prewarm CLI mode flag, 0 in player builds
 dm/gfx/nvn/nvn_mtl.m	g_pre_fail_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_pre_known_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_pre_tail_ms	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -620,6 +609,7 @@ dm/gfx/nvn/nvn_mtl.m	g_present_n	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_present_qos	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_present_ser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_present_stall_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_prim_mid	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_progpf_loaded	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_progpf_lock	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_psnap_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -642,6 +632,7 @@ dm/gfx/nvn/nvn_mtl.m	g_pw_ns	process_lifetime	diagnostic counter, monotonic sequ
 dm/gfx/nvn/nvn_mtl.m	g_quad_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_queue_origin_ll	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_queue_states	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rc_change_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_rc_complete	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rc_dirty	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rc_gpu_dirty	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -657,9 +648,11 @@ dm/gfx/nvn/nvn_mtl.m	g_red_once	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_reg_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_reg_log	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_res_check_on	readonly	environment or profile configuration cache initialized once per process
+dm/gfx/nvn/nvn_mtl.m	g_res_done	process_lifetime	monotonic residency op sequence counter
 dm/gfx/nvn/nvn_mtl.m	g_res_name_max	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_res_name_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_res_names	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_res_want	process_lifetime	monotonic residency op sequence counter
 dm/gfx/nvn/nvn_mtl.m	g_rescue_back_at	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rescue_back_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rescue_mode	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -667,11 +660,15 @@ dm/gfx/nvn/nvn_mtl.m	g_rescue_n	process_lifetime	diagnostic counter, monotonic s
 dm/gfx/nvn/nvn_mtl.m	g_rest	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ret	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ret_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rh_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rh_owner_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rh_reused	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rh_trimmed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rp_ah	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rp_aw	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rp_layered	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rp_whole	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rpw_bar	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rs_commit_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rs_commits	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rs_rm	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -679,6 +676,7 @@ dm/gfx/nvn/nvn_mtl.m	g_rs_site	process_lifetime	diagnostic residency-set call-si
 dm/gfx/nvn/nvn_mtl.m	g_rt_diff	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rt_merge_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rt_merged	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_rt_sub_depth_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rtv_bad_npf	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rtv_bad_nser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_rtv_bad_pf	process_lifetime	diagnostic deduplication table for unsupported render target pixel formats
@@ -689,9 +687,6 @@ dm/gfx/nvn/nvn_mtl.m	g_sampled_pkg_n	process_lifetime	diagnostic counter, monoto
 dm/gfx/nvn/nvn_mtl.m	g_samples_fb_left	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sbuf_epoch	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sbw_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_sbw_whi	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_sbw_wlo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_screen_shape	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sd	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sd_dead_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sd_dup_mask	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -772,6 +767,8 @@ dm/gfx/nvn/nvn_mtl.m	g_stat_htab_reads	process_lifetime	diagnostic counter, mono
 dm/gfx/nvn/nvn_mtl.m	g_stat_ipool_builds	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_ipool_kept	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_ipool_patched	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_stat_ipool_spkg_fallback	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_stat_ipool_spkg_sel_skip	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pass	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_builds	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_copied	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -785,6 +782,7 @@ dm/gfx/nvn/nvn_mtl.m	g_stat_pool_replayed	process_lifetime	diagnostic counter, m
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_schg	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_take_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_stat_pool_why	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_stat_sparse_clean_reuse	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_cmt	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_open	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_sub_pool	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -801,10 +799,13 @@ dm/gfx/nvn/nvn_mtl.m	g_tb2_copy_bytes	process_lifetime	diagnostic counter, monot
 dm/gfx/nvn/nvn_mtl.m	g_tb2_fail	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tb2_gone	helper_reset	released and zeroed by tb2_gone_clear() called from dm_gfx_teardown
 dm/gfx/nvn/nvn_mtl.m	g_tb2_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_tb2_src_key	readonly	ObjC associated-object address sentinel key, never mutated
 dm/gfx/nvn/nvn_mtl.m	g_tbs_copies	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_tbuf_sparse_key	readonly	ObjC associated-object address sentinel key, never mutated
 dm/gfx/nvn/nvn_mtl.m	g_tex_meta_key	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_mis_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_mis_shown	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_tex_snap_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_tex_zeroed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_ser	readonly	environment or profile configuration cache initialized once per process
@@ -854,10 +855,10 @@ dm/gfx/nvn/nvn_mtl.m	g_ubd_env_lo	process_lifetime	diagnostic counter, monotonic
 dm/gfx/nvn/nvn_mtl.m	g_ubd_hitn	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubd_landing	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubd_memo	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_ubd_memo_on	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubd_pf	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubd_ver	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubd_wide	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_ubo_rc_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_ubo_sgen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubp_c	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubp_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -881,13 +882,13 @@ dm/gfx/nvn/nvn_mtl.m	g_ubq_slabs_live	process_lifetime	diagnostic counter, monot
 dm/gfx/nvn/nvn_mtl.m	g_ubq_slabs_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_direct	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_ubs_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_ubs_made	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_off	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_reused	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_size	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_sub	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_ubs_sub_gpu	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_udc	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_udc_saved_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_unb	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_unb_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -917,7 +918,6 @@ dm/gfx/nvn/nvn_mtl.m	g_up_wmu	lock	process-wide synchronization primitive kept i
 dm/gfx/nvn/nvn_mtl.m	g_upload_gpu_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_upload_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vattr_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_vbuf_cache	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_vbuf_copies	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vbuf_copy_bytes	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_vbuf_dirty	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -1000,6 +1000,13 @@ dm/gfx/nvn/nvn_mtl.m	g_zb	process_lifetime	diagnostic counter, monotonic sequenc
 dm/gfx/nvn/nvn_mtl.m	g_zb_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_zb_ser	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_zb_tot	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_zm_batch	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_zm_main	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_zp_cleared	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_zp_copied	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_zp_game	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	t_defer_fence	process_lifetime	thread-local reentrancy fence guard cleared on scope exit
+dm/gfx/nvn/nvn_mtl.m	t_defer_in	process_lifetime	thread-local reentrancy depth guard cleared on scope exit
 dm/gfx/nvn/nvn_mtl.m	t_pc_tl	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/gfx/nvn/nvn_mtl.m	t_present_vi	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/gfx/nvn/nvn_mtl.m	t_tex_upload_lookup	process_lifetime	thread-local scratch state scoped to active worker or call stack
@@ -1054,6 +1061,8 @@ dm/host/hle_thread.c	g_core_preempt	readonly	environment or profile configuratio
 dm/host/hle_thread.c	g_hand_cv	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_thread.c	g_hand_timeouts	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_thread.c	g_hand_waiters	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/host/hle_thread.c	g_lock_spin_ab	readonly	environment or profile configuration cache initialized once per process
+dm/host/hle_thread.c	g_lock_spin_ns	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	g_main_yield_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_thread.c	g_main_yield_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_thread.c	g_next_id	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
@@ -1066,11 +1075,11 @@ dm/host/hle_thread.c	g_qos_map	readonly	environment or profile configuration cac
 dm/host/hle_thread.c	g_se	helper_reset	fixed-size sync event table logically emptied by g_nse = 0 in dm_threads_park_all
 dm/host/hle_thread.c	g_spin_on	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	g_spin_poll_ns	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/host/hle_thread.c	g_thr_epoch	process_lifetime	monotonic thread epoch counter kept increasing across game switches
 dm/host/hle_thread.c	g_wseq	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/host/hle_thread.c	g_yield_clock	readonly	environment or profile configuration cache initialized once per process
+dm/host/hle_thread.c	g_yield_pri	readonly	environment or profile configuration cache initialized once per process
+dm/host/hle_thread.c	g_yield_pri_ab	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	t_nwdef	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/host/hle_thread.c	t_wdef	process_lifetime	thread-local scratch state scoped to active worker or call stack
 dm/host/loader.c	g_modules_mu	lock	process-wide synchronization primitive kept initialized across game switches
-dm/host/loader.c	g_screen_portrait_narrow	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/host/loader.c	g_symchk_bad	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/host/loader.c	g_symchk_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

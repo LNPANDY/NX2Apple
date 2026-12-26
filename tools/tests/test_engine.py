@@ -210,6 +210,61 @@ class Sync(Fixture):
         self.assertEqual(first, second)
         self.assertEqual(git(self.eng, 'status', '--porcelain'), '')
 
+    def test_sync_regenerates_player_env_h_with_fork_switches(self):
+        env_script = (
+            '#!/usr/bin/env python3\n'
+            'import re, sys\n'
+            'from pathlib import Path\n'
+            'REPO = Path(__file__).resolve().parents[2]\n'
+            'TSV = REPO / "docs/env_switches.tsv"\n'
+            'HDR = REPO / "dm/ios/Sources/player_env.h"\n'
+            'def build():\n'
+            '    reads = sorted(set(re.findall(r"DM_[A-Z0-9_]+", (REPO / "dm/a.c").read_text())))\n'
+            '    kept = {}\n'
+            '    for l in TSV.read_text().splitlines()[1:]:\n'
+            '        f = l.split("\\t")\n'
+            '        if len(f) == 3: kept[f[0]] = (f[1], f[2])\n'
+            '    rows = ["name\\tclass\\tmeaning\\n"] + [f"{k}\\t{kept[k][0]}\\t{kept[k][1]}\\n" for k in reads]\n'
+            '    allowed = [k for k in reads if kept[k][0] in ("player", "path", "switch")]\n'
+            '    hdr = "/* allowed: " + ",".join(allowed) + " */\\n"\n'
+            '    return "".join(rows), hdr\n'
+            'tsv, hdr = build()\n'
+            'if "--check" in sys.argv:\n'
+            '    sys.exit(0 if TSV.read_text() == tsv and HDR.read_text() == hdr else 1)\n'
+            'TSV.write_text(tsv)\n'
+            'HDR.parent.mkdir(parents=True, exist_ok=True)\n'
+            'HDR.write_text(hdr)\n'
+        )
+        self.wu('dm/tools/env_switches.py', env_script)
+        self.wu('docs/env_switches.tsv', 'name\tclass\tmeaning\nDM_UP_OPT\tplayer\tupstream option\n')
+        self.wu('dm/ios/Sources/player_env.h', '/* allowed: DM_UP_OPT */\n')
+        up2 = self.up_commit('dm/a.c', 'line1\n/* DM_UP_OPT */\nline3\nline4\nline5\nline6\nline7\n', 'add env_switches tool')
+        (self.r / '.upstream-ref').write_text(up2 + '\n', encoding='utf-8')
+        (self.r / 'patches/0001-line-2.patch').unlink()
+        (self.r / 'patches/series').write_text('# order\n', encoding='utf-8')
+        self.add_patch(
+            '0001-fork-switches.patch',
+            'dm/a.c',
+            'line1\n/* DM_UP_OPT DM_FORK_PLAYER_OPT DM_FORK_DIAG_OPT */\nline3\nline4\nline5\nline6\nline7\n',
+            'Add fork switches',
+            base=up2,
+        )
+        (self.r / 'patches/fork_env_switches.tsv').write_text(
+            'name\tclass\tmeaning\n'
+            'DM_FORK_PLAYER_OPT\tplayer\tfork player switch\n'
+            'DM_FORK_DIAG_OPT\tdiagnostic\tfork diagnostic switch\n',
+            encoding='utf-8',
+        )
+        self.tool('sync')
+        hdr = (self.eng / 'dm/ios/Sources/player_env.h').read_text(encoding='utf-8')
+        self.assertIn('DM_UP_OPT', hdr)
+        self.assertIn('DM_FORK_PLAYER_OPT', hdr)
+        self.assertNotIn('DM_FORK_DIAG_OPT', hdr)
+        self.assertEqual(git(self.eng, 'status', '--porcelain'), '')
+        out = self.tmp / 'tree-player-env'
+        self.tool('tree', '--out', str(out))
+        self.assertEqual((out / 'dm/ios/Sources/player_env.h').read_text(encoding='utf-8'), hdr)
+
 
 class Hook(Fixture):
     def test_the_session_hook_syncs_and_prints_one_line(self):
@@ -336,6 +391,18 @@ class LocalWork(Fixture):
         self.assertIn('dm/b.c', text)
         self.assertNotIn('docs/settings.md', text)
 
+    def test_export_excludes_player_env_h(self):
+        self.tool('sync')
+        self.wu('dm/b.c', 'b1\nb2 engine\n', self.eng)
+        self.wu('dm/ios/Sources/player_env.h', '/* regenerated */\n', self.eng)
+        git(self.eng, 'add', '-A')
+        git(self.eng, 'commit', '-q', '-m', 'Change b2 and player env header')
+        out = self.tool('export', '--reason', 'r', '--issue', 'LNPANDY/NX2Apple#9')
+        self.assertIn('wrote patches/0002-change-b2-and-player-env-header.patch', out)
+        text = (self.r / 'patches/0002-change-b2-and-player-env-header.patch').read_text(encoding='utf-8')
+        self.assertIn('dm/b.c', text)
+        self.assertNotIn('dm/ios/Sources/player_env.h', text)
+
 
 class CheckAndBump(Fixture):
     def test_check_passes_and_rejects_an_incomplete_header(self):
@@ -367,6 +434,13 @@ class CheckAndBump(Fixture):
         out = self.tool('check', expect=1)
         self.assertIn('0002-settings.patch', out)
         self.assertIn('docs/settings.md', out)
+        self.assertIn('generated', out)
+
+    def test_check_rejects_a_patch_that_carries_player_env_h(self):
+        self.add_patch('0002-player-env.patch', 'dm/ios/Sources/player_env.h', '/* hand edit */\n', 'Edit player env', header='Upstream-Status: fork-only\nReason: r\nIssue: LNPANDY/NX2Apple#1\n')
+        out = self.tool('check', expect=1)
+        self.assertIn('0002-player-env.patch', out)
+        self.assertIn('dm/ios/Sources/player_env.h', out)
         self.assertIn('generated', out)
 
     def test_bump_drops_a_patch_upstream_took_and_moves_the_pin(self):
