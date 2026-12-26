@@ -375,6 +375,7 @@ def compile_all(clang: Path, sdk: Path, files: list[Path], incs: list[Path],
     invalidates every object instead of silently mixing ABIs.
     """
     common = common_flags(sdk, incs, deployment) + list(extra or [])
+    libcxx_headers = sdk / 'usr/include/c++/v1'
     obj_dir.mkdir(parents=True, exist_ok=True)
     jobs: list[tuple[Path, Path, list[str]]] = []
     objs: list[Path] = []
@@ -383,6 +384,12 @@ def compile_all(clang: Path, sdk: Path, files: list[Path], incs: list[Path],
         flags = flags_for(f, common, _HOST_MAIN)
         if not flags:
             continue
+        if f.suffix == '.cpp':
+            # LLVM-MinGW's headers assume new libc++ symbols are always available.
+            # The Apple headers honor the iOS deployment target.
+            if not (libcxx_headers / '__config_site').is_file():
+                die(f'iPhoneOS SDK libc++ headers are missing: {libcxx_headers}')
+            flags += ['-nostdinc++', '-isystem', str(libcxx_headers)]
         key = hashlib.sha256((str(f) + '\0' + '\0'.join(flags)).encode()).hexdigest()[:12]
         o = obj_dir / f'{f.stem}-{key}.o'
         objs.append(o)
@@ -1037,28 +1044,9 @@ def build_pso_archive(repo: Path, w: Path, game: str, gd: Path, gp, gfx: str,
         return None
     game_py = repo / 'dm/games/game.py'
     if game_py.is_file():
-        gpus = py(game_py, 'pso-gpus', game, env=dict(env))
+        gpus = py(game_py, 'pso-gpus', env=dict(env))
     else:
-        try:
-            p4 = gp('pso_mtl4', 'off') or 'off'
-        except (KeyError, SystemExit, TypeError):
-            p4 = 'off'
-        try:
-            pg = gp('pso_gpu', '') or ''
-        except (KeyError, SystemExit, TypeError):
-            pg = ''
-        pg_words = pg.split()
-        pgk = 'g18p'
-        if p4 == 'on' and 1 <= len(pg_words) <= 4 and all(
-            w_ != 'none' and re.sub(r'^applegpu_', '', w_).isalnum() for w_ in pg_words
-        ):
-            pgk = ','.join(pg_words)
-        if 'DM_PSO_GPUS' in env:
-            gpus = env.get('DM_PSO_GPUS') or ''
-        elif p4 == 'on':
-            gpus = (env.get('DM_PSO_DEFAULT_GPU') or '').strip() or pgk
-        else:
-            gpus = 'none'
+        gpus = (env.get('DM_PSO_GPUS') or '').strip() if 'DM_PSO_GPUS' in env else 'none'
     if not gpus or gpus == 'none':
         return None
     pso = w / 'build/ios/pso/bundle'
@@ -1201,6 +1189,48 @@ def resolve_bundle_id(game: str, env: Mapping[str, str]) -> str:
     return base
 
 
+def _split_games_dir(raw: str) -> list[str]:
+    """Parse `DM_GAMES_DIR` supporting upstream JSON arrays, existing single paths, and Windows drive colons."""
+    s = str(raw or '')
+    if not s:
+        return []
+    if s.startswith('['):
+        try:
+            items = json.loads(s)
+        except ValueError:
+            items = None
+        if isinstance(items, list) and all(isinstance(p, str) for p in items):
+            return [p for p in items if p]
+    if (';' in s or ':' in s) and os.path.isdir(s):
+        return [s]
+    out: list[str] = []
+    for semi in s.split(';'):
+        parts = semi.split(':')
+        i = 0
+        while i < len(parts):
+            cur = parts[i]
+            if len(cur) == 1 and cur.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ('\\', '/'):
+                out.append(cur + ':' + parts[i + 1])
+                i += 2
+            else:
+                if cur:
+                    out.append(cur)
+                i += 1
+    return out
+
+
+def _patch_game_module_extra_dirs(gm) -> None:
+    """Patch `dm/games/game.py` so `extra_dirs(env=None)` honors JSON arrays and Windows drive letters."""
+    if getattr(gm, '_nspb_patched', False):
+        return
+    _Path = getattr(gm, 'Path', Path)
+    gm.extra_dirs = lambda env=None: [
+        _Path(p) for p in _split_games_dir((os.environ if env is None else env).get('DM_GAMES_DIR', ''))
+    ]
+    if hasattr(gm, 'parse_games_dir'):
+        gm.parse_games_dir = lambda value: [_Path(p) for p in _split_games_dir(value)]
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv: list[str] | None = None) -> int:
@@ -1219,24 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
         import game as gm  # noqa: N813  (the upstream module name)
     except ImportError as e:
         die(f'cannot import dm/games/game.py from {repo}: {e}')
-    if not getattr(gm, '_nspb_patched', False):
-        def _split_games_dir(raw: str) -> list[str]:
-            out: list[str] = []
-            for semi in str(raw or '').split(';'):
-                parts = semi.split(':')
-                i = 0
-                while i < len(parts):
-                    cur = parts[i]
-                    if len(cur) == 1 and cur.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ('\\', '/'):
-                        out.append(cur + ':' + parts[i + 1])
-                        i += 2
-                    else:
-                        if cur:
-                            out.append(cur)
-                        i += 1
-            return out
-
-        gm.extra_dirs = lambda: [Path(p) for p in _split_games_dir(os.environ.get('DM_GAMES_DIR', ''))]
+    _patch_game_module_extra_dirs(gm)
     try:
         prof = gm.load(game)
     except Exception as e:

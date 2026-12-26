@@ -10,28 +10,30 @@ Upstream-Status: pending
 Reason: Complete fork controller mapping, deadzone, motion test, and Joy-Con hold-type behavior on top of #221 and #2101
 Issue: none
 ---
- dm/host/hle_hid.c                 |  56 +++++++++++++++--
+ dm/host/hle_hid.c                 |  55 ++++++++++++++--
  dm/host/input_preferences_mac.h   |   2 +-
  dm/host/tests/t_controllers_mac.m |  42 +++++++++++--
  dm/host/tests/t_hid.c             | 101 ++++++++++++++++++++++++++++++
- 4 files changed, 191 insertions(+), 10 deletions(-)
+ 4 files changed, 190 insertions(+), 10 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 372d1a2..5b3d11e 100644
+index c1f622ec..ec0763a2 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -478,7 +478,9 @@ void dm_joy_attach(int p, uint32_t sides) {
-     if (sides == 3 || !sides) atomic_store(&g_joy_paired[p], sides == 3);
-     if (sides != 3) atomic_store(&g_joy_rejoin[p], 0);
+@@ -612,10 +612,11 @@ void dm_joy_attach(int p, uint32_t sides) {
+     if (sides == 3 || !sides || alone) atomic_store(&g_joy_paired[p], sides == 3);
      atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
--    if (atomic_exchange(&g_joy_sides[p], sides) != sides && !sides) for (int s = 0; s < 2; s++) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
-+    uint32_t prev_sides = atomic_exchange(&g_joy_sides[p], sides);
-+    uint32_t gone_sides = prev_sides & ~sides;
+     uint32_t prev = atomic_exchange(&g_joy_sides[p], sides);
++    uint32_t gone_sides = prev & ~sides;
 +    for (int s = 0; s < 2; s++) if (gone_sides >> s & 1) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_latch[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
-     styles_sync();
- }
- void dm_joy_set(int p, int side, uint64_t buttons, int32_t sx, int32_t sy) {
-@@ -718,6 +720,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
+     if (prev != sides) {
+         if (!sides) {
+             atomic_fetch_and(&g_npad_single, ~(1u << p));
+-            for (int s = 0; s < 2; s++) { atomic_store(&g_joy_btn[p][s], 0); atomic_store(&g_joy_axes[p][s], 0); }
+         } else if (sides == 3) {
+             atomic_fetch_and(&g_npad_single, ~(1u << p));
+         } else {
+@@ -882,6 +883,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
      a[2 * !side] = 0; a[2 * !side + 1] = 0;
      return folded;
  }
@@ -83,7 +85,7 @@ index 372d1a2..5b3d11e 100644
  static void fill(NpadState *s, uint32_t id, uint32_t style) {
      memset(s, 0, sizeof *s);
      s->sampling = atomic_fetch_add(&g_sampling, 1) + 1;
-@@ -734,10 +781,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -898,10 +944,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
          b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0);
          uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = ax(k, i);
      }
@@ -92,20 +94,20 @@ index 372d1a2..5b3d11e 100644
 -        uint64_t v = atomic_load(&g_pad_axes[p]); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(v, i));
 -    }
 +    for (int p = 0; p < DM_PLAYERS; p++) if (src >> p & 1) fill_pad_slot(p, &b, a, shown);
-     if (!pl) {   // the physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
-         if (atomic_load_explicit(&g_rec_on, memory_order_relaxed)) rec_read((b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE), a);
-         b |= atomic_load(&g_sc_btn) | atomic_exchange(&g_sc_latch, 0);
-@@ -2025,6 +2069,8 @@ static int touch_read(void *s, int N, int want) {
- }
- static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
+     // The physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
+     if (atomic_load_explicit(&g_rec_on, memory_order_relaxed))
+         rec_read(pl, (b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | (!pl ? ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) : 0), a);
+@@ -2456,6 +2499,8 @@ static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
  void dm_hid_touch_teardown(void) {
+     atomic_store(&g_rails_off, 0);
+     atomic_store(&g_seats, SEATS_HOME);
 +    atomic_store(&g_hold_type, 0);
 +    memset(g_single_joy_rumble, 0, sizeof g_single_joy_rumble);
      pthread_mutex_lock(&g_touch_mu);
      memset(g_touch_hist, 0, sizeof g_touch_hist);
      g_touch_kept = g_touch_newest = g_touch_points = 0;
 diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
-index b3a2dee..bedb78a 100644
+index b3a2deef..bedb78ad 100644
 --- a/dm/host/input_preferences_mac.h
 +++ b/dm/host/input_preferences_mac.h
 @@ -5,7 +5,7 @@
@@ -118,7 +120,7 @@ index b3a2dee..bedb78a 100644
  static BOOL input_preferences_enabled(void) {
      const char *off=getenv("DM_SAVED_CHOICES"); return !off || strcmp(off,"0");
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index f5edd54..db203cb 100644
+index bcf18a64..540ddff1 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -25,6 +25,8 @@ static CFArrayRef test_hid_elements(IOHIDDeviceRef device,CFDictionaryRef match,
@@ -139,7 +141,7 @@ index f5edd54..db203cb 100644
  #define IOHIDDeviceGetProperty test_hid_property
  #define IOHIDDeviceGetService test_hid_service
  #define IORegistryEntryGetRegistryEntryID test_registry_id
-@@ -337,6 +341,11 @@ static void test_nintendo_labels(void) {
+@@ -338,6 +342,11 @@ static void test_nintendo_labels(void) {
      controller_disconnect(d); [g_devices removeObject:d]; controller_pro_changed();
      g_slots = (pad_slots){0};
  }
@@ -151,7 +153,7 @@ index f5edd54..db203cb 100644
  static void test_native_motion_integration(void) {
      for (int merged = 0; merged < 2; merged++) {
          g_merge = merged; g_slots = (pad_slots){0};
-@@ -350,14 +359,12 @@ static void test_native_motion_integration(void) {
+@@ -351,14 +360,12 @@ static void test_native_motion_integration(void) {
          assert(d->slot == player && m.sensorsActive && m.valueChangedHandler);
          assert(g_pro_pair[PRO_MODEL_PRO].controllers == 1 && g_pro_pair[PRO_MODEL_PRO].slot == player);
          native_motion_player = -1; native_motion_samples = 0;
@@ -168,7 +170,7 @@ index f5edd54..db203cb 100644
          assert(native_motion_player == player && native_motion_samples);
          controller_disconnect(d); assert(!m.valueChangedHandler && !m.sensorsActive && g_pro_pair[PRO_MODEL_PRO].slot == -1);
          [g_devices removeObject:d]; controller_pro_changed(); assert(g_pro_pair[PRO_MODEL_PRO].controllers == 0);
-@@ -959,6 +966,32 @@ static void test_generic_unknown_identity(void) {
+@@ -960,6 +967,32 @@ static void test_generic_unknown_identity(void) {
      hidpad_removed(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)puck); hid_fixture_finish();
      puts("Generic HID missing identity and deferred admission recover without duplicate raw routes: OK");
  }
@@ -185,12 +187,12 @@ index f5edd54..db203cb 100644
 +    hid_fixture_finish();
 +    hid_fixture_start();
 +    MotionController *gc=[MotionController new]; native_devices=@[gc];
-+    NSDictionary *pro=@{@"registry":@913, @"native":@YES, @kIOHIDVendorIDKey:@0x057e, @kIOHIDProductIDKey:@0x2009,
++    NSDictionary *pro=@{@"registry":@913, @"native":@YES, @"generic":@YES, @kIOHIDVendorIDKey:@0x057e, @kIOHIDProductIDKey:@0x2009,
 +        @kIOHIDProductKey:@"Pro Controller", @kIOHIDLocationIDKey:@0x69b29174, @"elements":@[]};
 +    NSDictionary *pro_again=[pro mutableCopy];
 +    hidpad_found(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)pro);
 +    hidpad_found(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)pro_again);
-+    assert(g_hidpads_gc && !g_hidpads_gc->next && !g_hidpads && !hid_opened.count);
++    assert(g_hidpads_gc && !g_hidpads_gc->next && !g_hidpads && hid_opened.count == 1);
 +    g_twins_due=1; hidpad_twins_eval(nil); g_twins_due=0;
 +    assert(!hidpad_gc_unread(gc)); // GameController reads it, with its motion
 +    hidpad_removed(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)pro_again);
@@ -201,7 +203,7 @@ index f5edd54..db203cb 100644
  int main(int argc, char **argv) {
      @autoreleasepool {
          g_devices = [NSMutableArray array]; g_maps = [NSMutableDictionary dictionary];
-@@ -987,6 +1020,7 @@ int main(int argc, char **argv) {
+@@ -988,6 +1021,7 @@ int main(int argc, char **argv) {
          test_home_quit_routing();
          test_generic_hid_ownership();
          test_generic_unknown_identity();
@@ -210,10 +212,10 @@ index f5edd54..db203cb 100644
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index de8d8ee..abb116f 100644
+index 5c36e0cd..6f5efbed 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2215,6 +2215,105 @@ static void t_hid_teardown_joy_state(void) {
+@@ -2692,6 +2692,105 @@ static void t_hid_teardown_joy_state(void) {
      CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
  }
  
@@ -222,14 +224,14 @@ index de8d8ee..abb116f 100644
 +    g_mode = 1; ids((uint32_t[]){0, 1, 2, 3}, 4);
 +    CHECK(h_hid_GetHold() == 0, "NpadJoyHoldType defaults to 0 (Vertical)");
 +
-+    // Fallback KIND_PAD (e.g. Sports Resort lobby: Handheld | JoyDual only, no JoyLeft/JoyRight): 2P single right Joy-Con + poisoned g_pad_btn
++    // Fallback KIND_PAD (e.g. FullKey-only game with no JoyDual/JoyRight support): 2P single right Joy-Con + poisoned g_pad_btn
 +    dm_pad_players(3); dm_joy_attach(1, 2);
 +    dm_pad_set_player(1, DM_BTN_A, 1234, -1234, 0, 0);
-+    h_hid_SetStyles(STYLE_HANDHELD | STYLE_JOYDUAL);
-+    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_JOYDUAL, "single right Joy-Con without JoyRight support falls back to KIND_PAD (JoyDual)");
++    h_hid_SetStyles(STYLE_FULLKEY);
++    CHECK(h_hid_GetStyle(&(uint32_t){1}) == STYLE_FULLKEY, "single right Joy-Con without JoyDual/JoyRight support falls back to KIND_PAD (FullKey)");
 +
 +    dm_joy_set(1, 1, DM_BTN_X | DM_BTN_A | DM_BTN_R | DM_BTN_ZR | DM_BTN_PLUS | DM_BTN_RS | DM_BTN_RSR, 0, 20000);
-+    NpadState st = npad_of(1, STYLE_JOYDUAL);
++    NpadState st = npad_of(1, STYLE_FULLKEY);
 +    CHECK((st.buttons & 0xffffull) == (DM_BTN_X | DM_BTN_A | DM_BTN_R | DM_BTN_ZR | DM_BTN_PLUS | DM_BTN_RS),
 +          "KIND_PAD Vertical right Joy-Con: keeps physical X/A (no sideways X->A swap) and suppresses rail");
 +    CHECK(st.lx == 0 && st.ly == 20000 && st.rx == 0 && st.ry == 0 && (st.buttons & (1u << 17)) && !(st.buttons & (1u << 21)),
@@ -237,14 +239,14 @@ index de8d8ee..abb116f 100644
 +
 +    h_hid_HoldType(1); CHECK(h_hid_GetHold() == 1, "SetNpadJoyHoldType(1) sets Horizontal");
 +    dm_joy_set(1, 1, DM_BTN_X | DM_BTN_R | DM_BTN_RSL, 0, 20000);
-+    st = npad_of(1, STYLE_JOYDUAL);
++    st = npad_of(1, STYLE_FULLKEY);
 +    CHECK((st.buttons & 0xffffull) == (DM_BTN_A | DM_BTN_R | DM_BTN_L) && !(st.buttons & DM_BTN_X),
 +          "KIND_PAD Horizontal right Joy-Con: physical X maps to A, RSL maps to L");
 +    CHECK(st.lx == 20000 && st.ly == 0 && st.rx == 0 && st.ry == 0 && (st.buttons & (1u << 18)),
 +          "KIND_PAD Horizontal right Joy-Con: stick (0, 20000) rotates clockwise to (20000, 0) with StickLRight");
 +
 +    dm_joy_set(1, 1, DM_BTN_A | DM_BTN_Y | DM_BTN_B | DM_BTN_RS | DM_BTN_RSR, 20000, 0);
-+    st = npad_of(1, STYLE_JOYDUAL);
++    st = npad_of(1, STYLE_FULLKEY);
 +    CHECK((st.buttons & 0xffffull) == (DM_BTN_B | DM_BTN_X | DM_BTN_Y | DM_BTN_LS | DM_BTN_R),
 +          "KIND_PAD Horizontal right Joy-Con: A->B, Y->X, B->Y, RS->LS, RSR->R");
 +    CHECK(st.lx == 0 && st.ly == -20000 && (st.buttons & (1u << 19)),
@@ -253,7 +255,7 @@ index de8d8ee..abb116f 100644
 +    // Switching back to Vertical immediately restores upright mapping
 +    h_hid_HoldType(0);
 +    dm_joy_set(1, 1, DM_BTN_X | DM_BTN_A, 20000, 0);
-+    st = npad_of(1, STYLE_JOYDUAL);
++    st = npad_of(1, STYLE_FULLKEY);
 +    CHECK((st.buttons & 0xffffull) == (DM_BTN_X | DM_BTN_A) && st.lx == 20000 && st.ly == 0 && (st.buttons & (1u << 18)),
 +          "KIND_PAD back to Vertical: physical X/A and stick orientation restored");
 +    dm_pad_set_player(1, 0, 0, 0, 0, 0); dm_joy_attach(1, 0);
@@ -319,8 +321,8 @@ index de8d8ee..abb116f 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2373,6 +2472,8 @@ int main(void) {
-     t_bind_gap();
+@@ -2854,6 +2953,8 @@ int main(void) {
+     t_resort_split();
      t_applet_input();
      t_hid_teardown_joy_state();
 +    t_joy_hold_type();

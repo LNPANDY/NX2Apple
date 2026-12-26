@@ -282,10 +282,9 @@ extension BuildStore {
         if !isMac {
             let envURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nspb-env-\(UUID().uuidString).txt")
             do {
-                try GameMenuText.envFile(bcOnCPU: bcOnCPU, t).write(to: envURL, atomically: true, encoding: .utf8)
+                try GameMenuText.envFile(t).write(to: envURL, atomically: true, encoding: .utf8)
                 tempEnvURL = envURL
                 args += ["--env-file", envURL.path]
-                if bcOnCPU { say(t("msg.bcOn")) }
             } catch {
                 say(String(format: t("msg.bcEnvFailed"), error.localizedDescription))
             }

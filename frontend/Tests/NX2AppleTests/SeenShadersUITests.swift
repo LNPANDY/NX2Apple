@@ -34,16 +34,14 @@ import XCTest
         // 1. Mac + nxnative + cachedSeenShaders present -> toggle visible & interactive via controller focus.
         host()
         XCTAssertNotNil(pad.frame(of: "set.build.seenShaders"))
-        XCTAssertNil(pad.frame(of: "set.build.bc"))
         pad.focused = "set.build.seenShaders"
         pad.activate()
         XCTAssertTrue(build.seenShadersOnly)
 
-        // 2. Switch to iOS -> hides fast shader toggle, shows BC toggle.
+        // 2. Switch to iOS -> hides Mac fast shader toggle.
         build.target = BuildTarget.ios
         host()
         XCTAssertNil(pad.frame(of: "set.build.seenShaders"))
-        XCTAssertNotNil(pad.frame(of: "set.build.bc"))
 
         // 3. Back to Mac with nil cachedSeenShaders (game without shader_seen.tsv) -> toggle hidden.
         build.target = BuildTarget.mac

@@ -31,48 +31,39 @@ package struct TargetCard: View {
                 }
                 .padding(.horizontal, 4).padding(.top, 2)
             }
-            // A Mac app runs on this Mac's GPU, which always decodes BC textures: the switch is the iPhone's only.
             if build.target != BuildTarget.mac {
-                VStack(spacing: 0) {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(loc.t("opt.bc")).font(.manrope(14))
-                            Text(loc.t("opt.bc.note")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 12)
-                        Toggle(loc.t("opt.bc"), isOn: $build.bcOnCPU).toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
-                            .padTarget("set.build.bc", scope: "main", enabled: !build.running, activate: { if !build.running { build.bcOnCPU.toggle() } }, adjust: { _ in if !build.running { build.bcOnCPU.toggle() } })
-                    }
-                    .padding(.horizontal, 18).padding(.vertical, 14)
-                    if build.showsIOSSeenShadersToggle, let info = build.cachedSeenShaders {
-                        CardDivider()
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(loc.t("opt.iosSeenShaders")).font(.manrope(14))
-                                Text(info.totalCount > 0
-                                    ? String(format: loc.t("opt.iosSeenShaders.note"), info.seenCount, info.totalCount)
-                                    : String(format: loc.t("opt.iosSeenShaders.noteNoTotal"), info.seenCount))
-                                    .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                if build.showsIOSSeenShadersToggle || build.supportsAutoFetchCheatsOption {
+                    VStack(spacing: 0) {
+                        if build.showsIOSSeenShadersToggle, let info = build.cachedSeenShaders {
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(loc.t("opt.iosSeenShaders")).font(.manrope(14))
+                                    Text(info.totalCount > 0
+                                        ? String(format: loc.t("opt.iosSeenShaders.note"), info.seenCount, info.totalCount)
+                                        : String(format: loc.t("opt.iosSeenShaders.noteNoTotal"), info.seenCount))
+                                        .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 12)
+                                Toggle(loc.t("opt.iosSeenShaders"), isOn: $build.iosSeenShadersOnly)
+                                    .toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
+                                    .padTarget("set.build.iosSeenShaders", scope: "main", enabled: !build.running,
+                                               activate: { if !build.running { build.iosSeenShadersOnly.toggle() } },
+                                               adjust: { _ in if !build.running { build.iosSeenShadersOnly.toggle() } })
                             }
-                            Spacer(minLength: 12)
-                            Toggle(loc.t("opt.iosSeenShaders"), isOn: $build.iosSeenShadersOnly)
-                                .toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
-                                .padTarget("set.build.iosSeenShaders", scope: "main", enabled: !build.running,
-                                           activate: { if !build.running { build.iosSeenShadersOnly.toggle() } },
-                                           adjust: { _ in if !build.running { build.iosSeenShadersOnly.toggle() } })
+                            .padding(.horizontal, 18).padding(.vertical, 14)
                         }
-                        .padding(.horizontal, 18).padding(.vertical, 14)
+                        if build.supportsAutoFetchCheatsOption {
+                            if build.showsIOSSeenShadersToggle && build.cachedSeenShaders != nil {
+                                CardDivider()
+                            }
+                            autoFetchCheatsRow
+                        }
                     }
-                    if build.supportsAutoFetchCheatsOption {
-                        CardDivider()
-                        autoFetchCheatsRow
-                    }
+                    .background(LauncherPalette.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(LauncherPalette.cardBorder))
+                    .padding(.top, 4)
                 }
-                .background(LauncherPalette.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(LauncherPalette.cardBorder))
-                .padding(.top, 4)
             } else if build.supportsAutoFetchCheatsOption || (build.buildUpstream == .nxnative && build.cachedSeenShaders != nil) {
                 VStack(spacing: 0) {
                     if build.buildUpstream == .nxnative, let seenInfo = build.cachedSeenShaders {

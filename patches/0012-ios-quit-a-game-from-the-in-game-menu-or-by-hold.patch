@@ -38,23 +38,23 @@ Issue: LNPANDY/NX2Apple#421
 ---
  dm/ios/Sources/DmGameMenu.h                  |   3 +-
  dm/ios/Sources/DmGamepad.m                   |  14 +-
- dm/ios/Sources/GameMenu.swift                |   1 +
+ dm/ios/Sources/GameMenu.swift                |   5 +-
  dm/ios/Sources/front_ios.m                   | 204 +++++++++++++++++-
  dm/ios/Sources/quit_prompt.h                 | 211 +++++++++++++++++++
  dm/ios/tests/duo/Sources/DuoStubsQuit.m      |   3 +
  dm/ios/tests/quit_prompt/quit_prompt_check.m | 130 ++++++++++++
  dm/ios/tests/test_quit_prompt.py             |  37 ++++
- 8 files changed, 599 insertions(+), 4 deletions(-)
+ 8 files changed, 600 insertions(+), 7 deletions(-)
  create mode 100644 dm/ios/Sources/quit_prompt.h
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsQuit.m
  create mode 100644 dm/ios/tests/quit_prompt/quit_prompt_check.m
  create mode 100644 dm/ios/tests/test_quit_prompt.py
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 7dd9414..e10df6d 100644
+index 66ee2356..39a3c25c 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -23,7 +23,8 @@ void dm_pad_opacity_set(int pct);
+@@ -24,7 +24,8 @@ void dm_pad_opacity_set(int pct);
  bool dm_pad_custom_changed(void);   // any touch customization differs from default
  void dm_pad_custom_reset(void);   // restores all touch customizations to defaults
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
@@ -65,7 +65,7 @@ index 7dd9414..e10df6d 100644
  }
  #endif
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 4e0e034..a93d4e2 100644
+index 2fb473e5..16ab2e53 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -2,6 +2,7 @@
@@ -86,7 +86,7 @@ index 4e0e034..a93d4e2 100644
  
  @interface DmGamepad : UIView
  - (void)arrange:(DmLayout)layout;
-@@ -1151,6 +1155,7 @@ static uint64_t pad_live_buttons(GCControllerLiveInput *input) {
+@@ -1153,6 +1157,7 @@ static uint64_t pad_live_buttons(GCControllerLiveInput *input) {
      return m;
  }
  static void read_pad(GCController *c) {
@@ -94,7 +94,7 @@ index 4e0e034..a93d4e2 100644
      GCExtendedGamepad *g = c.extendedGamepad;
      if (!g) {
          GCControllerLiveInput *input = pad_live_input(c);
-@@ -1174,6 +1179,7 @@ static void read_pad(GCController *c) {
+@@ -1176,6 +1181,7 @@ static void read_pad(GCController *c) {
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {
@@ -102,7 +102,7 @@ index 4e0e034..a93d4e2 100644
          for (NSString *b in @[GCInputButtonHome, GCInputButtonShare]) c.physicalInputProfile.buttons[b].preferredSystemGestureState = GCSystemGestureStateDisabled;
          // Capture / Share takes a clean in-game screenshot (front_ios.m front_screenshot_take) in place of the system gesture
          GCControllerButtonInput *share = c.physicalInputProfile.buttons[GCInputButtonShare];
-@@ -1181,6 +1187,7 @@ static BOOL pad_listen(GCController *c) {
+@@ -1183,6 +1189,7 @@ static BOOL pad_listen(GCController *c) {
              (void)b; (void)v;
              if (down) dispatch_async(dispatch_get_main_queue(), ^{ if (!s2pad_blocked()) front_screenshot_take(); });
          };
@@ -110,7 +110,7 @@ index 4e0e034..a93d4e2 100644
          if (g.valueChangedHandler) return NO;
          g.valueChangedHandler = ^(GCExtendedGamepad *profile, GCControllerElement *el) {
              (void)el;
-@@ -1202,6 +1209,7 @@ static BOOL pad_listen(GCController *c) {
+@@ -1204,6 +1211,7 @@ static BOOL pad_listen(GCController *c) {
  static void pad_unlisten(GCController *c) {
      if (c.extendedGamepad) {
          c.extendedGamepad.valueChangedHandler = nil;
@@ -118,7 +118,7 @@ index 4e0e034..a93d4e2 100644
          c.physicalInputProfile.buttons[GCInputButtonShare].pressedChangedHandler = nil;
      } else pad_live_input(c).elementValueDidChangeHandler = nil;
  }
-@@ -1312,6 +1320,7 @@ - (void)padsChanged:(NSNotification *)note {
+@@ -1314,6 +1322,7 @@ - (void)padsChanged:(NSNotification *)note {
          if (self->_padConnected && !any) self->_kbHidden = NO;
          self->_padConnected = any;
          [self updateControlsVisibility];
@@ -126,7 +126,7 @@ index 4e0e034..a93d4e2 100644
      });   // the touch gamepad hides while any controller is connected or after a mapped keyboard key press; recheck the gear when controls return
  }
  @end
-@@ -1435,9 +1444,9 @@ static int s2_capture_down(void) {
+@@ -1437,9 +1446,9 @@ static int s2_capture_down(void) {
      for (s2_pad *x = dm_switch2_pads(); x; x = x->next) if (s2_pad_capture(&x->st)) return 1;
      return 0;
  }
@@ -138,7 +138,7 @@ index 4e0e034..a93d4e2 100644
      int cap = s2_capture_down();
      if (cap && !g_s2_cap_held && !cp_blocks_input(g_cp.phase)) front_screenshot_take();
      g_s2_cap_held = cap;
-@@ -1503,6 +1512,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1505,6 +1514,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
  bool dm_pad_custom_changed(void) { return g_view && [g_view customChanged]; }
  void dm_pad_custom_reset(void) { [g_view resetCustomPrefs]; }
@@ -147,19 +147,23 @@ index 4e0e034..a93d4e2 100644
      dispatch_async(dispatch_get_main_queue(), ^{
          for (GCController *c in GCController.controllers) dm_motion_rearm(c);
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index b15849e..b9abc08 100644
+index 02f4d93e..1ad28e65 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -72,6 +72,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -73,9 +73,8 @@ private func gameMenuItems() -> [UIMenuElement] {
      // First, above the layout and the settings: it is the one mid-game action a player reaches for often
      let shot = UIAction(title: GameMenuText.screenshot.text, image: UIImage(systemName: "camera")) { _ in front_screenshot_take() }
      items.insert(UIMenu(options: .displayInline, children: [shot]), at: 0)
-+    items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
+-    // Last, in its own section: lets games holding Horizon's exit lock flush buffered saves on ExitRequest before exiting
+-    let quit = UIAction(title: GameMenuText.quitGame.text, image: UIImage(systemName: "rectangle.portrait.and.arrow.right"), attributes: .destructive) { _ in front_ios_quit() }
+-    items.append(UIMenu(options: .displayInline, children: [quit]))
++    // Last, on its own: opens the quit prompt (front_ios.m), which flushes exit-locked saves or returns to the shared shell
++    items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())
      return items
  }
  
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index e7cf256..b418f42 100644
+index 8694d18e..f26f786b 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -22,10 +22,15 @@
@@ -178,7 +182,7 @@ index e7cf256..b418f42 100644
  #import "DmLayout.h"
  #import "DmGameMenu.h"
  #import "DmRotation.h"
-@@ -962,7 +967,7 @@ static void save_sync_background(void) {
+@@ -1009,7 +1014,7 @@ static void save_sync_background(void) {
  void front_ios_focus_event(int ev) {
      if (!g_layer) return;
      switch (ev) {
@@ -187,7 +191,7 @@ index e7cf256..b418f42 100644
          case 1:
              UIApplication.sharedApplication.idleTimerDisabled = NO;
              dm_focus_set(3);
-@@ -982,3 +987,200 @@ void front_ios_focus_event(int ev) {
+@@ -1029,3 +1034,200 @@ void front_ios_focus_event(int ev) {
              break;
      }
  }
@@ -390,7 +394,7 @@ index e7cf256..b418f42 100644
 +}
 diff --git a/dm/ios/Sources/quit_prompt.h b/dm/ios/Sources/quit_prompt.h
 new file mode 100644
-index 0000000..66cd904
+index 00000000..66cd9042
 --- /dev/null
 +++ b/dm/ios/Sources/quit_prompt.h
 @@ -0,0 +1,211 @@
@@ -607,7 +611,7 @@ index 0000000..66cd904
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsQuit.m b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
 new file mode 100644
-index 0000000..06e08a7
+index 00000000..06e08a70
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsQuit.m
 @@ -0,0 +1,3 @@
@@ -616,7 +620,7 @@ index 0000000..06e08a7
 +void dm_host_shutdown(const char *why) { (void)why; }
 diff --git a/dm/ios/tests/quit_prompt/quit_prompt_check.m b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 new file mode 100644
-index 0000000..04c85b3
+index 00000000..04c85b36
 --- /dev/null
 +++ b/dm/ios/tests/quit_prompt/quit_prompt_check.m
 @@ -0,0 +1,130 @@
@@ -752,7 +756,7 @@ index 0000000..04c85b3
 +}
 diff --git a/dm/ios/tests/test_quit_prompt.py b/dm/ios/tests/test_quit_prompt.py
 new file mode 100644
-index 0000000..3f409e9
+index 00000000..3f409e9f
 --- /dev/null
 +++ b/dm/ios/tests/test_quit_prompt.py
 @@ -0,0 +1,37 @@

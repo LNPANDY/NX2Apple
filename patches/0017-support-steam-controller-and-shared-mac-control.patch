@@ -18,26 +18,26 @@ Issue: seedds/nxnative#221
  dm/games/0100F2C0115B6000/README.md |    6 +
  dm/host/Makefile                    |    2 +-
  dm/host/controllers_mac.h           |   37 +
- dm/host/controllers_mac.m           | 1294 +++++++++++++++++++++++++++
+ dm/host/controllers_mac.m           | 1292 +++++++++++++++++++++++++++
  dm/host/dm_input.h                  |    6 +-
- dm/host/front_mac.m                 |  638 ++-----------
+ dm/host/front_mac.m                 |  645 ++-----------
  dm/host/haptics_apple.h             |   10 +
  dm/host/haptics_apple.m             |   54 +-
  dm/host/hle_haptics.h               |    2 +-
- dm/host/hle_hid.c                   |  177 ++--
+ dm/host/hle_hid.c                   |  175 ++--
  dm/host/home_quit.h                 |    4 +-
  dm/host/input_map.h                 |    3 +-
  dm/host/input_preferences_mac.h     |   47 +
- dm/host/pad_hid_mac.h               |  133 ++-
+ dm/host/pad_hid_mac.h               |  135 ++-
  dm/host/pad_map.h                   |   17 +
  dm/host/pad_motion.h                |   36 +
  dm/host/steam_input.h               |   97 ++
  dm/host/tests/Makefile              |   11 +
- dm/host/tests/t_controllers_mac.m   | 1099 +++++++++++++++++++++++
+ dm/host/tests/t_controllers_mac.m   | 1100 +++++++++++++++++++++++
  dm/host/tests/t_haptics_apple.m     |   53 +-
  dm/host/tests/t_hid.c               |  245 ++++-
  dm/host/tests/t_input_map.c         |    3 +-
- dm/host/tests/t_pad_hid_mac.m       |   17 +-
+ dm/host/tests/t_pad_hid_mac.m       |   18 +-
  dm/host/tests/t_pad_map.c           |  104 +++
  dm/host/tests/t_pad_motion.c        |   19 +
  dm/mac/pack_app.py                  |    2 +-
@@ -47,7 +47,7 @@ Issue: seedds/nxnative#221
  docs/frontends.md                   |   31 +
  docs/mac-controllers.md             |  250 ++++++
  docs/reference/services.md          |   36 +-
- 32 files changed, 3791 insertions(+), 709 deletions(-)
+ 32 files changed, 3797 insertions(+), 710 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -60,7 +60,7 @@ Issue: seedds/nxnative#221
  create mode 100644 docs/mac-controllers.md
 
 diff --git a/dm/games/0100F2C0115B6000/README.md b/dm/games/0100F2C0115B6000/README.md
-index a74c5fe..f649de7 100644
+index 855c9b82..1fbdbaa3 100644
 --- a/dm/games/0100F2C0115B6000/README.md
 +++ b/dm/games/0100F2C0115B6000/README.md
 @@ -71,6 +71,8 @@ Game-specific findings. The general host changes they led to are listed under [F
@@ -84,7 +84,7 @@ index a74c5fe..f649de7 100644
  
  - **Resolved in the host (#342): recurring startup crash during archive compaction**, with a workaround for Metal's serializer defect: [Pipeline archive compaction crashes in Metal's serializer](../../../docs/reference/shaders.md#a-compaction-flush-that-crashes-then-crashes-every-start). Confirmed with local manifest replays; no new gameplay or iOS validation.
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index 90fe3bf..bb1a05e 100644
+index 90fe3bfb..bb1a05eb 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
 @@ -26,7 +26,7 @@ MAKEFLAGS += -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
@@ -98,7 +98,7 @@ index 90fe3bf..bb1a05e 100644
  GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/vk/*.cpp ../gfx/gl/*.m))
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
 new file mode 100644
-index 0000000..0969647
+index 00000000..0969647a
 --- /dev/null
 +++ b/dm/host/controllers_mac.h
 @@ -0,0 +1,37 @@
@@ -141,10 +141,10 @@ index 0000000..0969647
 +void front_controllers_reassign(void);
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
 new file mode 100644
-index 0000000..6d4c95a
+index 00000000..800d5df6
 --- /dev/null
 +++ b/dm/host/controllers_mac.m
-@@ -0,0 +1,1294 @@
+@@ -0,0 +1,1292 @@
 +// Mac controller input: keep the existing eight-player slot policy, with
 +// shared button choices and per-model extras for GameController and Triton HID.
 +#import "controllers_mac.h"
@@ -427,15 +427,13 @@ index 0000000..6d4c95a
 +// Keep upstream's native and passive Pro motion and Pro stick fallback attached to the same admitted slots as buttons: a Pro Controller's or a DualShock 4's, each model counted on its own
 +// (motion_pro_mac.h)
 +static GCController *g_pro_gc, *g_pro_gc_prev, *g_pro_gc_gone;
-+static int pro_gc_stick_nonzero(GCController *c, int right) {
++static void pro_gc_stick_axes_nonzero(GCController *c, int right, int nz[2]) {
 +    GCExtendedGamepad *g = c.extendedGamepad;
 +    GCControllerDirectionPad *d = right ? g.rightThumbstick : g.leftThumbstick;
-+    if (d.xAxis.value != 0.f || d.yAxis.value != 0.f) return 1;
-+    if ([c.input respondsToSelector:@selector(unmappedInput)]) {
-+        id<GCDirectionPadElement> u = c.input.unmappedInput.dpads[right ? GCInputRightThumbstick : GCInputLeftThumbstick];
-+        if (u && (u.xAxis.value != 0.f || u.yAxis.value != 0.f)) return 1;
-+    }
-+    return 0;
++    id<GCDirectionPadElement> u = [c.input respondsToSelector:@selector(unmappedInput)]
++        ? c.input.unmappedInput.dpads[right ? GCInputRightThumbstick : GCInputLeftThumbstick] : nil;
++    nz[0] = d.xAxis.value != 0.f || (u && u.xAxis.value != 0.f);
++    nz[1] = d.yAxis.value != 0.f || (u && u.yAxis.value != 0.f);
 +}
 +static DMController *controller_for_gc(GCController *c) {
 +    for (DMController *d in g_devices) if (d.controller == c) return d;
@@ -445,10 +443,10 @@ index 0000000..6d4c95a
 +    DMController *d = controller_for_gc(c);
 +    return !d || d->slot < 0 ? -1 : g_merge ? 0 : d->slot;
 +}
-+static int pro_gc_sticks(int player, int nz[2]) {
++static int pro_gc_sticks(int player, int nz[4]) {
 +    GCController *c = g_pro_gc;
 +    if (!c || !c.extendedGamepad || hidpad_gc_unread(c) || jc1_gc_unread(c) || pro_gc_player(c) != player) return 0;
-+    nz[0] = pro_gc_stick_nonzero(c, 0); nz[1] = pro_gc_stick_nonzero(c, 1);
++    pro_gc_stick_axes_nonzero(c, 0, &nz[0]); pro_gc_stick_axes_nonzero(c, 1, &nz[2]);
 +    return 1;
 +}
 +static void pro_stick_changed(int player) {
@@ -839,7 +837,7 @@ index 0000000..6d4c95a
 +        if(d->slot>=0) steam_native_admission();
 +    }
 +    if(g_pro_sticks && d->slot>=0 && [d.controller.productCategory isEqualToString:@"Switch Pro Controller"] && !hidpad_gc_unread(d.controller)) {
-+        int nz[2] = {left.xAxis.value != 0.f || left.yAxis.value != 0.f, right.xAxis.value != 0.f || right.yAxis.value != 0.f};
++        int nz[4] = {left.xAxis.value != 0.f, left.yAxis.value != 0.f, right.xAxis.value != 0.f, right.yAxis.value != 0.f};
 +        dm_pro_sticks(g_merge ? 0 : d->slot, nz, st);
 +        d->input.lx = st[0]; d->input.ly = st[1]; d->input.rx = st[2]; d->input.ry = st[3];
 +    }
@@ -1440,7 +1438,7 @@ index 0000000..6d4c95a
 +        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { front_controllers_focus([n.name isEqual:NSApplicationDidBecomeActiveNotification]); }];
 +}
 diff --git a/dm/host/dm_input.h b/dm/host/dm_input.h
-index 756311d..4d89193 100644
+index 11db8c30..5d398797 100644
 --- a/dm/host/dm_input.h
 +++ b/dm/host/dm_input.h
 @@ -50,7 +50,7 @@ uint64_t dm_input_samples(void);   // Cumulative number of times the game has sa
@@ -1452,7 +1450,7 @@ index 756311d..4d89193 100644
  // dm_pad_players has its bit set; a player whose npad the game does not support (SetSupportedNpadIdType) feeds player 1 instead, so a one-player game sees every controller
  #define DM_PLAYERS 8   // npads No1..No8; player 1 is the Handheld npad in handheld mode (DM_OPMODE=0)
  void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
-@@ -88,6 +88,10 @@ uint32_t dm_player_npad(int player);  // the npad id the game reads player p + 1
+@@ -93,6 +93,10 @@ uint32_t dm_player_npad(int player);  // the npad id the game reads player p + 1
  // axis the most deflected one, plus the presses since the last peek (a tap between two peeks is reported once). Any thread
  void dm_input_hold(int on);
  void dm_input_peek(uint64_t *buttons, int32_t axes[4]);
@@ -1464,7 +1462,7 @@ index 756311d..4d89193 100644
  // Optional diagnostic DM_HID_RECEIPT_LOG=<writable JSONL path>: received samples of real GetNpadState returns.
  // Fields read_start_ns/time_ns use the same host now_ns(); the front-end publish window must use the same helper, and a read interval that spans a publish must not be force-matched.
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 3eff446..68f7a19 100644
+index 891c4082..5cfa71b4 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -7,7 +7,7 @@
@@ -1476,9 +1474,9 @@ index 3eff446..68f7a19 100644
  // Each controller is a player of its own (local co-op): the first one connected is player 1, together with the keyboard, the next player 2, and so on up to 8 (pad_slots.h);
  // DM_PAD_MERGE=1 merges every controller into player 1 instead, DM_KBD_PLAYER=own makes the keyboard player 1 on its own, with the controllers from player 2 on,
  // DM_KBD_PLAYER=separate lets all keyboards share one player slot claimed on first mapped key press, and DM_KBD_PLAYER=each gives each physical keyboard a player of its own (kbd_hid_mac.h).
-@@ -23,25 +23,13 @@
- #include "front_mac_input.h"
+@@ -25,25 +25,13 @@
  #import "front_hdr_apple.h"
+ #import "front_mac_prefs.h"
  #include "dm_input.h"
 -#include "stick_deadzone.h"
  #include "front.h"
@@ -1504,7 +1502,7 @@ index 3eff446..68f7a19 100644
  #include "home_quit.h"
  #include "home_quit_mac.h"
  #include "ctrl_prompt.h"
-@@ -411,7 +399,7 @@ void front_screen_match(int fps) {
+@@ -421,7 +409,7 @@ void front_screen_match(int fps) {
  }
  // The pointer hides on game input while it is over the picture of the active game window (issue #675): AppKit shows it again when the mouse moves, and when
  // the window loses focus. The title bar, other windows and other apps keep theirs; the mouse is the touch screen (DmGameView), and moving it shows the pointer
@@ -1513,7 +1511,7 @@ index 3eff446..68f7a19 100644
      if (!g_win.isKeyWindow || !NSApp.isActive) return;
      NSView *v = g_win.contentView;
      if (NSPointInRect([v convertPoint:g_win.mouseLocationOutsideOfEventStream fromView:nil], v.bounds)) [NSCursor setHiddenUntilMouseMoves:YES];
-@@ -435,7 +423,7 @@ static int fn_shortcut(NSEvent *e) {
+@@ -445,7 +433,7 @@ static int fn_shortcut(NSEvent *e) {
      return (e.modifierFlags & NSEventModifierFlagFunction) && s.length == 1 && [[NSCharacterSet letterCharacterSet] characterIsMember:[s characterAtIndex:0]];
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
@@ -1522,7 +1520,7 @@ index 3eff446..68f7a19 100644
  static void on_key(NSEvent *e, int down) {
      if (!g_in.kbd_on || kbd_hid_active()) return;
      unsigned short c = e.keyCode;
-@@ -446,224 +434,16 @@ static void on_key(NSEvent *e, int down) {
+@@ -456,224 +444,16 @@ static void on_key(NSEvent *e, int down) {
              else if (g_kbd_sep && g_kbd_slot < 0 && key_map_fn(&g_keys, c) >= 0) g_kbd_slot = kbd_slot_join(&g_kbd_owner, "keyboard");
              else if (c == 40) g_cp_cancel = 1;
              else if (c == 38) g_cp_confirm = 1;
@@ -1565,14 +1563,14 @@ index 3eff446..68f7a19 100644
 -static void pads_motion_changed(GCController *gone);
 -// GameController's controllers that the host reads from their HID reports instead, so they stay unread here: identical pads (pad_hid_mac.h) and original Joy-Cons (pad_jc1_mac.h)
 -static int pad_gc_unread(GCController *c) { return hidpad_gc_unread(c) || jc1_gc_unread(c); }
--// Passive Switch Pro HID stick fallback (motion_pro_mac.h): check both mapped and unmapped GameController sticks so a system-remapped axis still counts as live
+-// Passive Switch Pro HID stick fallback (motion_pro_mac.h): check both mapped and unmapped GameController axes so a system-remapped axis still counts as live
 -static GCController *g_pro_gc, *g_pro_gc_prev, *g_pro_gc_gone;
--static int pro_gc_stick_nonzero(GCController *c, int right) {
+-static void pro_gc_stick_axes_nonzero(GCController *c, int right, int nz[2]) {
 -    GCExtendedGamepad *g = c.extendedGamepad;
 -    GCControllerDirectionPad *d = right ? g.rightThumbstick : g.leftThumbstick;
--    if (d.xAxis.value != 0.f || d.yAxis.value != 0.f) return 1;
 -    id<GCDirectionPadElement> u = c.input.unmappedInput.dpads[right ? GCInputRightThumbstick : GCInputLeftThumbstick];
--    return u && (u.xAxis.value != 0.f || u.yAxis.value != 0.f);
+-    nz[0] = d.xAxis.value != 0.f || (u && u.xAxis.value != 0.f);
+-    nz[1] = d.yAxis.value != 0.f || (u && u.yAxis.value != 0.f);
 -}
 -static uint64_t pad_gc_buttons(GCExtendedGamepad *g) {
 -    uint64_t m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
@@ -1603,8 +1601,8 @@ index 3eff446..68f7a19 100644
 -    stick_deadzone_stick_f(g.leftThumbstick.xAxis.value, g.leftThumbstick.yAxis.value, stick_deadzone_for(0, STICK_DEADZONE_GC_DEFAULT), &st[0], &st[1]);
 -    stick_deadzone_stick_f(g.rightThumbstick.xAxis.value, g.rightThumbstick.yAxis.value, stick_deadzone_for(1, STICK_DEADZONE_GC_DEFAULT), &st[2], &st[3]);
 -    if (g_pro_sticks && [g.controller.productCategory isEqualToString:@"Switch Pro Controller"] && !pad_gc_unread(g.controller)) {
--        int nz[2] = {g.leftThumbstick.xAxis.value != 0.f || g.leftThumbstick.yAxis.value != 0.f,
--                     g.rightThumbstick.xAxis.value != 0.f || g.rightThumbstick.yAxis.value != 0.f};
+-        int nz[4] = {g.leftThumbstick.xAxis.value != 0.f, g.leftThumbstick.yAxis.value != 0.f,
+-                     g.rightThumbstick.xAxis.value != 0.f, g.rightThumbstick.yAxis.value != 0.f};
 -        dm_pro_sticks(p, nz, st);
 -    }
 -    pad_set(p, m, st[0], st[1], st[2], st[3]);
@@ -1637,10 +1635,10 @@ index 3eff446..68f7a19 100644
 -static void npad_name(int p, char *out, size_t cap) { uint32_t id = dm_player_npad(p); if (id == 0x20) snprintf(out, cap, "handheld"); else snprintf(out, cap, "%u", id); }
 -// The players' raw HID motion and Pro stick fallback follow the controllers (gone: one just removed, still listed): each model in motion_pro_mac.h counted on its own
 -static int pro_gc_player(GCController *c) { return g_merge ? 0 : pad_slot_of(&g_slots, (__bridge const void *)c); }
--static int pro_gc_sticks(int player, int nz[2]) {
+-static int pro_gc_sticks(int player, int nz[4]) {
 -    GCController *c = g_pro_gc;
 -    if (!c || !c.extendedGamepad || pad_gc_unread(c) || pro_gc_player(c) != player) return 0;
--    nz[0] = pro_gc_stick_nonzero(c, 0); nz[1] = pro_gc_stick_nonzero(c, 1);
+-    pro_gc_stick_axes_nonzero(c, 0, &nz[0]); pro_gc_stick_axes_nonzero(c, 1, &nz[2]);
 -    return 1;
 -}
 -static void pro_stick_changed(int player) {
@@ -1749,7 +1747,7 @@ index 3eff446..68f7a19 100644
  // Display sleep: macOS counts keyboard and mouse input as user activity, not a controller's, so in controller-only play the display dims and locks; the latency
  // activity in front_run keeps the system awake, not the display. While the game window is key the display stays awake (NSActivityIdleDisplaySleepDisabled);
  // losing focus or being minimized lets it sleep again. An explicit lock or sleep is not held off, and no input is synthesized
-@@ -673,60 +453,22 @@ static void display_awake(int on) {
+@@ -683,60 +463,25 @@ static void display_awake(int on) {
          g_display_activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityIdleDisplaySleepDisabled reason:@"NxNative active game window"];
      else if (!on && g_display_activity) { [NSProcessInfo.processInfo endActivity:g_display_activity]; g_display_activity = nil; }
  }
@@ -1757,7 +1755,7 @@ index 3eff446..68f7a19 100644
 -// text box, minimized) would stay pressed in the game. The front end releases only what it pressed itself: scripted buttons and sticks have their own path, and the touch is also
 -// DM_KEYS / DM_CTL's (hle_hid.c). With DM_PAD_BACKGROUND=1, keyboard and mouse still release on focus loss while controllers stay active and GameController delivers background
 -// button-up events; minimizing or opening an in-app modal dialog still releases controllers immediately. When paused controllers resume, each is read as it is now.
--static int g_mouse_down;   // the mouse holds the touch (DmGameView)
+-static int g_mouse_down;   // touch owner in DmGameView: 0 = none, 1 = left mouse (1 finger), 2 = right mouse (2 fingers), 3 = trackpad pinch (2 fingers)
 -// Nothing the controllers pressed stays pressed (focus lost, minimized, modal dialog, or the Home quit prompt open)
 -static void pads_release(void) {
 -    if (g_merge) { if (merge_pads_left(nil)) dm_pad_set(0, 0, 0, 0, 0); return; }
@@ -1781,6 +1779,7 @@ index 3eff446..68f7a19 100644
 -}
 +// Release only front-end input when the game window loses focus. Controller
 +// and mouse ownership lives in controllers_mac.m, keyboard state stays here.
++static int g_mouse_down;   // touch owner in DmGameView: 0 = none, 1 = left mouse (1 finger via controllers_mac), 2 = right mouse (2 fingers), 3 = trackpad pinch (2 fingers)
  static void hq_close(void);
  static void kbd_release(void) {
      key_state_clear(&g_key_state); push();
@@ -1806,6 +1805,8 @@ index 3eff446..68f7a19 100644
 -        dm_switch2_active(1); dm_jc1_active(1);
 -        pads_reread();
 -    }
++    if (g_mouse_down >= 2) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
++    else g_mouse_down = 0;
 +    front_controllers_mouse(NULL);
  }
  static void input_sync(int key, int miniaturized, int modal) {
@@ -1820,7 +1821,7 @@ index 3eff446..68f7a19 100644
  }
  static void (^g_sync_hold)(void);   // main thread: syncs minimize/focus-pause hold state across window and modal changes
  static void input_modal_begin(void) {
-@@ -735,6 +477,7 @@ static void input_modal_begin(void) {
+@@ -745,6 +490,7 @@ static void input_modal_begin(void) {
      display_awake(0);
      g_text_box = 1;
      input_sync(g_win ? g_win.isKeyWindow : 0, g_win ? g_win.miniaturized : 0, 1);
@@ -1828,7 +1829,7 @@ index 3eff446..68f7a19 100644
      if (g_sync_hold) g_sync_hold();
  }
  static void input_modal_end(void) {
-@@ -746,183 +489,10 @@ static void input_modal_end(void) {
+@@ -756,183 +502,10 @@ static void input_modal_end(void) {
      if (!key && !minimized && !g_focus_keep) dm_focus_set(2);
      if (g_sync_hold) g_sync_hold();
  }
@@ -2013,7 +2014,7 @@ index 3eff446..68f7a19 100644
  static int g_hq_on;
  static NSTimer *g_hq_timer;   // while Home is held: the time runs on without a button change
  static NSView *g_hq_hold, *g_hq_prompt; static CAShapeLayer *g_hq_ring;
-@@ -951,17 +521,6 @@ static void hq_log_setting(void) {
+@@ -961,17 +534,6 @@ static void hq_log_setting(void) {
      }
  #endif
  }
@@ -2031,7 +2032,7 @@ index 3eff446..68f7a19 100644
  static void hq_fade(NSView *v, int in) {
      if (!v) return;
      if (in) v.alphaValue = 0;
-@@ -976,11 +535,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -986,11 +548,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
      NSView *cv = g_win.contentView;
      switch (now) {
      case HQ_HOLDING:
@@ -2045,7 +2046,7 @@ index 3eff446..68f7a19 100644
          dm_focus_set(2);
          GCExtendedGamepad *g = holder.extendedGamepad;
          g_hq_prompt = hq_prompt_view(cv.bounds, @(g_hq_text[HQ_TEXT_TITLE]), @(g_hq_text[HQ_TEXT_NOTE]), @(g_hq_text[HQ_TEXT_QUIT]), @(g_hq_text[HQ_TEXT_CANCEL]),
-@@ -994,7 +552,7 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1004,7 +565,7 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
          LOG("front end: quit prompt closed, the game goes on");
          break;
      case HQ_IDLE:
@@ -2054,7 +2055,7 @@ index 3eff446..68f7a19 100644
          break;
      case HQ_QUIT:
          LOG("front end: quit from the Home button prompt");
-@@ -1002,10 +560,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1012,10 +573,10 @@ static void hq_changed(hq_phase was, hq_phase now, GCController *holder) {
          break;
      }
  }
@@ -2068,7 +2069,7 @@ index 3eff446..68f7a19 100644
      double now = CACurrentMediaTime();
      hq_phase was = g_hq.phase, ph = hq_step(&g_hq, now, home, a, b);
      if (ph != was) hq_changed(was, ph, holder);
-@@ -1020,6 +578,7 @@ static void hq_close(void) {
+@@ -1030,6 +591,7 @@ static void hq_close(void) {
      if (g_hq.phase == HQ_IDLE || g_hq.phase == HQ_QUIT) return;
      if (g_hq.phase == HQ_PROMPT) LOG("front end: quit prompt closed, the window lost the focus");
      hq_cancel(&g_hq); hq_hide_hold(); hq_hide_prompt();
@@ -2076,7 +2077,7 @@ index 3eff446..68f7a19 100644
  }
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
-@@ -1027,24 +586,13 @@ static void hq_close(void) {
+@@ -1037,24 +599,13 @@ static void hq_close(void) {
  // pad_hid_mac.h); the press that makes a controller join does not count. Return or J is done, Escape or K closes it. The game gets no controller, keyboard or mouse input
  // while it is up, nor until the A or B that closed it is let go. A front end passes the texts in the player's language as DM_CTRL_PROMPT_TEXT (cp_text)
  static NSView *g_cp_view; static dispatch_semaphore_t g_cp_done; static int g_cp_ok, g_cp_shown_joined = -1, g_cp_shown_on = -1;
@@ -2105,7 +2106,7 @@ index 3eff446..68f7a19 100644
      if (g_kbd_sep && g_kbd_slot < 0) n++;
      return n;
  }
-@@ -1060,12 +608,13 @@ static void cp_show(void) {   // the card, built again when its count or its don
+@@ -1070,12 +621,13 @@ static void cp_show(void) {   // the card, built again when its count or its don
      [cv addSubview:v]; if (!g_cp_view) hq_fade(v, 1);
      g_cp_view = v; g_cp_shown_joined = g_cp.joined; g_cp_shown_on = on;
  }
@@ -2123,7 +2124,7 @@ index 3eff446..68f7a19 100644
      if (was == CP_OPEN && ph == CP_OPEN) cp_show();
      if (was == CP_OPEN && ph != CP_OPEN) {
          hq_fade(g_cp_view, 0); g_cp_view = nil;
-@@ -1073,7 +622,7 @@ static int cp_poll(void) {
+@@ -1083,7 +635,7 @@ static int cp_poll(void) {
          g_cp_ok = g_cp.ok; dispatch_semaphore_signal(g_cp_done);
          ph = cp_step(&g_cp, joined, 0, a, b, 0, 0);   // nothing held: the game has its input at once
      }
@@ -2132,7 +2133,7 @@ index 3eff446..68f7a19 100644
      return 1;
  }
  int front_ctrl_support(int min, int max) {
-@@ -1082,108 +631,46 @@ int front_ctrl_support(int min, int max) {
+@@ -1092,108 +644,46 @@ int front_ctrl_support(int min, int max) {
      dispatch_async(dispatch_get_main_queue(), ^{
          key_state_clear(&g_key_state); push();   // nothing the game held stays pressed while the prompt has the input
          kbd_hid_release();
@@ -2253,20 +2254,33 @@ index 3eff446..68f7a19 100644
 -    if (!g_in.pad_on) { dm_motion_pro_active(0); dm_switch2_active(0); dm_jc1_active(0); }
  }
  
- // Mouse as a single-point touchscreen (front.h dm_touch_set): left button down / drag = finger 0, release = lifted. The content view takes the clicks,
-@@ -1240,9 +727,9 @@ - (void)mouseDragged:(NSEvent *)e {
-     if (w / h > a) w = h * a; else h = w / a;
-     double x0 = (b.width - w) / 2, y0 = (b.height - h) / 2;
-     dm_touch t = {0, (float)fmin(fmax((p.x - x0) / w, 0), 0.999), (float)fmin(fmax(1 - (p.y - y0) / h, 0), 0.999)};   // The AppKit view origin is at bottom left, the touchscreen origin is at top left
--    dm_touch_set(&t, 1); g_mouse_down = 1;
-+    front_controllers_mouse(&t);
+ // Left drag is one finger. Right drag mirrors a second finger across the picture centre for pinches, and a trackpad pinch spreads two fingers around the pointer.
+@@ -1256,8 +746,10 @@ - (void)touchMouse:(NSEvent *)e fingers:(int)n {
+     if (!g_in.kbd_on || (g_mouse_down && g_mouse_down != n)) return;
+     dm_touch t;
+     if (![self touchPoint:e into:&t]) return;
++    g_mouse_down = n;
++    if (n == 1) { front_controllers_mouse(&t); return; }
+     dm_touch touches[] = {t, {1, fminf(1 - t.x, 0.999f), fminf(1 - t.y, 0.999f)}};
+-    dm_touch_set(touches, n); g_mouse_down = n;
++    dm_touch_set(touches, n);
  }
--- (void)mouseUp:(NSEvent *)e { (void)e; if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
-+- (void)mouseUp:(NSEvent *)e { (void)e; front_controllers_mouse(NULL); }
+ // A trackpad pinch holds two fingers side by side around the pointer and spreads or closes them with the gesture.
+ // It owns the touches as g_mouse_down == 3 until the gesture ends.
+@@ -1278,10 +770,10 @@ - (void)magnifyWithEvent:(NSEvent *)e {
+ }
+ - (void)mouseDown:(NSEvent *)e { [self touchMouse:e fingers:1]; }
+ - (void)mouseDragged:(NSEvent *)e { if (g_mouse_down == 1) [self touchMouse:e fingers:1]; }
+-- (void)mouseUp:(NSEvent *)e { if (g_mouse_down == 1) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
++- (void)mouseUp:(NSEvent *)e { (void)e; if (g_mouse_down == 1) { g_mouse_down = 0; front_controllers_mouse(NULL); } }
+ - (void)rightMouseDown:(NSEvent *)e { [self touchMouse:e fingers:2]; }
+ - (void)rightMouseDragged:(NSEvent *)e { if (g_mouse_down == 2) [self touchMouse:e fingers:2]; }
+-- (void)rightMouseUp:(NSEvent *)e { if (g_mouse_down == 2) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
++- (void)rightMouseUp:(NSEvent *)e { (void)e; if (g_mouse_down == 2) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
  // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
  // scaled down to it and up again by the compositor
  - (void)fitDrawable {
-@@ -1663,6 +1150,8 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
+@@ -1717,6 +1209,8 @@ static void shot_capture_cb(void *cgimage, void *ctx) {
          CGImageRelease(img);
      });
  }
@@ -2275,7 +2289,7 @@ index 3eff446..68f7a19 100644
  static void shot_take(void) {
      if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ shot_take(); }); return; }
      if (!g_win) return;
-@@ -2608,6 +2097,7 @@ void front_run(void (*guest)(void)) {
+@@ -2663,6 +2157,7 @@ void front_run(void (*guest)(void)) {
          NSMenuItem *ts = [wm addItemWithTitle:@"Take Screenshot" action:@selector(takeScreenshot:) keyEquivalent:@"s"];
          ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
          [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
@@ -2283,7 +2297,7 @@ index 3eff446..68f7a19 100644
          NSApp.mainMenu = bar;
          if (want_fs) {
              g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen
-@@ -2652,16 +2142,17 @@ void front_run(void (*guest)(void)) {
+@@ -2708,16 +2203,17 @@ void front_run(void (*guest)(void)) {
                  if (hidden && !over && !armed) show();
                  else if (!hidden && over && CACurrentMediaTime() - last >= idle) { hidden = 1; [NSCursor hide]; } }];
          }
@@ -2310,7 +2324,7 @@ index 3eff446..68f7a19 100644
          [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {
              if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
              if (e.type == NSEventTypeFlagsChanged) {   // Shift, Control and Option come only as flagsChanged: as keys of DM_KEYMAP (input_map.h), not pressed with ⌘ held (⌘⇧K)
-@@ -2785,7 +2276,6 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
+@@ -2840,7 +2336,6 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
          // The box takes the keyboard and the mouse, so the game window never sees the key-up of the button or the touch-up of the click that opened it: nothing may stay pressed
          // while it is up, or the game reads the stuck button / touch the moment the box closes (Stardew Valley's character creation re-opened the keyboard endlessly)
          input_modal_begin();
@@ -2319,7 +2333,7 @@ index 3eff446..68f7a19 100644
          NSString *info = [NSString stringWithFormat:@"%s%s%s", sub ? sub : "", sub && *sub && guide && *guide ? "\n" : "", guide ? guide : ""];
          for (;;) {
 diff --git a/dm/host/haptics_apple.h b/dm/host/haptics_apple.h
-index 8b34bb6..c605b8f 100644
+index 8b34bb68..c605b8f2 100644
 --- a/dm/host/haptics_apple.h
 +++ b/dm/host/haptics_apple.h
 @@ -7,4 +7,14 @@ void dm_haptics_apple_controller(int player, GCController *controller);
@@ -2338,7 +2352,7 @@ index 8b34bb6..c605b8f 100644
 +// Mac game-window/modal gate, independent of application activation.
 +void dm_haptics_apple_focus(int active);
 diff --git a/dm/host/haptics_apple.m b/dm/host/haptics_apple.m
-index 1aae003..a7a383c 100644
+index 1aae0034..a7a383c2 100644
 --- a/dm/host/haptics_apple.m
 +++ b/dm/host/haptics_apple.m
 @@ -41,6 +41,9 @@ - (void)stop;
@@ -2467,7 +2481,7 @@ index 1aae003..a7a383c 100644
      if (!queue) return;
      suspend(DM_HAPTICS_INACTIVE, YES);
 diff --git a/dm/host/hle_haptics.h b/dm/host/hle_haptics.h
-index bfaf961..f57ab3c 100644
+index bfaf9612..f57ab3cf 100644
 --- a/dm/host/hle_haptics.h
 +++ b/dm/host/hle_haptics.h
 @@ -6,7 +6,7 @@ typedef struct { float amplitude_low, frequency_low, amplitude_high, frequency_h
@@ -2480,7 +2494,7 @@ index bfaf961..f57ab3c 100644
  // The sink copies/enqueues each snapshot in order; called under the state lock, it must not reenter.
  // No hardware calls on the sending thread. A changed epoch invalidates all older queued snapshots.
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index d878164..5f953f5 100644
+index a279e972..bae8aa40 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -3,7 +3,7 @@
@@ -2492,7 +2506,7 @@ index d878164..5f953f5 100644
  // Vibration follows the player assignments through hle_haptics.c. Mouse and keyboard: not connected; the controller applet reports the connected players with player 1 selected, and leaves out those past the game's maximum.
  #include "hle.h"
  #include "hle_haptics.h"
-@@ -55,27 +55,29 @@ static _Atomic int64_t g_sampling = 1 << 16;   // starts high so the history ent
+@@ -55,27 +55,30 @@ static _Atomic int64_t g_sampling = 1 << 16;   // starts high so the history ent
  static uint64_t pack(int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
      return (uint64_t)(uint16_t)lx | (uint64_t)(uint16_t)ly << 16 | (uint64_t)(uint16_t)rx << 32 | (uint64_t)(uint16_t)ry << 48;
  }
@@ -2506,12 +2520,13 @@ index d878164..5f953f5 100644
 -static _Atomic uint64_t g_shake_t0, g_shake_end;   // the current shake's start and end; end = UINT64_MAX while held
 -static _Atomic int g_shake_on;
 -static void shake_note(void) {
--    int on = ((atomic_load(&g_btn) | atomic_load(&g_sc_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) != 0;
+-    int on = ((atomic_load(&g_btn) | atomic_load(&g_sc_btn[0]) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) != 0;
 -    if (atomic_exchange(&g_shake_on, on) == on) return;
 +static _Atomic uint64_t g_shake_t0[DM_PLAYERS], g_shake_end[DM_PLAYERS];   // each shake's start and end; end = UINT64_MAX while held
 +static _Atomic int g_shake_on[DM_PLAYERS];
 +static void shake_note(int p) {
-+    uint64_t buttons = atomic_load(&g_pad_btn[p]); if (!p) buttons |= atomic_load(&g_btn) | atomic_load(&g_sc_btn);
++    if (p < 0 || p >= DM_PLAYERS) return;
++    uint64_t buttons = atomic_load(&g_pad_btn[p]) | atomic_load(&g_sc_btn[p]); if (!p) buttons |= atomic_load(&g_btn);
 +    int on = (buttons & DM_BTN_SHAKE) != 0;
 +    if (atomic_exchange(&g_shake_on[p], on) == on) return;
      uint64_t t = guest_ns();
@@ -2533,28 +2548,24 @@ index d878164..5f953f5 100644
  }
  static int32_t pick(int32_t a, int32_t b);
  static int32_t ax(uint64_t v, int i);
-@@ -92,7 +94,7 @@ void dm_input_peek(uint64_t *buttons, int32_t axes[4]) {
- void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) { dm_pad_set_player(0, buttons, lx, ly, rx, ry); }
- static void script_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
-     uint64_t old = atomic_exchange(&g_sc_btn, buttons); atomic_fetch_or(&g_sc_latch, buttons & ~old); atomic_fetch_or(&g_peek_latch, buttons & ~old); atomic_store(&g_sc_axes, pack(lx, ly, rx, ry));
--    shake_note();
-+    shake_note(0);
+@@ -97,7 +100,7 @@ void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry
+ static void script_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+     if (p < 0 || p >= DM_PLAYERS) return;
+     uint64_t old = atomic_exchange(&g_sc_btn[p], buttons); atomic_fetch_or(&g_sc_latch[p], buttons & ~old); atomic_fetch_or(&g_peek_latch, buttons & ~old); atomic_store(&g_sc_axes[p], pack(lx, ly, rx, ry));
+-    if (!p) shake_note();
++    shake_note(p);
  }
+ static void script_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) { script_set_player(0, buttons, lx, ly, rx, ry); }
  uint64_t dm_input_samples(void) { return (uint64_t)atomic_load(&g_sampling); }
- // DM_KEYS scripted input (for tests): "seconds:key[+key][~hold seconds][*count/interval seconds],...", e.g. "8:A,12:A,15:Down~0.5,16:A+B,40:A*80/2" (A every 2 s from 40 s on, 80 times). Key names A B X Y LS RS L R ZL ZR (plus the sticks LLeft LUp LRight LDown and RLeft RUp RRight RDown) Plus Minus Left Up Right Down, left stick LLeft LUp LRight LDown,
-@@ -523,7 +525,10 @@ void dm_pad_players(uint32_t mask) {
-     mask = (mask | 1u | atomic_load(&g_script_players)) & ((1u << DM_PLAYERS) - 1);
-     uint32_t old = atomic_exchange(&g_players, mask);
-     atomic_fetch_and(&g_benched, mask);   // a controller that went away is no longer left out: the next one on its slot is a player until the applet says otherwise
--    for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1 && !(mask >> p & 1)) dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
-+    for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1 && !(mask >> p & 1)) {
-+        dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
+@@ -675,6 +678,7 @@ void dm_pad_players(uint32_t mask) {
+     for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1 && !(mask >> p & 1)) {
+         dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
+         atomic_fetch_and(&g_npad_single, ~(1u << p));
 +        atomic_store(&g_shake_end[p], 0);   // discard its finishing cycle and history before the slot can be reused
-+    }
+     }
+     if (old & ~mask) seats_check();
      styles_sync();
-     note_merged();
- }
-@@ -921,7 +926,6 @@ _Static_assert(sizeof(SixAxisState) == 0x60, "SixAxisState");
+@@ -1204,7 +1208,6 @@ _Static_assert(sizeof(SixAxisState) == 0x60, "SixAxisState");
  enum { SIX_PERIOD_NS = 5000000 };
  #define SHAKE_G 3.0
  #define SHAKE_REV 1.5
@@ -2562,21 +2573,22 @@ index d878164..5f953f5 100644
  // Live motion (dm_motion_set: a controller's gyro and accelerometer, front_mac.m / DmGamepad.m through motion_apple.h; dm_motion_set_switch: the iPhone's own, already in the
  // Switch frame, DmGamepad.m): while a player's samples keep arriving (within
  // MOTION_STALE_NS on the host clock) their six-axis sensor reports them (motion_fusion.h) instead of lying flat; a shake (DM_BTN_SHAKE) still adds its side-to-side acceleration.
-@@ -942,6 +946,7 @@ typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received
+@@ -1225,6 +1228,7 @@ typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received
  static live_motion g_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
  static live_motion g_hid_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
  static live_motion g_joy_motion[DM_PLAYERS][2] = {[0 ... DM_PLAYERS - 1] = {[0 ... 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}}};   // each Joy-Con's own sensor (dm_motion_set_joy)
 +static live_motion g_direct_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
  static live_motion g_phone_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
  static live_motion g_stick_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
- int dm_stick_motion_enabled(void) { return atomic_load(&g_stick_motion_on); }
-@@ -1071,7 +1076,44 @@ void dm_motion_clear(int p) {
+ // Cross-source arbitration when GameController (g_motion) and paired passive HID (g_hid_motion) both stream for the same player (#4372):
+@@ -1445,9 +1449,46 @@ void dm_motion_clear(int p) {
  }
  void dm_motion_clear_hid(int p) {
      if (p < 0 || p >= DM_PLAYERS) return;
 -    pthread_mutex_lock(&g_hid_motion[p].mu); g_hid_motion[p].last_ns = 0; pthread_mutex_unlock(&g_hid_motion[p].mu);
 +    pthread_mutex_lock(&g_hid_motion[p].mu); g_hid_motion[p].last_ns = 0; g_hid_motion[p].count = 0; pthread_mutex_unlock(&g_hid_motion[p].mu);
-+}
+     motion_arb_reset(p);
+ }
 +// Direct transports may supply their own device-clock integration into the shared LIVE_RING
 +// so six_states, GetNpadImuSamples and fallback selection share one policy.
 +void dm_pad_motion(int p, const dm_motion *s) {
@@ -2613,10 +2625,11 @@ index d878164..5f953f5 100644
 +    }
 +    pthread_mutex_unlock(&m->mu);
 +    return t;
- }
++}
  static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's timestamp while it is fresh (0 when not), and a copy of its state when out is given
      uint64_t t;
-@@ -1081,28 +1123,32 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
+     pthread_mutex_lock(&m->mu);
+@@ -1456,29 +1497,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
      pthread_mutex_unlock(&m->mu);
      return t;
  }
@@ -2636,10 +2649,11 @@ index d878164..5f953f5 100644
      // Match the button path: in a one-player game, a controller in another slot also drives player 1.
      uint32_t src = p ? 1u << p : 1u | merged_players(); uint64_t newest = 0; live_motion *best = NULL;
      for (int i = 0; i < DM_PLAYERS; i++) if (src >> i & 1) {
-         live_motion *m = &g_motion[i]; uint64_t t = motion_copy(m, NULL);
--        if (!t) { m = &g_hid_motion[i]; t = motion_copy(m, NULL); }
+         int hid_first = atomic_load_explicit(&g_motion_arb[i].gc_static, memory_order_relaxed);
+         live_motion *m = hid_first ? &g_hid_motion[i] : &g_motion[i]; uint64_t t = motion_copy(m, NULL);
+-        if (!t) { m = hid_first ? &g_motion[i] : &g_hid_motion[i]; t = motion_copy(m, NULL); }
 +        if (!t) {
-+            m = &g_hid_motion[i]; t = motion_copy(m, NULL);
++            m = hid_first ? &g_motion[i] : &g_hid_motion[i]; t = motion_copy(m, NULL);
 +            uint64_t d = direct_ready(&g_direct_motion[i], upto_guest_ns);
 +            if (d && d >= t) { t = d; m = &g_direct_motion[i]; }
 +        }
@@ -2654,7 +2668,7 @@ index d878164..5f953f5 100644
  // One Joy-Con's sensor: its own stream while fresh; NULL (the host's flat sensor) once it has reported its own motion and is still attached but its stream went quiet (a
  // Joy-Con 2 skipping reports, for any length of time), as the pad's merged stream holds the controller in another frame (a sideways Joy-Con's, a quarter turn away); else
  // the pad's merged one (a controller that reports no per-Joy-Con motion, or a Joy-Con not attached)
-@@ -1111,11 +1157,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
+@@ -1487,11 +1532,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
      if (motion_copy(&g_joy_motion[p][side], NULL)) return 1;
      return atomic_load(&g_joy_reported[p]) >> side & atomic_load(&g_joy_sides[p]) >> side & 1 ? 0 : -1;
  }
@@ -2669,7 +2683,7 @@ index d878164..5f953f5 100644
  }
  // A stream's history from guest time `from` on, copied under its lock while the stream is still fresh (the input thread holds that lock only to add a sample): the newest samples
  // back to the first at or before `from` (one before the window, for interpolating its start), oldest first, their times turned into guest ns with the guest clock's lag now;
-@@ -1210,21 +1256,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
+@@ -1586,21 +1631,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
      atomic_store(&w->delay[at], d); atomic_store(&w->delay_at[at], now ? now : 1);
      return d;
  }
@@ -2702,7 +2716,7 @@ index d878164..5f953f5 100644
          s->acc[0] = (float)(SHAKE_G * sin(ph));
          s->gyro[2] = (float)(SHAKE_REV * sin(ph));
          yaw = SHAKE_REV / (2 * M_PI * SHAKE_HZ) * (1 - cos(ph)); s->angle[2] = (float)yaw;
-@@ -1232,19 +1284,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
+@@ -1608,19 +1659,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
      float c = (float)cos(2 * M_PI * yaw), sn = (float)sin(2 * M_PI * yaw);
      s->dir[0] = c; s->dir[1] = sn; s->dir[3] = -sn; s->dir[4] = c; s->dir[8] = 1;
  }
@@ -2723,7 +2737,7 @@ index d878164..5f953f5 100644
      return (int)(idx - SIX_IDX_FULLKEY);   // FullKey .. JoyRight are style bits 0 .. 4
  }
  static int six_connected(uint32_t h) { int b = six_style_bit(h); return b >= 0 && (style_of(h >> 8 & 0xff) >> b & 1); }
-@@ -1260,7 +1303,7 @@ static uint32_t six_style_index(uint32_t style) {
+@@ -1636,7 +1678,7 @@ static uint32_t six_style_index(uint32_t style) {
  }
  // The motion behind a handle: a Joy-Con npad's own Joy-Con, else its player's controller. Fills src with that stream's history (live_ring_copy) and returns its count: 0 when no
  // live stream is fresh (the sensor lies flat). Also whether it shakes
@@ -2732,15 +2746,19 @@ index d878164..5f953f5 100644
  static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DELAY and the rest (below, at the IMU state)
  // The stream behind a handle (NULL: the host's flat sensor). A Joy-Con npad reads its own Joy-Con, a real L + R pair the game takes as a pair (KIND_DUAL) each handle its own
  // half. A whole controller reads its player's merged stream, except Joy-Cons the game is shown as a pair (pad_style: a game such as Nintendo Switch Sports Resort supports JoyDual
-@@ -1269,12 +1312,12 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
+@@ -1645,16 +1687,16 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
  // handle its own half. A single Joy-Con from the start: both handles read it, not one of them a flat sensor, as Switch Sports Resort read device 0 (the left half's) 50 times as
  // often as device 1 with a right Joy-Con alone, so a flat device 0 would leave its racket still. A pair that lost a half: the missing half's handle lies flat, as its sensor is
  // gone, rather than taking the other half's stream mid-game (a jump to another controller's frame)
 -static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
 +static live_motion *six_stream(uint32_t h, npad_ref ref, int pl, uint64_t upto_guest_ns) {
      int dev = (int)(h >> 16 & 1);
--    if (ref.kind >= KIND_DUAL) return motion_joy_pick(ref.pad, ref.kind == KIND_LEFT ? 0 : ref.kind == KIND_RIGHT ? 1 : dev, NULL);
-+    if (ref.kind >= KIND_DUAL) return motion_joy_pick(ref.pad, ref.kind == KIND_LEFT ? 0 : ref.kind == KIND_RIGHT ? 1 : dev, upto_guest_ns, NULL);
+     if (ref.kind >= KIND_DUAL) {
+         int side = ref.kind == KIND_LEFT ? 0 : ref.kind == KIND_RIGHT ? 1 : dev;
+         if (ref.kind != KIND_DUAL && side != dev && atomic_load(&g_joy_sides[ref.pad]) != 3 && atomic_load(&g_joy_paired[ref.pad])) return NULL;
+-        return motion_joy_pick(ref.pad, side, NULL);
++        return motion_joy_pick(ref.pad, side, upto_guest_ns, NULL);
+     }
      if (pl >= 0 && pl < DM_PLAYERS && kind_style(ref, h >> 8 & 0xff) == STYLE_JOYDUAL) {
          uint32_t src = 1u << pl | (pl ? 0 : merged_players());
 -        pthread_once(&g_motion_once, motion_env);
@@ -2748,7 +2766,7 @@ index d878164..5f953f5 100644
          for (int q = 0; q < DM_PLAYERS; q++) if (src >> q & 1 && joy_active(q)) {
              uint32_t sides = atomic_load(&g_joy_sides[q]); int side = sides == 3 ? dev : sides == 2;
              if (sides != 3 && side != dev && atomic_load(&g_joy_paired[q])) return NULL;
-@@ -1283,16 +1326,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
+@@ -1663,16 +1705,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
              if (!own) return NULL;   // it went quiet: flat, not the merged stream's frame
          }
      }
@@ -2771,7 +2789,7 @@ index d878164..5f953f5 100644
      if (!m) return 0;
      pthread_once(&g_imu_once, imu_env_read);
      uint64_t lag; live_ring_copy(m, from > LIVE_DELAY_MAX_NS ? from - LIVE_DELAY_MAX_NS : 0, src->r, &src->n, &lag);
-@@ -1310,25 +1355,45 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
+@@ -1690,15 +1734,17 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
  static int six_offset_known(uint32_t h) {
      npad_ref ref = npad_resolve(h >> 8 & 0xff);
      int pl = ref.kind >= KIND_DUAL ? ref.pad : player_of(h >> 8 & 0xff);
@@ -2792,14 +2810,21 @@ index d878164..5f953f5 100644
 +    six_sample(s, samp, shake); return 0;
  }
  static int six_states(SixAxisState *out, int n, uint32_t h) {
-     if (n <= 0) return 0;
-     if (!six_connected(h)) { memset(out, 0, sizeof *out * (size_t)n); return 0; }
+     if (!out || n <= 0) return 0;
+@@ -1711,9 +1757,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+     }
      static _Thread_local live_hist src;   // 10 KB: off the guest thread's stack
      int64_t samp = answer_tick(&g_hwm_states, h, (int64_t)(guest_ns() / SIX_PERIOD_NS)), first = samp - n + 1;
--    int shakes; six_source(h, first > 0 ? (uint64_t)first * SIX_PERIOD_NS : 0, &src, &shakes, &g_hwm_states);
--    for (int i = 0; i < n; i++) six_at(&out[i], samp - i, &src, shakes);
-+    int shake_pl; six_source(h, first > 0 ? (uint64_t)first * SIX_PERIOD_NS : 0, &src, &shake_pl, &g_hwm_states);
-+    for (int i = 0; i < n; i++) six_at(&out[i], samp - i, &src, shake_pl);
+-    int shakes; unsigned live = six_source(h, first > 0 ? (uint64_t)first * SIX_PERIOD_NS : 0, &src, &shakes, &g_hwm_states);
++    int shake_pl; unsigned live = six_source(h, first > 0 ? (uint64_t)first * SIX_PERIOD_NS : 0, &src, &shake_pl, &g_hwm_states);
+     int held = 0;
+-    for (int i = 0; i < n; i++) held += six_at(&out[i], samp - i, &src, shakes);
++    for (int i = 0; i < n; i++) held += six_at(&out[i], samp - i, &src, shake_pl);
+     static _Atomic uint64_t out_count;
+     if (imu_log_due(&out_count))
+         LOG("six out h=%#x n=%d s=%lld..%lld acc %+.3f %+.3f %+.3f G gyro %+.3f %+.3f %+.3f rev/s ang %+.3f %+.3f %+.3f rev dir (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) %s (%d held, delay %.1f ms)",
+@@ -1727,6 +1773,24 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+             live ? "live" : "synthetic", live ? held : 0, (double)src.delay / 1e6);
      return n;
  }
 +static unsigned six_rest(uint32_t h) {
@@ -2823,9 +2848,9 @@ index d878164..5f953f5 100644
  // A style set of several styles (FullKey | JoyDual, as a game that takes either passes) gets the style the npad's controller is shown in, when it is one of them (else the first, as
  // the SDK's utility). A selected single Joy-Con has one sensor. For other styles the existing mixed-mask answer is two handles when the mask includes Handheld or JoyDual.
  HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "six-axis sensor handles: two for handheld / dual Joy-Cons, one otherwise",
-@@ -1982,11 +2047,7 @@ HLE_FORCE("_ZN2nn3hid16GetGestureStatesEPNS0_12GestureStateEi", "gesture states,
- // Six-axis details: the current state, at rest unless shaking, fusion off
- HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axis sensor; always sampling on the host", void, h_hid_SixStop, const uint32_t *h) { (void)h; }
+@@ -2415,11 +2479,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
+     if (imu_log_setup_due(&stop_count)) LOG("six stop h=%#x", h ? *h : 0u);
+ }
  HLE_FORCE("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", "six-axis sensor current state", void, h_hid_SixState, SixAxisState *s, const uint32_t *h) { six_states(s, 1, *h); }
 -HLE_FORCE("_ZN2nn3hid21IsSixAxisSensorAtRestERKNS0_19SixAxisSensorHandleE", "six-axis sensor at rest: yes unless player 1's is shaking or a live controller is turning", unsigned, h_hid_SixRest, const uint32_t *h) {
 -    int pl = player_of(*h >> 8 & 0xff); motion_state ms;
@@ -2833,11 +2858,19 @@ index d878164..5f953f5 100644
 -    return pl != 0 || !shaking(guest_ns());
 -}
 +HLE_FORCE("_ZN2nn3hid21IsSixAxisSensorAtRestERKNS0_19SixAxisSensorHandleE", "physical motion or the simulated shake determines rest", unsigned, h_hid_SixRest, const uint32_t *h) { return six_rest(*h); }
+ // SDK 4's ConsoleSixAxisSensor is the console's built-in sensor, separate from the Npad sensors.
+ // The SDK's standard getter writes the 32-bit handle 0x13. The host provides no console sensor to
+ // activate, so these calls leave Npad motion alone.
+@@ -2427,7 +2487,6 @@ HLE_FORCE("_ZN2nn3hid30InitializeConsoleSixAxisSensorEv", "initialize the consol
+ HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorHandleEPNS0_26ConsoleSixAxisSensorHandleE", "return the console's built-in motion sensor handle (0x13)", void, h_hid_ConsoleSensorHandle, uint32_t *out) { if (out) *out = 0x13; }
+ HLE_FORCE("_ZN2nn3hid18StartSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "start the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStart, const uint32_t *handle) { (void)handle; }
+ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "stop the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStop, const uint32_t *handle) { (void)handle; }
+-
  // The console's own six-axis sensor (SevenSixAxisSensor, the body's orientation in handheld mode; The Legend of Zelda: Breath of the Wild): takes a work buffer and is switched through the hid service. The host provides none: switching succeeds, 0 states
  HLE_FORCE("_ZN2nn3hid28InitializeSevenSixAxisSensorEPvm", "console six-axis sensor initialization; not provided by the host", Result, h_hid_SevenInit, void *buf, size_t n) { (void)buf; (void)n; return RES_OK; }
  HLE_FORCE("_ZN2nn3hid26FinalizeSevenSixAxisSensorEv", "console six-axis sensor", Result, h_hid_SevenFini, void) { return RES_OK; }
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index 64b6b9d..ddab115 100644
+index 64b6b9de..ddab1156 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -1,9 +1,9 @@
@@ -2853,7 +2886,7 @@ index 64b6b9d..ddab115 100644
  // Games app or the player's chosen app), the game window loses the focus and whatever was shown closes (hq_cancel). DM_HOME_QUIT=0 turns it off. A front end passes the
  // texts in the player's language as DM_HOME_QUIT_TEXT (hq_text_line, docs/frontends.md), English otherwise.
 diff --git a/dm/host/input_map.h b/dm/host/input_map.h
-index c6b0b68..b6a3506 100644
+index c6b0b681..b6a35065 100644
 --- a/dm/host/input_map.h
 +++ b/dm/host/input_map.h
 @@ -132,7 +132,8 @@ static inline int im_pad_one(void *ctx, int f, const char *v, size_t n) {
@@ -2868,7 +2901,7 @@ index c6b0b68..b6a3506 100644
  }
 diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
 new file mode 100644
-index 0000000..b3a2dee
+index 00000000..b3a2deef
 --- /dev/null
 +++ b/dm/host/input_preferences_mac.h
 @@ -0,0 +1,47 @@
@@ -2920,22 +2953,23 @@ index 0000000..b3a2dee
 +    return value;
 +}
 diff --git a/dm/host/pad_hid_mac.h b/dm/host/pad_hid_mac.h
-index 1c81086..f37df28 100644
+index ac0845f5..b9e1e2e6 100644
 --- a/dm/host/pad_hid_mac.h
 +++ b/dm/host/pad_hid_mac.h
-@@ -47,10 +47,9 @@
+@@ -49,11 +49,10 @@
  #include <string.h>
  
  typedef struct hid_pad {
 -    IOHIDDeviceRef hid; pad_hid st; char name[64]; int vid, pid, gc_hint; struct hid_pad *next;
 +    IOHIDDeviceRef hid; pad_hid st; char name[64]; int vid, pid, gc_hint, opened, listening; struct hid_pad *next;   // opened: 1 = opened by hidpad_open, 2 = scheduled by hidpad_schedule on the main run loop; listening: report listener active for twin counting; unscheduled and closed when dropped/stopped
-     int virtual_auto, virtual_hid, observing, check_pending;   // observe a non-composite virtual HID pad while GC owns it; virtual_hid: switched here after its unique GC profile stayed silent
+     int virtual_auto, virtual_hid, observing, check_pending;   // observe a non-composite virtual HID pad or a physical Switch Pro Controller while GC owns it; virtual_hid: switched here after its unique GC profile stayed silent
      CFTypeRef silent_profile;  // retained while virtual_hid owns the pad: the silent GCController replaced by this HID device
+     uint64_t obs_buttons;      // last report 0x30 gameplay buttons while observing a Pro Controller (pad_pro_buttons)
 -    int opened;            // hidpad_open opened and scheduled it on the main run loop: unscheduled and closed when dropped
      int twin, twin_want;   // twin: read here although GameController lists its model; twin_want: hidpad_twins_eval's choice for it
      uint64_t heard; int streams, shown;   // heard: its last input report; streams: it sends a Pro Controller's 0x30 (hidpad_live); shown: 1 / 2 logged as not counted / counted
      pad_pro pro; uint64_t pro_m; int32_t pro_s[4]; pro_motion motion; uint8_t pro_counter; int pro_logged;   // from its report 0x30 (a twin Pro Controller, or full), not from st
-@@ -72,8 +71,21 @@ static hid_pad *g_hidpads_steam_idle;            // Steam Controller wireless re
+@@ -77,8 +76,21 @@ static hid_pad *g_hidpads_steam_idle;            // Steam Controller wireless re
  #define HIDPAD_TWIN_WAIT 3.0
  static int g_hidpad_log, g_hidpad_motion = 1, g_twins_off, g_twins_due, g_twins_waiting;
  static NSHashTable<GCController *> *g_virtual_gc_events;   // weak: a profile that has delivered input never switches to HID
@@ -2958,7 +2992,7 @@ index 1c81086..f37df28 100644
  static void hidpad_attach(hid_pad *d);
  static void hidpad_detach(hid_pad *d);
  static void hidpad_read(hid_pad *d);
-@@ -138,6 +150,7 @@ static void hidpad_recount(void) {   // pads_changed once this report is handled
+@@ -148,6 +160,7 @@ static void hidpad_recount(void) {   // pads_changed once this report is handled
      g_hidpad_recount = 1;
      dispatch_async(dispatch_get_main_queue(), ^{ g_hidpad_recount = 0; hidpad_models_changed(); });
  }
@@ -2966,7 +3000,7 @@ index 1c81086..f37df28 100644
  static void hidpad_heard(hid_pad *d, uint8_t id) {
      uint64_t now = now_ns(); int was = hidpad_live(d, now);
      if (hidpad_is_pro(d) && id == 0x30) d->streams = 1;
-@@ -147,8 +160,8 @@ static void hidpad_heard(hid_pad *d, uint8_t id) {
+@@ -157,8 +170,8 @@ static void hidpad_heard(hid_pad *d, uint8_t id) {
      if (hidpad_is_pro(d) || d->proto) return;   // a pad of Nintendo's protocol is read from its reports
      IOHIDDeviceRef hid = d->hid;   // another model counts for good after one report: its reports are not needed any more
      dispatch_async(dispatch_get_main_queue(), ^{
@@ -2977,7 +3011,7 @@ index 1c81086..f37df28 100644
      });
  }
  static hid_pad *hidpad_read_by(IOHIDDeviceRef hid) { hid_pad *d = g_hidpads; while (d && d->hid != hid) d = d->next; return d; }   // read here, not given back or gone
-@@ -316,21 +329,15 @@ static int hidpad_gc_listed(const char *name) { for (GCController *c in GCContro
+@@ -336,21 +349,15 @@ static int hidpad_gc_listed(const char *name) { for (GCController *c in GCContro
  // "Wireless Controller", and combined Joy-Cons are one GCController for two HID devices, so each would also be read as HID after the wait and take a player of its own
  static int hidpad_gc_native(int vid) { return vid == 0x045e || vid == 0x054c || vid == 0x057e; }
  static int hidpad_twin_able(const hid_pad *d) { return !d->steam && (hidpad_is_pro(d) || !hidpad_gc_native(d->vid)); }
@@ -3005,7 +3039,7 @@ index 1c81086..f37df28 100644
      if (r != kIOReturnNotPermitted) {
          LOG("[RED] controller '%s' (HID, %04x:%04x): not read: cannot open it (0x%x); other controllers still work", d->name, d->vid, d->pid, r);
          return 0;
-@@ -344,33 +351,66 @@ static int hidpad_open(hid_pad *d) {
+@@ -364,33 +371,66 @@ static int hidpad_open(hid_pad *d) {
          pad_steam_is(d->vid, d->pid) ? ". By its cable or its wireless receiver the controller needs no permission" : "");
      return 0;
  }
@@ -3073,7 +3107,7 @@ index 1c81086..f37df28 100644
 -    if (d->opened) hidpad_stop(d);
 +    hidpad_stop(d);
      if (d->silent_profile) { CFRelease(d->silent_profile); d->silent_profile = NULL; }
-     d->virtual_hid = d->observing = d->check_pending = 0;
+     d->virtual_hid = d->observing = d->check_pending = 0; d->obs_buttons = 0;
 -    d->twin = d->twin_want = 0; d->proto = d->talks = d->full = d->steps = 0; d->next = g_hidpads_gc; g_hidpads_gc = d; hidpad_listen(d);
 +    d->twin = d->twin_want = 0; d->proto = d->talks = d->full = d->steps = 0; d->next = g_hidpads_gc; g_hidpads_gc = d; hidpad_sync_listeners(d);
      hidpad_observe_virtual(d);
@@ -3086,7 +3120,7 @@ index 1c81086..f37df28 100644
      if (!hidpad_open(d)) { hidpad_drop(d); return; }
      d->next = g_hidpads; g_hidpads = d;
      IOHIDDeviceRegisterInputValueCallback(d->hid, hidpad_value, d);
-@@ -381,6 +421,7 @@ static void hidpad_use(hid_pad *d) {
+@@ -401,6 +441,7 @@ static void hidpad_use(hid_pad *d) {
              d->nin & PAD_NIN_RUMBLE ? ", 0x10" : "");
          IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_report, d);
      }
@@ -3094,8 +3128,16 @@ index 1c81086..f37df28 100644
      hidpad_attach(d);
      if (d->proto) hidpad_nin_ask(d);
      else hidpad_lights(d, hidpad_player(d));
-@@ -413,21 +454,17 @@ static void hidpad_unobserve(hid_pad *d) {
-     d->check_pending = 0;
+@@ -421,6 +462,7 @@ static void hidpad_use_pro(hid_pad *d) {
+     d->next = g_hidpads; g_hidpads = d;
+     IOHIDDeviceRegisterInputValueCallback(d->hid, NULL, NULL);
+     IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_report, d);
++    hidpad_schedule(d);
+     hidpad_attach(d);
+     hidpad_pro_cal_ask(d, 3);
+ }
+@@ -451,23 +493,19 @@ static void hidpad_unobserve(hid_pad *d) {
+     d->obs_buttons = 0;
      IOHIDDeviceRegisterInputValueCallback(d->hid, NULL, NULL);
      // Keep the device open if hidpad_listen is watching its reports for twin counting.
 -    if (d->opened && (g_twins_off || !hidpad_twin_able(d) || (!hidpad_is_pro(d) && d->heard))) {
@@ -3114,12 +3156,14 @@ index 1c81086..f37df28 100644
 +    if (!hidpad_available(d->hid)) return;
      if (!hidpad_open(d)) return;
      d->observing = 1;
-     IOHIDDeviceRegisterInputValueCallback(d->hid, hidpad_value, d);
+     d->obs_buttons = 0;
+     if (hidpad_is_pro(d)) IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_report, d);
+     else IOHIDDeviceRegisterInputValueCallback(d->hid, hidpad_value, d);
 +    hidpad_schedule(d);
  }
  static void hidpad_gc_event(GCController *c) {
      if (!c) return;
-@@ -583,6 +620,7 @@ static void hidpad_steam_found(hid_pad *d) {
+@@ -630,6 +668,7 @@ static void hidpad_steam_found(hid_pad *d) {
      if (!hidpad_open(d)) { hidpad_drop(d); return; }   // after the checks above: one left to Steam is not opened, so over Bluetooth it needs no Input Monitoring
      d->next = g_hidpads_steam_idle; g_hidpads_steam_idle = d;
      IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_steam_report, d);
@@ -3127,7 +3171,15 @@ index 1c81086..f37df28 100644
      if (d->pid != PAD_STEAM_PID_RECEIVER) { hidpad_steam_live(d, 1); return; }
      uint8_t cmd[PAD_STEAM_LEN]; pad_steam_cmd(cmd, PAD_STEAM_CMD_WIRELESS_STATE); hidpad_steam_send(d, cmd, 0);   // answered with a connect or disconnect event
  }
-@@ -637,19 +675,27 @@ static void hidpad_found(void *ctx, IOReturn result, void *sender, IOHIDDeviceRe
+@@ -665,6 +704,7 @@ static void hidpad_ds3_found(hid_pad *d) {
+     }
+     if (!hidpad_open(d)) { hidpad_drop(d); return; }
+     IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_ds3_report, d);
++    hidpad_schedule(d);
+     uint8_t f2[64] = {0}; CFIndex n = sizeof f2;
+     IOReturn e = IOHIDDeviceGetReport(d->hid, kIOHIDReportTypeFeature, 0xF2, f2, &n);
+     if (e == kIOReturnSuccess) {
+@@ -736,19 +776,27 @@ static void hidpad_found(void *ctx, IOReturn result, void *sender, IOHIDDeviceRe
      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(HIDPAD_GC_WAIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
          hid_pad *w = hidpad_unlink(&g_hidpads_waiting, hid); if (!w) return;   // removed meanwhile
          if (hidpad_gc_listed(w->name)) { hidpad_keep_gc(w); hidpad_models_changed(); return; }
@@ -3157,8 +3209,8 @@ index 1c81086..f37df28 100644
  }
  // A GCController connected (front_mac.m, before its pads_changed): a HID pad of its name that GameController had only promised is read through it from now on.
  // ponytail: matched by name, so two pads of one model that both fell back to HID are both given back when GameController lists one; a per-device link would need an API
-@@ -667,9 +713,8 @@ static void hidpad_gc_connected(GCController *c) {
-         if (d->virtual_auto && !strcmp(d->name, name)) hidpad_observe_virtual(d);
+@@ -765,9 +813,8 @@ static void hidpad_gc_connected(GCController *c) {
+         if (d->virtual_auto && hidpad_gc_matches(c, d)) hidpad_observe_virtual(d);
  }
  
 -// Identical pads (twins), from front_mac.m's pads_changed: hidpad_twins_eval, then hidpad_twins_release before GameController's controllers take their slots (leaving out
@@ -3168,7 +3220,7 @@ index 1c81086..f37df28 100644
  static int hidpad_gc_is_model(GCController *c, const hid_pad *d) {
      if (!c.extendedGamepad) return 0;
      if (hidpad_is_pro(d)) return [c.productCategory isEqualToString:@"Switch Pro Controller"];
-@@ -760,12 +805,13 @@ static void hidpad_twins_take(GCController *gone) {
+@@ -858,12 +905,13 @@ static void hidpad_twins_take(GCController *gone) {
          }
          if (!at) return;
          hid_pad *d = *at; *at = d->next;
@@ -3177,13 +3229,13 @@ index 1c81086..f37df28 100644
          int pro = hidpad_is_pro(d);
          LOG("[hid] '%s' (%04x:%04x) at USB location 0x%lx, %s, registry entry 0x%llx: GameController lists %d of %d pads of this model: read here, from its %s", d->name, d->vid, d->pid, loc,
              hidpad_transport(d), (unsigned long long)hidpad_entry(d->hid), hidpad_gc_count(d, gone), n + 1, pro ? "report 0x30" : "HID elements");
-         d->observing = d->check_pending = 0;
+         d->observing = d->check_pending = 0; d->obs_buttons = 0;
 +        hidpad_stop(d);
 +        if (!hidpad_open(d)) { hidpad_drop(d); continue; }
          d->twin = 1; d->next = g_hidpads; g_hidpads = d;
          if (pro) {
              d->pro = (pad_pro){0}; d->pro_m = 0; memset(d->pro_s, 0, sizeof d->pro_s); d->motion = (pro_motion){0}; d->pro_logged = 0;
-@@ -776,6 +822,7 @@ static void hidpad_twins_take(GCController *gone) {
+@@ -874,6 +922,7 @@ static void hidpad_twins_take(GCController *gone) {
              pad_hid_init(&d->st, getenv("DM_HID_MAP"), d->st.layout); memcpy(d->st.has, has, sizeof has);   // nothing held from an earlier turn
              IOHIDDeviceRegisterInputValueCallback(d->hid, hidpad_value, d);
          }
@@ -3193,7 +3245,7 @@ index 1c81086..f37df28 100644
      }
 diff --git a/dm/host/pad_map.h b/dm/host/pad_map.h
 new file mode 100644
-index 0000000..2f482e5
+index 00000000..2f482e5c
 --- /dev/null
 +++ b/dm/host/pad_map.h
 @@ -0,0 +1,17 @@
@@ -3216,7 +3268,7 @@ index 0000000..2f482e5
 +}
 diff --git a/dm/host/pad_motion.h b/dm/host/pad_motion.h
 new file mode 100644
-index 0000000..27b19e2
+index 00000000..27b19e26
 --- /dev/null
 +++ b/dm/host/pad_motion.h
 @@ -0,0 +1,36 @@
@@ -3258,7 +3310,7 @@ index 0000000..27b19e2
 +}
 diff --git a/dm/host/steam_input.h b/dm/host/steam_input.h
 new file mode 100644
-index 0000000..a252573
+index 00000000..a2525732
 --- /dev/null
 +++ b/dm/host/steam_input.h
 @@ -0,0 +1,97 @@
@@ -3360,10 +3412,10 @@ index 0000000..a252573
 +    memset(out, 0, 64); out[0] = 1; out[1] = 0x87; out[2] = 3; out[3] = 48; out[4] = enabled ? 0x18 : 0;
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 5ca15ae..fa9504a 100644
+index aceffd7a..1a261234 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
-@@ -116,6 +116,9 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
+@@ -123,6 +123,9 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
  	$(B)/t_symbols
  	$(B)/t_gates
  	$(B)/t_server_environment
@@ -3373,7 +3425,7 @@ index 5ca15ae..fa9504a 100644
  	$(B)/t_arm32_xlate $(B)/arm32_xlate
  run: $(B)/t_arm32_xlate $(B)/arm32_xlate
  $(B)/arm32_xlate: ../../tools/arm32_xlate.c ../arm32.h | $(B)
-@@ -732,3 +735,11 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
+@@ -759,3 +762,11 @@ $(B)/t_profile_runtime: t_profile_runtime.c ../hle_profile.c ../hle_profile.h ..
  .PHONY: profile-runtime
  profile-runtime: $(B)/t_profile_runtime
  	TMPDIR="$(abspath $(B))" $(B)/t_profile_runtime
@@ -3387,10 +3439,10 @@ index 5ca15ae..fa9504a 100644
 +	$(CLANG) $(GINC) -O1 -fobjc-arc -Wall -Werror -Wno-unused-function -o $@ t_controllers_mac.m -framework Cocoa -framework GameController -framework IOKit -framework IOUSBHost
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
 new file mode 100644
-index 0000000..a07e6a2
+index 00000000..00838066
 --- /dev/null
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -0,0 +1,1099 @@
+@@ -0,0 +1,1100 @@
 +// GameController snapshots exercise the same read/remap/publish path as hardware.
 +#import <GameController/GameController.h>
 +#import <IOKit/hid/IOHIDManager.h>
@@ -3556,6 +3608,7 @@ index 0000000..a07e6a2
 +static unsigned joy_motion_samples[DM_PLAYERS][2], joy_motion_clears[DM_PLAYERS][2];
 +void dm_joy_attach(int p, uint32_t s) { assert(p >= 0 && p < DM_PLAYERS); joy_sides[p] = s; }
 +void dm_joy_set(int p, int side, uint64_t b, int32_t x, int32_t y) { assert(p >= 0 && p < DM_PLAYERS && (side == 0 || side == 1)); joy_received[p][side] = b; joy_axes[p][side][0] = x; joy_axes[p][side][1] = y; }
++uint32_t dm_joy_npad(int p, int side) { (void)side; return (uint32_t)p; }
 +void dm_motion_set_joy(int p, int side, const float a[3], const float r[3], uint64_t t) { (void)a; (void)r; assert(p >= 0 && p < DM_PLAYERS && (side == 0 || side == 1) && t); ++joy_motion_samples[p][side]; }
 +void dm_motion_clear_joy(int p, int side) { assert(p >= 0 && p < DM_PLAYERS && (side == 0 || side == 1)); ++joy_motion_clears[p][side]; }
 +void dm_haptics_apple_set_sink(int p, void (*s)(const dm_haptic_state *)) { (void)p; (void)s; }
@@ -4491,7 +4544,7 @@ index 0000000..a07e6a2
 +    }
 +}
 diff --git a/dm/host/tests/t_haptics_apple.m b/dm/host/tests/t_haptics_apple.m
-index 9d571cf..395aaad 100644
+index 9d571cf3..395aaad0 100644
 --- a/dm/host/tests/t_haptics_apple.m
 +++ b/dm/host/tests/t_haptics_apple.m
 @@ -102,7 +102,7 @@ @interface TestEngine : NSObject
@@ -4577,7 +4630,7 @@ index 9d571cf..395aaad 100644
  
      // Switch Pro Controller route: falls back to Core Haptics without a free live 057E:2009 HID device
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index a482f9d..e262210 100644
+index 0ecd878d..8fd91e9f 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -44,6 +44,8 @@ uint64_t guest_ns(void) { return guest_now; }
@@ -4589,7 +4642,7 @@ index a482f9d..e262210 100644
  static _Atomic uint64_t g_test_lag;   // t_live_edges: the guest clock behind the host one (a freeze), as hle_os.c's g_glag
  static int g_test_pinned;   // t_live_pinned: a frozen or DM_DETCLOCK guest clock, every host time mapped to the guest's now
  uint64_t guest_ns_at_host_time(uint64_t host_ns) { return g_test_pinned ? guest_now : host_ns + guest_now - motion_now; }   // the two test clocks: host now is guest now
-@@ -177,7 +179,7 @@ static void t_npads(void) {
+@@ -182,7 +184,7 @@ static void t_npads(void) {
      CHECK(h_hid_Strap() == RES_OK && h_hid_StrapArg(arg) == RES_OK, "both strap guide overloads answer as the player closing the guide");
      CHECK(applet_opens == 12 && applet_depth == 0, "every answer opened and closed its applet");
      arg[0] = 1;
@@ -4598,7 +4651,7 @@ index a482f9d..e262210 100644
      {   // GitHub issue #2237: more players than the game's maximum. The applet leaves the players past it out, so the game does not see them and open it again
          arg[0] = 1; arg[1] = 1; g_signals = 0;
          CHECK(h_hid_ShowCtrl(info, arg) == RES_OK && info[0] == 1 && dm_players_reported() == 1, "two players, one wanted: the applet answers one and one is reported");
-@@ -609,7 +611,7 @@ static void t_script_hold(void) {
+@@ -617,7 +619,7 @@ static void t_script_hold(void) {
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_A | DM_BTN_B | DM_BTN_X), "script, controller and keyboard buttons are combined");
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_A | DM_BTN_B | DM_BTN_X), "a scripted hold survives controller updates after the press latch is consumed");
      CHECK(lx_of(0) == -0x7000, "the scripted stick wins over controller drift");
@@ -4607,7 +4660,7 @@ index a482f9d..e262210 100644
  }
  static void t_script(void) {
      g_mode = 1; dm_pad_players(1);
-@@ -620,7 +622,7 @@ static void t_script(void) {
+@@ -628,7 +630,7 @@ static void t_script(void) {
      script_hold = t_script_hold; keys_main(NULL); script_hold = NULL;
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_B | DM_BTN_X), "script release preserves the controller and keyboard buttons");
      CHECK(lx_of(0) == 120, "script release preserves the controller stick");
@@ -4616,7 +4669,7 @@ index a482f9d..e262210 100644
      dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY);
      g_steps[0] = (key_step){.btn = DM_BTN_Y}; keys_main(NULL);
      CHECK(buttons_of(0, STYLE_FULLKEY) == DM_BTN_Y, "a short scripted press is latched until the game reads");
-@@ -637,6 +639,7 @@ static void t_script(void) {
+@@ -645,6 +647,7 @@ static void t_script(void) {
      script_set(0, 0, 0, 0, 0); buttons_of(NPAD_HANDHELD, STYLE_HANDHELD);
      g_mode = 1; dm_pad_players(1);
      g_nsteps = 0; g_steps = NULL;
@@ -4624,7 +4677,7 @@ index a482f9d..e262210 100644
  }
  
  // DM_REC (GitHub issue #313): player 1's physical input written as DM_KEYS steps, read back by the DM_KEYS parser and played on the scripted path at the game's reads (keys_sync);
-@@ -785,7 +788,7 @@ static void t_motion_threads(void) {
+@@ -900,7 +903,7 @@ static void t_motion_threads(void) {
  }
  static void t_motion_live(void) {
      g_mode = 1; dm_pad_players(1);
@@ -4633,7 +4686,7 @@ index a482f9d..e262210 100644
  
      uint32_t h; uint32_t id = 0;
      CHECK(h_hid_SixHandles(&h, 1, &id, STYLE_FULLKEY) == 1, "one six-axis handle for player 1");
-@@ -1075,7 +1078,7 @@ static void *imu_reader(void *arg) {   // reads the newest 16 at a fixed guest t
+@@ -1251,7 +1254,7 @@ static void *imu_reader(void *arg) {   // reads the newest 16 at a fixed guest t
  static void t_npad_imu_samples(void) {
      g_mode = 1; dm_pad_players(1); g_phone_mode = 0;
      setenv("DM_IMU_NOISE", "0", 1); unsetenv("DM_IMU_ACC_SIGN"); unsetenv("DM_IMU_GYRO_SIGN"); imu_env_read();   // exact values and the host's own signs here; t_imu_noise checks the noise
@@ -4642,7 +4695,7 @@ index a482f9d..e262210 100644
      uint32_t h = 0x20003;   // the SDK's own handle (utility::GetSixAxisSensorHandle, sdk+0x6d8490): full key (style index 3) on No1, the whole controller (device 2)
      imu_handle = h;
      TestImuSample s[40], t[40]; memset(s, 0xAB, sizeof s);
-@@ -1194,7 +1197,7 @@ static void t_imu_sdk_handles(void) {
+@@ -1383,7 +1386,7 @@ static void t_imu_sdk_handles(void) {
  // with the intended spread, uncorrelated from one tick to the next; DM_IMU_NOISE=0 leaves it out
  static void t_imu_noise(void) {
      g_mode = 1; dm_pad_players(1); g_phone_mode = 0;
@@ -4651,7 +4704,7 @@ index a482f9d..e262210 100644
      unsetenv("DM_IMU_NOISE"); imu_env_read();
      uint32_t h[2] = {0x20003, 0x10003};   // the SDK's handles of player 1's full-key controller, two device indexes
      uint8_t ring[64]; h_hid_ImuEnable(ring, sizeof ring);
-@@ -1916,6 +1919,170 @@ static void t_unsupported_style(void) {
+@@ -2137,6 +2140,170 @@ static void t_unsupported_style(void) {
      CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL, "JoyDual | JoyLeft | JoyRight: JoyDual");
      h_hid_SetStyles(0xffffffffu); pthread_mutex_lock(&g_style_lock); g_style_ev[0] = NULL; pthread_mutex_unlock(&g_style_lock);
  }
@@ -4822,17 +4875,17 @@ index a482f9d..e262210 100644
  
  // A whole controller on No1 for a game that takes a single Joy-Con (Let's Go, Eevee!: 0x5a).
  static void t_single_joy_fallback(void) {
-@@ -2045,6 +2212,7 @@ int main(void) {
+@@ -2522,6 +2689,7 @@ int main(void) {
      t_slots();
      t_npads();
      t_script();
 +    t_six_handles();
      t_vibration();
      t_opmode();
-     t_joycons();
-@@ -2075,6 +2243,70 @@ int main(void) {
-     t_pair_half_pause();
+     t_off_rails();
+@@ -2554,6 +2722,70 @@ int main(void) {
      t_six_ic_info();
+     t_six_log();
      t_touch_sampling();
 +    g_mode = 1; ids((uint32_t[]){0,1}, 2); dm_pad_players(3);
 +    align_clocks();
@@ -4901,16 +4954,16 @@ index a482f9d..e262210 100644
      t_rec();
      {
          const uint32_t id = NPAD_NO1;
-@@ -2125,6 +2357,7 @@ int main(void) {
-         CHECK(pad_slot_free(&r, &x) == -1 && pad_slot_ready(&r, &x, DM_BTN_A), "reassign: disconnect clears held-until-release entry so a reused address is not blocked");
-     }
+@@ -2606,6 +2838,7 @@ int main(void) {
      t_bind_gap();
+     t_lone_joydual();
+     t_resort_split();
 +    t_applet_input();
      printf("hid players: %d checks, %d failed\n", checks, fails);
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_input_map.c b/dm/host/tests/t_input_map.c
-index d553e31..aedc246 100644
+index d553e319..aedc246b 100644
 --- a/dm/host/tests/t_input_map.c
 +++ b/dm/host/tests/t_input_map.c
 @@ -133,7 +133,8 @@ int main(void) {
@@ -4924,10 +4977,10 @@ index d553e31..aedc246 100644
      CHECK(key_map_parse(&k, "GL=40,GR=38,GL=none") == 3 && key_map_fn(&k, 40) == 1 && key_map_fn(&k, 38) == 0, "GL and GR are rejected in DM_KEYMAP");
  
 diff --git a/dm/host/tests/t_pad_hid_mac.m b/dm/host/tests/t_pad_hid_mac.m
-index 0027e06..b9fc014 100644
+index c96b03e6..323f5e22 100644
 --- a/dm/host/tests/t_pad_hid_mac.m
 +++ b/dm/host/tests/t_pad_hid_mac.m
-@@ -180,6 +180,7 @@ static void advance_timers(uint64_t ns) {
+@@ -191,6 +191,7 @@ static void advance_timers(uint64_t ns) {
  
  static int attached, changes, can_compare = 1;
  static int hidpad_can_compare(TestGC *c) { return c && can_compare; }
@@ -4935,19 +4988,16 @@ index 0027e06..b9fc014 100644
  static void hidpad_attach(hid_pad *d) { (void)d; attached++; }
  static void hidpad_detach(hid_pad *d) { assert(!hidpad_read_by(d->hid)); attached--; }
  static int reads;
-@@ -247,9 +248,8 @@ static void gc_fallback(void) {
+@@ -258,7 +259,7 @@ static void gc_fallback(void) {
          d.virtualDevice = d.vid == 0x054c ? @NO : nil;
          hidpad_found(NULL, kIOReturnSuccess, NULL, ref(d));
          assert(find(d) && !d.valueCallback);
 -        // Only twin-able devices (Switch Pro) are opened for report listening; physical Xbox/Sony pads are never opened.
--        if (d.vid == 0x057e) assert(d.opened == 1 && d.scheduled == 1);
--        else assert(d.opened == 0 && d.scheduled == 0);
-+        // A lone physical device of a model stays unopened in g_hidpads_gc until a second entry appears (hidpad_sync_listeners).
-+        assert(d.opened == 0 && d.scheduled == 0);
++        // Physical Switch Pro Controllers are observed for silent-GC fallback (#4203); other lone physical pads stay unopened until twins appear.
+         if (d.vid == 0x057e) assert(d.opened == 1 && d.scheduled == 1);
+         else assert(d.opened == 0 && d.scheduled == 0);
      }
-     // Apple's synthetic devices stay excluded; a device removed during the wait must never acquire a reader or be opened.
-     TestDev *synthetic = virtual_pad(@"Synthetic pad", 0x045e, 107); synthetic.synthetic = YES;
-@@ -350,25 +350,30 @@ static void virtual_auto_fallback(void) {
+@@ -361,25 +362,30 @@ static void virtual_auto_fallback(void) {
      }
  
      // Any non-composite virtual HID gamepad (not only Xbox 360) gets automatic silent-profile fallback, and a twin-able
@@ -4981,9 +5031,20 @@ index 0027e06..b9fc014 100644
  
      // A composite virtual device that also declares a mouse/keyboard collection is not opened for observation while GC owns it,
      // avoiding Input Monitoring prompts, and a physical device with a virtual-looking name/transport is not observed either.
+@@ -506,8 +512,8 @@ static void silent_pro_controller(void) {
+         hidpad_gc_event(wc);
+         assert(!wp->observing && !wp->check_pending && !w.valueCallback && attached == a0);
+         wait_ms(250);
+-        if (twins_off) assert(!w.callback && !w.opened && !w.scheduled);
+-        else assert(w.callback && w.opened == 1 && w.scheduled == 1);
++        // A lone Pro Controller does not stay open for twin counting until a second entry of its model connects (hidpad_sync_listeners).
++        assert(!w.callback && !w.opened && !w.scheduled);
+         if (w.callback) { r[3] = 0x00; push_report(w, r, 49); r[3] = 0x08; push_report(w, r, 49); wait_ms(250); }
+         assert(attached == a0 && !wp->twin && !wp->virtual_hid && !hidpad_gc_unread(wc));
+         hidpad_removed(NULL, kIOReturnSuccess, NULL, ref(w));
 diff --git a/dm/host/tests/t_pad_map.c b/dm/host/tests/t_pad_map.c
 new file mode 100644
-index 0000000..6035d6e
+index 00000000..6035d6ed
 --- /dev/null
 +++ b/dm/host/tests/t_pad_map.c
 @@ -0,0 +1,104 @@
@@ -5093,7 +5154,7 @@ index 0000000..6035d6e
 +}
 diff --git a/dm/host/tests/t_pad_motion.c b/dm/host/tests/t_pad_motion.c
 new file mode 100644
-index 0000000..f785cf0
+index 00000000..f785cf02
 --- /dev/null
 +++ b/dm/host/tests/t_pad_motion.c
 @@ -0,0 +1,19 @@
@@ -5117,7 +5178,7 @@ index 0000000..f785cf0
 +    puts("motion timestamp wrap, units, orientation and stale-gap handling: OK");
 +}
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 4d2e0fa..7e9c367 100755
+index fcd391e6..ee048b61 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -166,7 +166,7 @@ def info_plist(a, minos, icon):
@@ -5130,10 +5191,10 @@ index 4d2e0fa..7e9c367 100755
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
 diff --git a/dm/tools/impact_map.tsv b/dm/tools/impact_map.tsv
-index de54ed5..318c280 100644
+index 35c940a3..2184c0f0 100644
 --- a/dm/tools/impact_map.tsv
 +++ b/dm/tools/impact_map.tsv
-@@ -214,6 +214,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
+@@ -233,6 +233,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
  dm/host/switch2_proto.h	hle:*hid*	Switch 2 controller protocol: reports, sticks, buttons, motion maps
  dm/host/pad_switch2_apple.h	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
  dm/host/pad_switch2_apple.m	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
@@ -5150,7 +5211,7 @@ index de54ed5..318c280 100644
  dm/ios/*	*:*	the iOS app
  dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/ResourceReservations.cs	shader:stage:gs	geometry compute varying slots
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index f183e31..07dacf1 100644
+index 748c58e5..2515b5e5 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
 @@ -335,6 +335,13 @@ class PackReuse(unittest.TestCase):
@@ -5167,7 +5228,7 @@ index f183e31..07dacf1 100644
      def test_retargeted_input_symlink_repacks(self):
          msl = self.tmp / 'msl'
          for name in ('left.metallib', 'right.metallib'): (msl / name).write_bytes(b'same library')
-@@ -1060,6 +1067,7 @@ class App(unittest.TestCase):
+@@ -1125,6 +1132,7 @@ class App(unittest.TestCase):
          self.assertEqual((p['CFBundleExecutable'], p['CFBundleName'], p['CFBundleIdentifier'], p['CFBundleShortVersionString']), ('nxnative', 'Game: Test', 'org.nxnative.01008cf01baac000', '1.0.1'))
          self.assertEqual((p['DMTitleID'], p['DMLanguage'], p['DMRomfsMarker'], p['CFBundleIconFile']), (TID, 'fr', 'region_common/audio/edward.bfsar', 'AppIcon'))
          self.assertIs(p['LSSupportsGameMode'], False)   # macOS's Game Mode holds the GPU at its lowest clock (frame-rate.md)
@@ -5175,7 +5236,7 @@ index f183e31..07dacf1 100644
          self.assertNotIn('DMSettings', p)   # launcher.json is the single source of truth; no duplicate Info.plist rules
          self.assertRegex(p['DMCommit'], r'^[0-9a-f]{12}(\+dirty)?$')   # the packing checkout (scripts/bug_report.py, the host's start line)
          self.assertEqual(p['DMChain'], '0123456789ab')   # the chain of the libraries packed (msl/b-<chain>)
-@@ -1306,6 +1314,52 @@ class App(unittest.TestCase):
+@@ -1371,6 +1379,52 @@ class App(unittest.TestCase):
              subprocess.run(['defaults', 'delete', domain], capture_output=True)
              Path(os.path.expanduser(f'~/Library/Preferences/{domain}.plist')).unlink(missing_ok=True)
  
@@ -5229,10 +5290,10 @@ index f183e31..07dacf1 100644
          for target in (self.app, self.app / 'Contents/MacOS/dmhost'):
              subprocess.run(['codesign', '--verify', '--strict', target], check=True, capture_output=True)
 diff --git a/docs/development.md b/docs/development.md
-index 8d14bce..1270734 100644
+index f2d8613a..cb3e179b 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -664,6 +664,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
+@@ -667,6 +667,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
  
  Signing: `pack_app.py` signs the inner host first, then the bundle (`codesign --force --sign <identity>`). It signs ad-hoc by default; `--mac-sign "<identity>"` (`MAC_SIGN` in Spyder) names a Developer ID or another identity. It never uses the hardened runtime: `--options runtime` refuses the executable memory the host maps for the game's code. Notarization needs the hardened runtime, so the app is not notarized. Gatekeeper blocks it on a Mac it was downloaded to until it is allowed in System Settings › Privacy & Security. The first launch of a large app can take minutes, and later launches start at once: Persona 5 Royal's 34 GB app on an external volume sat about four minutes in `_dyld_start`, at tens of KB of memory, before the game started (macOS presumably checking the new bundle; not traced further). `dm/tools/tests/test_nsp_mac_app.py` tests the packer and the launcher with a stand-in host, without game files.
  
@@ -5244,10 +5305,10 @@ index 8d14bce..1270734 100644
  
  With an Apple developer account, Xcode can sign and install the app itself:
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 5b648ca..eed9ea3 100644
+index 9f62741c..0f8cce8f 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
-@@ -109,6 +109,37 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID
+@@ -111,6 +111,37 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID
  - **`DM_SAVED_CHOICES=0`** (in the environment or an `env.txt`) starts with the tested defaults and leaves the saved choices as they are. **`DM_LAUNCHER=0`** only skips the settings screen (the iPhone's, or a Mac app's window): saved choices and `dm/launcher.json` defaults still apply in the same order without writing the store.
  - **A sandboxed front end** cannot write another app's preferences domain; this store is for front ends outside the App Sandbox, as NX2Apple is.
  
@@ -5287,7 +5348,7 @@ index 5b648ca..eed9ea3 100644
  The folder a Mac app's save is synced through ([Cloud saves](settings.md#cloud-saves)) is not a row of the settings list, since a folder is none of its kinds. It has a key of its own in the same store: `cloudSaves.folder`, a string with the folder's absolute path (`defaults write org.nxnative.<title ID> cloudSaves.folder "$HOME/Library/Mobile Documents/com~apple~CloudDocs/My Saves"`). Remove the key, or write an empty string, to turn cloud saves off. The app's settings window shows and changes the same key, so the player sees the folder a front end chose.
 diff --git a/docs/mac-controllers.md b/docs/mac-controllers.md
 new file mode 100644
-index 0000000..66d6aa4
+index 00000000..66d6aa4d
 --- /dev/null
 +++ b/docs/mac-controllers.md
 @@ -0,0 +1,250 @@
@@ -5542,10 +5603,10 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index bfbf7cf..d3d1fc9 100644
+index 64a091fe..dd33ffbe 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
-@@ -563,6 +563,27 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -579,6 +579,27 @@ Most service calls can be found before they crash, before the first boot or the
  - **Fix:** look up the player once and derive the style from that same result before constructing the player mask.
  - **Found on:** clang static analysis ([issue #424](https://github.com/seedds/nxnative/issues/424)); no gameplay failure reported.
  
@@ -5573,7 +5634,7 @@ index bfbf7cf..d3d1fc9 100644
  ### History reads fill every requested entry
  
  - **Symptom:** buttons and menus work, the sticks do nothing in play (Super Mario Odyssey: its first hint, "Look Around", waited forever); an `nn::diag` abort with Result 0x2aca in the first frames of `nnMain` (Hollow Knight: Silksong, Unity 6000.0.50f1: `bt: sdk+0x514580 main+0x1296c64 …`).
-@@ -597,7 +618,7 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -613,7 +634,7 @@ Most service calls can be found before they crash, before the first boot or the
  
  - **Symptom:** motion moves never happen; shaking does nothing (Super Mario Odyssey: cap throws by shaking).
  - **Cause:** the host handed out six-axis handles but reported no sensor.
@@ -5582,7 +5643,7 @@ index bfbf7cf..d3d1fc9 100644
  - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md): it reads all 16 history entries per sensor and ignores the count, like its npad history ([History reads fill every requested entry](#history-reads-fill-every-requested-entry)).
  - **Note:** find a game's swing detector by probing the accelerometer value it reads (`DM_PROBE=main:626248@x8+10` in Odyssey 1.4.1).
  
-@@ -810,6 +831,19 @@ Most service calls can be found before they crash, before the first boot or the
+@@ -846,6 +867,19 @@ Most service calls can be found before they crash, before the first boot or the
  - **Cause:** `IOHIDManager` hands a device over once per matching dictionary it meets, each time as a new `IOHIDDeviceRef` for the same I/O Registry entry. The Pro Controller meets both the GamePad usage dictionary and its own vendor / product one (added so identical pads are counted), and `hidpad_found` knew devices by reference only, so one pad counted as two pads of its model against GameController's one controller ([Identical controllers that GameController lists as one](#identical-controllers-that-gamecontroller-lists-as-one)).
  - **Fix:** `pad_hid_mac.h` knows a device by its registry entry ID (`hidpad_entry`): a second reference to a known entry is ignored in every list.
  - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md), one Pro Controller over Bluetooth on the Mac: no music in Kokiri Forest gameplay or its cutscenes, back once the pad was read once.

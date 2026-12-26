@@ -4,7 +4,6 @@
 12000
 1440p
 15%
-16:9 (Switch)
 16x
 20%
 20000
@@ -24,7 +23,6 @@
 6000
 720p
 8x
-Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.
 American English
 Auto-hide
 Automatic
@@ -45,7 +43,6 @@ Default
 Dimmed
 Display mode
 Docked
-Downsample HDR textures
 Dutch
 Dynamic resolution
 Encode thread
@@ -73,6 +70,7 @@ Horizontal position
 Inward
 Italian
 Japanese
+Keep the game window on top
 Keeps a pipeline archive; uses more memory.
 Keyboard mode
 Korean
@@ -84,9 +82,6 @@ Left stick
 Left stick dead zone
 Lets the game hear your microphone. macOS asks for access when you launch with this enabled.
 Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
-Loads each program's shader libraries in the background, whether a draw uses them or not.
-MacBook (16:10)
-Match screen
 Medium
 Menu button
 Metal 4 pipelines
@@ -99,22 +94,18 @@ Negative moves left; positive moves right.
 Negative moves up; positive moves down.
 No limit
 Off
-Original
 Pause when the game window loses focus
 Per keyboard
 Performance
 Performance HUD
-Picture shape
 Picture size
 Pipeline prebuild
 Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
 Plays game audio alongside other apps instead of stopping them.
 Polish
 Portrait
-Portrait full screen
 Portuguese
 Press a button to join
-Recommended
 Relative to Fit, in landscape.
 Render scale
 Right stick dead zone
@@ -122,9 +113,7 @@ Rotation
 Rumble cutoff
 Rumble strength
 Russian
-Saves memory on devices without hardware BC textures, with slightly less precise HDR textures.
 Separate
-Shader prefetch
 Shared
 Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).
 Sharper ground and walls seen at an angle. 16x costs little on a Mac.
@@ -132,18 +121,15 @@ Shows 60 frames a second while the game draws 30 by synthesizing a frame between
 Simplified Chinese
 Size
 Sizes and moves the landscape picture while keeping its shape and the touch controls in place.
-Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.
 Small
-Smooth
 Spanish
 Standard
 Startup shader limit
+Stays above other apps' windows. Fullscreen still works.
 Suspends the game, graphics, and audio until its window is active again.
 Switch 2 controllers
 TV resolution
-Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
 Texture filtering
-Texture quality
 Thai
 The first start waits a few minutes for it, once.
 The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
@@ -152,8 +138,6 @@ Traditional Chinese
 Up to one frame more display latency.
 Upscaling
 Uses more GPU time and can increase heat.
-Variable frame rate
 Vertical position
 Where the left stick of the on-screen controls sits.
 Window
-iPhone Duo screen (1.43:1)

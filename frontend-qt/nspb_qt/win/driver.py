@@ -176,8 +176,21 @@ def load_upstream(repo: Path) -> ModuleType:
         _Path = getattr(gm, 'Path', Path)
 
         def _split_games_dir(raw: str) -> list[str]:
+            import json as _json
+            s = str(raw or '')
+            if not s:
+                return []
+            if s.startswith('['):
+                try:
+                    items = _json.loads(s)
+                except ValueError:
+                    items = None
+                if isinstance(items, list) and all(isinstance(p, str) for p in items):
+                    return [p for p in items if p]
+            if (';' in s or ':' in s) and os.path.isdir(s):
+                return [s]
             out: list[str] = []
-            for semi in str(raw or '').split(';'):
+            for semi in s.split(';'):
                 parts = semi.split(':')
                 i = 0
                 while i < len(parts):
@@ -191,7 +204,11 @@ def load_upstream(repo: Path) -> ModuleType:
                         i += 1
             return out
 
-        gm.extra_dirs = lambda: [_Path(p) for p in _split_games_dir(os.environ.get('DM_GAMES_DIR', ''))]
+        gm.extra_dirs = lambda env=None: [
+            _Path(p) for p in _split_games_dir((os.environ if env is None else env).get('DM_GAMES_DIR', ''))
+        ]
+        if hasattr(gm, 'parse_games_dir'):
+            gm.parse_games_dir = lambda value: [_Path(p) for p in _split_games_dir(value)]
     return mod
 
 

@@ -631,7 +631,8 @@ QCheckBox::indicator:hover {{
     border-color: rgba(255, 240, 214, 0.65);
     background: rgba(255, 255, 255, 0.10);
 }}
-QCheckBox::indicator:checked {{
+QCheckBox::indicator:checked,
+QCheckBox::indicator:indeterminate {{
     background: {ACCENT};
     border: 1px solid {ACCENT};
 }}

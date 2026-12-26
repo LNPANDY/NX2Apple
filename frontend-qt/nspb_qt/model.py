@@ -359,11 +359,6 @@ class Model(QObject):
         self.needs_replace_old_img_reminder = False
         self.updated_img_path = ''
         self.target = 'ios'   # 'ios' (an IPA) or 'mac-app' (a double-clickable Mac app; macOS only)
-        raw_bc_on_cpu = self.settings.value('bcOnCPU', False)
-        if isinstance(raw_bc_on_cpu, str):
-            self.bc_on_cpu = raw_bc_on_cpu.strip().lower() in ('1', 'true', 'yes', 'on')
-        else:
-            self.bc_on_cpu = bool(raw_bc_on_cpu)
         raw_fetch_cheats = self.settings.value('autoFetchCheats', True)
         if isinstance(raw_fetch_cheats, str):
             self.auto_fetch_cheats = raw_fetch_cheats.strip().lower() not in ('0', 'false', 'no', 'off')
@@ -645,7 +640,6 @@ class Model(QObject):
                 ipa_kind=self.ipa_kind,
                 separate_romfs=self.separate_romfs,
                 upstream=self.build_upstream,
-                bc_on_cpu=self.bc_on_cpu,
                 auto_fetch_cheats=self.auto_fetch_cheats,
             )
         if not self.base_path:
@@ -671,7 +665,6 @@ class Model(QObject):
             ipa_kind=self.ipa_kind,
             separate_romfs=self.separate_romfs,
             upstream=self.build_upstream,
-            bc_on_cpu=self.bc_on_cpu,
             auto_fetch_cheats=self.auto_fetch_cheats,
         )
 
@@ -693,7 +686,6 @@ class Model(QObject):
                 ipa_kind=self.ipa_kind,
                 separate_romfs=self.separate_romfs,
                 upstream=self.build_upstream,
-                bc_on_cpu=self.bc_on_cpu,
                 auto_fetch_cheats=self.auto_fetch_cheats,
                 keys_path=self.keys_path,
                 batch_id=batch_id,
@@ -721,7 +713,6 @@ class Model(QObject):
         self.build_upstream = entry.upstream
         self.target = entry.target
         self.ipa_kind = entry.ipa_kind
-        self.bc_on_cpu = entry.bc_on_cpu
         self.out_dir = entry.out_dir
 
         if entry.is_game_folder:
@@ -934,14 +925,6 @@ class Model(QObject):
         except OSError:
             return False
         return "'--romfs'" in text or '"--romfs"' in text
-
-    def set_bc_on_cpu(self, enabled: bool) -> None:
-        val = bool(enabled)
-        self.bc_on_cpu = val
-        try:
-            self.settings.setValue('bcOnCPU', val)
-        except Exception:
-            pass
 
     def set_separate_romfs(self, enabled: bool) -> None:
         val = bool(enabled)
@@ -4025,12 +4008,10 @@ class Model(QObject):
                         Path(work_dir).mkdir(parents=True, exist_ok=True)
                         env_file = Path(work_dir, '_env.txt')
                         env_file.write_text(
-                            ios_env_file_text(self.lang, bc_on_cpu=self.bc_on_cpu),
+                            ios_env_file_text(self.lang),
                             encoding='utf-8',
                         )
                         args += ['--env-file', str(env_file)]
-                        if self.bc_on_cpu:
-                            self.log(self.t('msg.bcOn') + '\n')
                     except OSError as e:
                         self.log(self.t('msg.bcEnvFailed', str(e)) + '\n')
 
@@ -4739,12 +4720,10 @@ class Model(QObject):
                 Path(self.effective_work_dir).mkdir(parents=True, exist_ok=True)
                 env_file = Path(self.effective_work_dir, '_env.txt')
                 env_file.write_text(
-                    ios_env_file_text(self.lang, bc_on_cpu=self.bc_on_cpu),
+                    ios_env_file_text(self.lang),
                     encoding='utf-8',
                 )
                 args += ['--env-file', str(env_file)]
-                if self.bc_on_cpu:
-                    self.log(self.t('msg.bcOn') + '\n')
             except OSError as e:
                 self.log(self.t('msg.bcEnvFailed', str(e)) + '\n')
 

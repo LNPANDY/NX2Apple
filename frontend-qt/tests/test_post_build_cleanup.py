@@ -434,8 +434,8 @@ class PostBuildCleanupTests(unittest.TestCase):
             with mock.patch.object(build_app.subprocess, 'run', side_effect=fake_pso_run):
                 pso_bundle = build_app.build_pso_archive(
                     repo, w, '010015100B514000', gd,
-                    lambda k, d='': 'on' if k == 'pso_mtl4' else d,
-                    'nvn', msl_ios, '123456789abc', {},
+                    lambda k, d='': d,
+                    'nvn', msl_ios, '123456789abc', {'DM_PSO_GPUS': 'g18p'},
                 )
 
             self.assertEqual(pso_bundle, w / 'build/ios/pso/bundle')

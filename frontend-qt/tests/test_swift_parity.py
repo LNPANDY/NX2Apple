@@ -1702,11 +1702,7 @@ class ParityWindowTests(unittest.TestCase):
         w._switch_page('builds')
         self.assertEqual(w._current_page, 'builds')
 
-        # Toggle BC texture decode and One-Game IPA mode
-        w.bc_switch.setChecked(True)
-        w._on_bc_toggled(True)
-        self.assertTrue(m.bc_on_cpu)
-
+        # Toggle One-Game IPA mode
         w._on_ipa_kind_changed('oneGame')
         self.assertEqual(m.ipa_kind, 'oneGame')
         self.assertTrue(w.step3_container.isHidden())

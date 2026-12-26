@@ -16,8 +16,6 @@ import Testing
         "8x": ["de", "sv", "fr", "it", "ja"], "16x": ["de", "sv", "fr", "it", "ja"],
         "720p": ["de", "sv", "fr", "it", "ja"], "1080p": ["de", "sv", "fr", "it", "ja"],   // display resolution units
         "1440p": ["de", "sv", "fr", "it", "ja"], "4K": ["de", "sv", "fr", "it", "ja"],
-        "16:9 (Switch)": ["de", "sv", "fr", "it"],                 // aspect ratio and console name
-        "MacBook (16:10)": ["de", "sv", "fr", "it"],               // aspect ratio and device name
         "5%": ["de", "sv", "fr", "it", "ja"], "10%": ["de", "sv", "fr", "it", "ja"],   // stick dead zone percentages
         "15%": ["de", "sv", "fr", "it", "ja"], "20%": ["de", "sv", "fr", "it", "ja"],
         "25%": ["de", "sv", "fr", "it", "ja"], "30%": ["de", "sv", "fr", "it", "ja"],
@@ -31,7 +29,6 @@ import Testing
         "X, −Z, Y": ["de", "sv", "fr", "it", "ja"], "X, Z, −Y": ["de", "sv", "fr", "it", "ja"],   // axis names
         "Axes": ["fr"],
         "GameController": ["de", "sv", "fr", "it", "ja"], "HID": ["de", "sv", "fr", "it", "ja"],   // input APIs
-        "Original": ["de", "sv", "fr"],                               // launch.opt: original texture quality, a word in each
         "Controller": ["de", "it"],
         "Cheats": ["de"],
         "Handheld": ["de"],

@@ -34,7 +34,7 @@ Issue: LNPANDY/NX2Apple#953
  6 files changed, 65 insertions(+), 12 deletions(-)
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index 3e20cec..5c6843c 100755
+index 54dd414c..0ed4dd35 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
 @@ -169,6 +169,9 @@ def info_plist(a, minos, icon):
@@ -47,7 +47,7 @@ index 3e20cec..5c6843c 100755
      if icon: p['CFBundleIconFile'] = 'AppIcon'
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
-@@ -724,7 +727,9 @@ def parse(argv):
+@@ -755,7 +758,9 @@ def parse(argv):
      endpoint = HERE.parent / 'services/prewarm-inbox/endpoint.txt'
      ap.add_argument('--prewarm-upload-url', default=os.environ.get('DM_PREWARM_UPLOAD_URL',
                      endpoint.read_text(encoding='utf-8').strip() if endpoint.is_file() else None))
@@ -59,10 +59,10 @@ index 3e20cec..5c6843c 100755
      ap.add_argument('--control', help='the game\'s control data (control.nacp): its title in each language goes into Info.plist as DMTitleNames')
      ap.add_argument('--sign', default='-', help='codesign identity (default: - = ad-hoc)')
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index aba4fab..f1c5165 100644
+index ce9cc5b7..8185dfd7 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1003,7 +1003,7 @@ class App(unittest.TestCase):
+@@ -1029,7 +1029,7 @@ class App(unittest.TestCase):
          cls.app = t / 'Game - Test.app'
          cls.args = pack_app.parse([str(cls.app), '--host', str(t / 'dmhost'), '--patched', str(t / 'patched'), '--romfs', str(t / 'romfs'), '--msl', str(t / 'cache/b-0123456789ab'),
                                     '--tables', str(t / 'profile'), '--font', str(t / 'font'), '--aoc', str(t / 'aoc'), '--pso', str(t / 'pso'), '--env-file', str(t / 'env.txt'), '--settings', str(t / 'launcher.json'), '--title-id', TID.lower(),
@@ -71,7 +71,7 @@ index aba4fab..f1c5165 100644
                                     '--category', 'public.app-category.games', '--control', str(t / 'control.nacp')])
          # Bundle variants share the launcher sources. Keep the linker output so each pack can still sign its own copy.
          build_launcher = pack_app.build_launcher
-@@ -1078,11 +1078,20 @@ class App(unittest.TestCase):
+@@ -1143,11 +1143,20 @@ class App(unittest.TestCase):
              a.out = str(self.tmp / 'Own.app'); a.tables = self.args.tables; pack_app.pack(a)
              self.assertEqual((self.tmp / 'Own.app/Contents/Resources/dm/pso_pairs.tsv').read_text(), 'other-vertex\tother-pixel\n')
  
@@ -93,10 +93,10 @@ index aba4fab..f1c5165 100644
          self.assertNotIn('DMSettings', p)   # launcher.json is the single source of truth; no duplicate Info.plist rules
          self.assertRegex(p['DMCommit'], r'^[0-9a-f]{12}(\+dirty)?$')   # the packing checkout (scripts/bug_report.py, the host's start line)
 diff --git a/dm/tools/tests/test_nsp_nup.py b/dm/tools/tests/test_nsp_nup.py
-index 5bff46f..f74091c 100644
+index 1d81a22b..bfe4cbae 100644
 --- a/dm/tools/tests/test_nsp_nup.py
 +++ b/dm/tools/tests/test_nsp_nup.py
-@@ -773,6 +773,23 @@ class Pack(Base):
+@@ -822,6 +822,23 @@ class Pack(Base):
          nac = bytearray(nac); struct.pack_into('<I', nac, 0x302C, 0b11); (u / 'control.nacp').write_bytes(nac)
          self.assertEqual(nsp.languages_control(u, b), u / 'control.nacp')
  
@@ -121,10 +121,10 @@ index 5bff46f..f74091c 100644
          self.assertIn('CONTROL=str(control)', (REPO / 'scripts/build_ipa_from_nsp.py').read_text(encoding='utf-8'))
          script = (REPO / 'dm/ios/tools/build_ipa.sh').read_text(encoding='utf-8')
 diff --git a/docs/development.md b/docs/development.md
-index 1270734..ae20ffd 100644
+index cb3e179b..7468dc2b 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -634,7 +634,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
+@@ -637,7 +637,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
  
  ```
  <game name>.app/Contents/
@@ -134,24 +134,24 @@ index 1270734..ae20ffd 100644
    MacOS/dmhost               the Mac host built for the profile
    PlugIns/GameData.bundle/Contents/Resources/romfs.img   the packed version's RomFS image (each large item sits in a signed data bundle of its own: Info.plist and Contents/Resources, no executable)
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 6ba00e9..6fcba75 100644
+index 18d40a06..5f9ddd28 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
-@@ -56,7 +56,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
+@@ -58,7 +58,7 @@ A built app carries the settings its game supports, as the iPhone app's settings
  
  ## Starting a game
  
--**A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots (exported through `nn::album::SaveScreenshot` or taken via Capture / ⌘⇧S) go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`.
-+**A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots (exported through `nn::album::SaveScreenshot` or taken via Capture / ⌘⇧S) go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`. Its game version is `DMDisplayVersion` (the packed version's display version, 1.2.1), else `DMPackageVersion` (the packed version, v458752): an update packed without control data, from a dump or a NUP, has no display version, and `CFBundleShortVersionString` is then 1.0, not the version that runs. An app packed before these keys has `CFBundleShortVersionString` alone.
+-**A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. To stop a running game on the player's behalf, ask the child `dmhost` process to quit through AppKit (`NSRunningApplication(processIdentifier:).terminate()`, `kAEQuitApplication`) rather than sending `SIGTERM` first: `SIGTERM` shuts the host down immediately for test harnesses, whereas AppKit termination delivers `AppletMessage 4` (`ExitRequest`) to a game holding the exit lock so it can flush buffered saves before exiting ([Exit request handling section](reference/services.md#exit-request-handling-section-msg_exit--lockexit)); fall back to `SIGTERM` on the launcher when no regular AppKit host is reachable or to force-stop a hung run. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots (exported through `nn::album::SaveScreenshot` or taken via Capture / ⌘⇧S) go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`.
++**A Mac app** is started like any app, or by running its `Contents/MacOS/nxnative` with the chosen settings in its environment (`DM_FPS_TARGET=30`, …). The launcher there runs the host as a child, forwards SIGTERM, SIGINT and SIGHUP to it and exits with its exit code: 0 for a quit (⌘Q, the Home prompt, closing the window), 70 after the alert that macOS stopped running the game's GPU work ([A GPU whose access macOS revoked stops the game](reference/rendering.md#a-gpu-whose-access-macos-revoked-stops-the-game)), 134 for an abort. To stop a running game on the player's behalf, ask the child `dmhost` process to quit through AppKit (`NSRunningApplication(processIdentifier:).terminate()`, `kAEQuitApplication`) rather than sending `SIGTERM` first: `SIGTERM` shuts the host down immediately for test harnesses, whereas AppKit termination delivers `AppletMessage 4` (`ExitRequest`) to a game holding the exit lock so it can flush buffered saves before exiting ([Exit request handling section](reference/services.md#exit-request-handling-section-msg_exit--lockexit)); fall back to `SIGTERM` on the launcher when no regular AppKit host is reachable or to force-stop a hung run. A variable already in the environment wins; then come `~/Library/Application Support/nxnative/<title ID>/env.txt` and the bundle's `dm/env.txt`, one `KEY=VALUE` per line ([A Mac app](development.md#a-mac-app)). The save is in `save/` in that Application Support folder; screenshots (exported through `nn::album::SaveScreenshot` or taken via Capture / ⌘⇧S) go to `~/Pictures/nxnative/<title ID>/` as PNG files (`DM_ALBUM_DIR` overrides the folder, created on first save); the log is `~/Library/Logs/nxnative/<title ID>.log`, the previous run's `<title ID>.prev.log`. The title ID is `DMTitleID` in the app's `Info.plist`. Its game version is `DMDisplayVersion` (the packed version's display version, 1.2.1), else `DMPackageVersion` (the packed version, v458752): an update packed without control data, from a dump or a NUP, has no display version, and `CFBundleShortVersionString` is then 1.0, not the version that runs. An app packed before these keys has `CFBundleShortVersionString` alone.
  
  A Mac app shows its own settings window before the game, drawn from its `launcher.json` and keeping its choices in the same store ([Saved choices](#saved-choices), [The Mac settings window](settings.md#the-mac-settings-window)). It shows a variable the launch environment or an `env.txt` sets as fixed. A front end that draws the settings itself starts the app with `DM_LAUNCHER=0` in its environment (or `--no-launcher` on its command line) to skip the window. The saved choices still apply, so a front end that writes them gets the same game as the window would. A front end that runs the app's `Contents/MacOS/nxnative` as its own child process is the app macOS asks for the game's Bluetooth, microphone and local network, and needs their usage strings in its own `Info.plist` ([Privacy permissions on Mac](#privacy-permissions-on-mac)). With `DM_PREFLIGHT` set in its environment the app exits at once, before it reads anything, rolls its log or touches the saves: a front end opens a new build that way (through LaunchServices, `NSWorkspace.openApplication`), so macOS runs its first-start check of the bundle then, not when the player starts the game. The check scans every file of an ad hoc signed app and takes minutes with a RomFS of several GB, and macOS remembers it until the app changes.
  
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index c9d071e..8c7c224 100755
+index 5c2aa71a..06706677 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -1502,6 +1502,25 @@ def frame_step_builds(path, table='FRAME_STEP'):   # the keys of a table of a pa
-     return set()
+@@ -1620,6 +1620,25 @@ def merge_prewarm_lists(own, more, title):
+     return (own if not own or own.endswith('\n') else own + '\n') + f'# From the list of title {title}.\n' + '\n'.join(new) + '\n'
  
  
 +def registered_display(g, d):
@@ -176,7 +176,7 @@ index c9d071e..8c7c224 100755
  def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_label=''):
      """The game's profile for a version it was not brought up on (the folder has no update, another update, files of other builds, or a registered build under another title ID: app),
      in pdir (outside the repository, where a provisional profile goes): its keys as they are, with this version's build row, package and shader versions, and app's title ID and
-@@ -1517,9 +1536,7 @@ def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_la
+@@ -1636,9 +1655,7 @@ def derive_profile(g, pdir, ver, d, mods, app=None, shader_only=False, *, nup_la
      # The display version: the package's control data, else the one the profile registers for this main build. A NUP update or a dump carries no control data, and the game asks
      # the host for the version by its main's build ID (hle_sdk16.c GetDisplayVersion, the build rows): a row with ? is what the game then shows (Super Mario Bros. Wonder 1.2.1
      # from an update-only NUP: "Ver. ?" on its title screen, though the profile registers that build as 1.2.1). An unregistered NUP build can use its own numeric label.
@@ -187,12 +187,12 @@ index c9d071e..8c7c224 100755
      add = pg.main_modules(d / 'ExeFS', mods) if not shader_only and (d / 'ExeFS/main').exists() else {}   # a module's slot can change between versions: what main imports and the profile's list leaves out (Absolum 1.2.1's movie module). The host loads what the row names
      mods = sorted({*mods, *add}, key=pg.load_order) if add else mods
      row = T.join(['build', ver, disp] + [f'{m}={build_id(d / "ExeFS" / m)}' for m in mods if (d / 'ExeFS' / m).exists()])
-@@ -4496,12 +4513,13 @@ def mac_shader_library(repo, msl, gfx):
+@@ -4766,12 +4783,13 @@ def mac_shader_library(repo, msl, gfx):
      return msl / {'vulkan': 'vk', 'gl': 'gl'}[gfx]
  
  
--def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None):
-+def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None, package=''):
+-def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None, romfs_overlay=''):
++def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, lang, g, name, version, bundle_id, icon, sign, env, logs, env_file='', gpus='', programs=None, control=None, prebake=False, runtime_python=None, romfs=None, romfs_overlay='', package=''):
      """The last stage of PLATFORM 'mac-app': pack the Mac app (dm/mac/pack_app.py) from what a Mac-only build made: the Mac host and font (mac_host), the packed version's RomFS and rewritten
      modules, the Mac shader libraries (msl: <shader>/cache, whose b-<chain> goes in, or a Vulkan or GL game's <shader>, whose vk / gl goes in), the DLC, the profile's tables (with the shader pairs
      the pipeline prebuild reads), the pipeline archive made offline for this Mac (mac_pso; gpus: --gpu / PSO_GPUS; prebake: --prewarm-host), the launcher settings and an environment file.
@@ -203,7 +203,7 @@ index c9d071e..8c7c224 100755
      lib = mac_shader_library(repo, msl, gfx)
      pso = mac_pso(py, repo, work, lib, g, gpus, env, logs, host=host if prebake else None) if gfx == 'nvn' and g.table('shader_pairs.tsv').is_file() else None   # a stage of its own, before the app's
      PROG.stage('Mac app', step='starting')
-@@ -4514,7 +4532,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
+@@ -4784,7 +4802,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx,
             '--font', font, '--title-id', f'{app:016X}', '--name', name, '--bundle-id', bundle_id, '--lang', lang, '--sign', sign or '-',
             '--key', work / 'app' / f'{Path(out).name}.key']   # the reuse record in the build folder, not beside the app: the apps' folder holds only apps
      split_pairs = work / 'shader/pso_pairs.tsv'   # the split's copy of pso_pairs.tsv, for a profile without the table (as mac_run's DM_PSO_PAIRS)
@@ -212,7 +212,7 @@ index c9d071e..8c7c224 100755
                     ('--pso', pso), ('--pso-pairs', split_pairs if gfx == 'nvn' and not g.table('pso_pairs.tsv').is_file() and split_pairs.is_file() else None),
                     ('--env-file', Path(os.path.expanduser(env_file)).resolve() if env_file else None), ('--settings', settings), ('--runtime-python', runtime_python),
                     ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None)),
-@@ -5155,7 +5173,11 @@ def _main(args, cleanup):
+@@ -5440,7 +5458,11 @@ def _main(args, cleanup):
      if prepare_xcode:
          try: xcode_projects.check_bundle_id(workspace, project, bundle_id)
          except ValueError as e: raise BuildError(str(e)) from e
@@ -225,12 +225,12 @@ index c9d071e..8c7c224 100755
      if mac_pack and not out_file: out_ipa = out_home / f'{mac_app_name(app_name)}{"-provisional" if shadowed else ""}.app'
      kept = False
      icon_dirs = (*([edition] if edition else []), game, base)
-@@ -5290,7 +5312,7 @@ def _main(args, cleanup):
+@@ -5587,7 +5609,7 @@ def _main(args, cleanup):
          if not icon: say(f'no game icon: the {"NUP" if nup else "existing build" if existing else "dump"} carries none; the app\'s icon will be blank; --icon / ICON or --fallback-icon / FALLBACK_ICON gives it one' if (dump or existing) else '[RED] no game icon in the extraction (an older extraction did not save it: delete extract/ and run again); the app\'s icon will be blank')
          prebake = PREBAKE if args.prebake is None else args.prebake
          mac_app(py, repo, out_ipa, app, work, game, patched, host, font, ios, aoc, gfx, lang, g, app_name, app_version, bundle_id, icon, args.mac_sign or MAC_SIGN, env, logs, env_file,
--                gpu_opt, programs, control, prebake, runtime_python=runtime_python, romfs=romfs)
-+                gpu_opt, programs, control, prebake, runtime_python=runtime_python, romfs=romfs, package=pkg_ver)
+-                gpu_opt, programs, control, prebake, runtime_python=runtime_python, romfs=romfs, romfs_overlay=overlay_spec)
++                gpu_opt, programs, control, prebake, runtime_python=runtime_python, romfs=romfs, romfs_overlay=overlay_spec, package=pkg_ver)
          if (out_ipa / 'Contents/MacOS/dmhost').is_file():
              save_last_build(
                  app, raw_input, keys=keys, work_dir_path=explicit_work, build_root_path=root,
