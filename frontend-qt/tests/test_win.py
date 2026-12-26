@@ -546,6 +546,31 @@ class HostSourcesTest(unittest.TestCase):
             shutil.rmtree(sdk.parent, ignore_errors=True)
 
 
+class LibcxxIncludeTest(unittest.TestCase):
+    def test_cpp_compilation_uses_iphoneos_sdk_libcxx(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sdk = make_fake_sdk(root)
+            headers = sdk / 'usr/include/c++/v1'
+            headers.mkdir(parents=True)
+            (headers / '__config_site').touch()
+            sources = [root / 'host.c', root / 'shader.cpp']
+
+            def fake_compile(command, **kwargs):
+                Path(command[-1]).touch()
+                return subprocess.CompletedProcess(command, 0)
+
+            with mock.patch.object(build_app.subprocess, 'run', side_effect=fake_compile) as run:
+                build_app.compile_all(root / 'clang', sdk, sources, [], root / 'obj', '26.0')
+
+            commands = {Path(call.args[0][-3]).name: call.args[0] for call in run.call_args_list}
+            cpp = commands['shader.cpp']
+            self.assertIn('-nostdinc++', cpp)
+            self.assertEqual(cpp[cpp.index('-isystem') + 1], str(headers))
+            self.assertIn('arm64-apple-ios26.0', cpp)
+            self.assertNotIn('-nostdinc++', commands['host.c'])
+
+
 class InfoPlistTest(unittest.TestCase):
     def test_keys_the_app_reads_are_present(self) -> None:
         p = build_app.info_plist(bundle_id='org.example.1', name='Game', version='1.2.3',
