@@ -421,7 +421,7 @@ import NXModel
           echo "[12:00:01] FAIL: the frameworks in DM_SHELL_FRAMEWORKS (above)"
           exit 1
         fi
-        mkdir -p "$SHELL_DIR/DmShell.xcodeproj"
+        mkdir -p "$SHELL_DIR/DmShell.xcodeproj" "$SHELL_DIR/Gen"
         : > "$SHELL_DIR/frameworks.txt"
         while IFS= read -r fw; do
           [ -n "$fw" ] || continue
@@ -434,8 +434,15 @@ import NXModel
         F96F /* frontend-ios */ = {isa = PBXFileReference; name = "frontend-ios"; path = "$DM_SHELL_PACKAGE"; sourceTree = SOURCE_ROOT; };
         376B /* XCLocalSwiftPackageReference */ = {isa = XCLocalSwiftPackageReference; relativePath = "$DM_SHELL_PACKAGE"; };
         EOF
+        printf '%s\n' '<plist version="1.0"><dict><key>com.apple.developer.kernel.increased-memory-limit</key><true/></dict></plist>' > "$SHELL_DIR/Gen/DmShell.entitlements"
         env | sort > "\(state)/shell-env.txt"
-        if [ "${DM_ENTITLEMENTS+set}" = set ] && [ -z "$DM_ENTITLEMENTS" ]; then touch "$SHELL_DIR/entitlements-empty"; else rm -f "$SHELL_DIR/entitlements-empty"; fi
+        if [ "${DM_ENTITLEMENTS+set}" = set ] && [ -z "$DM_ENTITLEMENTS" ]; then
+          : > "$SHELL_DIR/Gen/dm.xcconfig"
+          touch "$SHELL_DIR/entitlements-empty"
+        else
+          echo "CODE_SIGN_ENTITLEMENTS = Gen/DmShell.entitlements" > "$SHELL_DIR/Gen/dm.xcconfig"
+          rm -f "$SHELL_DIR/entitlements-empty"
+        fi
         """)
         try write(repo + "/frontend-ios/Package.swift", "// swift-tools-version: 5.9\n")
         try fm.createDirectory(atPath: repo + "/frontend-ios/Shell/App", withIntermediateDirectories: true)
@@ -888,6 +895,82 @@ import NXModel
         XCTAssertEqual(copies().count, 2)
         try fm.removeItem(atPath: state + "/nomemory")
         XCTAssertFalse(install(installer(f), f).noMemoryCapability)   // a team that can carry it signs with it
+    }
+
+    func testProjectHasMemoryEntitlementChecksConfigAndEntitlements() throws {
+        let root = path("entitlement-check")
+        let xcconfig = root + "/project/Gen/dm.xcconfig"
+        let entitlements = ShellInstall.entitlementsPath(root: root)
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: root))
+
+        try write(xcconfig, "CODE_SIGN_ENTITLEMENTS = Gen/DmShell.entitlements\n")
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: root))
+
+        try write(entitlements, "<plist version=\"1.0\"><dict><key>com.apple.developer.kernel.increased-memory-limit</key><true/></dict></plist>")
+        XCTAssertTrue(ShellInstall.projectHasMemoryEntitlement(root: root))
+
+        try write(root + "/project/entitlements-empty", "")
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: root))
+        try fm.removeItem(atPath: root + "/project/entitlements-empty")
+        XCTAssertTrue(ShellInstall.projectHasMemoryEntitlement(root: root))
+
+        try write(xcconfig, "")
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: root))
+    }
+
+    @MainActor func testResignRestoresMemoryEntitlementAfterPriorFallback() throws {
+        let f = try makeFixture()
+        try write(state + "/nomemory", "")
+        var first = installer(f)
+        first.decideCopy = { _ in .skip }
+        let installed = install(first, f)
+        XCTAssertTrue(installed.ok && installed.noMemoryCapability, installed.message)
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: f.root))
+
+        // Account now supports Increased Memory Limit: resign must regenerate project with entitlements even on fast path.
+        try fm.removeItem(atPath: state + "/nomemory")
+        testDefaults.set(f.root, forKey: "shellRoot")
+        let stores = try makeModel(f)
+        let model = stores.build
+        let beforeCalls = calls.count
+        let resigned = expectation(description: "Resign restores Increased Memory Limit")
+        model.resignOnDevice(app: ShellInstall.appPath(root: f.root), device: device) { resigned.fulfill() }
+        wait(for: [resigned], timeout: 30)
+
+        XCTAssertEqual(model.doneNote, String(format: model.t("dev.resigned"), "iPhone"))
+        XCTAssertTrue(ShellInstall.projectHasMemoryEntitlement(root: f.root))
+        let envText = try String(contentsOfFile: state + "/shell-env.txt", encoding: .utf8)
+        XCTAssertFalse(envText.contains("DM_ENTITLEMENTS=\n"), envText)
+        let resignCalls = Array(calls.dropFirst(beforeCalls))
+        XCTAssertEqual(resignCalls.filter { $0.hasPrefix("xcodebuild") }.count, 1)
+        XCTAssertEqual(resignCalls.filter { $0.hasPrefix("devicectl device install app") }.count, 1)
+    }
+
+    @MainActor func testResignFallsBackOnceWhenMemoryCapabilityStillMissing() throws {
+        let f = try makeFixture()
+        try write(state + "/nomemory", "")
+        var first = installer(f)
+        first.decideCopy = { _ in .skip }
+        let installed = install(first, f)
+        XCTAssertTrue(installed.ok && installed.noMemoryCapability, installed.message)
+
+        // Account still lacks Increased Memory Limit: resign requests it first, then falls back once with DM_ENTITLEMENTS="".
+        testDefaults.set(f.root, forKey: "shellRoot")
+        let stores = try makeModel(f)
+        let model = stores.build
+        let beforeCalls = calls.count
+        let resigned = expectation(description: "Resign falls back once when memory capability is missing")
+        model.resignOnDevice(app: ShellInstall.appPath(root: f.root), device: device) { resigned.fulfill() }
+        wait(for: [resigned], timeout: 30)
+
+        XCTAssertEqual(model.doneNote, String(format: model.t("dev.resigned"), "iPhone"))
+        XCTAssertFalse(ShellInstall.projectHasMemoryEntitlement(root: f.root))
+        let envText = try String(contentsOfFile: state + "/shell-env.txt", encoding: .utf8)
+        XCTAssertTrue(envText.contains("DM_ENTITLEMENTS=\n"), envText)
+        let resignCalls = Array(calls.dropFirst(beforeCalls))
+        XCTAssertEqual(resignCalls.filter { $0.hasPrefix("xcodebuild") }.count, 2)
+        XCTAssertEqual(resignCalls.filter { $0.hasPrefix("devicectl device install app") }.count, 1)
+        XCTAssertTrue(model.log.text.contains("cannot carry the Increased Memory Limit capability"), model.log.text)
     }
 
     // ---- the connection ----

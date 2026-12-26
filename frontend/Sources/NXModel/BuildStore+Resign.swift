@@ -45,9 +45,42 @@ extension BuildStore {
         needsReplaceOldImgReminder = false; updatedImgPath = ""; shellUpdatedOnDevice = false
         failure = nil; done = false; doneNote = ""
         running = true
+        let engineRoot = EngineLayout.root(repoPath)
+        let python = resolveBuildPython()
+        let toolPath = BuildCommands.toolPath("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", python: python)
+        let extraEnv = BundledTools.environment(for: python).merging(seedEnvironment) { $1 }
+        let gamesForResign = library.games
         // The shared app is signed again under the identifier shell.json holds, so the device keeps its Documents
         let command = ShellInstall.buildCommand(xcrun: xcrun, root: shell.root, device: device, team: team, bundleID: bundle)
-        let signAndInstall: (Bool) -> Void = { shellUpgraded in
+
+        func runProject(disableEntitlements: Bool, onReady: @escaping () -> Void) {
+            guard let package = ShellInstall.shellPackage(resources: resources, repo: repoPath) else {
+                let looked = ([resources, repoPath].compactMap { $0 }.filter { !$0.isEmpty }).map { $0 + "/frontend-ios" }.joined(separator: ", ")
+                self.installPhaseActive = false
+                self.running = false
+                self.doneNote = String(format: self.t("shell.projectFailed"), "no frontend-ios Swift package (Package.swift) in " + looked)
+                then?(); return
+            }
+            var env = ShellInstall.projectEnvironment(root: shell.root, frameworks: gamesForResign.map(\.framework), bundleID: bundle,
+                                                      team: team, python: python, path: toolPath, home: NSHomeDirectory(), user: NSUserName(),
+                                                      tmp: NSTemporaryDirectory(), package: package, engine: engineRoot)
+            env.merge(extraEnv) { $1 }
+            if disableEntitlements { env["DM_ENTITLEMENTS"] = "" }
+            self.runTool(id: ShellInstaller.projectStageID, name: self.t("shell.projectStage"),
+                         ShellInstall.projectCommand(package: package), environment: env, nameKey: "shell.projectStage", step: { _ in nil }) { projectError in
+                if let projectError, !projectError.isEmpty {
+                    self.installPhaseActive = false
+                    self.running = false
+                    self.doneNote = String(format: self.t("shell.projectFailed"), projectError)
+                    then?(); return
+                }
+                ShellInstall.writeProjectFrameworks(root: shell.root, games: gamesForResign)
+                ShellHotInstall.writeProjectStamp(root: shell.root, resources: resources, repo: repoPath)
+                onReady()
+            }
+        }
+
+        func signAndInstall(shellUpgraded: Bool, retriedWithoutMemory: Bool = false) {
             DispatchQueue.global(qos: .userInitiated).async {
                 ShellInstall.refreshProjectLinks(root: shell.root, resources: resources, repo: repoPath)
                 let stagedProfiles = AppSignature.stageProfilesForResign(
@@ -64,11 +97,24 @@ extension BuildStore {
                         then?(); return
                     }
                     self.stagedResignProfiles = stagedProfiles
-                    self.runTool(id: 1006, name: String(format: self.t("dev.resignStage"), name),
+                    let stageName = String(format: self.t("dev.resignStage"), name)
+                    let logMarker = "[\(stageName)] \(command.joined(separator: " "))\n"
+                    self.runTool(id: 1006, name: stageName,
                                  command, nameKey: "dev.resignStage", nameArgument: name, step: BuildProgress.xcodeStep) { error in
                         if let error, !error.isEmpty {
                             stagedProfiles.rollback()
                             self.stagedResignProfiles = nil
+                            let fullLog = self.log.text
+                            let runOutput = fullLog.range(of: logMarker, options: .backwards).map { String(fullLog[$0.upperBound...]) } ?? fullLog
+                            if !retriedWithoutMemory, !gamesForResign.isEmpty,
+                               ShellInstall.memoryCapabilityMissing(error) || ShellInstall.memoryCapabilityMissing(runOutput) {
+                                self.append("signing: the team's provisioning profile cannot carry the Increased Memory Limit capability, signing without it (a large game may run out of memory)\n")
+                                self.installPhaseActive = true
+                                runProject(disableEntitlements: true) {
+                                    signAndInstall(shellUpgraded: shellUpgraded, retriedWithoutMemory: true)
+                                }
+                                return
+                            }
                             self.doneNote = String(format: self.t("dev.resignFailed"), error)
                             self.noteInstallFailure(.sign, error: error)
                             self.running = false
@@ -97,11 +143,7 @@ extension BuildStore {
                 }
             }
         }
-        let engineRoot = EngineLayout.root(repoPath)
-        let python = resolveBuildPython()
-        let toolPath = BuildCommands.toolPath("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", python: python)
-        let extraEnv = BundledTools.environment(for: python).merging(seedEnvironment) { $1 }
-        let gamesForResign = library.games
+
         DispatchQueue.global(qos: .userInitiated).async {
             var deviceShellIncompatible = false
             var mismatchDetail = ""
@@ -119,11 +161,15 @@ extension BuildStore {
                     mismatchDetail = detail
                 }
             }
-            let regenerateProject = !gamesForResign.isEmpty && (needsProjectUpdate || !stampMatches || deviceShellIncompatible)
+            let missingMemoryEntitlement = !gamesForResign.isEmpty && !ShellInstall.projectHasMemoryEntitlement(root: shell.root)
+            let regenerateProject = !gamesForResign.isEmpty && (needsProjectUpdate || !stampMatches || deviceShellIncompatible || missingMemoryEntitlement)
             let shellUpgraded = !gamesForResign.isEmpty && (!stampMatches || deviceShellIncompatible)
             hop {
                 if !mismatchDetail.isEmpty {
                     self.append("resign: host beacon mismatch (\(mismatchDetail)), updating shared shell\n")
+                }
+                if missingMemoryEntitlement {
+                    self.append("resign: restoring Increased Memory Limit entitlement in shell project\n")
                 }
                 if self.stopping {
                     self.installPhaseActive = false
@@ -134,36 +180,11 @@ extension BuildStore {
                     then?(); return
                 }
                 guard regenerateProject else {
-                    signAndInstall(shellUpgraded)
+                    signAndInstall(shellUpgraded: shellUpgraded)
                     return
                 }
-                guard let package = ShellInstall.shellPackage(resources: resources, repo: repoPath) else {
-                    let looked = ([resources, repoPath].compactMap { $0 }.filter { !$0.isEmpty }).map { $0 + "/frontend-ios" }.joined(separator: ", ")
-                    self.installPhaseActive = false
-                    self.running = false
-                    self.doneNote = String(format: self.t("shell.projectFailed"), "no frontend-ios Swift package (Package.swift) in " + looked)
-                    then?(); return
-                }
-                var env = ShellInstall.projectEnvironment(root: shell.root, frameworks: gamesForResign.map(\.framework), bundleID: bundle,
-                                                          team: team, python: python, path: toolPath, home: NSHomeDirectory(), user: NSUserName(),
-                                                          tmp: NSTemporaryDirectory(), package: package, engine: engineRoot)
-                env.merge(extraEnv) { $1 }
-                let xcconfig = shell.root + "/project/Gen/dm.xcconfig"
-                if (try? String(contentsOfFile: xcconfig, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
-                    || FileManager.default.fileExists(atPath: shell.root + "/project/entitlements-empty") {
-                    env["DM_ENTITLEMENTS"] = ""
-                }
-                self.runTool(id: ShellInstaller.projectStageID, name: self.t("shell.projectStage"),
-                             ShellInstall.projectCommand(package: package), environment: env, nameKey: "shell.projectStage", step: { _ in nil }) { projectError in
-                    if let projectError, !projectError.isEmpty {
-                        self.installPhaseActive = false
-                        self.running = false
-                        self.doneNote = String(format: self.t("shell.projectFailed"), projectError)
-                        then?(); return
-                    }
-                    ShellInstall.writeProjectFrameworks(root: shell.root, games: gamesForResign)
-                    ShellHotInstall.writeProjectStamp(root: shell.root, resources: resources, repo: repoPath)
-                    signAndInstall(shellUpgraded)
+                runProject(disableEntitlements: false) {
+                    signAndInstall(shellUpgraded: shellUpgraded)
                 }
             }
         }
