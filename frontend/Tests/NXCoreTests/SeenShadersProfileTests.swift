@@ -37,9 +37,10 @@ final class SeenShadersProfileTests: XCTestCase {
         }
 
         XCTAssertTrue(RepoLayout.supportsSeenShaders(repoRoot.path))
-        XCTAssertTrue(RepoLayout.supportsIOSSeenShaders(repoRoot.path))
+        // The Pokopia-specific iOS seen-shaders patch was retired, so real engine builds do not opt into iOS seen-shaders.
+        XCTAssertFalse(RepoLayout.supportsIOSSeenShaders(repoRoot.path))
         let pokopia = try XCTUnwrap(SeenShadersProfile.inspect(titleID: "0400a3a01ee4c000", engineRoot: engineRoot))
-        XCTAssertTrue(pokopia.supportsIOS)
+        XCTAssertFalse(pokopia.supportsIOS)
         XCTAssertGreaterThan(pokopia.seenCount, 8000)
         if FileManager.default.fileExists(atPath: pokopiaDir + "/shader_map.tsv") {
             XCTAssertGreaterThan(pokopia.totalCount, 130000)
