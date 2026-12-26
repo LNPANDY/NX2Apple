@@ -149,6 +149,19 @@ package enum ShellInstall {
         output.contains("doesn't include the Increased Memory Limit capability") || output.contains("doesn't include the com.apple.developer.kernel.increased-memory-limit entitlement")
     }
 
+    /// Whether `<root>/project` currently requests the Increased Memory Limit capability.
+    package static func projectHasMemoryEntitlement(root: String, fm: FileManager = .default) -> Bool {
+        let project = projectFolder(root: root)
+        guard !fm.fileExists(atPath: project + "/entitlements-empty"),
+              let xcconfig = try? String(contentsOfFile: project + "/Gen/dm.xcconfig", encoding: .utf8),
+              xcconfig.contains("CODE_SIGN_ENTITLEMENTS"),
+              let entitlements = try? String(contentsOfFile: entitlementsPath(root: root), encoding: .utf8),
+              entitlements.contains("com.apple.developer.kernel.increased-memory-limit") else {
+            return false
+        }
+        return true
+    }
+
     /// Copies the game's banner into its framework as banner.<ext>, the picture the shell's library shows: the player's own pick,
     /// else the cached banner (optionally fetched on demand via `ensureCached`). When the framework has no `icon.png`, generates
     /// a 512×512 square PNG fallback from the placed banner. Returns the picture used.
