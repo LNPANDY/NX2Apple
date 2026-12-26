@@ -146,6 +146,35 @@ import GameController
         XCTAssertEqual(actions, [.a], "reconnect starts with fresh edges")
     }
 
+    /// Switch Pro Controller (NS mode) report 0x30: buttons by label, L/R, +/−, the D-pad hat and 12-bit sticks.
+    func testSwitchProReport30DecodesButtonsSticksAndHat() {
+        var r = [UInt8](repeating: 0, count: 64)
+        r[0] = 0x30; r[2] = 0x91; r[4] = 0x80   // idle: charging-grip bit set, sticks centered
+        r[7] = 0xF8; r[8] = 0x7F; r[10] = 0xF8; r[11] = 0x7F
+        let idle = HIDGamepads.proState(fromReport: r, length: 64)
+        XCTAssertNotNil(idle)
+        XCTAssertFalse(idle!.a || idle!.b || idle!.x || idle!.y || idle!.l || idle!.r || idle!.start || idle!.back)
+        XCTAssertEqual(idle!.hat, -1)
+        XCTAssertEqual(idle!.lx, 0); XCTAssertEqual(idle!.ly, 0)
+        // A (right), B (bottom), X (top), Y (left), R (byte 3 bit 6), L (byte 5 bit 6), + and −, D-pad up (hat 0),
+        // left stick fully right (0xFFF, 0x800)
+        r[3] = 0x08 | 0x04 | 0x02 | 0x01 | 0x40
+        r[4] = 0x80 | 0x02 | 0x01
+        r[5] = 0x40 | 0x02   // L, D-pad up bit (0x02)
+        r[6] = 0xFF; r[7] = 0x0F; r[8] = 0x80
+        let s = HIDGamepads.proState(fromReport: r, length: 49)!
+        XCTAssertTrue(s.a && s.b && s.x && s.y && s.l && s.r && s.start && s.back)
+        XCTAssertEqual(s.hat, 0)
+        XCTAssertEqual(s.dpadY, 1)
+        XCTAssertGreaterThan(s.lx, 0.9)
+        XCTAssertEqual(s.ly, 0, accuracy: 0.001)
+        r[0] = 0x3F
+        XCTAssertNil(HIDGamepads.proState(fromReport: r, length: 64), "only report 0x30")
+        r[0] = 0x30
+        XCTAssertNil(HIDGamepads.proState(fromReport: r, length: 8), "short report")
+        XCTAssertEqual(HIDGamepads.category(forProductName: "Pro Controller"), "Switch Pro Controller")
+    }
+
     func testGlyphsFallBackToXboxWhenOnlyAnHIDPadIsConnected() {
         let hidGlyphs = ConsoleGlyphs.fallback(steamConnected: true)
         XCTAssertEqual(hidGlyphs.family, .xbox)
