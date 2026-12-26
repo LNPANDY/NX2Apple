@@ -27,6 +27,10 @@ import Testing
         "30000": ["de", "sv", "fr", "it", "ja"],
         "MetalFX": ["de", "sv", "fr", "it", "ja"],                          // a name
         "Standard": ["de", "sv", "fr", "it"],                         // launch.opt: the game's standard mode, a word in each
+        "Standard (X, Y, Z)": ["de", "sv", "fr", "it"],
+        "X, −Z, Y": ["de", "sv", "fr", "it", "ja"], "X, Z, −Y": ["de", "sv", "fr", "it", "ja"],   // axis names
+        "Axes": ["fr"],
+        "GameController": ["de", "sv", "fr", "it", "ja"], "HID": ["de", "sv", "fr", "it", "ja"],   // input APIs
         "Original": ["de", "sv", "fr"],                               // launch.opt: original texture quality, a word in each
         "Controller": ["de", "it"],
         "Cheats": ["de"],

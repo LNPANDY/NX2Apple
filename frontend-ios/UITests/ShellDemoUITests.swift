@@ -151,6 +151,7 @@ import XCTest
         fps.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertEqual(fps.value as? String, "0")
         let merge = sheet.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "All controllers are player 1")).firstMatch
+        revealGameSetting(merge)
         merge.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertEqual(merge.value as? String, "1")
         sheet.buttons["setting.DM_LANGUAGE"].tap()
@@ -1581,17 +1582,27 @@ import XCTest
         XCTAssertFalse(homeTitle.exists)
     }
 
+    // Settings uses a lazy list on iPhone. Scroll by part of a page so adjacent rows stay available.
+    private func revealGameSetting(_ element: XCUIElement, towardTop: Bool = false) {
+        let sheet = settingsScroll
+        // Drag in the margin so a slider never takes the gesture.
+        let lower = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.8))
+        let upper = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.47))
+        for _ in 0..<12 {
+            if element.exists && element.isHittable { return }
+            (towardTop ? upper : lower).press(forDuration: 0.05, thenDragTo: towardTop ? lower : upper,
+                                             withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
     func testMotionControlsFollowTheGameSwitch() {
         extraArguments = ["--host", "--select", "0100000000010000", "-AppleLanguages", "(en)"]
         launch("settings")
         let sheet = settingsScroll
         let live = sheet.switches["setting.DM_MOTION"].firstMatch
         let invert = sheet.switches["setting.DM_MOTION_ACC_SIGN"].firstMatch
-        for _ in 0..<6 where !invert.isHittable {
-            sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
-                       withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
+        revealGameSetting(invert)
         XCTAssertTrue(live.isHittable && invert.isHittable)
         let axes = sheet.buttons["setting.DM_MOTION_AXES"].firstMatch
         XCTAssertTrue(axes.isHittable)
@@ -1619,6 +1630,7 @@ import XCTest
         XCTAssertTrue(modeOverride.waitForExistence(timeout: 5))
         XCTAssertEqual(modeOverride.label, "Set in this game’s env.txt")
         XCTAssertTrue(fpsOverride.exists)
+        revealGameSetting(scaleOverride)
         XCTAssertFalse(sheet.staticTexts["setting.DM_UPSCALER.envOverride"].exists)
         XCTAssertTrue(scaleOverride.exists)
         capture("env-override-en")
@@ -1633,18 +1645,15 @@ import XCTest
 
         // Reset to tested defaults clears all remaining env.txt override marks (A6).
         let reset = app.buttons["set.reset"]
-        for _ in 0..<8 where !reset.isHittable {
-            sheet.swipeUp()
-        }
+        revealGameSetting(reset)
         XCTAssertTrue(reset.isEnabled)
         reset.tap()
         expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: reset)
         waitForExpectations(timeout: 5)
-        for _ in 0..<8 where !mode.isHittable {
-            sheet.swipeDown()
-        }
+        revealGameSetting(mode, towardTop: true)
         XCTAssertFalse(modeOverride.exists)
         XCTAssertFalse(fpsOverride.exists)
+        revealGameSetting(sheet.sliders.firstMatch)
         XCTAssertFalse(scaleOverride.exists)
     }
 
@@ -1656,6 +1665,7 @@ import XCTest
         XCTAssertTrue(modeOverride.waitForExistence(timeout: 5))
         XCTAssertEqual(modeOverride.label, "在这个游戏的 env.txt 中设置")
         XCTAssertTrue(sheet.staticTexts["setting.DM_SHOW_FPS.envOverride"].exists)
+        revealGameSetting(sheet.staticTexts["setting.DM_RENDER_SCALE.envOverride"])
         XCTAssertTrue(sheet.staticTexts["setting.DM_RENDER_SCALE.envOverride"].exists)
         capture("env-override-zh")
     }

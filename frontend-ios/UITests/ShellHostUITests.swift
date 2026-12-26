@@ -72,7 +72,12 @@ import XCTest
         if settings.exists { settings.tap() }
         let frameRate = app.switches["setting.DM_SHOW_FPS"]
         XCTAssertTrue(frameRate.waitForExistence(timeout: 5))
-        frameRate.tap()
+        frameRate.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertEqual(frameRate.value as? String, "1")
+        app.buttons["library.back"].tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(frameRate.waitForExistence(timeout: 5))
         XCTAssertEqual(frameRate.value as? String, "1")
     }
 
