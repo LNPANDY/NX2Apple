@@ -627,15 +627,13 @@ static UIView *shell_find_stretch_target(UIView *root) {
     return game;
 }
 static CGAffineTransform shell_picture_stretch_transform(CGSize targetBounds, CGPoint targetCenter, CGSize containerSize,
-                                                         BOOL stretchEnabled, BOOL customViewport,
-                                                         const char *screenAspect) {
+                                                         BOOL stretchEnabled, BOOL customViewport) {
     dm_stretch_scale_t sc = dm_shell_picture_stretch_scale(
         (dm_stretch_size_t){ targetBounds.width, targetBounds.height },
         (dm_stretch_point_t){ targetCenter.x, targetCenter.y },
         (dm_stretch_size_t){ containerSize.width, containerSize.height },
         stretchEnabled ? true : false,
-        customViewport ? true : false,
-        screenAspect
+        customViewport ? true : false
     );
     if (fabs(sc.sx - 1.0) < 0.005 && fabs(sc.sy - 1.0) < 0.005) return CGAffineTransformIdentity;
     return CGAffineTransformMakeScale((CGFloat)sc.sx, (CGFloat)sc.sy);
@@ -687,11 +685,10 @@ static void shell_apply_picture_stretch(UIWindow *window) {
     }
     const char *fit = getenv("DM_PICTURE_FIT");
     const char *custom = getenv("DM_VIEWPORT_CUSTOM");
-    const char *screenAspect = getenv("DM_SCREEN_ASPECT");
     BOOL stretchOn = (fit && strcmp(fit, "stretch") == 0);
     BOOL customOn = (custom && atoi(custom) != 0);
     CGSize tb = target.bounds.size;
-    CGAffineTransform want = shell_picture_stretch_transform(tb, target.center, cs, stretchOn, customOn, screenAspect);
+    CGAffineTransform want = shell_picture_stretch_transform(tb, target.center, cs, stretchOn, customOn);
     if (!CGAffineTransformEqualToTransform(target.transform, want)) {
         target.transform = want;
         g_stretch_target = CGAffineTransformIsIdentity(want) ? nil : target;

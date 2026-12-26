@@ -170,6 +170,7 @@ IOS_GAME_MENU_TEXT_KEYS: tuple[str, ...] = (
     'ingame.setInEnvFile',
     'ingame.takeScreenshot',
     'ingame.touchControls',
+    'ingame.quitGame',
     'ingame.currentSetInEnvFile',
 )
 
@@ -367,6 +368,5 @@ def adapt_windows_text(key: str, text: str, lang_code: str = '') -> str:
     return res
 
 
-def ios_env_file_text(lang: Lang, *, bc_on_cpu: bool = False) -> str:
-    prefix = 'DM_PROF_TEX_BC_CPU=1\n' if bc_on_cpu else ''
-    return f'{prefix}{ios_game_menu_env_line(lang)}\n{ios_touch_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'
+def ios_env_file_text(lang: Lang) -> str:
+    return f'{ios_game_menu_env_line(lang)}\n{ios_touch_menu_env_line(lang)}\n{ios_screenshot_env_line(lang)}\n'

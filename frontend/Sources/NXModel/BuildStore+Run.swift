@@ -318,16 +318,14 @@ extension BuildStore {
         }
         if let selectedTitleID { args += ["--title-id", selectedTitleID] }
         // A small env file the pipeline copies into the app bundle (main.m sets one variable per line at boot). Only for an iPhone or
-        // iPad build: the in-game menu's words in the launcher's language (GameMenuText, #1129), and the CPU decode of BC textures when
-        // the player turned that compatibility switch on (a Mac app runs on this Mac's GPU, which always has BC support).
+        // iPad build: the in-game menu's words in the launcher's language (GameMenuText, #1129).
         var tempEnvURL: URL?
         if target != BuildTarget.mac, (!isVariant || RepoLayout.supportsEnvFile(capabilityDir)) {
             let envURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nspb-env-\(UUID().uuidString).txt")
             do {
-                try GameMenuText.envFile(bcOnCPU: bcOnCPU, t).write(to: envURL, atomically: true, encoding: .utf8)
+                try GameMenuText.envFile(t).write(to: envURL, atomically: true, encoding: .utf8)
                 tempEnvURL = envURL
                 args += ["--env-file", envURL.path]
-                if bcOnCPU { say(t("msg.bcOn")) }
             } catch {
                 say(String(format: t("msg.bcEnvFailed"), error.localizedDescription))
             }

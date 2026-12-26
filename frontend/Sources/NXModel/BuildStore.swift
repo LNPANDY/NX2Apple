@@ -51,7 +51,6 @@ func hop(_ body: @escaping @MainActor () -> Void) {
 @MainActor package final class BuildStore: ObservableObject {
     nonisolated package static let outputKey = "buildOutputDirectory"
     nonisolated package static let targetKey = "buildTarget"
-    nonisolated package static let bcOnCPUKey = "bcOnCPU"
     nonisolated package static let autoFetchCheatsKey = "autoFetchCheats"
     nonisolated package static let kwsSeparateRomfsKey = "kwsSeparateRomfs"
     nonisolated package static let savedKeysKey = "savedKeysPath"
@@ -193,13 +192,6 @@ func hop(_ body: @escaping @MainActor () -> Void) {
     /// True when `running` is a game build rather than a standalone post-build action (`resignOnDevice`, `reinstallOnDevice`,
     /// `saveIPA`, `sendGameData`, `copyToDrive`, `confirmShellMove`).
     package var buildingGame = true
-    /// Decode BC-compressed textures on the CPU. Only relevant for GPUs without BC support
-    /// (A15/A16 and older): on a device that has it the GPU path is always better, so the switch
-    /// is a compatibility option and defaults off. Passed as DM_PROF_TEX_BC_CPU through --env-file,
-    /// which the host reads at start-up — no rebuild of the host needed.
-    @Published package var bcOnCPU: Bool {
-        didSet { defaults.set(bcOnCPU, forKey: Self.bcOnCPUKey) }
-    }
     /// Automatically fetch Atmosphere cheats (`--fetch-cheats`) during Mac and iOS builds. Defaults to `true`.
     @Published package var autoFetchCheats: Bool {
         didSet { defaults.set(autoFetchCheats, forKey: Self.autoFetchCheatsKey) }
@@ -530,7 +522,6 @@ func hop(_ body: @escaping @MainActor () -> Void) {
         let savedTarget = BuildTarget.saved(defaults)
         target = savedTarget
         runningTarget = savedTarget
-        bcOnCPU = defaults.bool(forKey: Self.bcOnCPUKey)
         autoFetchCheats = defaults.object(forKey: Self.autoFetchCheatsKey) as? Bool ?? true
         kwsSeparateRomfs = defaults.object(forKey: Self.kwsSeparateRomfsKey) as? Bool ?? true
         seenShadersOnly = defaults.bool(forKey: Self.seenShadersOnlyKey)

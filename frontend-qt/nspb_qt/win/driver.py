@@ -191,7 +191,9 @@ def load_upstream(repo: Path) -> ModuleType:
                         i += 1
             return out
 
-        gm.extra_dirs = lambda: [_Path(p) for p in _split_games_dir(os.environ.get('DM_GAMES_DIR', ''))]
+        gm.extra_dirs = lambda env=None: [
+            _Path(p) for p in _split_games_dir((os.environ if env is None else env).get('DM_GAMES_DIR', ''))
+        ]
     return mod
 
 

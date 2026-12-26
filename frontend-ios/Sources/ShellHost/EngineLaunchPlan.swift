@@ -213,13 +213,6 @@ public struct EngineLaunchPlan: Equatable, Sendable {
                 env["DM_CONTROL_NACP"] = control.path
             }
         }
-        // In locked portrait launch, resolve DM_SCREEN_ASPECT=auto to 4:3 (1.333) so games with
-        // SCREEN_ASPECT support render true 4:3 into the portrait slot in both Fit and Fill.
-        // When DM_SCREEN_ASPECT=portrait-full, keep "portrait-full" so front_ios.m latches the
-        // full-top frame and resolves the exact aspect ratio of the device's upper half at launch.
-        if env["DM_ROTATION"] == "portrait", env["DM_SCREEN_ASPECT"] == "auto" {
-            env["DM_SCREEN_ASPECT"] = "1.333"
-        }
 
         return EngineLaunchPlan(
             environment: env,

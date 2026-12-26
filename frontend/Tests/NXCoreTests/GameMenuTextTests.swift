@@ -11,12 +11,13 @@ final class GameMenuTextTests: XCTestCase {
             "ingame.setInEnvFile": "In env.txt festgelegt",
             "ingame.takeScreenshot": "Bildschirmfoto aufnehmen",
             "ingame.touchControls": "Touch-Steuerung",
+            "ingame.quitGame": "Spiel beenden",
             "ingame.currentSetInEnvFile": "%@, in env.txt festgelegt",
         ]
         let line = GameMenuText.envLine { words[$0] ?? $0 }
         XCTAssertEqual(
             line,
-            "DM_GAME_MENU_TEXT=Mehr Einstellungen\\nController-Layout\\nTippen\\nIn env.txt festgelegt\\nBildschirmfoto aufnehmen\\nTouch-Steuerung\\n%@, in env.txt festgelegt"
+            "DM_GAME_MENU_TEXT=Mehr Einstellungen\\nController-Layout\\nTippen\\nIn env.txt festgelegt\\nBildschirmfoto aufnehmen\\nTouch-Steuerung\\nSpiel beenden\\n%@, in env.txt festgelegt"
         )
         XCTAssertFalse(line.contains("\n"), "one variable per line of the env file")
     }
@@ -41,12 +42,11 @@ final class GameMenuTextTests: XCTestCase {
     }
 
     func testAFileKeepsOneVariablePerLine() {
-        let file = GameMenuText.envFile(bcOnCPU: false) { $0 == "ingame.controllerLayout" ? "Menu\nLine" : "x\\y" }
+        let file = GameMenuText.envFile { $0 == "ingame.controllerLayout" ? "Menu\nLine" : "x\\y" }
         XCTAssertEqual(file.split(separator: "\n").count, 3)
         XCTAssertEqual(
             file,
-            "DM_GAME_MENU_TEXT=xy\\nMenu Line\\nxy\\nxy\\nxy\\nxy\\nxy\nDM_TOUCH_MENU_TEXT=xy\\nxy\\nxy\\nxy\\nxy\\nxy\\nxy\\nxy\nDM_SCREENSHOT_TEXT=xy\\nxy\\nxy\\nxy\n"
+            "DM_GAME_MENU_TEXT=xy\\nMenu Line\\nxy\\nxy\\nxy\\nxy\\nxy\\nxy\nDM_TOUCH_MENU_TEXT=xy\\nxy\\nxy\\nxy\\nxy\\nxy\\nxy\\nxy\nDM_SCREENSHOT_TEXT=xy\\nxy\\nxy\\nxy\n"
         )
-        XCTAssertTrue(GameMenuText.envFile(bcOnCPU: true) { $0 }.hasPrefix("DM_PROF_TEX_BC_CPU=1\n"))
     }
 }

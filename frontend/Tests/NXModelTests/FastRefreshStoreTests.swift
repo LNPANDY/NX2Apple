@@ -993,7 +993,6 @@ import XCTest
 
         self.devices.exportIPA = true
         self.devices.exportOneGame = true
-        store.bcOnCPU = true
 
         let outDir = temporary.appendingPathComponent("out-onegame-env").path
         try fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
@@ -1011,8 +1010,8 @@ import XCTest
             let envIdx = try XCTUnwrap(launch.arguments.firstIndex(of: "--env-file"), "oneGame fast refresh (separate=\(separate)) must pass --env-file")
             let envPath = launch.arguments[envIdx + 1]
             let envContent = try String(contentsOfFile: envPath, encoding: .utf8)
-            XCTAssertTrue(envContent.hasPrefix("DM_PROF_TEX_BC_CPU=1\n"), envContent)
-            XCTAssertTrue(envContent.contains("DM_GAME_MENU_TEXT="), envContent)
+            XCTAssertTrue(envContent.hasPrefix("DM_GAME_MENU_TEXT="), envContent)
+            XCTAssertFalse(envContent.contains("DM_PROF_TEX_BC_CPU="), envContent)
             XCTAssertTrue(envContent.contains("DM_TOUCH_MENU_TEXT="), envContent)
             XCTAssertTrue(envContent.contains("DM_SCREENSHOT_TEXT="), envContent)
             try? fm.removeItem(atPath: envPath)

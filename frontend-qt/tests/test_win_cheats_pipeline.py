@@ -221,7 +221,9 @@ class WinCheatsPackagingTests(unittest.TestCase):
             'DM_TOUCH_MENU_TEXT',
             'nspb_touch_controls_menu',
             'nspb_game_menu_text(5, @"Touch controls")',
-            'nspb_game_menu_text(6, @"%@, set in env.txt")',
+            'nspb_game_menu_text(6, @"Quit Game")',
+            'nspb_game_menu_text(7, @"%@, set in env.txt")',
+            'front_ios_quit();',
         ):
             self.assertIn(required, src, f'Launcher.m missing touch controls bridge token {required}')
 

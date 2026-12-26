@@ -140,7 +140,7 @@ class IosScreenshotToastContract(unittest.TestCase):
         from nspb_qt.i18n import Lang
 
         for lang_info in qt_l10n.LANGUAGES:
-            env_text = qt_l10n.ios_env_file_text(Lang(lang_info.code), bc_on_cpu=False)
+            env_text = qt_l10n.ios_env_file_text(Lang(lang_info.code))
             lines = env_text.splitlines()
             self.assertEqual(len(lines), 3, f'unexpected line count for {lang_info.code}')
             self.assertTrue(lines[0].startswith('DM_GAME_MENU_TEXT='))
@@ -149,7 +149,7 @@ class IosScreenshotToastContract(unittest.TestCase):
             menu_parts = lines[0].removeprefix('DM_GAME_MENU_TEXT=').split('\\n')
             touch_parts = lines[1].removeprefix('DM_TOUCH_MENU_TEXT=').split('\\n')
             shot_parts = lines[2].removeprefix('DM_SCREENSHOT_TEXT=').split('\\n')
-            self.assertEqual(len(menu_parts), 7, f'DM_GAME_MENU_TEXT must have 7 entries for {lang_info.code}')
+            self.assertEqual(len(menu_parts), 8, f'DM_GAME_MENU_TEXT must have 8 entries for {lang_info.code}')
             self.assertEqual(len(touch_parts), 8, f'DM_TOUCH_MENU_TEXT must have 8 entries for {lang_info.code}')
             self.assertEqual(len(shot_parts), 4, f'DM_SCREENSHOT_TEXT must have 4 entries for {lang_info.code}')
             for part in menu_parts + touch_parts + shot_parts:
@@ -157,12 +157,12 @@ class IosScreenshotToastContract(unittest.TestCase):
                 self.assertNotIn(';', part)
                 self.assertNotIn('\uff1b', part)
 
-        bc_text = qt_l10n.ios_env_file_text(Lang('zh'), bc_on_cpu=True)
-        self.assertTrue(bc_text.startswith('DM_PROF_TEX_BC_CPU=1\n'))
-        self.assertIn('截图已保存到相册', bc_text)
+        zh_text = qt_l10n.ios_env_file_text(Lang('zh'))
+        self.assertNotIn('DM_PROF_TEX_BC_CPU=', zh_text)
+        self.assertIn('截图已保存到相册', zh_text)
 
         swift_src = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'GameMenuText.swift').read_text(encoding='utf-8')
-        self.assertIn('DM_PROF_TEX_BC_CPU=1', swift_src)
+        self.assertNotIn('DM_PROF_TEX_BC_CPU', swift_src)
 
 
 class WindowsFinderLocalizationContract(unittest.TestCase):

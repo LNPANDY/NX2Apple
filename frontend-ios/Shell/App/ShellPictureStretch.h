@@ -19,32 +19,12 @@ typedef struct {
     double sy;
 } dm_stretch_scale_t;
 
-static inline double dm_shell_parse_screen_aspect(const char *screen_aspect, dm_stretch_size_t container_size) {
-    if (!screen_aspect || !*screen_aspect || strcmp(screen_aspect, "0") == 0) {
-        return 16.0 / 9.0;
-    }
-    if (strcmp(screen_aspect, "auto") == 0 || strcmp(screen_aspect, "portrait-full") == 0) {
-        if (container_size.width > 0.0 && container_size.height > 0.0) {
-            double r = container_size.width / container_size.height;
-            if (r >= 0.85 && r < 1.77) return r;
-        }
-        return 16.0 / 9.0;
-    }
-    char *end = NULL;
-    double a = strtod(screen_aspect, &end);
-    if (end != screen_aspect && end && *end == '\0' && isfinite(a) && a >= 0.85 && a < 1.77) {
-        return a;
-    }
-    return 16.0 / 9.0;
-}
-
 static inline dm_stretch_scale_t dm_shell_picture_stretch_scale(
     dm_stretch_size_t target_bounds,
     dm_stretch_point_t target_center,
     dm_stretch_size_t container_size,
     bool stretch_enabled,
-    bool custom_viewport,
-    const char *screen_aspect
+    bool custom_viewport
 ) {
     dm_stretch_scale_t identity = { 1.0, 1.0 };
     if (!stretch_enabled || custom_viewport) return identity;
@@ -63,9 +43,8 @@ static inline dm_stretch_scale_t dm_shell_picture_stretch_scale(
     double fw = target_bounds.width;
     double fh = target_bounds.height;
     if (fills_container) {
-        // Older engines keep the Metal view full-screen and letterbox inside Metal. Modern engines under DM_SCREEN_ASPECT
-        // can also fill a taller container directly, in which case the parsed aspect matches container_size and stays 1:1.
-        double aspect = dm_shell_parse_screen_aspect(screen_aspect, container_size);
+        // Older engines keep the Metal view full-screen and letterbox 16:9 content inside Metal.
+        double aspect = 16.0 / 9.0;
         fh = target_bounds.width / aspect;
         if (fh > target_bounds.height) {
             fh = target_bounds.height;

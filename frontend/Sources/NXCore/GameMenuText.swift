@@ -4,7 +4,7 @@ import Foundation
 /// in that order. A game's own app has no launcher to pass them at start, so the build bakes them into the
 /// app's `dm/env.txt` (the build's `--env-file`), one line, the texts joined by a backslash and n (#1129).
 package enum GameMenuText {
-    /// The launcher's keys for `DM_GAME_MENU_TEXT` (7 lines), in the engine's order.
+    /// The launcher's keys for `DM_GAME_MENU_TEXT` (8 lines), in the engine's order.
     package static let keys = [
         "ingame.moreSettings",
         "ingame.controllerLayout",
@@ -12,6 +12,7 @@ package enum GameMenuText {
         "ingame.setInEnvFile",
         "ingame.takeScreenshot",
         "ingame.touchControls",
+        "ingame.quitGame",
         "ingame.currentSetInEnvFile",
     ]
 
@@ -54,8 +55,8 @@ package enum GameMenuText {
         "DM_SCREENSHOT_TEXT=" + encodedLines(screenshotKeys, t)
     }
 
-    /// The env file of an iPhone or iPad build: the menu's words, touch submenu words, screenshot toasts, and the CPU decode of BC textures when the player turned it on.
-    package static func envFile(bcOnCPU: Bool, _ t: (String) -> String) -> String {
-        (bcOnCPU ? "DM_PROF_TEX_BC_CPU=1\n" : "") + envLine(t) + "\n" + touchMenuEnvLine(t) + "\n" + screenshotEnvLine(t) + "\n"
+    /// The env file of an iPhone or iPad build: the menu's words, touch submenu words, and screenshot toasts.
+    package static func envFile(_ t: (String) -> String) -> String {
+        envLine(t) + "\n" + touchMenuEnvLine(t) + "\n" + screenshotEnvLine(t) + "\n"
     }
 }

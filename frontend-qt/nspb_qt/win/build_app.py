@@ -1044,28 +1044,9 @@ def build_pso_archive(repo: Path, w: Path, game: str, gd: Path, gp, gfx: str,
         return None
     game_py = repo / 'dm/games/game.py'
     if game_py.is_file():
-        gpus = py(game_py, 'pso-gpus', game, env=dict(env))
+        gpus = py(game_py, 'pso-gpus', env=dict(env))
     else:
-        try:
-            p4 = gp('pso_mtl4', 'off') or 'off'
-        except (KeyError, SystemExit, TypeError):
-            p4 = 'off'
-        try:
-            pg = gp('pso_gpu', '') or ''
-        except (KeyError, SystemExit, TypeError):
-            pg = ''
-        pg_words = pg.split()
-        pgk = 'g18p'
-        if p4 == 'on' and 1 <= len(pg_words) <= 4 and all(
-            w_ != 'none' and re.sub(r'^applegpu_', '', w_).isalnum() for w_ in pg_words
-        ):
-            pgk = ','.join(pg_words)
-        if 'DM_PSO_GPUS' in env:
-            gpus = env.get('DM_PSO_GPUS') or ''
-        elif p4 == 'on':
-            gpus = (env.get('DM_PSO_DEFAULT_GPU') or '').strip() or pgk
-        else:
-            gpus = 'none'
+        gpus = (env.get('DM_PSO_GPUS') or '').strip() if 'DM_PSO_GPUS' in env else 'none'
     if not gpus or gpus == 'none':
         return None
     pso = w / 'build/ios/pso/bundle'

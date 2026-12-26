@@ -54,23 +54,20 @@ import XCTest
         // 1. iOS + nxnative + supportsIOS == true -> toggle visible and defaults off; controller activation flips it on.
         build.setSeenShadersForGallery(SeenShadersInfo(seenCount: 8163, totalCount: 131427, supportsIOS: true))
         host()
-        XCTAssertNotNil(pad.frame(of: "set.build.bc"))
         XCTAssertNotNil(pad.frame(of: "set.build.iosSeenShaders"))
         pad.focused = "set.build.iosSeenShaders"
         pad.activate()
         XCTAssertTrue(build.iosSeenShadersOnly)
 
-        // 2. Non-opt-in game (supportsIOS == false) -> toggle hidden, BC switch stays visible.
+        // 2. Non-opt-in game (supportsIOS == false) -> toggle hidden.
         build.setSeenShadersForGallery(SeenShadersInfo(seenCount: 100, totalCount: 5000, supportsIOS: false))
         host()
-        XCTAssertNotNil(pad.frame(of: "set.build.bc"))
         XCTAssertNil(pad.frame(of: "set.build.iosSeenShaders"))
 
-        // 3. Switch to Mac -> hides both iOS switches.
+        // 3. Switch to Mac -> hides iOS switch.
         build.setSeenShadersForGallery(SeenShadersInfo(seenCount: 8163, totalCount: 131427, supportsIOS: true))
         build.target = BuildTarget.mac
         host()
-        XCTAssertNil(pad.frame(of: "set.build.bc"))
         XCTAssertNil(pad.frame(of: "set.build.iosSeenShaders"))
     }
 

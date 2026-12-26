@@ -275,23 +275,14 @@ package struct InstallCard: View {
                         }
                     }
                 }
-                if forQueue {
+                if forQueue && build.queueHasIOSSeenShadersEligible {
                     CardDivider()
-                    CardRow(loc.t("opt.bc"), detail: loc.t("opt.bc.note")) {
-                        Toggle(loc.t("opt.bc"), isOn: $build.bcOnCPU).toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
-                            .padTarget("set.build.bc", scope: "main", enabled: !build.running,
-                                       activate: { if !build.running { build.bcOnCPU.toggle() } },
-                                       adjust: { _ in if !build.running { build.bcOnCPU.toggle() } })
-                    }
-                    if build.queueHasIOSSeenShadersEligible {
-                        CardDivider()
-                        CardRow(loc.t("opt.iosSeenShaders"), detail: loc.t("opt.iosSeenShaders.queueNote")) {
-                            Toggle(loc.t("opt.iosSeenShaders"), isOn: $build.iosSeenShadersOnly)
-                                .toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
-                                .padTarget("set.build.iosSeenShaders", scope: "main", enabled: !build.running,
-                                           activate: { if !build.running { build.iosSeenShadersOnly.toggle() } },
-                                           adjust: { _ in if !build.running { build.iosSeenShadersOnly.toggle() } })
-                        }
+                    CardRow(loc.t("opt.iosSeenShaders"), detail: loc.t("opt.iosSeenShaders.queueNote")) {
+                        Toggle(loc.t("opt.iosSeenShaders"), isOn: $build.iosSeenShadersOnly)
+                            .toggleStyle(LauncherSwitchStyle()).labelsHidden().disabled(build.running)
+                            .padTarget("set.build.iosSeenShaders", scope: "main", enabled: !build.running,
+                                       activate: { if !build.running { build.iosSeenShadersOnly.toggle() } },
+                                       adjust: { _ in if !build.running { build.iosSeenShadersOnly.toggle() } })
                     }
                 }
             }
