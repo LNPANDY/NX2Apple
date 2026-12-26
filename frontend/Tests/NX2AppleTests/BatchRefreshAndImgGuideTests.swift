@@ -1217,4 +1217,124 @@ import XCTest
         launcher.handleRebuildFromPackage(gameC, preferredTarget: BuildTarget.mac)
         XCTAssertEqual(stores.queue.entries.map(\.titleID), [gameA.titleID, gameB.titleID, gameC.titleID])
     }
+
+    @MainActor func testFooterSelectAllToggleAlignsAndRespectsDisabledRows() throws {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let stores = makeStores()
+        let pad = PadFocus()
+        let nspA = temporary.appendingPathComponent("fullA.nsp").path
+        let nspB = temporary.appendingPathComponent("fullB.nsp").path
+        fm.createFile(atPath: nspA, contents: Data())
+        fm.createFile(atPath: nspB, contents: Data())
+
+        var fastGame = LibraryGame(titleID: tidFast, name: "Fast Kart")
+        fastGame.appPath = try makeMacApp(titleID: tidFast, name: "Fast Kart")
+
+        var fullA = LibraryGame(titleID: "01000000000A0000", name: "Rebuild Alpha", inputs: ["base": [nspA]])
+        fullA.appPath = try makeMacApp(titleID: fullA.titleID, name: "Rebuild Alpha")
+
+        var fullB = LibraryGame(titleID: "01000000000B0000", name: "Rebuild Beta", inputs: ["base": [nspB]])
+        fullB.appPath = try makeMacApp(titleID: fullB.titleID, name: "Rebuild Beta")
+
+        var disabledFull = LibraryGame(titleID: "01000000000C0000", name: "Missing Package")
+        disabledFull.appPath = try makeMacApp(titleID: disabledFull.titleID, name: "Missing Package")
+
+        let library = GameLibrary(file: temporary.appendingPathComponent("library-select-all.json"))
+        for g in [fastGame, fullA, fullB, disabledFull] { library.upsert(g) }
+
+        let fastAssess = GameRefreshAssessment(
+            heroState: .generalSync(fast: true), hasSpecificUpdate: false, versionLabel: "1.5.5",
+            canFastRefreshMac: true, canFastRefreshIOS: false, needsMissingImgGuideIOS: false,
+            missingOriginalPackage: false, hasUsableSeed: true
+        )
+        let fullAssess = GameRefreshAssessment(
+            heroState: .generalSync(fast: false), hasSpecificUpdate: true, versionLabel: "1.5.5",
+            canFastRefreshMac: false, canFastRefreshIOS: false, needsMissingImgGuideIOS: false,
+            missingOriginalPackage: false, hasUsableSeed: false
+        )
+        let disabledAssess = GameRefreshAssessment(
+            heroState: .generalSync(fast: false), hasSpecificUpdate: false, versionLabel: "1.5.5",
+            canFastRefreshMac: false, canFastRefreshIOS: false, needsMissingImgGuideIOS: false,
+            missingOriginalPackage: true, hasUsableSeed: false
+        )
+
+        // When every row is disabled, the footer select-all pad target is disabled (not focusable).
+        let disabledOnlyAge = ToolsAge(
+            older: [disabledFull.id],
+            assessments: [disabledFull.id: disabledAssess]
+        )
+        let disabledHost = NSHostingView(
+            rootView: BatchRefreshSheet(
+                library: library, toolsAge: disabledOnlyAge, stores: stores, onConfirmed: {}, close: {}
+            )
+            .environmentObject(stores.localizer)
+            .environmentObject(pad)
+        )
+        let window = OffscreenWindow(size: NSSize(width: 720, height: 680))
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = disabledHost
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        func settle() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        settle()
+        XCTAssertNil(pad.frame(of: "batchRefresh.selectAll"), "All-disabled list must disable the select-all checkbox")
+
+        // Mixed fast + enabled/disabled full rows:
+        let mixedAge = ToolsAge(
+            older: [fastGame.id, fullA.id, fullB.id, disabledFull.id],
+            assessments: [
+                fastGame.id: fastAssess,
+                fullA.id: fullAssess,
+                fullB.id: fullAssess,
+                disabledFull.id: disabledAssess,
+            ]
+        )
+        var confirmedCount = 0
+        let mixedHost = NSHostingView(
+            rootView: BatchRefreshSheet(
+                library: library, toolsAge: mixedAge, stores: stores,
+                onConfirmed: { confirmedCount += 1 }, close: {}
+            )
+            .environmentObject(stores.localizer)
+            .environmentObject(pad)
+        )
+        window.contentView = mixedHost
+        settle()
+
+        let selectAllFrame = try XCTUnwrap(pad.frame(of: "batchRefresh.selectAll"))
+        let firstRowFrame = try XCTUnwrap(pad.frame(of: "batchRefresh.game.\(fastGame.id.uuidString)"))
+        XCTAssertEqual(selectAllFrame.minX, firstRowFrame.minX + DS.Space.s, accuracy: 1.5,
+                       "Footer select-all checkbox leading edge aligns vertically with row checkboxes")
+        XCTAssertNotNil(pad.frame(of: "batchRefresh.onlyFast"), "Initially both fast and full groups are selected")
+
+        // 1. Toggle selectAll when all enabled rows are checked -> clears every selection (confirm becomes disabled).
+        pad.focused = "batchRefresh.selectAll"
+        pad.activate()
+        settle()
+        XCTAssertNil(pad.frame(of: "batchRefresh.confirm"), "Clearing all rows disables confirm")
+        XCTAssertNil(pad.frame(of: "batchRefresh.onlyFast"))
+
+        // 2. Partial selection (check fullA only) -> toggle selectAll selects ALL enabled rows while keeping disabledFull excluded.
+        pad.focused = "batchRefresh.game.\(fullA.id.uuidString)"
+        pad.activate()
+        settle()
+        XCTAssertNotNil(pad.frame(of: "batchRefresh.confirm"))
+
+        pad.focused = "batchRefresh.selectAll"
+        pad.activate()
+        settle()
+
+        pad.focused = "batchRefresh.confirm"
+        pad.activate()
+        settle()
+        XCTAssertEqual(confirmedCount, 1)
+        XCTAssertEqual(
+            stores.queue.entries.map(\.titleID),
+            [fastGame.titleID, fullA.titleID, fullB.titleID],
+            "Select all re-selects every enabled row while keeping disabled rows excluded"
+        )
+    }
 }

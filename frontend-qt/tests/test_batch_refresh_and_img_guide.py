@@ -932,6 +932,17 @@ if rf.HAS_QT:
                     self.assertEqual(len(bd._checkboxes), 2)
                     self.assertTrue(bd._checkboxes[0][0].isEnabled())
                     self.assertFalse(bd._checkboxes[1][0].isEnabled())
+                    from PySide6.QtCore import Qt
+                    self.assertFalse(bd.select_all_cb.isHidden())
+                    self.assertTrue(bd.select_all_cb.isEnabled())
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Checked)
+                    bd.select_all_cb.click()
+                    self.assertFalse(bd._checkboxes[0][0].isChecked())
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Unchecked)
+                    bd.select_all_cb.click()
+                    self.assertTrue(bd._checkboxes[0][0].isChecked())
+                    self.assertFalse(bd._checkboxes[1][0].isChecked())
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Checked)
                     from PySide6.QtWidgets import QLabel
                     bd_texts = [lbl.text() for lbl in bd.findChildren(QLabel)]
                     self.assertIn(m.t('batchRefresh.missingPackage'), bd_texts)
@@ -1025,4 +1036,94 @@ if rf.HAS_QT:
                     self._app.sendPostedEvents(None, QEvent.DeferredDelete)
                     self._app.processEvents()
                     del m
+                    gc.collect()
+
+        def test_batch_refresh_select_all_tristate_click_and_painting(self) -> None:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                from PySide6.QtCore import QEvent, QSettings, Qt
+                from nspb_qt import model as model_mod
+                import gc
+
+                (root / 'MK8.app').mkdir(parents=True, exist_ok=True)
+                (root / 'MK8.ipa').write_bytes(b'ipa')
+                (root / 'SMO.app').mkdir(parents=True, exist_ok=True)
+                with mock.patch.object(lib_mod, 'default_state_dir', return_value=root / 'state'), \
+                     mock.patch.object(model_mod, 'QSettings', side_effect=lambda *a, **kw: QSettings(str(root / 's.ini'), QSettings.IniFormat)), \
+                     mock.patch.object(Model, 'check_deps', lambda _self: None), \
+                     mock.patch.object(lib_mod.ArtworkStore, 'request_banner_async'):
+                    m = Model()
+                    game1 = lib_mod.LibraryGame(
+                        title_id='0100152000022000',
+                        name='Mario Kart 8',
+                        app_path=str(root / 'MK8.app'),
+                        ipa_path=str(root / 'MK8.ipa'),
+                    )
+                    assess1 = rf.GameRefreshAssessment(
+                        state='specific_fast',
+                        has_specific_update=True,
+                        version_label='1.5.0',
+                        can_fast_mac=True,
+                        can_fast_ios=False,
+                        needs_img_guide_ios=True,
+                        missing_original_package=True,
+                        has_usable_seed=False,
+                    )
+                    game2 = lib_mod.LibraryGame(
+                        title_id='0100000000010000',
+                        name='Super Mario Odyssey',
+                        app_path=str(root / 'SMO.app'),
+                    )
+                    assess2 = rf.GameRefreshAssessment(
+                        state='specific_full',
+                        has_specific_update=True,
+                        version_label='1.5.0',
+                        can_fast_mac=False,
+                        can_fast_ios=False,
+                        needs_img_guide_ios=False,
+                        missing_original_package=False,
+                        has_usable_seed=False,
+                    )
+                    bd = rf.BatchRefreshDialog(
+                        m,
+                        [
+                            rf.BatchRefreshEntry(game=game1, assessment=assess1),
+                            rf.BatchRefreshEntry(game=game2, assessment=assess2),
+                        ],
+                    )
+                    bd.select_all_cb.resize(bd.select_all_cb.sizeHint())
+                    enabled_cbs = [cb for cb, _it, _fg in bd._checkboxes if cb.isEnabled()]
+                    disabled_cbs = [cb for cb, _it, _fg in bd._checkboxes if not cb.isEnabled()]
+                    self.assertEqual(len(enabled_cbs), 2)
+                    self.assertEqual(len(disabled_cbs), 1)
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Checked)
+                    bytes_checked = bytes(bd.select_all_cb.grab().toImage().constBits())
+
+                    # 1. Real .click() when Checked -> clears all enabled items -> Unchecked
+                    bd.select_all_cb.click()
+                    self.assertEqual([cb.isChecked() for cb in enabled_cbs], [False, False])
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Unchecked)
+                    bytes_unchecked = bytes(bd.select_all_cb.grab().toImage().constBits())
+                    self.assertNotEqual(bytes_checked, bytes_unchecked)
+
+                    # 2. Click one row -> PartiallyChecked (renders dash distinct from both Unchecked and Checked)
+                    enabled_cbs[0].click()
+                    self.assertEqual([cb.isChecked() for cb in enabled_cbs], [True, False])
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.PartiallyChecked)
+                    bytes_partial = bytes(bd.select_all_cb.grab().toImage().constBits())
+                    self.assertNotEqual(bytes_partial, bytes_unchecked)
+                    self.assertNotEqual(bytes_partial, bytes_checked)
+
+                    # 3. Real .click() when PartiallyChecked -> selects all enabled items (disabled stays False) -> Checked
+                    bd.select_all_cb.click()
+                    self.assertEqual([cb.isChecked() for cb in enabled_cbs], [True, True])
+                    self.assertFalse(disabled_cbs[0].isChecked())
+                    self.assertEqual(bd.select_all_cb.checkState(), Qt.CheckState.Checked)
+
+                    bd.close()
+                    bd.deleteLater()
+                    m.deleteLater()
+                    self._app.sendPostedEvents(None, QEvent.DeferredDelete)
+                    self._app.processEvents()
+                    del bd, m
                     gc.collect()

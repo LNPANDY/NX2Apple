@@ -2035,9 +2035,23 @@ if HAS_QT:
             # Bottom summary + 3 buttons
             foot_col = QVBoxLayout()
             foot_col.setSpacing(10)
+            summary_row = QHBoxLayout()
+            summary_row.setContentsMargins(16, 0, 0, 0)
+            summary_row.setSpacing(10)
+            from .widgets import LauncherCheckBox
+            self.select_all_cb = LauncherCheckBox('')
+            self.select_all_cb.setTristate(True)
+            self.select_all_cb.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.select_all_cb.clicked.connect(self._toggle_all)
+            if not self._checkboxes:
+                self.select_all_cb.hide()
+                summary_row.setContentsMargins(0, 0, 0, 0)
+            summary_row.addWidget(self.select_all_cb)
             self.summary_lbl = QLabel('')
             self.summary_lbl.setObjectName('muted')
-            foot_col.addWidget(self.summary_lbl)
+            summary_row.addWidget(self.summary_lbl)
+            summary_row.addStretch(1)
+            foot_col.addLayout(summary_row)
 
             btn_row = QHBoxLayout()
             btn_row.setSpacing(10)
@@ -2063,6 +2077,17 @@ if HAS_QT:
             self._update_summary()
             from .widgets import install_keyboard_focus_filter
             install_keyboard_focus_filter(self)
+
+        def _toggle_all(self) -> None:
+            enabled_cbs = [cb for cb, _it, _fg in self._checkboxes if cb.isEnabled()]
+            if not enabled_cbs:
+                return
+            should_check = not all(cb.isChecked() for cb in enabled_cbs)
+            for cb in enabled_cbs:
+                cb.blockSignals(True)
+                cb.setChecked(should_check)
+                cb.blockSignals(False)
+            self._update_summary()
 
         def _build_entry_card(
             self,
@@ -2171,6 +2196,20 @@ if HAS_QT:
             self.only_fast_btn.setEnabled(fast_cnt > 0)
             self.all_selected_btn.setText(self.m.t('batchRefresh.allSelected', total_cnt))
             self.all_selected_btn.setEnabled(total_cnt > 0)
+            enabled_cbs = [cb for cb, _it, _fg in self._checkboxes if cb.isEnabled()]
+            checked_cnt = sum(1 for cb in enabled_cbs if cb.isChecked())
+            all_checked = bool(enabled_cbs) and checked_cnt == len(enabled_cbs)
+            if not enabled_cbs or checked_cnt == 0:
+                check_state = Qt.CheckState.Unchecked
+            elif all_checked:
+                check_state = Qt.CheckState.Checked
+            else:
+                check_state = Qt.CheckState.PartiallyChecked
+            self.select_all_cb.blockSignals(True)
+            self.select_all_cb.setEnabled(bool(enabled_cbs))
+            self.select_all_cb.setCheckState(check_state)
+            self.select_all_cb.setToolTip(self.m.t('shell.clearSelection' if all_checked else 'shell.selectAll'))
+            self.select_all_cb.blockSignals(False)
 
         def _accept_only_fast(self) -> None:
             self._chosen_items = [

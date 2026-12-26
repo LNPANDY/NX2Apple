@@ -508,19 +508,55 @@ struct BatchRefreshSheet: View {
     }
 
     private var footerSection: some View {
-        let summaryText = Text(String(format: loc.t("batchRefresh.summary"), selectedFastCount, selectedFullCount))
-            .font(DS.Font.callout)
-            .foregroundStyle(DS.Color.textSecondary)
-            .lineLimit(1)
-
-        return ViewThatFits(in: .horizontal) {
-            DSSheetButtonRow { summaryText } buttons: { footerButtons }
+        ViewThatFits(in: .horizontal) {
+            DSSheetButtonRow { summaryControl } buttons: { footerButtons }
             VStack(alignment: .leading, spacing: DS.Space.s) {
-                summaryText
+                summaryControl
                 HStack(spacing: DS.Space.s) {
                     Spacer(minLength: 0)
                     footerButtons
                 }
+            }
+        }
+    }
+
+    private var summaryControl: some View {
+        let summaryString = String(format: loc.t("batchRefresh.summary"), selectedFastCount, selectedFullCount)
+        let allKeys = allEnabledSelections
+        let checkedCount = allKeys.filter { selected.contains($0) }.count
+        let allOn = !allKeys.isEmpty && checkedCount == allKeys.count
+        let partialOn = checkedCount > 0 && !allOn
+        let checkSymbol = allOn ? "checkmark.square.fill" : (partialOn ? "minus.square.fill" : "square")
+        let actionLabel = loc.t(allOn ? "shell.clearSelection" : "shell.selectAll")
+
+        return Group {
+            if rows.isEmpty {
+                Text(summaryString)
+                    .font(DS.Font.callout)
+                    .foregroundStyle(DS.Color.textSecondary)
+                    .lineLimit(1)
+            } else {
+                Button(action: toggleAll) {
+                    HStack(alignment: .center, spacing: DS.Space.s) {
+                        Image(systemName: checkSymbol)
+                            .font(.system(size: 17))
+                            .foregroundStyle((allOn || partialOn) ? DS.Color.symbolAccent : DS.Color.symbolDefault)
+                            .opacity(allKeys.isEmpty ? 0.35 : 1)
+                        Text(summaryString)
+                            .font(DS.Font.callout)
+                            .foregroundStyle(DS.Color.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(allKeys.isEmpty)
+                .launcherHover()
+                .help(actionLabel)
+                .accessibilityLabel("\(actionLabel), \(summaryString)")
+                .accessibilityAddTraits(allOn ? .isSelected : [])
+                .padTarget("batchRefresh.selectAll", scope: "batchRefresh", radius: DS.Radius.chip, enabled: !allKeys.isEmpty, activate: toggleAll)
+                .padding(.leading, DS.Space.s)
             }
         }
     }
@@ -596,6 +632,22 @@ struct BatchRefreshSheet: View {
                     }
                 }
             }
+        }
+    }
+
+    private var allEnabledSelections: [PlatformSelection] {
+        rows.flatMap { row in
+            row.enabledTargets.map { PlatformSelection(gameID: row.id, target: $0) }
+        }
+    }
+
+    private func toggleAll() {
+        let keys = allEnabledSelections
+        guard !keys.isEmpty else { return }
+        if keys.allSatisfy({ selected.contains($0) }) {
+            for key in keys { selected.remove(key) }
+        } else {
+            for key in keys { selected.insert(key) }
         }
     }
 
