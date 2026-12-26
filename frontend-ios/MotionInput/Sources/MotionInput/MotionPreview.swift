@@ -91,10 +91,13 @@ public struct RotationActivity {
     private var changed: TimeInterval?
     public init() {}
     public mutating func sample(_ rate: SIMD3<Double>, acceleration: SIMD3<Double> = .zero, at time: TimeInterval) -> Bool {
-        // After the gyro qualifies, fresh acceleration also proves the stream is still updating at zero rotation.
-        if let previous, previous != rate || (changed != nil && self.acceleration != acceleration) { changed = time }
-        previous = rate
-        self.acceleration = acceleration
+        // motion_apple.h checks the converted rates. A NaN compares unequal even to itself.
+        if Float(rate.x).isFinite && Float(rate.y).isFinite && Float(rate.z).isFinite {
+            // After the gyro qualifies, fresh acceleration also proves the stream is still updating at zero rotation.
+            if let previous, previous != rate || (changed != nil && self.acceleration != acceleration) { changed = time }
+            previous = rate
+            self.acceleration = acceleration
+        }
         return changed.map { time - $0 <= 0.3 } ?? false
     }
 }

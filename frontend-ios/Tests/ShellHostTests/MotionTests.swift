@@ -94,6 +94,20 @@ import Testing
         #expect(env["DM_MOTION_ACC_SIGN"] == "-1")
     }
 
+    @Test func invalidRatesCannotStartOrRefreshTheGyro() {
+        var gyro = RotationActivity()
+        let readings = [
+            gyro.sample(.init(.nan, 0, 0), at: 0),
+            gyro.sample(.zero, at: 0.1),
+            gyro.sample(.init(0, .infinity, 0), at: 0.2),
+            gyro.sample(.zero, at: 0.3),
+            gyro.sample(.init(0, 0, 1), at: 0.4),
+            gyro.sample(.init(0, 0, .nan), at: 0.5),
+            gyro.sample(.init(0, 0, .nan), at: 0.8)
+        ]
+        #expect(readings == [false, false, false, false, true, true, false])
+    }
+
     @Test func liveSourceRequiresReadingsAndRespectsOverrides() {
         var gyro = RotationActivity()
         let readings = [
