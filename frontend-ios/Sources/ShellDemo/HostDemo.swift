@@ -58,16 +58,6 @@ struct HostDemoScreen: View {
               "game": "0100000000010000",
               "settings": [
                 {
-                  "env": "DM_NVN_TEX_MIP_SKIP",
-                  "kind": "choice",
-                  "section": "Game",
-                  "label": "Texture quality",
-                  "note": "Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.",
-                  "default": "0",
-                  "level": "basic",
-                  "options": [["0", "Original"], ["1", "Recommended"], ["2", "Smooth"]]
-                },
-                {
                   "env": "DM_FRAMEGEN",
                   "kind": "toggle",
                   "section": "Game",

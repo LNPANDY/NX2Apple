@@ -11,11 +11,11 @@ Issue: LNPANDY/NX2Apple#494
  1 file changed, 125 insertions(+), 59 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 36a1970..4e0e034 100644
+index 8031e599..2fb473e5 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -41,80 +41,143 @@
- enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
+ enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME, C_OUTSIDE };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8); C_OUTSIDE: none, it landed beside the picture and goes to the game once it slides in
  
  static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 -static uint64_t g_touch_btn, g_shake_btn, g_kbd_btn;
@@ -217,7 +217,7 @@ index 36a1970..4e0e034 100644
      return had;
  }
  static void kbd_reset(void) {
-@@ -1154,6 +1217,9 @@ static void pad_lights(GCController *c, int p) {
+@@ -1156,6 +1219,9 @@ static void pad_lights(GCController *c, int p) {
  static const dm_switch2_front g_s2front;
  static int g_s2_off;   // the app is in the background or resigning: no Switch 2 input reaches the game
  static void pads_start(void) {

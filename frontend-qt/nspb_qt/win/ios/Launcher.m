@@ -662,6 +662,7 @@ extern bool dm_pad_custom_changed(void);
 extern void dm_pad_custom_reset(void);
 extern bool dm_setting_live(const char *env, const char *value);
 extern void front_screenshot_take(void);
+extern void front_ios_quit(void);
 extern void *dm_quit_menu(void);
 extern int dm_cheats_found(void);
 extern int dm_cheats_ncheats(void);
@@ -1070,7 +1071,7 @@ static UIMenuElement *nspb_game_menu_row(NspbModel *m, NspbSetting *s) {
     }
     UIMenu *sub = [UIMenu menuWithTitle:s.label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (fixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(7, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1108,7 +1109,7 @@ static UIMenuElement *nspb_game_menu_range(NspbModel *m, NspbSetting *s) {
         UIAction *a = [UIAction actionWithTitle:s.label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
         a.attributes = UIMenuElementAttributesDisabled;
         if ([a respondsToSelector:@selector(setSubtitle:)]) {
-            NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
+            NSString *tpl = nspb_game_menu_text(7, @"%@, set in env.txt");
             a.subtitle = [tpl containsString:@"%@"]
                 ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
                 : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
@@ -1253,7 +1254,7 @@ static UIMenuElement *nspb_shell_menu_range(NSString *suiteName, NSDictionary *i
         UIAction *a = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *__unused act) {}];
         a.attributes = UIMenuElementAttributesDisabled;
         if ([a respondsToSelector:@selector(setSubtitle:)]) {
-            NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
+            NSString *tpl = nspb_game_menu_text(7, @"%@, set in env.txt");
             a.subtitle = [tpl containsString:@"%@"]
                 ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:lbl]
                 : [NSString stringWithFormat:@"%@, %@", lbl, tpl];
@@ -1338,7 +1339,7 @@ static UIMenuElement *nspb_shell_menu_row(NSString *suiteName, NSDictionary *ite
     }
     UIMenu *sub = [UIMenu menuWithTitle:label image:nil identifier:nil options:UIMenuOptionsSingleSelection children:actions];
     if (isFixed && [sub respondsToSelector:@selector(setSubtitle:)]) {
-        NSString *tpl = nspb_game_menu_text(6, @"%@, set in env.txt");
+        NSString *tpl = nspb_game_menu_text(7, @"%@, set in env.txt");
         sub.subtitle = [tpl containsString:@"%@"]
             ? [tpl stringByReplacingOccurrencesOfString:@"%@" withString:current]
             : [NSString stringWithFormat:@"%@, %@", current, tpl];
@@ -1565,6 +1566,15 @@ static NSArray<UIMenuElement *> *nspb_game_menu_items(void) {
     if (quit) {
         UIMenu *qm = CFBridgingRelease(quit);
         if (qm) [items addObject:qm];
+    } else {
+        UIAction *quitAct = [UIAction actionWithTitle:nspb_game_menu_text(6, @"Quit Game")
+                                                image:[UIImage systemImageNamed:@"rectangle.portrait.and.arrow.right"]
+                                           identifier:nil
+                                              handler:^(__kindof UIAction *__unused act) {
+            front_ios_quit();
+        }];
+        quitAct.attributes = UIMenuElementAttributesDestructive;
+        [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[quitAct]]];
     }
     return items;
 }

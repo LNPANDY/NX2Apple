@@ -6,13 +6,12 @@ Subject: [PATCH] tools(arm32_xlate): use binary stdin and LF fixups on Windows
 Upstream-Status: pending
 Reason: Enable binary stdin mode and LF fixups output in arm32_xlate on Windows
 Issue: none
-
 ---
  dm/tools/arm32_xlate.c | 20 ++++++++++++++++++--
  1 file changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/dm/tools/arm32_xlate.c b/dm/tools/arm32_xlate.c
-index 303de25..b576445 100644
+index cadfb18c..91cbea71 100644
 --- a/dm/tools/arm32_xlate.c
 +++ b/dm/tools/arm32_xlate.c
 @@ -10,8 +10,21 @@
@@ -37,7 +36,7 @@ index 303de25..b576445 100644
  #define REG_SP   31
  #define REG_ZR   31
  #define REG_X15  15
-@@ -1551,7 +1564,7 @@ static void translate_insn(emit_t *e, uint32_t w) {
+@@ -1540,7 +1553,7 @@ static void translate_insn(emit_t *e, uint32_t w) {
          int rn = (int)((w >> 16) & 0xF);
          uint32_t reglist = w & 0xFFFFu;
          if (S == 0 && reglist != 0 && rn != 15) {
@@ -46,7 +45,7 @@ index 303de25..b576445 100644
              uint32_t bytes = (uint32_t)nregs * 4;
              // Lowest address: IA(P=0,U=1): rn; IB(P=1,U=1): rn+4; DA(P=0,U=0): rn-bytes+4; DB(P=1,U=0): rn-bytes
              if (U && !P)      emit(e, a64_mov_w(REG_X15, rn));
-@@ -2304,6 +2317,9 @@ static int translate_text(int thumb, const uint8_t *text, uint32_t text_size, co
+@@ -2301,6 +2314,9 @@ static int translate_text(int thumb, const uint8_t *text, uint32_t text_size, co
  }
  
  int main(int argc, char **argv) {
@@ -56,7 +55,7 @@ index 303de25..b576445 100644
      int thumb = argc > 1 && !strcmp(argv[argc - 1], "--thumb");
      if (thumb) argc--;
      if (argc == 5 && !strcmp(argv[1], "--raw")) {
-@@ -2375,7 +2391,7 @@ int main(int argc, char **argv) {
+@@ -2372,7 +2388,7 @@ int main(int argc, char **argv) {
      if (site && image_size > UINT32_MAX - 0x4000) return 1;
      if (translate_text(thumb, img + mo[0], sz[0], p_tr, p_idx, site, image_size, &tr_sz, &nl, &nfb)) return 1;
  

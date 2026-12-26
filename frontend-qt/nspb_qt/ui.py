@@ -2208,27 +2208,6 @@ class MainWindow(QMainWindow):
         grp.add_row(r_plat)
         grp.add_divider()
 
-        # Older devices BC texture CPU decode row (opt.bc)
-        r_bc = QWidget()
-        rbc_lay = QHBoxLayout(r_bc)
-        rbc_lay.setContentsMargins(18, 12, 18, 12)
-        rbc_lay.setSpacing(12)
-        bccol = QVBoxLayout()
-        bccol.setSpacing(2)
-        self.bc_title_lbl = QLabel(self.m.t('opt.bc'))
-        self.bc_title_lbl.setObjectName('rowTitle')
-        self.bc_note_lbl = QLabel(self.m.t('opt.bc.note'))
-        self.bc_note_lbl.setObjectName('muted')
-        self.bc_note_lbl.setWordWrap(True)
-        bccol.addWidget(self.bc_title_lbl)
-        bccol.addWidget(self.bc_note_lbl)
-        rbc_lay.addLayout(bccol, 1)
-        self.bc_switch = LauncherSwitch(self.m.bc_on_cpu)
-        self.bc_switch.toggled.connect(self._on_bc_toggled)
-        rbc_lay.addWidget(self.bc_switch)
-        grp.add_row(r_bc)
-        grp.add_divider()
-
         # Auto-fetch & bake cheats row (opt.autoFetchCheats) + quick Manage Cheats button
         r_cheats = QWidget()
         rch_lay = QHBoxLayout(r_cheats)
@@ -2256,9 +2235,6 @@ class MainWindow(QMainWindow):
         grp.add_row(r_cheats)
 
         return grp
-
-    def _on_bc_toggled(self, checked: bool) -> None:
-        self.m.set_bc_on_cpu(checked)
 
     def _on_auto_fetch_cheats_toggled(self, checked: bool) -> None:
         self.m.set_auto_fetch_cheats(checked)
@@ -3832,8 +3808,6 @@ class MainWindow(QMainWindow):
         self.out_clear_btn.setText(t('data.clear'))
 
         self.target_group.set_title(t('section.target'))
-        self.bc_title_lbl.setText(t('opt.bc'))
-        self.bc_note_lbl.setText(t('opt.bc.note'))
         self.auto_fetch_cheats_title_lbl.setText(t('opt.autoFetchCheats'))
         self.auto_fetch_cheats_note_lbl.setText(t('opt.autoFetchCheats.note'))
         self.build_cheats_btn.setText(t('cheats.menu'))

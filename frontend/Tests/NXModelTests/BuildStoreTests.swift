@@ -219,13 +219,12 @@ import XCTest
 
     // MARK: The inputs
 
-    func testTheTargetTheOutputFolderAndTheCompatibilitySwitchAreSavedAndTheTargetTellsTheApp() {
+    func testTheTargetAndOutputFolderAreSavedAndTheTargetTellsTheApp() {
         var changes = 0
         let store = makeStore { changes += 1 }
-        store.target = "mac-app"; store.outDir = "/out"; store.bcOnCPU = true
+        store.target = "mac-app"; store.outDir = "/out"
         XCTAssertEqual(defaults.string(forKey: BuildStore.targetKey), "mac-app")
         XCTAssertEqual(defaults.string(forKey: BuildStore.outputKey), "/out")
-        XCTAssertTrue(defaults.bool(forKey: BuildStore.bcOnCPUKey))
         XCTAssertEqual(changes, 1)
         store.target = "mac-app"
         XCTAssertEqual(changes, 1, "the same target is no change")
@@ -920,9 +919,9 @@ import XCTest
         store.runningTarget = BuildTarget.ios
         store.beginOperation(.renewingSignature, game: nil, titleID: nil, destination: .none)
         XCTAssertEqual(store.operation, ActiveOperation(kind: .renewingSignature))
-        store.beginOperation(.renewingSignature, game: nil, titleID: nil, destination: .device("Andy's iPhone"))
-        XCTAssertEqual(store.operation?.destination, .device("Andy's iPhone"))
-        XCTAssertEqual(store.operation?.title { $0 }, "op.renewingSignature · Andy's iPhone")
+        store.beginOperation(.renewingSignature, game: nil, titleID: nil, destination: .device("Test iPhone"))
+        XCTAssertEqual(store.operation?.destination, .device("Test iPhone"))
+        XCTAssertEqual(store.operation?.title { $0 }, "op.renewingSignature · Test iPhone")
         store.beginOperation(.building, game: "Game A", titleID: "0100000000001000", destination: .target)
         store.runningTarget = BuildTarget.mac
         store.beginOperation(.building, game: "Game A", titleID: "0100000000001000", destination: .target)

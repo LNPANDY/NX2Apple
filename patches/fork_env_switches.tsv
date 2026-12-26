@@ -1,7 +1,6 @@
 name	class	meaning
 DM_AMIIBO_MENU_TEXT	switch	JSON object of localized strings passed by the shared iOS shell to `GameMenu.swift` for the in-game Amiibo submenu and file picker alerts, falling back to English when unset
 DM_AUDIO_MIX	player	`1` mixes iOS game audio with other apps (`AVAudioSessionCategoryOptionMixWithOthers`), `0` or unset stops other apps while keeping `AVAudioSessionCategoryPlayback` active on the silent switch
-DM_BC6H_RGB9E5	player	On GPUs without native BC support (`DM_TEST_NO_BC=1` or Apple8 and older), decodes BC6H (HDR) textures into RGB9E5Float, 4 bytes per pixel, instead of RGBA16Float, 8 bytes (on by default, `=0` keeps RGBA16Float): half the memory, negative values become 0 and each colour keeps 9 bits of mantissa
 DM_CHAIN_INDEX	switch	`=<index>` appends `_<index>` to the default shell framework name (`DmGame<title ID>_<index>`) and its Objective-C/Swift namespace tag in `build_ipa.sh` when building chained NRO sub-frameworks for the shared shell
 DM_CHEATS_MENU_TEXT	switch	JSON object of localized strings passed by the shared iOS shell to `GameMenuCheats.swift` for the in-game Cheats submenu and Memory Scanner overlay; missing keys fall back to English
 DM_CURSOR_HIDDEN	player	`=1` (Mac) starts the game with the pointer already hidden, as the launcher sets it when its console had hidden the pointer, so it does not show up for a moment between the two windows. The usual rule of `DM_CURSOR_HIDE` takes over once the pointer is over the game window
@@ -26,17 +25,11 @@ DM_MAC_MENU_LANG	player	`=<lang>` selects the language code (`en`, `zh`, `ja`, `
 DM_MAC_MENU_TEXT	switch	JSON object of localized `macMenu.*` strings (stripped of the `macMenu.` prefix) passed by the NX2Apple Mac launcher to the game process, with missing keys falling back to `mac_menu_l10n.json` and English
 DM_MEM_PURGE_MB	player	`=<MB>` caps the iOS shared shell's pre-launch physical memory purge (4096 by default; `0` disables it). Stops while leaving at least 1200 MB of `os_proc_available_memory()` headroom and unmaps every chunk before loading the game framework
 DM_MTL_MAX_CONCURRENT_COMPILE	switch	`=0` turns off `MTLDevice.shouldMaximizeConcurrentCompilation` on macOS 13.3+, enabled by default to speed up shader and pipeline compilation (unavailable on iOS)
-DM_NO_BC_ASTC	switch	On GPUs without native BC support (`DM_TEST_NO_BC=1` or Apple8 and older): `all` (default) transcodes BC1-3 to ASTC 4x4 on the GPU (1 B/px), `bc1` transcodes BC1 only, `0` decompresses all BC formats to RGBA8/R8/RG8/RGB9E5/RGBA16F
-DM_NO_BC_ASTC_KEEP	switch	`=0` ignores a game profile's optional `bc3_keep_rgba8.tsv` exemption table so all packaged BC3 textures transcode to ASTC 4x4 on GPUs without native BC support
-DM_NO_BC_ASTC_KEEP_TABLE	path	`=<path>` overrides the path to `bc3_keep_rgba8.tsv` (BC3 textures kept as RGBA8 on GPUs without native BC support), used for A/B runs and tests
 DM_NS_TAG	switch	`=<tag>` overrides the per-framework Objective-C class and Swift module namespace tag (`DmFw_<tag>_*` and `DmGame_<tag>`) passed to `gen_objc_namespace.py` and `xcodebuild` in `build_ipa.sh`
-DM_NVN_PREFETCH	player	`0` turns off loading a program's shader libraries in the background when the game makes it (`nvnProgramSetShaders`), `1` forces it on, defaulting on when borrowing file mappings (macOS) and off when shader libraries are copied into memory (iOS default)
-DM_NVN_TEX_MIP_SKIP	player	`0` (Original, default), `1` (Recommended) or `2` (Smooth): skips the finest 1 or 2 mip levels of large block-compressed static 2D and 2D-array textures at upload time to reduce GPU memory and heat, while hardening any texture used in GPU copies or clears back to full size
 DM_PAD_LAYOUT_PORTRAIT	player	iOS portrait touch layout preset: 2d, 3d or tap. Unset inherits the landscape layout preset
 DM_PAD_QUIT_HINT	player	Localized words for the iOS controller quit hint below the menu button, with {-} and {+} keycap placeholders, shown once per launch while the menu button is up before fading with it. Empty disables the hint
 DM_PARTIAL_SHADERS	switch	1 tells build_ipa.sh that MSL_IOS holds a partial iOS shader library built with --seen-shaders, skipping the full inputs.tsv and c1_full.tsv checks and omitting c1_full.tsv and cb_extent.tsv from the packed tables
 DM_PREFLIGHT	switch	Set: a Mac app exits at once with status 0, before it reads its Info.plist, rolls its log or touches the saves, so a front end can open a new build through LaunchServices and macOS runs its first-start check of the bundle then (`launcher.c`, docs/frontends.md)
-DM_PRESENT_INTERVAL	player	`display` presents one frame per display-link tick whatever interval the game sets, `game` follows the game's present interval (default: the profile's `present_interval`)
 DM_PROF_PAD_LAYOUT	player	iOS landscape touch layout preset override: 2d, 3d, 0 or 1, read by DmGamepad on launch when no saved per-game layout overrides it
 DM_PROFILE	path	`=<file>`: the runtime game profile (layout, switches, tables) the host reads at start, which is how one host binary serves every game (the launcher architecture); the compiled `game_profile.h` stays the fallback, and `DM_PROF_<key>` overrides sit on top of it (`hle_profile.h`)
 DM_ROMFS_IDENTITY	switch	`=<hex>` passes a cached `DMROMFSID1` identity hex string so `dm/ios/tools/build_ipa.sh` writes the `DMGame` manifest under `--from-seed` without reading a local `romfs.img`
@@ -45,7 +38,6 @@ DM_SEED_CACHE_DIR	path	`=<dir>` overrides the root directory where `build_seed.p
 DM_SHELL_MENU	switch	JSON descriptor of localized live settings and UserDefaults suite passed by the iOS shared shell to the in-game gear menu
 DM_STEAM_DEADZONE	switch	`=0..0.9` (exclusive upper bound) sets the radial deadzone for both raw Steam Controller sticks; default 0.10, `0` disables it; invalid values use the default
 DM_STEAM_HID	switch	`=0` disables the Mac direct Steam Controller HID adapter and leaves input to Apple GameController; enabled otherwise
-DM_TEST_NO_BC	test	`=1` forces the no-hardware-BC texture path (GPU BC1-3 -> ASTC 4x4 transcoding and BC4-7 decompression) on BC-capable GPUs for regression testing
 DM_TOUCH_HINT	player	Localized words for the iOS right-stick hint, shown once per launch when the 3D layout has room and no controller is connected. Empty disables the hint
 DM_TOUCH_LAYOUT	player	The player's per-layout touch-control arrangement, encoded by the shell's touch layout editor. Invalid values keep the built-in positions
 DM_TOUCH_MENU_TEXT	switch	Newline-separated localized strings for the iOS in-game Touch controls submenu (Size, Opacity, Swap A/B and X/Y, Left stick, D-pad, Right stick, L3 / R3, Reset), falling back to English when unset
@@ -54,4 +46,3 @@ DM_TOUCH_SIZE_PORTRAIT	player	iOS portrait touch-control size: small, medium or 
 DM_TOUCH_STICK	player	iOS left touch-stick position: corner (default), higher or inward
 DM_TOUCH_STICK_PORTRAIT	player	iOS portrait left touch-stick position: corner, higher or inward. Unset inherits DM_TOUCH_STICK
 DM_UI_HOLD	test	When set, keeps the controller mapping test window open for 60 seconds after its UI screenshot for manual inspection
-DM_VIRTUAL_NMOUSE	player	0 disables virtual Switch 2 Nmouse emulation from Mac mouse or iOS touch and pointer input (enabled by default while the game requests Nmouse and no physical Joy-Con 2 mouse is connected)

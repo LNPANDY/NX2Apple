@@ -219,7 +219,6 @@ import XCTest
             XCTAssertEqual(stores.queue.games[0].id, first)
             XCTAssertEqual(focus.frames["main", default: []].filter { $0.id.hasPrefix("set.build.queue.remove.") }.count, 1)
             XCTAssertFalse(focus.frames["main", default: []].contains { $0.id.hasPrefix("set.build.target.") })
-            XCTAssertTrue(focus.frames["main", default: []].contains { $0.id == "set.build.bc" })
             XCTAssertFalse(stores.build.running)
         }
     }

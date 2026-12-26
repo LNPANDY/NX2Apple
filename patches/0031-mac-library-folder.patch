@@ -15,10 +15,10 @@ Issue: none
  2 files changed, 387 insertions(+)
 
 diff --git a/dm/mac/launcher.c b/dm/mac/launcher.c
-index 778b0d8..33bc63f 100644
+index c3f7eb0e..aebe7aea 100644
 --- a/dm/mac/launcher.c
 +++ b/dm/mac/launcher.c
-@@ -24,8 +24,12 @@
+@@ -25,8 +25,12 @@
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
@@ -31,7 +31,7 @@ index 778b0d8..33bc63f 100644
  #include <unistd.h>
  #include "account_users.h"
  #include "dm_lan_peers.h"
-@@ -101,6 +105,161 @@ static void mkdirs(const char *path) {   // mkdir -p
+@@ -158,6 +162,161 @@ static void mkdirs(const char *path) {   // mkdir -p
      mkdir(p, 0755);
  }
  
@@ -193,7 +193,7 @@ index 778b0d8..33bc63f 100644
  static void env_file(const char *path) {   // KEY=VALUE lines, # starts a comment; a variable already set stays
      FILE *f = fopen(path, "r"); if (!f) return;
      char ln[4096];
-@@ -309,22 +468,106 @@ int main(int argc, char **argv) {
+@@ -366,22 +525,106 @@ int main(int argc, char **argv) {
          return 1;
      }
      const char *home = getenv("HOME"); if (!home || !*home) { boot_failed(id); return 1; }
@@ -301,10 +301,10 @@ index 778b0d8..33bc63f 100644
      int window = !(getenv("DM_LAUNCHER") && !strcmp(getenv("DM_LAUNCHER"), "0"));
      for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-launcher")) window = 0;
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index f1c5165..5cc00c5 100644
+index 8185dfd7..359ed303 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -1444,6 +1444,150 @@ int main(void) { @autoreleasepool {
+@@ -1509,6 +1509,150 @@ int main(void) { @autoreleasepool {
          shutil.rmtree(self.tmp / 'seen-shader', ignore_errors=True)   # not from the last build's own list
          self.assertEqual(keys(), [key, 'b' * 16])
  

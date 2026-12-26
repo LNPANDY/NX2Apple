@@ -154,7 +154,7 @@ class BuildIpaToBuildAppParityContractTests(unittest.TestCase):
         'msl/gl',
         'romfs_programs',
         'DMTitleID',
-        'app.entitlements',
+        'DM_ENTITLEMENTS',
         'pso-gpus',
     )
 
@@ -436,7 +436,7 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             self.assertEqual(pl.get('DMTitleID'), '0400A3A01EE4C000')
             self.assertIn('Payload/DmIOS.app/romfs_programs', build_app.PACK_SKIPS)
 
-            # build_pso_archive delegates to `game.py pso-gpus` so DM_PSO_DEFAULT_GPU works
+            # build_pso_archive delegates to `game.py pso-gpus` without a game ID (upstream f7e37e30a)
             (gd / 'shader_pairs.tsv').write_text('pair\n', encoding='utf-8')
             captured_cmds: list[list[str]] = []
 
@@ -451,19 +451,29 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                     mock.patch.object(build_app.pbc, 'clean_pso_batches'):
                 pso_res = build_app.build_pso_archive(
                     ENGINE, root / 'work', '0100000000010000', gd, lambda *_a: '',
-                    'nvn', root / 'msl', 'deadbeef', {'DM_PSO_DEFAULT_GPU': 'applegpu_g19p'},
+                    'nvn', root / 'msl', 'deadbeef', {'DM_PSO_GPUS': 'applegpu_g19p'},
                 )
             self.assertIsNotNone(pso_res)
             m_py.assert_called_once()
-            self.assertEqual(m_py.call_args.args[1:3], ('pso-gpus', '0100000000010000'))
+            self.assertEqual(m_py.call_args.args[1:], ('pso-gpus',))
             self.assertEqual(captured_cmds[0][captured_cmds[0].index('--gpu') + 1], 'applegpu_g19p')
 
-            # Negative: game.py pso-gpus returns 'none' -> skips pso_offline.py
+            # Negative: game.py pso-gpus returns 'none' -> skips pso_offline.py (default when DM_PSO_GPUS is unset)
             with mock.patch.object(build_app, 'py', return_value='none'), \
                     mock.patch.object(build_app.subprocess, 'run', side_effect=AssertionError('must not run')):
                 self.assertIsNone(build_app.build_pso_archive(
                     ENGINE, root / 'work', '0100000000010000', gd, lambda *_a: '',
                     'nvn', root / 'msl', 'deadbeef', {},
+                ))
+
+            # Fallback without game.py: ignores retired pso_mtl4 / pso_gpu / DM_PSO_DEFAULT_GPU and honors DM_PSO_GPUS only
+            empty_repo = root / 'no_game_py_repo'
+            empty_repo.mkdir()
+            with mock.patch.object(build_app.subprocess, 'run', side_effect=AssertionError('must not run')):
+                self.assertIsNone(build_app.build_pso_archive(
+                    empty_repo, root / 'work', '0100000000010000', gd,
+                    lambda k, d='': 'on' if k == 'pso_mtl4' else ('g18p' if k == 'pso_gpu' else d),
+                    'nvn', root / 'msl', 'deadbeef', {'DM_PSO_DEFAULT_GPU': 'applegpu_g19p'},
                 ))
 
     def test_build_app_main_pso_manifest_gz_supplemental_gl_and_romfs_programs(self) -> None:
@@ -683,15 +693,93 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
     def test_launcher_m_parity_launch_keys_saved_choices_and_fps_filter(self) -> None:
         src = (ROOT / 'frontend-qt' / 'nspb_qt' / 'win' / 'ios' / 'Launcher.m').read_text(encoding='utf-8')
         self.assertIn('extern int front_screen_max_fps(void);', src)
+        self.assertIn('extern void front_ios_quit(void);', src)
         self.assertIn('nspb_offered_options', src)
         self.assertIn('DM_FPS_TARGET', src)
         self.assertIn('front_screen_max_fps() >= 120', src)
         self.assertIn('DM_ENV_LAUNCH_KEYS', src)
         self.assertIn('DM_SAVED_CHOICES', src)
         self.assertIn('ignoreSaved', src)
+
+        # In-game menu parity: DM_SAVED_CHOICES=0 and numeric range default comparison in nspb_shell_menu_pick
         m_pick = re.search(r'static void nspb_shell_menu_pick\([^)]*\)\s*\{.*?\n\}', src, re.S)
         self.assertIsNotNone(m_pick)
+        assert m_pick is not None
         self.assertIn('DM_SAVED_CHOICES', m_pick.group(0))
+        self.assertIn('fabs(a - b) < 1e-6', m_pick.group(0))
+
+        # In-game menu parity: nspb_game_menu_items merges DM_ENV_LAUNCH_KEYS into fixedSet and wires front_ios_quit
+        m_items = re.search(r'static NSArray<UIMenuElement \*> \*nspb_game_menu_items\(void\)\s*\{.*?\n\}', src, re.S)
+        self.assertIsNotNone(m_items)
+        assert m_items is not None
+        self.assertIn('DM_ENV_LAUNCH_KEYS', m_items.group(0))
+        self.assertIn('front_ios_quit()', m_items.group(0))
+        self.assertIn('nspb_game_menu_text(6, @"Quit Game")', m_items.group(0))
+
+        # Reverse contract against GameMenu.swift: slot 6 is quitGame and slot 7 is currentSetInEnvFile
+        self.assertNotIn('nspb_game_menu_text(6, @"%@, set in env.txt")', src)
+        self.assertEqual(src.count('nspb_game_menu_text(7, @"%@, set in env.txt")'), 4)
+        gm_swift = ENGINE / 'dm' / 'ios' / 'Sources' / 'GameMenu.swift'
+        if gm_swift.is_file():
+            gm_src = gm_swift.read_text(encoding='utf-8')
+            m_enum = re.search(r'enum GameMenuText:.*?case\s+([^\n]+)', gm_src, re.S)
+            self.assertIsNotNone(m_enum)
+            assert m_enum is not None
+            cases = [c.strip() for c in m_enum.group(1).split(',')]
+            self.assertEqual(cases, [
+                'moreSettings', 'controllerLayout', 'tap', 'fixedSetting',
+                'screenshot', 'touchControls', 'quitGame', 'currentSetInEnvFile',
+            ])
+
+    def test_driver_shim_and_build_app_extra_dirs_env_and_json_array_contract(self) -> None:
+        from nspb_qt.win import build_app, driver, shim
+
+        if not (ENGINE / 'scripts' / 'build_ipa_from_nsp.py').is_file():
+            self.skipTest('engine/ not synced')
+
+        json_val = json.dumps([r'C:\Games\Semi;Folder\Prof1', r'D:\[Brackets]\Prof2', ''])
+        plain_val = r'C:\Games\Prof1;D:\Games\Prof2'
+        expected_json = [r'C:\Games\Semi;Folder\Prof1', r'D:\[Brackets]\Prof2']
+        expected_plain = [r'C:\Games\Prof1', r'D:\Games\Prof2']
+
+        # 1. driver.load_upstream() -> gamemod.extra_dirs(env) + JSON array encoding
+        mod = driver.load_upstream(ENGINE)
+        self.assertEqual([str(p) for p in mod.gamemod.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in mod.gamemod.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in mod.gamemod.extra_dirs()], expected_json)
+
+        # 2. shim._SITECUSTOMIZE_SRC -> _patch_game_module() -> extra_dirs(env) + JSON array encoding
+        src = shim._SITECUSTOMIZE_SRC
+        m_split = re.search(
+            r'(?m)^([ \t]*)def _split_dm_games_dir\(raw\):.*?(?=^\1class |^\1def |\Z)',
+            src,
+            re.S,
+        )
+        m_patch = re.search(
+            r'(?m)^([ \t]*)def _patch_game_module\(mod\):.*?(?=^\1def |\Z)',
+            src,
+            re.S,
+        )
+        self.assertIsNotNone(m_split)
+        self.assertIsNotNone(m_patch)
+        assert m_split is not None and m_patch is not None
+        ns: dict[str, object] = {'os': os, 'json': json}
+        exec(textwrap.dedent(m_split.group(0)) + '\n' + textwrap.dedent(m_patch.group(0)), ns)
+        fake_gm = types.SimpleNamespace(Path=Path)
+        ns['_patch_game_module'](fake_gm)
+        self.assertEqual([str(p) for p in fake_gm.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in fake_gm.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in fake_gm.extra_dirs()], expected_json)
+
+        # 3. build_app -> _patch_game_module_extra_dirs() -> extra_dirs(env) + JSON array encoding
+        fake_ba_gm = types.SimpleNamespace(Path=Path)
+        build_app._patch_game_module_extra_dirs(fake_ba_gm)
+        self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs({'DM_GAMES_DIR': plain_val})], expected_plain)
+        self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs({'DM_GAMES_DIR': json_val})], expected_json)
+        with mock.patch.dict(os.environ, {'DM_GAMES_DIR': json_val}, clear=False):
+            self.assertEqual([str(p) for p in fake_ba_gm.extra_dirs()], expected_json)
 
     def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:
         from nspb_qt.win import shim

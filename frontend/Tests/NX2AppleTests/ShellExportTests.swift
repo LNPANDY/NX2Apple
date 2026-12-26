@@ -958,7 +958,6 @@ import NXModel
         let stores = LauncherStores(xcrun: f.xcrun, defaults: testDefaults); let model = stores.build
         stores.repo.path = f.repo
         model.target = "ios"
-        model.bcOnCPU = true
         model.outDir = path("out")
         stores.dependencies.pythonPath = "/usr/bin/python3"
         stores.dependencies.dotnetPath = "/usr/bin/true"
@@ -995,8 +994,8 @@ import NXModel
 
         let script = try String(contentsOfFile: state + "/script.txt")
         let env = try String(contentsOfFile: state + "/build-env.txt")
-        XCTAssertEqual(env, GameMenuText.envFile(bcOnCPU: true, model.t))
-        XCTAssertTrue(env.hasPrefix("DM_PROF_TEX_BC_CPU=1\nDM_GAME_MENU_TEXT="), env)
+        XCTAssertEqual(env, GameMenuText.envFile(model.t))
+        XCTAssertTrue(env.hasPrefix("DM_GAME_MENU_TEXT="), env)
         XCTAssertTrue(script.contains("--shell-framework \(temporary.path)/out/\(titleID)_build/shell-framework"), script)
         XCTAssertFalse(script.contains("--team-id"), script)
         XCTAssertEqual(model.exportedIPAPath, ShellInstall.ipaPath(root: f.root))

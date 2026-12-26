@@ -1531,32 +1531,8 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
         self.assertTrue(ok_p)
         self.assertEqual((local_aoc / '1.img').read_bytes(), b'DMROMFS1_DLC1')
 
-    def test_bc_on_cpu_persists_in_settings_and_writes_prof_env_var(self):
-        model_mod = _load_model_with_qt_fallback()
-        shared_settings = model_mod._IsolatedTestSettings()
-        with mock.patch.object(model_mod, 'QSettings', return_value=shared_settings), \
-                mock.patch.object(model_mod.Model, 'check_deps', lambda self: None):
-            m1 = model_mod.Model()
-            self.assertFalse(m1.bc_on_cpu)
-            m1.set_bc_on_cpu(True)
-            self.assertTrue(m1.bc_on_cpu)
-            self.assertTrue(shared_settings.value('bcOnCPU', False))
-
-            m2 = model_mod.Model()
-            self.assertTrue(m2.bc_on_cpu)
-            m2.set_bc_on_cpu(False)
-            self.assertFalse(model_mod.Model().bc_on_cpu)
-
-            # Windows INI string round-trip ('false' / 'true')
-            shared_settings.setValue('bcOnCPU', 'false')
-            self.assertFalse(model_mod.Model().bc_on_cpu)
-            shared_settings.setValue('bcOnCPU', 'true')
-            self.assertTrue(model_mod.Model().bc_on_cpu)
-            shared_settings.setValue('bcOnCPU', False)
-
-        # Verify start_fast_refresh writes DM_PROF_TEX_BC_CPU=1 into _env.txt
+    def test_fast_refresh_writes_menu_env_file_without_retired_bc_switch(self):
         m = self.m
-        m.set_bc_on_cpu(True)
         m.target = 'ios'
         m.ipa_kind = 'oneGame'
         tid = '0100BC0000001000'
@@ -1581,7 +1557,8 @@ class TestModelFastRefreshAndTrailer(unittest.TestCase):
             m.start_fast_refresh(tid, out_dir=str(out_dir))
 
         self.assertEqual(len(env_texts), 1)
-        self.assertTrue(env_texts[0].startswith('DM_PROF_TEX_BC_CPU=1\n'))
+        self.assertTrue(env_texts[0].startswith('DM_GAME_MENU_TEXT='))
+        self.assertNotIn('DM_PROF_TEX_BC_CPU=', env_texts[0])
         self.assertNotIn('DM_TEX_BC_CPU=', env_texts[0])
 
     def test_start_fast_refresh_preflight_blocks_invalid_bundle_id_and_missing_shell_template(self):

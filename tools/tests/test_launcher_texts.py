@@ -102,13 +102,16 @@ class LauncherTexts(unittest.TestCase):
             for env_name in [s.strip().strip('",') for s in in_game_menu[start:end].splitlines() if '"' in s]:
                 self.assertIn(env_name, tsv_envs, f'ShellInGameMenu env {env_name} missing from settings.tsv')
 
-        # GameMenuText: all 5 menu strings (moreSettings, controllerLayout, Tap, Set in env.txt, %@, set in env.txt)
+        # GameMenuText: menu strings (moreSettings, controllerLayout, Tap, Set in env.txt, Quit Game, %@, set in env.txt)
         # must exist in all 10 languages in both ShellHost (ios.host.*) and Mac/Qt builders (ingame.*).
         required_host_texts = [
             'More settings on the start screen',
             'Controller layout',
             'Tap',
             'Set in env.txt',
+            'Take Screenshot',
+            'Touch controls',
+            'Quit Game',
             '%@, set in env.txt',
         ]
         for text in required_host_texts:
@@ -119,6 +122,9 @@ class LauncherTexts(unittest.TestCase):
             'ingame.controllerLayout',
             'ingame.tapLayout',
             'ingame.setInEnvFile',
+            'ingame.takeScreenshot',
+            'ingame.touchControls',
+            'ingame.quitGame',
             'ingame.currentSetInEnvFile',
         ]
         for key in required_ingame_keys:

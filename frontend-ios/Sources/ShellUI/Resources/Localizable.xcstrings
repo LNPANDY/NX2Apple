@@ -1729,70 +1729,6 @@
         }
       }
     },
-    "16:9 (Switch)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9（Switch）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9 (Switch)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16:9（Switch）"
-          }
-        }
-      }
-    },
     "16x": {
       "localizations": {
         "de": {
@@ -3901,70 +3837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "调整封面"
-          }
-        }
-      }
-    },
-    "Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schreitet im Spiel entsprechend der tatsächlichen Frame-Zeit voran. Anspruchsvolle Szenen können zwischen 30 und 60 fps laufen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avanza el juego según el tiempo real de cada fotograma. Las escenas exigentes pueden funcionar entre 30 y 60 fps."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fait avancer le jeu selon le temps réel de chaque image. Les scènes exigeantes peuvent tourner entre 30 et 60 ips."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fa avanzare il gioco in base al tempo effettivo di ogni fotogramma. Le scene pesanti possono girare tra 30 e 60 fps."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "各フレームの実際の経過時間に合わせてゲームを進めます。負荷の高い場面でも 30 から 60 fps の間で動作できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "각 프레임에 걸린 실제 시간만큼 게임을 진행합니다. 부하가 큰 장면은 30~60 fps 사이로 실행될 수 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avança o jogo pelo tempo real de cada quadro. Cenas pesadas podem rodar entre 30 e 60 fps."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Driver spelet framåt efter tiden varje bildruta tog. Tunga scener kan köra mellan 30 och 60 fps."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按每帧实际耗时推进游戏进度。高负载场景可在 30 到 60 fps 之间平滑运行。"
           }
         }
       }
@@ -11581,70 +11453,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下"
-          }
-        }
-      }
-    },
-    "Downsample HDR textures": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HDR-Texturen verkleinern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downsample HDR textures"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reducir las texturas HDR"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réduire les textures HDR"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riduci le texture HDR"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HDRテクスチャを縮小"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "HDR 텍스처 축소"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reduzir as texturas HDR"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Förminska HDR-texturer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "降采样 HDR 贴图"
           }
         }
       }
@@ -19585,6 +19393,70 @@
         }
       }
     },
+    "Keep the game window on top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielfenster im Vordergrund halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the game window on top"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener la ventana del juego siempre visible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder la fenêtre de jeu au premier plan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantieni la finestra di gioco in primo piano"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲームウィンドウを最前面に表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 창을 항상 위에 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter a janela do jogo sempre no topo"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Håll spelfönstret överst"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏窗口置顶"
+          }
+        }
+      }
+    },
     "Keep the steps floating over Shortcuts. Use back or forward in the floating window to switch steps.": {
       "localizations": {
         "de": {
@@ -21889,70 +21761,6 @@
         }
       }
     },
-    "Loads each program's shader libraries in the background, whether a draw uses them or not.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lädt die Shader-Bibliotheken jedes Programms im Hintergrund, ob ein Draw Call sie nutzt oder nicht."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loads each program's shader libraries in the background, whether a draw uses them or not."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carga en segundo plano las bibliotecas de shaders de cada programa, las use o no un dibujado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Charge en arrière-plan les bibliothèques de shaders de chaque programme, qu’un draw call les utilise ou non."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carica in background le librerie di shader di ogni programma, che una draw call le usi o no."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "描画で使うかどうかに関わらず、各プログラムのシェーダーライブラリをバックグラウンドで読み込みます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "그리기에서 쓰든 안 쓰든 각 프로그램의 셰이더 라이브러리를 백그라운드에서 불러옵니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carrega em segundo plano as bibliotecas de shaders de cada programa, quer um desenho as use ou não."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laddar varje programs shaderbibliotek i bakgrunden, oavsett om en draw call använder dem."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在后台加载每个程序的着色器库，无论是否有绘制用到它们。"
-          }
-        }
-      }
-    },
     "Local %lld vs Online %lld": {
       "localizations": {
         "de": {
@@ -22013,70 +21821,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "本地 %lld 条 · 在线 %lld 条"
-          }
-        }
-      }
-    },
-    "MacBook (16:10)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook（16:10）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook (16:10)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacBook（16:10）"
           }
         }
       }
@@ -22269,70 +22013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "主码"
-          }
-        }
-      }
-    },
-    "Match screen": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An Bildschirm anpassen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Match screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajustar a la pantalla"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adapter à l’écran"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adatta allo schermo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画面に合わせる"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면에 맞춤"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Combinar com a tela"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anpassa till skärmen"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匹配屏幕"
           }
         }
       }
@@ -27009,70 +26689,6 @@
         }
       }
     },
-    "Original": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Originale"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナル"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원본"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "极致"
-          }
-        }
-      }
-    },
     "Over the picture": {
       "localizations": {
         "de": {
@@ -27581,70 +27197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "画面"
-          }
-        }
-      }
-    },
-    "Picture shape": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bildformat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picture shape"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forma de la imagen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Format de l’image"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Formato dell’immagine"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "映像の比率"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 비율"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Formato da imagem"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bildformat"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "画面比例"
           }
         }
       }
@@ -29057,70 +28609,6 @@
         }
       }
     },
-    "Portrait full screen": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hochformat-Vollbild"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portrait full screen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical completa"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plein écran portrait"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schermo intero verticale"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "縦向き全画面"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "세로 전체 화면"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tela cheia vertical"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stående helskärm"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "竖框全面屏"
-          }
-        }
-      }
-    },
     "Portuguese": {
       "localizations": {
         "de": {
@@ -30077,70 +29565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近游玩"
-          }
-        }
-      }
-    },
-    "Recommended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empfohlen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recommended"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recomendado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recommandé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Consigliato"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "おすすめ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "추천"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recomendado"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rekommenderad"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "推荐"
           }
         }
       }
@@ -34049,70 +33473,6 @@
         }
       }
     },
-    "Saves memory on devices without hardware BC textures, with slightly less precise HDR textures.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spart Speicher auf Geräten ohne Hardware-BC-Texturen, mit etwas weniger genauen HDR-Texturen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saves memory on devices without hardware BC textures, with slightly less precise HDR textures."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahorra memoria en dispositivos sin texturas BC por hardware, con texturas HDR algo menos precisas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Économise de la mémoire sur les appareils sans textures BC matérielles, avec des textures HDR un peu moins précises."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Risparmia memoria sui dispositivi senza texture BC hardware, con texture HDR un po' meno precise."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハードウェアBCテクスチャのない端末でメモリを節約します。HDRテクスチャの精度は少し下がります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "하드웨어 BC 텍스처가 없는 기기에서 메모리를 아끼며, HDR 텍스처의 정밀도가 약간 낮아집니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Economiza memória em dispositivos sem texturas BC em hardware, com texturas HDR um pouco menos precisas."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sparar minne på enheter utan hårdvaru-BC-texturer, med något mindre exakta HDR-texturer."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在不支持硬件 BC 贴图的设备上节省内存，HDR 贴图的精度会略有下降。"
-          }
-        }
-      }
-    },
     "Saves stay unless you choose to delete them too.": {
       "localizations": {
         "de": {
@@ -34685,70 +34045,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
-          }
-        }
-      }
-    },
-    "Shader prefetch": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shader-Prefetch"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shader prefetch"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precarga de shaders"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Préchargement des shaders"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precaricamento degli shader"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "シェーダーのプリフェッチ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "셰이더 미리 불러오기"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pré-carga de shaders"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Förhämtning av shaders"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "着色器预取"
           }
         }
       }
@@ -36225,70 +35521,6 @@
         }
       }
     },
-    "Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Überspringt oberste Mip-Stufen großer statischer Texturen, um GPU-Speicher und Wärme zu senken. Wirkt ab dem nächsten Start."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Omite los niveles mip superiores de texturas estáticas grandes para ahorrar memoria GPU y reducir el calor. Se aplica en el próximo inicio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ignore les niveaux mip supérieurs des grandes textures statiques pour économiser la mémoire GPU et réduire la chaleur. S’applique au prochain lancement."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salta i livelli mip superiori delle grandi texture statiche per risparmiare memoria GPU e ridurre il calore. Si applica al prossimo avvio."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大きな静的テクスチャの最上位ミップを省いて GPU メモリと発熱を抑えます。次回起動時に反映されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "큰 정적 텍스처의 최상위 밉 레벨을 건너뛰어 GPU 메모리와 발열을 줄입니다. 다음 실행 시 적용됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ignora os níveis mip superiores de texturas estáticas grandes para economizar memória GPU e reduzir o calor. Vale no próximo início."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hoppar över högsta mip-nivåer för stora statiska texturer för att spara GPU-minne och minska värme. Gäller vid nästa start."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跳过大型静态贴图的顶层细节以节省显存并降温。下次启动游戏生效。"
-          }
-        }
-      }
-    },
     "Small": {
       "localizations": {
         "de": {
@@ -36349,70 +35581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "小"
-          }
-        }
-      }
-    },
-    "Smooth": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flüssig"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smooth"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fluido"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fluide"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fluido"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快適優先"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "부드러움 우선"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fluido"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Följsam"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "流畅"
           }
         }
       }
@@ -36861,6 +36029,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "启动预热着色器上限"
+          }
+        }
+      }
+    },
+    "Stays above other apps' windows. Fullscreen still works.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bleibt über den Fenstern anderer Apps. Vollbild funktioniert weiterhin."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stays above other apps' windows. Fullscreen still works."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanece encima de las ventanas de otras apps. La pantalla completa sigue funcionando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reste au-dessus des fenêtres des autres apps. Le plein écran fonctionne toujours."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resta sopra le finestre delle altre app. La modalità a schermo intero continua a funzionare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "他のアプリのウィンドウより前面に表示されます。フルスクリーンも引き続き使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 앱 창 위에 계속 표시됩니다. 전체 화면도 그대로 작동합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fica acima das janelas de outros apps. A tela cheia continua funcionando."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ligger kvar ovanför andra appars fönster. Helskärm fungerar fortfarande."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终位于其他应用窗口上方。全屏模式仍可正常使用。"
           }
         }
       }
@@ -37889,70 +37121,6 @@
         }
       }
     },
-    "Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Höhere Bildformate berechnen mehr Pixel und können GPU-Zeit und Wärme erhöhen. Hochformat-Vollbild zieht das Bild im Hochformat über die Dynamic Island hinaus bis an den oberen Bildschirmrand."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los formatos más altos renderizan más píxeles y pueden aumentar el tiempo de GPU y el calor. Vertical completa extiende la imagen vertical hasta el borde superior de la pantalla pasando la Dynamic Island."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les formats plus hauts calculent davantage de pixels et peuvent augmenter le temps GPU et la chaleur. Plein écran portrait étend l’image verticale jusqu’au bord supérieur de l’écran au-delà de la Dynamic Island."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I formati più alti calcolano più pixel e possono aumentare il tempo GPU e il calore. Schermo intero verticale estende l’immagine verticale fino al bordo superiore dello schermo oltre la Dynamic Island."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "縦に長い比率ほど描画ピクセルが増え、GPU 負荷と発熱が増える場合があります。縦向き全画面を選ぶと、縦向き時のゲーム画面が画面上端まで広がり Dynamic Island を越えて表示されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "세로로 더 긴 비율은 더 많은 픽셀을 렌더링하므로 GPU 시간과 발열이 증가할 수 있습니다. 세로 전체 화면을 선택하면 세로 모드 화면이 Dynamic Island 너머 화면 상단 끝까지 확장됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Formatos mais altos renderizam mais pixels e podem aumentar o tempo de GPU e o aquecimento. Tela cheia vertical estende a imagem vertical até o topo da tela além da Dynamic Island."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Högre bildformat renderar fler pixlar och kan öka GPU-tiden och värmen. Stående helskärm sträcker ut bilden i stående läge ända till skärmens överkant förbi Dynamic Island."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更高的画面比例会渲染更多像素，可能增加 GPU 耗时与发热。选择竖框全面屏时，竖屏画面会延伸至屏幕顶部并越过灵动岛。"
-          }
-        }
-      }
-    },
     "Tap Import .txt above to load %@.txt from Files. Memory cheats work immediately on iPhone, and code cheats can be baked once on your computer.": {
       "localizations": {
         "de": {
@@ -38653,70 +37821,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "纹理过滤"
-          }
-        }
-      }
-    },
-    "Texture quality": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texturqualität"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texture quality"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calidad de texturas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualité des textures"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualità texture"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テクスチャ品質"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "텍스처 품질"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualidade das texturas"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texturkvalitet"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "贴图画质"
           }
         }
       }
@@ -42049,70 +41153,6 @@
         }
       }
     },
-    "Variable frame rate": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Variable Bildrate"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Variable frame rate"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frecuencia de fotogramas variable"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fréquence d'images variable"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frequenza fotogrammi variabile"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可変フレームレート"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가변 프레임 레이트"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taxa de quadros variável"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Variabel bildfrekvens"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可变帧率"
-          }
-        }
-      }
-    },
     "Version": {
       "localizations": {
         "de": {
@@ -43261,70 +42301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iOS 兼容性分流与操作指引"
-          }
-        }
-      }
-    },
-    "iPhone Duo screen (1.43:1)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone-Duo-Bildschirm (1.43:1)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Duo screen (1.43:1)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pantalla del iPhone Duo (1,43:1)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Écran de l’iPhone Duo (1.43:1)"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schermo di iPhone Duo (1.43:1)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Duo の画面（1.43:1）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Duo 화면 (1.43:1)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tela do iPhone Duo (1,43:1)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Duo-skärm (1.43:1)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhone Duo 屏幕（1.43:1）"
           }
         }
       }

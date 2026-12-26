@@ -7,13 +7,12 @@ Subject: [PATCH] tools(romfs_image): include supplemental GL shaders in NVN
 Upstream-Status: fork-only
 Reason: Include supplemental GL shaders alongside NVN libraries in DMMSLTR1 trailers
 Issue: none
-
 ---
  dm/tools/romfs_image.py | 13 +++++++++++--
  1 file changed, 11 insertions(+), 2 deletions(-)
 
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 5091d24..adc7004 100755
+index 5091d242..adc70040 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -523,6 +523,7 @@ def _collect_msl_sources(msl_src, gfx_api=None, chain=None, multi_program=False,

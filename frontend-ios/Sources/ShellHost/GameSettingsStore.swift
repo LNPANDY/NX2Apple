@@ -104,14 +104,14 @@ public struct GameSettingsStore {
     }
 }
 
-/// What the device can do, for the rows that only mean something on some devices (#544). `current` asks the GPU; tests pass their own.
+/// What the device can do, for the rows that only mean something on some devices (#544). `current` asks the display; tests pass their own.
 public struct DeviceCapabilities: Equatable, Sendable {
-    /// Whether the GPU samples block-compressed (BC) textures itself. Without it the engine decodes them on the CPU (profile `tex_bc_cpu`).
+    /// Whether the GPU samples block-compressed (BC) textures natively.
     public var supportsBCTextureCompression: Bool
     /// Maximum display refresh rate in Hz (e.g. 60 on standard displays, 120 on ProMotion).
     public var maxDisplayFPS: Int
 
-    public init(supportsBCTextureCompression: Bool, maxDisplayFPS: Int = 120) {
+    public init(supportsBCTextureCompression: Bool = true, maxDisplayFPS: Int = 120) {
         self.supportsBCTextureCompression = supportsBCTextureCompression
         self.maxDisplayFPS = maxDisplayFPS
     }
@@ -152,9 +152,9 @@ public struct DeviceCapabilities: Equatable, Sendable {
     }
     #endif
 
-    /// The rows that mean nothing on this device: the HDR texture downsample only changes the CPU BC decode.
+    /// Rows that have no effect on this device.
     public func hides(_ env: String) -> Bool {
-        env == "DM_BC6H_RGB9E5" && supportsBCTextureCompression
+        false
     }
 }
 
