@@ -8,6 +8,9 @@ import XCTest
 final class FrenchLocalizationTests: IsolatedDefaultsTestCase {
     /// Keys whose French text is the English one on purpose: names, units, button letters, codes.
     static let sameAsEnglish: Set<String> = [
+        // Axes and Standard are French too. The coordinate labels and input names stay the same.
+        "launch.set.DM_MOTION_AXES", "launch.opt.DM_MOTION_AXES.x,y,z", "launch.opt.DM_MOTION_AXES.x,-z,y",
+        "launch.opt.DM_MOTION_AXES.x,z,-y", "launch.set.motionPreview.gameController", "launch.set.motionPreview.hid",
         "library.chip.both", "shell.choiceLauncher", "onboarding.xcode.section", "onboarding.step.xcode",
         "onboarding.platform.mac", "onboarding.platform.iphone", "onboarding.background.python",
         "onboarding.background.dotnet", "onboarding.demo.mario",
