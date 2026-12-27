@@ -19,6 +19,7 @@ public struct CheatsSheetView: View {
     public var onClose: () -> Void
     public var onModalPresentedChange: ((Bool) -> Void)?
 
+    @State private var translations: [String: String] = [:]
     @State private var snapshot: GameCheatsSnapshot
     @State private var importing = false
     @State private var fetching = false
@@ -91,6 +92,9 @@ public struct CheatsSheetView: View {
             .padding(.vertical, 16)
         }
         .background(ShellPalette.background)
+        .background {
+            CheatNameTranslation(names: snapshot.visibleEntries.flatMap { [$0.name, $0.section] }, translations: $translations)
+        }
         .task(id: initialSnapshot.gameID) {
             await loadSnapshotAsync()
         }
@@ -514,7 +518,7 @@ public struct CheatsSheetView: View {
             ForEach(Array(visible.enumerated()), id: \.element.id) { index, entry in
                 let startsSection = !entry.section.isEmpty && (index == 0 || visible[index - 1].section != entry.section)
                 if startsSection {
-                    Text(entry.section.uppercased())
+                    CheatName(original: entry.section.uppercased(), translation: translations[entry.section])
                         .shellType(ShellType.sectionCaps)
                         .foregroundStyle(ShellPalette.cream.opacity(0.72))
                         .padding(.top, index == 0 ? 0 : 14)
@@ -533,7 +537,7 @@ public struct CheatsSheetView: View {
     @ViewBuilder
     private func cheatRow(_ entry: GameCheatEntry) -> some View {
         if entry.isLabel {
-            Text(entry.name)
+            CheatName(original: entry.name, translation: translations[entry.name])
                 .shellType(ShellType.note)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 4)
@@ -611,7 +615,7 @@ public struct CheatsSheetView: View {
                     Toggle("", isOn: toggleBinding)
                         .labelsHidden()
                         .toggleStyle(NativeCreamToggleStyle())
-                        .accessibilityLabel(entry.name)
+                        .accessibilityLabel(translations[entry.name].map { "\($0), \(entry.name)" } ?? entry.name)
                         .accessibilityIdentifier("cheats.toggle.\(entry.key)")
                         .shellTarget("cht.row.\(entry.key)") { toggleEntry(entry.key, !entry.enabled) }
                 }
@@ -635,7 +639,7 @@ public struct CheatsSheetView: View {
         let showCapability = !entry.isBroken && !entry.isOnce && !entry.isUnsafeCode && !(entry.capability == .fixedHeapWarning && showFixedAddress)
         let triggerCombo = entry.isBroken ? nil : entry.triggerCombo
         return VStack(alignment: .leading, spacing: 5) {
-            Text(entry.name)
+            CheatName(original: entry.name, translation: translations[entry.name])
                 .shellType(ShellType.settingLabel)
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
