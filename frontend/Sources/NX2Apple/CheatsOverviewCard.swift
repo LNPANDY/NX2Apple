@@ -10,6 +10,7 @@ struct CheatsCapabilitySummary: Equatable {
     var codeNeedsBake = 0
     var fixedHeapWarning = 0
     var unsafeCode = 0
+    var unbakedCode = 0
 
     init(cheats: [CheatFiles.Cheat]) {
         for cheat in cheats where cheat.kind != .label && !cheat.broken && !cheat.pairOff {
@@ -19,13 +20,14 @@ struct CheatsCapabilitySummary: Equatable {
             case .codeNeedsBake: codeNeedsBake += 1
             case .fixedHeapWarning: fixedHeapWarning += 1
             case .unsafeCode: unsafeCode += 1
+            case .unbakedCode: unbakedCode += 1
             }
         }
     }
 
-    var totalActive: Int { dataReady + codeBaked + codeNeedsBake + fixedHeapWarning + unsafeCode }
+    var totalActive: Int { dataReady + codeBaked + codeNeedsBake + fixedHeapWarning + unsafeCode + unbakedCode }
     var directReadyTotal: Int { dataReady + fixedHeapWarning }
-    var allIOSReady: Bool { totalActive > 0 && codeNeedsBake == 0 && unsafeCode == 0 }
+    var allIOSReady: Bool { totalActive > 0 && codeNeedsBake == 0 && unsafeCode == 0 && unbakedCode == 0 }
 }
 
 /// Top overview card in Mac CheatsView showing four-tier iOS capability counts, 30s crash guard badge, and one-click fast bake CTA.
@@ -101,6 +103,13 @@ struct CheatsOverviewCard: View {
                         symbol: "shield.slash.fill",
                         symbolColor: DS.Color.statusError,
                         text: String(format: loc.t("cheats.stat.unsafeCode"), summary.unsafeCode)
+                    )
+                }
+                if summary.unbakedCode > 0 {
+                    CheatsCountPill(
+                        symbol: "bolt.slash.fill",
+                        symbolColor: DS.Color.statusWarning,
+                        text: String(format: loc.t("cheats.stat.unbakedCode"), summary.unbakedCode)
                     )
                 }
             }
@@ -183,6 +192,9 @@ struct CheatsOverviewCard: View {
         if summary.unsafeCode > 0 {
             return String(format: loc.t("cheats.overview.unsafeCodeHint"), summary.unsafeCode)
         }
+        if summary.unbakedCode > 0 {
+            return String(format: loc.t("cheats.overview.unbakedCodeHint"), summary.unbakedCode)
+        }
         if summary.codeBaked > 0 {
             return loc.t("cheats.overview.allBakedHint")
         }
@@ -262,6 +274,7 @@ struct CheatCapabilityTag: View {
         case .codeNeedsBake: "bolt.circle.fill"
         case .fixedHeapWarning: "exclamationmark.triangle.fill"
         case .unsafeCode: "shield.slash.fill"
+        case .unbakedCode: "bolt.slash.fill"
         }
     }
 
@@ -272,6 +285,7 @@ struct CheatCapabilityTag: View {
         case .codeNeedsBake: DS.Color.statusWarning
         case .fixedHeapWarning: DS.Color.statusWarning
         case .unsafeCode: DS.Color.statusError
+        case .unbakedCode: DS.Color.statusWarning
         }
     }
 
@@ -282,6 +296,7 @@ struct CheatCapabilityTag: View {
         case .codeNeedsBake: DS.Color.statusWarning
         case .fixedHeapWarning: DS.Color.statusWarning
         case .unsafeCode: DS.Color.statusError
+        case .unbakedCode: DS.Color.statusWarning
         }
     }
 
@@ -292,6 +307,7 @@ struct CheatCapabilityTag: View {
         case .codeNeedsBake: "cheats.cap.codeNeedsBake"
         case .fixedHeapWarning: "cheats.cap.fixedHeap"
         case .unsafeCode: "cheats.cap.unsafeCode"
+        case .unbakedCode: "cheats.cap.unbakedCode"
         }
     }
 }
@@ -319,21 +335,26 @@ struct CheatFixedAddressPill: View {
     }
 }
 
-/// Safety-check interception badge with the baker's specific `detail` reason for `unsafe_code` entries.
+/// Interception or offline-bake skip badge with the baker's specific `detail` reason.
 struct CheatSafetyBlockedBadge: View {
     @EnvironmentObject var loc: Localizer
     let detail: String
+    var isUnbakedSkip: Bool = false
+
+    private var symbolName: String { isUnbakedSkip ? "bolt.slash.fill" : "shield.slash.fill" }
+    private var tint: Color { isUnbakedSkip ? DS.Color.statusWarning : DS.Color.statusError }
+    private var labelKey: String { isUnbakedSkip ? "cheats.cap.unbakedCode" : "cheats.cap.unsafeCode" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: DS.Space.xxs) {
-                Image(systemName: "shield.slash.fill")
+                Image(systemName: symbolName)
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(DS.Color.statusError)
+                    .foregroundStyle(tint)
                     .accessibilityHidden(true)
-                Text(loc.t("cheats.cap.unsafeCode"))
+                Text(loc.t(labelKey))
                     .font(DS.Font.footnote.weight(.semibold))
-                    .foregroundStyle(DS.Color.statusError)
+                    .foregroundStyle(tint)
                     .lineLimit(1)
             }
             if !detail.isEmpty {

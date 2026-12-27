@@ -596,7 +596,7 @@ class CheatsCoreAndFetchTests(unittest.TestCase):
         an0 = ch.analyze_cheat_entry(items[0], main_rx_end=0x100000, trampolines=meta)
         an1 = ch.analyze_cheat_entry(items[1], main_rx_end=0x100000, trampolines=meta)
         self.assertEqual(an0.capability, ch.CAP_CODE_BAKED)
-        self.assertEqual(an1.capability, ch.CAP_UNSAFE_CODE)
+        self.assertEqual(an1.capability, ch.CAP_UNBAKED_CODE)
         self.assertEqual(an1.unsafe_detail, 'conflict with rewriter site at 0x500')
 
 

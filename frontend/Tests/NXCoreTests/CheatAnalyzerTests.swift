@@ -222,7 +222,7 @@ final class CheatAnalyzerTests: XCTestCase {
         ]
         let analyzed = CheatStaticAnalyzer.analyze(entries: inputs, rxEnd: 0x100000, trampolines: meta, buildID: "CD57B23FA4BBAD65")
         XCTAssertEqual(analyzed[0].capability, .codeBaked)
-        XCTAssertEqual(analyzed[1].capability, .unsafeCode)
+        XCTAssertEqual(analyzed[1].capability, .unbakedCode)
         XCTAssertEqual(analyzed[1].safetyDetail, "conflict with rewriter site at 0x500")
     }
 

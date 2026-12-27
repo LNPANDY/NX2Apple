@@ -28,6 +28,7 @@ public struct GameCheatEntry: Identifiable, Equatable, Sendable {
     public var enabled: Bool
     public var hasFixedAddress: Bool
     public var unsafeCodeReason: String?
+    public var unbakedCodeReason: String?
 
     public init(
         name: String,
@@ -42,7 +43,8 @@ public struct GameCheatEntry: Identifiable, Equatable, Sendable {
         triggerKeys: [String] = [],
         enabled: Bool = false,
         hasFixedAddress: Bool = false,
-        unsafeCodeReason: String? = nil
+        unsafeCodeReason: String? = nil,
+        unbakedCodeReason: String? = nil
     ) {
         self.name = name
         self.key = key
@@ -57,14 +59,19 @@ public struct GameCheatEntry: Identifiable, Equatable, Sendable {
         self.enabled = enabled
         self.hasFixedAddress = hasFixedAddress
         self.unsafeCodeReason = unsafeCodeReason
+        self.unbakedCodeReason = unbakedCodeReason
     }
 
     public var isUnsafeCode: Bool {
         unsafeCodeReason != nil
     }
 
+    public var isUnbakedCode: Bool {
+        unbakedCodeReason != nil
+    }
+
     public var switchableOnIOS: Bool {
-        !isMaster && !isLabel && !isBroken && !isOnce && !isUnsafeCode && capability != .codeNeedsBake
+        !isMaster && !isLabel && !isBroken && !isOnce && !isUnsafeCode && !isUnbakedCode && capability != .codeNeedsBake
     }
 
     public var triggerCombo: String? {
@@ -341,23 +348,27 @@ public struct GameCheatsSnapshot: Equatable, Sendable {
     }
 
     public var dataReadyCount: Int {
-        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && $0.capability == .dataReady }.count
+        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && !$0.isUnbakedCode && $0.capability == .dataReady }.count
     }
 
     public var codeBakedCount: Int {
-        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && $0.capability == .codeBaked }.count
+        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && !$0.isUnbakedCode && $0.capability == .codeBaked }.count
     }
 
     public var codeNeedsBakeCount: Int {
-        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && $0.capability == .codeNeedsBake }.count
+        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && !$0.isUnbakedCode && $0.capability == .codeNeedsBake }.count
     }
 
     public var unsafeCodeCount: Int {
         entries.filter { !$0.isLabel && !$0.isBroken && $0.isUnsafeCode }.count
     }
 
+    public var unbakedCodeCount: Int {
+        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && $0.isUnbakedCode }.count
+    }
+
     public var fixedHeapWarningCount: Int {
-        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && $0.capability == .fixedHeapWarning }.count
+        entries.filter { !$0.isLabel && !$0.isBroken && !$0.isUnsafeCode && !$0.isUnbakedCode && $0.capability == .fixedHeapWarning }.count
     }
 
     public var fixedAddressCount: Int {
@@ -369,7 +380,7 @@ public struct GameCheatsSnapshot: Equatable, Sendable {
     }
 
     public var totalActiveCount: Int {
-        readyOnIOSCount + codeNeedsBakeCount + unsafeCodeCount
+        readyOnIOSCount + codeNeedsBakeCount + unsafeCodeCount + unbakedCodeCount
     }
 }
 

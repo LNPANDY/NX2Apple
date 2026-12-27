@@ -212,6 +212,8 @@ extension CheatsView {
                         brokenCheatLabel
                     } else if cheat.capability == .unsafeCode {
                         CheatSafetyBlockedBadge(detail: cheat.safetyDetail)
+                    } else if cheat.capability == .unbakedCode {
+                        CheatSafetyBlockedBadge(detail: cheat.safetyDetail, isUnbakedSkip: true)
                     } else {
                         HStack(spacing: DS.Space.xs) {
                             if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {
@@ -248,6 +250,8 @@ extension CheatsView {
                         Text(loc.t("cheats.once")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                     } else if cheat.capability == .unsafeCode {
                         CheatSafetyBlockedBadge(detail: cheat.safetyDetail)
+                    } else if cheat.capability == .unbakedCode {
+                        CheatSafetyBlockedBadge(detail: cheat.safetyDetail, isUnbakedSkip: true)
                     } else {
                         HStack(spacing: DS.Space.xs) {
                             if cheat.hasFixedAddress || cheat.capability == .fixedHeapWarning {

@@ -1151,7 +1151,7 @@ class CheatsDialog(QDialog):
                 rl.setContentsMargins(18, 10, 18, 10)
                 rl.setSpacing(10)
 
-                if is_curr and sel.mode == cheats_mod.BAKE_MODE_SELECTED and ch.is_valid and not ch.is_master and an.capability != cheats_mod.CAP_UNSAFE_CODE:
+                if is_curr and sel.mode == cheats_mod.BAKE_MODE_SELECTED and ch.is_valid and not ch.is_master and an.capability not in (cheats_mod.CAP_UNSAFE_CODE, cheats_mod.CAP_UNBAKED_CODE):
                     cb = QCheckBox()
                     cb.setChecked(ch.name in selected_set)
                     cb.toggled.connect(
@@ -1174,6 +1174,11 @@ class CheatsDialog(QDialog):
                     if an.unsafe_detail:
                         sub_parts.append(self.m.t('cheats.unsafeDetail', an.unsafe_detail))
                     sub_color = style.RED
+                elif an.capability == cheats_mod.CAP_UNBAKED_CODE:
+                    sub_parts.append(self.m.t('cheats.cap.unbakedCode'))
+                    if an.unsafe_detail:
+                        sub_parts.append(self.m.t('cheats.unsafeDetail', an.unsafe_detail))
+                    sub_color = style.AMBER
                 elif an.capability == cheats_mod.CAP_CODE_BAKED:
                     sub_parts.append(self.m.t('cheats.cap.codeBaked'))
                     sub_color = style.GREEN
@@ -1201,7 +1206,7 @@ class CheatsDialog(QDialog):
                     col.addWidget(sub)
                 rl.addLayout(col, 1)
 
-                if ch.is_valid and not ch.is_master and is_curr and an.capability != cheats_mod.CAP_UNSAFE_CODE:
+                if ch.is_valid and not ch.is_master and is_curr and an.capability not in (cheats_mod.CAP_UNSAFE_CODE, cheats_mod.CAP_UNBAKED_CODE):
                     sw = LauncherSwitch(ch.name in bf.enabled)
                     sw.toggled.connect(
                         lambda checked, b=bf.build_id, cname=ch.name: feat.CheatFiles.set_cheat_enabled(
@@ -1253,8 +1258,14 @@ class CheatsDialog(QDialog):
             stat_parts.append(self.m.t('cheats.stat.fixedHeap', active_summary.fixed_heap))
         if active_summary.unsafe_code:
             stat_parts.append(self.m.t('cheats.stat.unsafeCode', active_summary.unsafe_code))
+        if active_summary.unbaked_code:
+            stat_parts.append(self.m.t('cheats.stat.unbakedCode', active_summary.unbaked_code))
         if active_summary.code_needs_bake > 0:
             hint = self.m.t('cheats.overview.needsBakeHint', active_summary.code_needs_bake)
+        elif active_summary.unsafe_code > 0:
+            hint = self.m.t('cheats.overview.unsafeCodeHint', active_summary.unsafe_code)
+        elif active_summary.unbaked_code > 0:
+            hint = self.m.t('cheats.overview.unbakedCodeHint', active_summary.unbaked_code)
         elif active_summary.code_baked > 0:
             hint = self.m.t('cheats.overview.allBakedHint')
         elif active_summary.data_ready > 0:
