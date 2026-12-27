@@ -816,24 +816,43 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             self.assertFalse(pack_ipa.clone(types.SimpleNamespace(fileno=lambda: 0), Path('out.ipa')))
             real_dll = ctypes.CDLL('kernel32.dll')
             self.assertIsInstance(real_dll, _FakeWinCDLL)
-            self.assertIsInstance(real_dll, ctypes.CDLL)
             self.assertEqual(real_dll.name, 'kernel32.dll')
 
-        # 2. shim._SITECUSTOMIZE_SRC installs the same guard for all Windows child processes.
-        m_guard = re.search(
-            r'(?m)^([ \t]*)def _install_cdll_none_stub\(\):.*?(?=^\1_install_cdll_none_stub\(\))',
-            shim._SITECUSTOMIZE_SRC,
-            re.S,
-        )
-        self.assertIsNotNone(m_guard)
-        assert m_guard is not None
-        ns: dict[str, object] = {}
-        exec(textwrap.dedent(m_guard.group(0)), ns)
-        with mock.patch.object(ctypes, 'CDLL', _FakeWinCDLL):
-            ns['_install_cdll_none_stub']()
+        # 2. Regression (#2006): driver._install_cdll_none_stub() must work when ctypes.CDLL is already
+        #    a plain function (e.g. wrapped by shim.py sitecustomize or a third-party hook), without
+        #    raising `TypeError: function() argument 'code' must be code, not str`.
+        def _prewrapped_func_cdll(name, *args, **kwargs):
+            return _FakeWinCDLL(name, *args, **kwargs)
+
+        with mock.patch.object(ctypes, 'CDLL', _prewrapped_func_cdll):
+            driver._install_cdll_none_stub()
             self.assertIsNone(getattr(ctypes.CDLL(None, use_errno=True), 'clonefile', None))
             with self.assertRaises(AttributeError):
                 _ = ctypes.CDLL(None, use_errno=True).fclonefileat
+            self.assertEqual(ctypes.CDLL('kernel32.dll').name, 'kernel32.dll')
+
+        # 3. shim._SITECUSTOMIZE_SRC must assign ctypes.CDLL exactly once, mark it _nspb_none_safe,
+        #    and compose cleanly when driver._install_cdll_none_stub() runs right after sitecustomize.
+        cdll_assigns = re.findall(r'(?m)^\s*(?:_?ctypes)\.CDLL\s*=', shim._SITECUSTOMIZE_SRC)
+        self.assertEqual(len(cdll_assigns), 1, f'Expected single ctypes.CDLL hook in sitecustomize, got {cdll_assigns!r}')
+        m_block = re.search(
+            r'(?m)^([ \t]*)class _NoLib:.*?^\1ctypes\.CDLL = _cdll',
+            shim._SITECUSTOMIZE_SRC,
+            re.S,
+        )
+        self.assertIsNotNone(m_block)
+        assert m_block is not None
+        with mock.patch.object(ctypes, 'CDLL', _FakeWinCDLL):
+            ns: dict[str, object] = {}
+            exec(textwrap.dedent(m_block.group(0)), ns)
+            self.assertTrue(getattr(ctypes.CDLL, '_nspb_none_safe', False))
+            installed_cdll = ctypes.CDLL
+            driver._install_cdll_none_stub()
+            self.assertIs(ctypes.CDLL, installed_cdll)
+            self.assertIsNone(getattr(ctypes.CDLL(None, use_errno=True), 'clonefile', None))
+            with self.assertRaises(AttributeError):
+                _ = ctypes.CDLL(None, use_errno=True).fclonefileat
+            self.assertTrue(hasattr(ctypes.CDLL('/usr/lib/libSystem.B.dylib'), 'CCCrypt'))
             self.assertEqual(ctypes.CDLL('msvcrt.dll').name, 'msvcrt.dll')
 
     def test_shim_dm_allow_other_metal_filters_both_macosx_and_iphoneos(self) -> None:

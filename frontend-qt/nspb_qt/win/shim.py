@@ -110,31 +110,6 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
 
         _signal.signal = _win_signal
 
-    # Upstream macOS helpers (dmsh_mtlcache.py at import time, pack_ipa.py:clone) call
-    # ctypes.CDLL(None, use_errno=True) to look up APFS clonefile symbols. On Windows
-    # CPython raises TypeError on name=None. Return an empty stand-in so getattr(..., None)
-    # returns None and direct lookups raise AttributeError into the non-APFS fallback.
-    def _install_cdll_none_stub():
-        import ctypes as _ctypes
-        if getattr(_ctypes.CDLL, '_nspb_none_safe', False):
-            return
-        _orig_cdll = _ctypes.CDLL
-
-        class _NullCDLL:
-            pass
-
-        class _WinCDLL(_orig_cdll):
-            _nspb_none_safe = True
-
-            def __new__(cls, name, *args, **kwargs):
-                if name is None:
-                    return _NullCDLL()
-                return super().__new__(cls)
-
-        _ctypes.CDLL = _WinCDLL
-
-    _install_cdll_none_stub()
-
     def _win_execve(path, argv, env):
         r = subprocess.run([os.fspath(path)] + [os.fspath(a) for a in list(argv)[1:]], env=env)
         os._exit(r.returncode)
@@ -882,6 +857,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             return _LibSystem()
         return _CDLL(name, *a, **k)
 
+    _cdll._nspb_none_safe = True
     ctypes.CDLL = _cdll
 
     # ---- the command map
