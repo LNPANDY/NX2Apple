@@ -35,7 +35,12 @@ struct CheatsOverviewCard: View {
     let showsIOSGuidance: Bool
     let canFastBake: Bool
     let fastBakeDisabledReason: String?
+    var fastBakeDeliveryHint: String? = nil
     let onFastBake: () -> Void
+
+    private var showsFastBakeButton: Bool {
+        showsIOSGuidance && (summary.codeNeedsBake > 0 || summary.codeBaked > 0)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -106,24 +111,9 @@ struct CheatsOverviewCard: View {
                     .foregroundStyle(DS.Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: DS.Space.xs)
-                if showsIOSGuidance && summary.codeNeedsBake > 0 {
+                if showsFastBakeButton {
                     VStack(alignment: .trailing, spacing: DS.Space.xxs) {
-                        Button(action: onFastBake) {
-                            HStack(spacing: DS.Space.xxs) {
-                                Image(systemName: "bolt.fill")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .accessibilityHidden(true)
-                                Text(loc.t("cheats.fastBake"))
-                                    .font(DS.Font.bodyStrong)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(LauncherPrimaryButtonStyle())
-                        .fixedSize(horizontal: true, vertical: false)
-                        .disabled(!canFastBake)
-                        .padTarget("cheats.fastBake", scope: "cheats", focusColor: DS.Color.accentOn, enabled: canFastBake) {
-                            if canFastBake { onFastBake() }
-                        }
+                        fastBakeButton
                         if let reason = fastBakeDisabledReason, !canFastBake {
                             Text(reason)
                                 .font(DS.Font.footnote)
@@ -134,6 +124,19 @@ struct CheatsOverviewCard: View {
                     }
                 }
             }
+            if showsFastBakeButton, let deliveryHint = fastBakeDeliveryHint, !deliveryHint.isEmpty {
+                HStack(alignment: .top, spacing: DS.Space.xs) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(DS.Color.textSecondary)
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
+                    Text(deliveryHint)
+                        .font(DS.Font.footnote)
+                        .foregroundStyle(DS.Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .padding(.horizontal, DS.Space.m)
         .padding(.vertical, DS.Space.s)
@@ -142,6 +145,35 @@ struct CheatsOverviewCard: View {
             RoundedRectangle(cornerRadius: DS.Radius.card)
                 .strokeBorder(summary.codeNeedsBake > 0 ? DS.Color.statusWarning.opacity(0.38) : DS.Color.separator, lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private var fastBakeButton: some View {
+        let label = HStack(spacing: DS.Space.xxs) {
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 12, weight: .bold))
+                .accessibilityHidden(true)
+            Text(loc.t("cheats.fastBake"))
+                .font(DS.Font.bodyStrong)
+                .lineLimit(1)
+        }
+        if summary.codeNeedsBake > 0 {
+            Button(action: onFastBake) { label }
+                .buttonStyle(LauncherPrimaryButtonStyle())
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(!canFastBake)
+                .padTarget("cheats.fastBake", scope: "cheats", focusColor: DS.Color.accentOn, enabled: canFastBake) {
+                    if canFastBake { onFastBake() }
+                }
+        } else {
+            Button(action: onFastBake) { label }
+                .buttonStyle(LauncherSecondaryButtonStyle())
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(!canFastBake)
+                .padTarget("cheats.fastBake", scope: "cheats", enabled: canFastBake) {
+                    if canFastBake { onFastBake() }
+                }
+        }
     }
 
     private var guidanceText: String {

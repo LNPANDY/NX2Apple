@@ -64,12 +64,15 @@ struct CheatFiles: Sendable {
     /// The folder in the iPhone app's data container, where main.m points DM_CHEATS.
     static func deviceFolder(titleID: String) -> String { "Documents/games/\(titleID.uppercased())/cheats" }
 
-    /// The candidate `dm/` folders for a game's built Mac app, iOS app, and shared-shell framework.
-    private static func dmDirectories(appPath: String, iosAppPath: String, titleID: String, shellRoot: String, iosFirst: Bool = false) -> [String] {
+    /// The candidate `dm/` folders for a game's built Mac app, iOS app, standalone framework, and shared-shell framework.
+    private static func dmDirectories(appPath: String, iosAppPath: String, ipaPath: String = "", titleID: String, shellRoot: String, iosFirst: Bool = false) -> [String] {
         var macDirs: [String] = []
         if !appPath.isEmpty { macDirs.append(appPath + "/Contents/Resources/dm") }
         var iosDirs: [String] = []
         if !iosAppPath.isEmpty { iosDirs.append(iosAppPath + "/dm") }
+        if !ipaPath.isEmpty, !ipaPath.lowercased().hasSuffix(".ipa") {
+            iosDirs.append(ipaPath + "/dm")
+        }
         let tid = titleID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if !tid.isEmpty {
             if !shellRoot.isEmpty { iosDirs.append(ShellInstall.mirroredFramework(root: shellRoot, titleID: tid) + "/dm") }
@@ -83,14 +86,21 @@ struct CheatFiles: Sendable {
         return iosFirst ? (iosDirs + macDirs) : (macDirs + iosDirs)
     }
 
+    private static func readTextInIPAs(_ paths: [String], suffix: String) -> String? {
+        for path in paths where !path.isEmpty {
+            if let text = CheatIPAArchiveReader.readText(inIPA: path, suffix: suffix) { return text }
+        }
+        return nil
+    }
+
     /// Reads `# BUILD_ID` and `# MAIN_RX_END` (or page-aligned `# TEXT_END`) from `dm/main.fixups.tsv`.
-    static func mainFixupsMetadata(appPath: String, iosAppPath: String, titleID: String = "", shellRoot: String = "") -> CheatMainFixupsMetadata {
-        for dir in dmDirectories(appPath: appPath, iosAppPath: iosAppPath, titleID: titleID, shellRoot: shellRoot) {
+    static func mainFixupsMetadata(appPath: String, iosAppPath: String, ipaPath: String = "", titleID: String = "", shellRoot: String = "") -> CheatMainFixupsMetadata {
+        for dir in dmDirectories(appPath: appPath, iosAppPath: iosAppPath, ipaPath: ipaPath, titleID: titleID, shellRoot: shellRoot) {
             guard let text = try? String(contentsOfFile: dir + "/main.fixups.tsv", encoding: .utf8) else { continue }
             let meta = CheatMainFixupsMetadata.parse(text)
             if meta.buildID != nil || meta.mainRxEnd != nil { return meta }
         }
-        if let text = CheatIPAArchiveReader.readText(inIPA: iosAppPath, suffix: "/dm/main.fixups.tsv") {
+        if let text = readTextInIPAs([ipaPath, iosAppPath], suffix: "/dm/main.fixups.tsv") {
             let meta = CheatMainFixupsMetadata.parse(text)
             if meta.buildID != nil || meta.mainRxEnd != nil { return meta }
         }
@@ -98,12 +108,12 @@ struct CheatFiles: Sendable {
     }
 
     /// Reads baked iOS trampoline metadata from `dm/cheat_trampolines.tsv`, preferring the iOS framework over the Mac bundle.
-    static func trampolinesMetadata(appPath: String, iosAppPath: String, titleID: String = "", shellRoot: String = "") -> CheatTrampolineMetadata? {
-        for dir in dmDirectories(appPath: appPath, iosAppPath: iosAppPath, titleID: titleID, shellRoot: shellRoot, iosFirst: true) {
+    static func trampolinesMetadata(appPath: String, iosAppPath: String, ipaPath: String = "", titleID: String = "", shellRoot: String = "") -> CheatTrampolineMetadata? {
+        for dir in dmDirectories(appPath: appPath, iosAppPath: iosAppPath, ipaPath: ipaPath, titleID: titleID, shellRoot: shellRoot, iosFirst: true) {
             guard let text = try? String(contentsOfFile: dir + "/cheat_trampolines.tsv", encoding: .utf8) else { continue }
             return CheatTrampolineMetadata.parse(text)
         }
-        if let text = CheatIPAArchiveReader.readText(inIPA: iosAppPath, suffix: "/dm/cheat_trampolines.tsv") {
+        if let text = readTextInIPAs([ipaPath, iosAppPath], suffix: "/dm/cheat_trampolines.tsv") {
             return CheatTrampolineMetadata.parse(text)
         }
         return nil
@@ -149,15 +159,16 @@ struct CheatFiles: Sendable {
     static func buildID(
         appPath: String,
         iosAppPath: String,
+        ipaPath: String = "",
         titleID: String = "",
         shellRoot: String = "",
         seedRoot: String = "",
         persistedBuildID: String = ""
     ) -> String? {
-        if let id = mainFixupsMetadata(appPath: appPath, iosAppPath: iosAppPath, titleID: titleID, shellRoot: shellRoot).buildID {
+        if let id = mainFixupsMetadata(appPath: appPath, iosAppPath: iosAppPath, ipaPath: ipaPath, titleID: titleID, shellRoot: shellRoot).buildID {
             return id
         }
-        if let id = trampolinesMetadata(appPath: appPath, iosAppPath: iosAppPath, titleID: titleID, shellRoot: shellRoot)?.buildID {
+        if let id = trampolinesMetadata(appPath: appPath, iosAppPath: iosAppPath, ipaPath: ipaPath, titleID: titleID, shellRoot: shellRoot)?.buildID {
             return id
         }
         if let id = seedBuildID(titleID: titleID, seedRoot: seedRoot) {

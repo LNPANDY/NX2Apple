@@ -1337,4 +1337,61 @@ import XCTest
             "Select all re-selects every enabled row while keeping disabled rows excluded"
         )
     }
+
+    @MainActor func testRebuildWithSeedOnUpToDateGameUsesFastRefreshAndTitleID() throws {
+        let stores = makeStores()
+        let repo = temporary.appendingPathComponent("repo-issue-2015")
+        let buildScript = repo.appendingPathComponent(RepoLayout.buildScript)
+        try fm.createDirectory(at: buildScript.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("# '--from-seed' '--cheat-dir' '--fetch-cheats'\n".utf8).write(to: buildScript)
+        stores.repo.path = repo.path
+
+        let tid = "010097F018538000"
+        stores.build.home = temporary.path
+        let seedDir = URL(fileURLWithPath: BuildSeedCache.seedDirectory(for: tid, seedRoot: stores.build.seedCacheRoot))
+        try fm.createDirectory(at: seedDir.appendingPathComponent("ExeFS"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: seedDir.appendingPathComponent("shader/pkg"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: seedDir.appendingPathComponent("shader/ios"), withIntermediateDirectories: true)
+        try Data("stub".utf8).write(to: seedDir.appendingPathComponent("ExeFS/main"))
+        try Data(#"{"schema":1,"title_id":"010097F018538000","gfx_api":"gl"}"#.utf8).write(to: seedDir.appendingPathComponent("seed.json"))
+
+        let appPath = try makeMacApp(titleID: tid, name: "DAVE THE DIVER")
+        let imgURL = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/PlugIns/GameData.bundle/Contents/Resources/romfs.img")
+        try fm.createDirectory(at: imgURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("DMROMFS1".utf8).write(to: imgURL)
+
+        var game = LibraryGame(titleID: tid, name: "DAVE THE DIVER")
+        game.appPath = appPath
+        // Original NSP was deleted after building, and game is already up-to-date (not in toolsAge.older).
+        game.inputs = ["base": [temporary.appendingPathComponent("deleted-dave.nsp").path]]
+        let library = GameLibrary(file: temporary.appendingPathComponent("library-2015.json"))
+        library.upsert(game)
+        let pad = PadFocus()
+        let launcher = LauncherView(
+            stores: stores,
+            library: library,
+            performStartupChecks: false,
+            olderTools: [],
+            padFocus: pad,
+            artworkStore: makeArtworkStore()
+        )
+
+        // Stage a waiting entry so enqueueSingleGameRefresh appends without immediately launching build_ipa_from_nsp.py.
+        let blocker = QueueEntry(
+            gameID: UUID(),
+            titleID: "0100000000000001",
+            name: "Queued Blocker",
+            target: BuildTarget.mac,
+            inputs: [:],
+            outputDirectory: temporary.path,
+            engineID: stores.engineSync.selection.engineID
+        )
+        stores.queue.enqueue([blocker])
+
+        launcher.handleRebuildWithSeed(game, targets: [BuildTarget.mac], reusedImgPath: imgURL.path)
+        let rebuilt = try XCTUnwrap(stores.queue.entries.first { $0.titleID == tid })
+        XCTAssertTrue(rebuilt.fastRefresh, "Use seed and .img rebuild must stay on --from-seed fastRefresh even when game is already up-to-date")
+        XCTAssertEqual(rebuilt.target, BuildTarget.mac)
+        XCTAssertEqual(rebuilt.externalImgPath, imgURL.path)
+    }
 }

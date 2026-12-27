@@ -137,6 +137,7 @@ import NXLauncher
            let bid = CheatFiles.buildID(
                appPath: build.runningTarget == BuildTarget.mac ? build.macAppPath : "",
                iosAppPath: build.runningTarget == BuildTarget.ios ? build.installedAppPath : "",
+               ipaPath: build.runningTarget == BuildTarget.ios ? build.exportedIPAPath : "",
                titleID: game.titleID,
                shellRoot: build.shellRoot,
                seedRoot: build.seedCacheRoot

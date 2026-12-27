@@ -282,7 +282,8 @@ extension LauncherView {
         externalIOSImgPath: String?,
         targets: Set<String>? = nil,
         externalMacImgPath: String? = nil,
-        allowTargetsWithoutExistingBuild: Bool = false
+        allowTargetsWithoutExistingBuild: Bool = false,
+        forceSeedRefresh: Bool = false
     ) {
         let ordered = RefreshQueueBuilder.singleGameEntries(
             for: game,
@@ -292,7 +293,8 @@ extension LauncherView {
             libraryFolder: library.folder,
             targets: targets,
             externalMacImgPath: externalMacImgPath,
-            allowTargetsWithoutExistingBuild: allowTargetsWithoutExistingBuild
+            allowTargetsWithoutExistingBuild: allowTargetsWithoutExistingBuild,
+            forceSeedRefresh: forceSeedRefresh
         )
         guard !ordered.isEmpty else {
             enqueueRebuildOrConfigure(game)
@@ -348,8 +350,8 @@ extension LauncherView {
         }
     }
 
-    func fallbackRebuildAssessment(for game: LibraryGame) -> GameRefreshAssessment {
-        if let cached = toolsAge.assessments[game.id] {
+    func fallbackRebuildAssessment(for game: LibraryGame, forceEvaluateSeed: Bool = false) -> GameRefreshAssessment {
+        if !forceEvaluateSeed, let cached = toolsAge.assessments[game.id] {
             return cached
         }
         let outDir = ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: library.folder)
@@ -358,7 +360,7 @@ extension LauncherView {
         let macBuild = game.nxnativeMacBuildForRefresh
         return GameUpdateCatalog.assess(
             titleID: game.titleID,
-            isMarkedOlder: toolsAge.older.contains(game.id),
+            isMarkedOlder: forceEvaluateSeed || toolsAge.older.contains(game.id),
             hasMacBuild: macBuild != nil,
             macAppPath: macBuild?.appPath ?? "",
             hasIOSBuild: game.hasIOSBuild(shellRoot: m.shellCachePath),
@@ -373,7 +375,7 @@ extension LauncherView {
     }
 
     func handleRebuildWithSeed(_ game: LibraryGame, targets: Set<String>, reusedImgPath: String?) {
-        let assessment = fallbackRebuildAssessment(for: game)
+        let assessment = fallbackRebuildAssessment(for: game, forceEvaluateSeed: true)
         if targets.contains(BuildTarget.ios), reusedImgPath == nil, assessment.needsMissingImgGuideIOS {
             triggerSingleRefresh(game, targets: targets)
             return
@@ -384,12 +386,13 @@ extension LauncherView {
             externalIOSImgPath: reusedImgPath,
             targets: targets,
             externalMacImgPath: reusedImgPath,
-            allowTargetsWithoutExistingBuild: true
+            allowTargetsWithoutExistingBuild: true,
+            forceSeedRefresh: true
         )
     }
 
     func handleRebuildChooseImg(_ game: LibraryGame, targets: Set<String>) {
-        let assessment = fallbackRebuildAssessment(for: game)
+        let assessment = fallbackRebuildAssessment(for: game, forceEvaluateSeed: true)
         missingImgGuideFor = MissingImgGuideContext(game: game, assessment: assessment, targets: targets)
     }
 
