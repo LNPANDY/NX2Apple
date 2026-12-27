@@ -266,6 +266,9 @@ def _install_cdll_none_stub() -> None:
     empty stand-in object for `name is None` makes `getattr(..., 'clonefile', None)` return
     `None` and direct attribute access raise `AttributeError`, falling back cleanly to
     plain copies while leaving all real DLL loads untouched.
+
+    Use a callable wrapper rather than subclassing `ctypes.CDLL`, because `shim.py`'s
+    `sitecustomize.py` already replaces `ctypes.CDLL` with a function wrapper (`_cdll`).
     """
     if getattr(ctypes.CDLL, '_nspb_none_safe', False):
         return
@@ -274,15 +277,13 @@ def _install_cdll_none_stub() -> None:
     class _NullCDLL:
         pass
 
-    class _WinCDLL(_orig_cdll):
-        _nspb_none_safe = True
+    def _cdll_none_safe(name, *args, **kwargs):
+        if name is None:
+            return _NullCDLL()
+        return _orig_cdll(name, *args, **kwargs)
 
-        def __new__(cls, name, *args, **kwargs):
-            if name is None:
-                return _NullCDLL()
-            return super().__new__(cls)
-
-    ctypes.CDLL = _WinCDLL  # type: ignore[misc]
+    _cdll_none_safe._nspb_none_safe = True  # type: ignore[attr-defined]
+    ctypes.CDLL = _cdll_none_safe  # type: ignore[misc]
 
 
 def _install_sighup_stub() -> None:
