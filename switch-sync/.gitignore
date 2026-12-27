@@ -1,0 +1,14 @@
+build/
+exefs/
+*.o
+*.d
+*.elf
+*.nso
+*.npdm
+*.nsp
+*.nro
+*.ovl
+*.nacp
+*.pfs0
+*.lst
+*.map
