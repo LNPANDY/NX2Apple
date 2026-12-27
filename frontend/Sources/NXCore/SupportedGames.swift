@@ -89,6 +89,27 @@ package enum SupportedGames {
             notes: "Switch 2 release supported by MacNativeGames for macOS native builds."
         ),
         SupportedGame(
+            titleID: "0400F2C0115B6000",
+            name: "The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition",
+            edition: .switch2,
+            version: nil,
+            notes: "Switch 2 edition supported by MacNativeGames for macOS native builds."
+        ),
+        SupportedGame(
+            titleID: "04007EF00011E000",
+            name: "The Legend of Zelda: Breath of the Wild – Nintendo Switch 2 Edition",
+            edition: .switch2,
+            version: nil,
+            notes: "Switch 2 edition supported by MacNativeGames for macOS native builds."
+        ),
+        SupportedGame(
+            titleID: "0400380020056000",
+            name: "Splatoon Raiders",
+            edition: .switch2,
+            version: nil,
+            notes: "Switch 2 release supported by MacNativeGames for macOS native builds."
+        ),
+        SupportedGame(
             titleID: "010093801237C000",
             name: "Metroid Dread",
             edition: .switch1,

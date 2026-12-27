@@ -77,7 +77,7 @@ final class SupportedGamesTests: XCTestCase {
         let ids = completed.map(\.titleID)
         XCTAssertEqual(ids.count, Set(ids).count, "must not duplicate existing profiles")
         XCTAssertEqual(Set(ids), MacNativeGamesBuilder.supportedTitleIDs.union(["0100152000022000"]))
-        XCTAssertEqual(ids.count, 11)
+        XCTAssertEqual(ids.count, 14)
 
         let totk = try XCTUnwrap(completed.first { $0.titleID == "0100F2C0115B6000" })
         XCTAssertEqual(totk.version, "1.4.3")

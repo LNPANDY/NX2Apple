@@ -265,6 +265,15 @@ package enum MacNativeGamesBuilder {
         "0400486024DEC000", // The Legend of Zelda: Ocarina of Time (Switch 2)
         "040074A01BF12000", // Donkey Kong Bananza (Switch 2)
         "0400A3A01EE4C000", // Pokémon Pokopia (Switch 2)
+        "0400F2C0115B6000", // The Legend of Zelda: Tears of the Kingdom (Switch 2 Edition)
+        "04007EF00011E000", // The Legend of Zelda: Breath of the Wild (Switch 2 Edition)
+        "0400380020056000", // Splatoon Raiders (Switch 2)
+    ]
+
+    /// Switch 2 Edition `.nup` packages carry a program ID (`...001`) while `build_app.py` keys `NS2` by application ID (`program & ~0xFFF`).
+    package static let titleIDAliases: [String: String] = [
+        "0400F2C0115B6001": "0400F2C0115B6000",
+        "04007EF00011E001": "04007EF00011E000",
     ]
 
     package static let perGameTitleIDs: [String: PerGamePort] = [
@@ -284,9 +293,9 @@ package enum MacNativeGamesBuilder {
         "0400486024DEC000", // The Legend of Zelda: Ocarina of Time (Switch 2)
     ]
 
-    /// Returns true only when `titleID` normalizes to one of the 12 official MacNativeGames 16-hex IDs.
+    /// Returns true only when `titleID` resolves to one of the official MacNativeGames 16-hex IDs.
     package static func supportsTitleID(_ titleID: String?) -> Bool {
-        normalizedHex16(titleID).map { supportedTitleIDs.contains($0) } ?? false
+        canonicalTitleID(titleID).map { supportedTitleIDs.contains($0) } ?? false
     }
 
     /// True when `path` is a `.nup` archive file or a folder whose Switch 2 input is a `.nup` file.
@@ -306,16 +315,17 @@ package enum MacNativeGamesBuilder {
         return false
     }
 
-    /// True when the local MacNativeGames checkout includes generic Switch 2 NUP routing (`tools/nup_input.py`, MNG PR #2339).
+    /// True when the local MacNativeGames checkout includes generic Switch 2 NUP routing (`tools/nup_title.py` or `tools/nup_input.py`).
     package static func supportsGenericNUP(in tree: String, fileManager fm: FileManager = .default) -> Bool {
         let root = normalizedPath(tree)
         guard !root.isEmpty else { return false }
-        return fm.fileExists(atPath: root + "/tools/nup_input.py")
+        return fm.fileExists(atPath: root + "/tools/nup_title.py")
+            || fm.fileExists(atPath: root + "/tools/nup_input.py")
     }
 
     /// True when MacNativeGames supports `titleID` with the given input format (`isNUP` distinguishes `.nup` files from dump folders / XCI / NSP).
     package static func supportsInput(titleID: String?, isNUP: Bool, tree: String = "", fileManager fm: FileManager = .default) -> Bool {
-        guard let tid = normalizedHex16(titleID), supportedTitleIDs.contains(tid) else { return false }
+        guard let tid = canonicalTitleID(titleID), supportedTitleIDs.contains(tid) else { return false }
         if !isNUP || nupSupportedTitleIDs.contains(tid) {
             return true
         }
@@ -343,6 +353,12 @@ package enum MacNativeGamesBuilder {
         return raw.uppercased()
     }
 
+    /// Normalizes `titleID` and resolves Switch 2 Edition program IDs (such as `0400F2C0115B6001`) to their MNG application ID.
+    package static func canonicalTitleID(_ titleID: String?) -> String? {
+        guard let normalized = normalizedHex16(titleID) else { return nil }
+        return titleIDAliases[normalized] ?? normalized
+    }
+
     package static func isUsableTree(_ directory: String, fileManager fm: FileManager = .default) -> Bool {
         EngineUpstream.isTree(directory, kind: .macNativeGames, fileManager: fm)
     }
@@ -358,7 +374,7 @@ package enum MacNativeGamesBuilder {
     }
 
     package static func route(forTitleID titleID: String?, in tree: String = "", fileManager fm: FileManager = .default) -> Route? {
-        guard let tid = normalizedHex16(titleID) else { return nil }
+        guard let tid = canonicalTitleID(titleID) else { return nil }
         if unifiedTitleIDs.contains(tid) {
             return .unifiedBuildApp
         }
