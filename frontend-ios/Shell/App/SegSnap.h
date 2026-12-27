@@ -2,11 +2,13 @@
 // Preserves initial non-zero bytes in __data, __common and __bss (including unaligned head and
 // tail bytes in [0..7] around 8-byte aligned interior words) so returning to the library resets
 // a game framework's static state cleanly without losing dyld or initializer writes.
+// Class objects in __data are left out of the restore, because the Objective-C runtime owns them.
 #ifndef DM_SHELL_SEG_SNAP_H
 #define DM_SHELL_SEG_SNAP_H
 
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
+#include <objc/runtime.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -14,10 +16,22 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+// isa, superclass, cache (two words) and data. Swift metadata may follow.
+#define DM_OBJC_CLASS_SIZE (5U * sizeof(void *))
+
+// ShellMain.m builds this header with ARC, the tests build it as C.
+#if __has_feature(objc_arc)
+#define DM_OBJC_CAST(type, value) ((__bridge type)(value))
+#else
+#define DM_OBJC_CAST(type, value) ((type)(value))
+#endif
+
 typedef struct {
     uint8_t *data_ptr;
     uint8_t *data_snap;
     size_t data_sz;
+    size_t *class_off; // ascending offsets into data_ptr
+    size_t nclass;
     uint8_t *common_ptr;
     uint8_t *common_snap;
     size_t common_sz;
@@ -34,6 +48,7 @@ typedef struct {
 static inline __attribute__((unused)) void dm_seg_snap_free(DmSegSnap *s) {
     if (!s) return;
     free(s->data_snap);
+    free(s->class_off);
     free(s->common_snap);
     free(s->bss_nz);
     memset(s, 0, sizeof *s);
@@ -134,6 +149,29 @@ static inline __attribute__((unused)) void dm_seg_snap_save_raw(
     }
 }
 
+// Swift puts class objects, and the metaclasses of its NSObject subclasses, into __data. Once such a class is used,
+// the runtime keeps its state in the object and links it into the process-wide class tree. Putting the initial bytes
+// back makes the runtime add the class a second time, and the next walk of the tree aborts with "Cycle in class list".
+static inline __attribute__((unused)) void dm_seg_snap_find_classes(const struct mach_header_64 *mh, DmSegSnap *s) {
+    unsigned long sz = 0;
+    void **list = (void **)(void *)getsectiondata(mh, "__DATA_CONST", "__objc_classlist", &sz);
+    if (!list) list = (void **)(void *)getsectiondata(mh, "__DATA", "__objc_classlist", &sz);
+    size_t n = list ? sz / sizeof *list : 0;
+    if (!n || !s->data_ptr || s->data_sz < DM_OBJC_CLASS_SIZE) return;
+    s->class_off = (size_t *)malloc(2U * n * sizeof *s->class_off);
+    if (!s->class_off) return;
+    uintptr_t d0 = (uintptr_t)s->data_ptr;
+    for (size_t i = 0; i < n; i++) {
+        uintptr_t objs[2] = { (uintptr_t)list[i], (uintptr_t)DM_OBJC_CAST(void *, object_getClass(DM_OBJC_CAST(id, list[i]))) };
+        for (int j = 0; j < 2; j++) {
+            if (objs[j] < d0 || objs[j] - d0 > s->data_sz - DM_OBJC_CLASS_SIZE) continue;
+            size_t k = s->nclass++;
+            for (; k > 0 && s->class_off[k - 1U] > objs[j] - d0; k--) s->class_off[k] = s->class_off[k - 1U];
+            s->class_off[k] = objs[j] - d0;
+        }
+    }
+}
+
 static inline __attribute__((unused)) void dm_seg_snap_save(const struct mach_header_64 *mh, const char *segname, DmSegSnap *s) {
     if (!mh || !segname || !s) return;
     unsigned long dsz = 0, csz = 0, bsz = 0;
@@ -141,11 +179,19 @@ static inline __attribute__((unused)) void dm_seg_snap_save(const struct mach_he
     uint8_t *cptr = getsectiondata(mh, segname, "__common", &csz);
     uint8_t *bptr = getsectiondata(mh, segname, "__bss", &bsz);
     dm_seg_snap_save_raw(s, dptr, (size_t)dsz, cptr, (size_t)csz, bptr, (size_t)bsz);
+    dm_seg_snap_find_classes(mh, s);
 }
 
 static inline __attribute__((unused)) void dm_seg_snap_restore(const DmSegSnap *s) {
     if (!s) return;
-    if (s->data_ptr && s->data_snap && s->data_sz) memcpy(s->data_ptr, s->data_snap, s->data_sz);
+    if (s->data_ptr && s->data_snap && s->data_sz) {
+        size_t at = 0;
+        for (size_t i = 0; i < s->nclass; i++) {
+            if (s->class_off[i] > at) memcpy(s->data_ptr + at, s->data_snap + at, s->class_off[i] - at);
+            at = s->class_off[i] + DM_OBJC_CLASS_SIZE;
+        }
+        memcpy(s->data_ptr + at, s->data_snap + at, s->data_sz - at);
+    }
     if (s->common_ptr && s->common_snap && s->common_sz) memcpy(s->common_ptr, s->common_snap, s->common_sz);
     if (s->bss_ptr && s->bss_sz) {
         uintptr_t b0 = (uintptr_t)s->bss_ptr;
