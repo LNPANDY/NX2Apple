@@ -1526,4 +1526,93 @@ import NXModel
         }
         XCTAssertTrue(L10n.string("cheats.iosNote", .en).contains("Mac app"))
     }
+
+    func testMetadataReadsStandaloneFrameworkAndOneGameIPAPath() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nxnative-ipameta-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let tid = "010015100B514000"
+        let fixupsText = "# BUILD_ID\tcd57b23fa4bbad65803d9788c01821ee\n# MAIN_RX_END\t0x120000\n"
+        let trampolinesText = """
+        # BUILD_ID\tCD57B23FA4BBAD65
+        # MAIN_RX_END\t0x120000
+        row_type\tname\tcheat_key\tkind\tslot_id\tvariant_mask\ttarget_off\tpatched_word\tkey_mask\tdetail
+        entry\tMoon Jump\tMoon Jump\tbaked_static\t0\t0x1\t0x400\t0xd503201f\t0x0\t
+        """
+
+        // 1. Standalone exported DmGame<TID>.framework stored in game.ipaPath while iosAppPath is empty.
+        let fw = dir.appendingPathComponent("DmGame\(tid).framework")
+        let fwDM = fw.appendingPathComponent("dm")
+        try FileManager.default.createDirectory(at: fwDM, withIntermediateDirectories: true)
+        try Data(fixupsText.utf8).write(to: fwDM.appendingPathComponent("main.fixups.tsv"))
+        try Data(trampolinesText.utf8).write(to: fwDM.appendingPathComponent("cheat_trampolines.tsv"))
+
+        let fwFixups = CheatFiles.mainFixupsMetadata(appPath: "", iosAppPath: "", ipaPath: fw.path, titleID: tid)
+        XCTAssertEqual(fwFixups.buildID, "CD57B23FA4BBAD65")
+        XCTAssertEqual(fwFixups.mainRxEnd, 0x120000)
+        let fwTrampolines = CheatFiles.trampolinesMetadata(appPath: "", iosAppPath: "", ipaPath: fw.path, titleID: tid)
+        XCTAssertEqual(fwTrampolines?.isBaked(key: "Moon Jump"), true)
+        XCTAssertEqual(CheatFiles.buildID(appPath: "", iosAppPath: "", ipaPath: fw.path, titleID: tid), "CD57B23FA4BBAD65")
+
+        // 2. Standalone one-game .ipa archive stored in game.ipaPath while iosAppPath is empty.
+        let ipaStage = dir.appendingPathComponent("stage")
+        let payloadDM = ipaStage.appendingPathComponent("Payload/TestGame.app/dm")
+        try FileManager.default.createDirectory(at: payloadDM, withIntermediateDirectories: true)
+        try Data(fixupsText.utf8).write(to: payloadDM.appendingPathComponent("main.fixups.tsv"))
+        try Data(trampolinesText.utf8).write(to: payloadDM.appendingPathComponent("cheat_trampolines.tsv"))
+        let ipaURL = dir.appendingPathComponent("TestGame.ipa")
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = ipaStage
+        zip.arguments = ["-qr", ipaURL.path, "Payload"]
+        try zip.run()
+        zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0)
+
+        let ipaFixups = CheatFiles.mainFixupsMetadata(appPath: "", iosAppPath: "", ipaPath: ipaURL.path, titleID: tid)
+        XCTAssertEqual(ipaFixups.buildID, "CD57B23FA4BBAD65")
+        XCTAssertEqual(ipaFixups.mainRxEnd, 0x120000)
+        let ipaTrampolines = CheatFiles.trampolinesMetadata(appPath: "", iosAppPath: "", ipaPath: ipaURL.path, titleID: tid)
+        XCTAssertEqual(ipaTrampolines?.isBaked(key: "Moon Jump"), true)
+        XCTAssertEqual(CheatFiles.buildID(appPath: "", iosAppPath: "", ipaPath: ipaURL.path, titleID: tid), "CD57B23FA4BBAD65")
+    }
+
+    func testCheatsOverviewCardExposesFastBakeButtonWhenAlreadyBakedAndShowsDeliveryHint() throws {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let loc = Localizer(.en)
+        let pad = PadFocus()
+        let bakedCheat = CheatFiles.Cheat(name: "Moon Jump", key: "Moon Jump", kind: .cheat, capability: .codeBaked)
+        let summary = CheatsCapabilitySummary(cheats: [bakedCheat])
+        XCTAssertEqual(summary.codeNeedsBake, 0)
+        XCTAssertEqual(summary.codeBaked, 1)
+
+        var triggered = 0
+        let card = CheatsOverviewCard(
+            summary: summary,
+            showsIOSGuidance: true,
+            canFastBake: true,
+            fastBakeDisabledReason: nil,
+            fastBakeDeliveryHint: loc.t("cheats.fastBakeWinHint.shared"),
+            onFastBake: { triggered += 1 }
+        )
+        .frame(width: 580)
+        .padScope("cheats", pad)
+        .environmentObject(loc)
+        .environmentObject(pad)
+
+        let host = NSHostingView(rootView: card)
+        let window = OffscreenWindow(size: NSSize(width: 600, height: 260))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        pad.scope = "cheats"
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertNotNil(pad.frame(of: "cheats.fastBake"), "Fast bake button must remain visible for re-baking when code cheats are already baked")
+        pad.focused = "cheats.fastBake"
+        pad.activate()
+        XCTAssertEqual(triggered, 1)
+    }
 }
