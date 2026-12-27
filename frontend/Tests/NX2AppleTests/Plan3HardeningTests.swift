@@ -1220,7 +1220,10 @@ final class Plan3HardeningTests: IsolatedDefaultsTestCase {
                 let sub = args[args.firstIndex(of: "--subdirectory")! + 1]
                 let jsonOut = args[args.firstIndex(of: "--json-output")! + 1]
                 if sub == "Documents" {
-                    let payload = Data(#"{"result":{"files":[{"name":"games","relativePath":"games","resources":{"isDirectory":true}},{"name":"shell-log.txt","relativePath":"shell-log.txt","resources":{"isDirectory":false}}]}}"#.utf8)
+                    let entries = simulateChildENOENTOnDocumentsSave
+                        ? #"[{"name":"games","relativePath":"games","resources":{"isDirectory":true}},{"name":"save","relativePath":"save","resources":{"isDirectory":true}},{"name":"shell-log.txt","relativePath":"shell-log.txt","resources":{"isDirectory":false}}]"#
+                        : #"[{"name":"games","relativePath":"games","resources":{"isDirectory":true}},{"name":"shell-log.txt","relativePath":"shell-log.txt","resources":{"isDirectory":false}}]"#
+                    let payload = Data("{\"result\":{\"files\":\(entries)}}".utf8)
                     try? payload.write(to: URL(fileURLWithPath: jsonOut))
                     return (true, "")
                 }

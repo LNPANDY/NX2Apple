@@ -1828,13 +1828,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 上の一致する %lld 件のセーブデータはすべて最新です。"
+            "value": "一致する %lld 件のセーブデータは %@ 上ですべて最新です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@의 일치하는 저장 데이터 %lld개가 모두 최신입니다."
+            "value": "일치하는 저장 데이터 %lld개가 %@에서 모두 최신입니다."
           }
         },
         "pt-BR": {
@@ -1852,7 +1852,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 上 %lld 个匹配的存档均已是最新。"
+            "value": "%lld 个匹配的存档在 %@ 上均已是最新。"
           }
         }
       }
@@ -3910,7 +3910,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Aktueller Cloud-Spielstand: %@"
           }
         },
         "en": {
@@ -3922,43 +3922,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Partida actual en la nube: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Sauvegarde cloud actuelle : %@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Salvataggio cloud attuale: %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "現在のクラウドセーブ：%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "현재 클라우드 저장 데이터: %@"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Save atual na nuvem: %@"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current cloud save: %@"
+            "value": "Aktuell molnsparfil: %@"
           }
         },
         "zh-Hans": {
@@ -4806,7 +4806,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Spielstand-Synchronisierung wird abgeschlossen… Das Spiel startet automatisch."
           }
         },
         "en": {
@@ -4818,43 +4818,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Finalizando la sincronización de partidas… El juego se iniciará automáticamente."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Fin de la synchronisation des sauvegardes… Le jeu va démarrer automatiquement."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Completamento della sincronizzazione… Il gioco si avvierà automaticamente."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "セーブデータの同期を完了しています… 完了すると自動で起動します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "저장 데이터 동기화를 마치는 중… 완료되면 게임이 자동으로 시작됩니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Concluindo a sincronização de saves… O jogo será iniciado automaticamente."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finishing save sync… Game will start automatically."
+            "value": "Slutför synkronisering av sparfiler… Spelet startar automatiskt."
           }
         },
         "zh-Hans": {
@@ -5830,7 +5830,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Letzte Synchronisierung fehlgeschlagen"
           }
         },
         "en": {
@@ -5842,43 +5842,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Error en la última sincronización"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Échec de la dernière synchronisation"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Ultima sincronizzazione non riuscita"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "前回の同期に失敗しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "마지막 동기화 실패"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Falha na última sincronização"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync failed"
+            "value": "Senaste synkroniseringen misslyckades"
           }
         },
         "zh-Hans": {
@@ -5894,7 +5894,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Letzte Synchronisierung: Konflikt wartet auf Auswahl"
           }
         },
         "en": {
@@ -5906,43 +5906,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Última sincronización: conflicto pendiente de elección"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Dernière synchro : conflit en attente de choix"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Ultima sincronizzazione: conflitto in attesa di scelta"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "前回の同期：競合があり選択待ちです"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "마지막 동기화: 충돌 선택 대기 중"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Última sincronização: conflito aguardando escolha"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: conflict waiting for choice"
+            "value": "Senaste synk: konflikt väntar på val"
           }
         },
         "zh-Hans": {
@@ -5958,7 +5958,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Letzte Synchronisierung: aktuell"
           }
         },
         "en": {
@@ -5970,43 +5970,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Última sincronización: al día"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Dernière synchro : à jour"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Ultima sincronizzazione: aggiornato"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "前回の同期：一致しています"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "마지막 동기화: 일치함"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Última sincronização: atualizado"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: in step"
+            "value": "Senaste synk: i synk"
           }
         },
         "zh-Hans": {
@@ -6022,7 +6022,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Letzte Synchronisierung: von der Switch abgerufen"
           }
         },
         "en": {
@@ -6034,43 +6034,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Última sincronización: obtenida desde Switch"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Dernière synchro : récupérée depuis la Switch"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Ultima sincronizzazione: ricevuta da Switch"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "前回の同期：Switch から取得"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "마지막 동기화: Switch에서 가져옴"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Última sincronização: obtida do Switch"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pulled from Switch"
+            "value": "Senaste synk: hämtad från Switch"
           }
         },
         "zh-Hans": {
@@ -6086,7 +6086,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Letzte Synchronisierung: auf die Switch übertragen"
           }
         },
         "en": {
@@ -6098,43 +6098,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Última sincronización: enviada a Switch"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Dernière synchro : envoyée vers la Switch"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Ultima sincronizzazione: inviata a Switch"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "前回の同期：Switch へ送信"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "마지막 동기화: Switch로 보냄"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Última sincronização: enviada ao Switch"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last sync: pushed to Switch"
+            "value": "Senaste synk: skickad till Switch"
           }
         },
         "zh-Hans": {
@@ -9798,7 +9798,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "Die Spielstand-Synchronisierung dauert zu lange. Bitte versuche es gleich noch einmal."
           }
         },
         "en": {
@@ -9810,43 +9810,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "La sincronización de partidas tardó demasiado. Inténtalo de nuevo en un momento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "La synchronisation des sauvegardes a pris trop de temps. Réessayez dans un instant."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "La sincronizzazione dei salvataggi ha impiegato troppo tempo. Riprova tra poco."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "セーブデータの同期がタイムアウトしました。しばらくしてからもう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "저장 데이터 동기화 시간이 초과되었습니다. 잠시 후 다시 시도하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "A sincronização de saves demorou demais. Tente novamente em instantes."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save sync took too long. Please try again in a moment."
+            "value": "Synkroniseringen av sparfiler tog för lång tid. Försök igen om en stund."
           }
         },
         "zh-Hans": {

@@ -1601,6 +1601,70 @@
         }
       }
     },
+    "%lld save(s) on this Switch appear newer than iCloud.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Spielstand/-stände auf dieser Switch wirken neuer als in iCloud."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld save(s) on this Switch appear newer than iCloud."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld partida(s) en esta Switch parecen más recientes que en iCloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sauvegarde(s) sur cette Switch semblent plus récentes que dans iCloud."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld salvataggio/i su questa Switch sembrano più recenti di iCloud."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Switch 上の %lld 件のセーブデータは iCloud より新しい可能性があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Switch의 저장 데이터 %lld개가 iCloud보다 최신인 것으로 보입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld save(s) neste Switch parecem mais recentes do que no iCloud."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sparfil(er) på denna Switch verkar nyare än i iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Switch 上有 %lld 个存档的修改时间看起来比 iCloud 更新。"
+          }
+        }
+      }
+    },
     "%lld save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting.": {
       "localizations": {
         "de": {
@@ -21318,7 +21382,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Halte Switch und iPhone im selben WLAN oder Persönlichen Hotspot. Tippe auf Koppeln und bestätige den übereinstimmenden 6-stelligen Code auf deiner Switch."
           }
         },
         "en": {
@@ -21330,43 +21394,43 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Mantén la Switch y el iPhone en la misma red Wi-Fi o Punto de acceso personal. Toca Vincular y confirma el código de 6 dígitos en tu Switch."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Gardez votre Switch et votre iPhone sur le même Wi-Fi ou Partage de connexion. Touchez Jumeler puis confirmez le code à 6 chiffres sur votre Switch."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Tieni Switch e iPhone sulla stessa rete Wi-Fi o Hotspot personale. Tocca Abbina, poi conferma il codice a 6 cifre corrispondente sulla Switch."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Switch と iPhone を同じ Wi-Fi またはインターネット共有に接続してください。「ペアリング」をタップし、Switch に表示される同じ 6 桁のコードを確認します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Switch와 iPhone을 같은 Wi-Fi 또는 개인용 핫스팟에 연결하세요. 페어링을 탭한 다음 Switch에서 동일한 6자리 코드를 확인하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Mantenha o Switch e o iPhone no mesmo Wi-Fi ou Acesso Pessoal. Toque em Parear e confirme o código de 6 dígitos correspondente no seu Switch."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep your Switch and iPhone on the same Wi-Fi or Personal Hotspot. Tap Pair, then confirm the matching 6-digit code on your Switch."
+            "value": "Håll Switch och iPhone på samma Wi-Fi eller Internetdelning. Tryck på Parkoppla och bekräfta den matchande 6-siffriga koden på din Switch."
           }
         },
         "zh-Hans": {
@@ -22333,6 +22397,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "最新"
+          }
+        }
+      }
+    },
+    "Latest local backup: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte lokale Sicherung: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest local backup: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última copia local: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernière sauvegarde locale : %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultimo backup locale: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新のローカルバックアップ：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 로컬 백업: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup local mais recente: %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senaste lokala säkerhetskopia: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近本地备份：%@"
           }
         }
       }
@@ -32769,66 +32897,66 @@
         }
       }
     },
-    "Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first.": {
+    "Pull iCloud Saves copies differing iCloud saves to overwrite matching Switch saves. Existing Switch saves are backed up locally first.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überträgt neuere iCloud-Spielstände auf eine Switch für Spiele, die auf beiden vorhanden sind. Vorhandene Switch-Spielstände werden vorher lokal gesichert."
+            "value": "iCloud-Spielstände abrufen überschreibt abweichende passende Switch-Spielstände mit denen aus iCloud. Vorhandene Switch-Spielstände werden vorher lokal gesichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first."
+            "value": "Pull iCloud Saves copies differing iCloud saves to overwrite matching Switch saves. Existing Switch saves are backed up locally first."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia las partidas más recientes de iCloud a una Switch para los juegos que existen en ambos. Las partidas de la Switch se respaldan localmente primero."
+            "value": "Obtener partidas de iCloud copia las partidas distintas de iCloud para sobrescribir las coincidentes en la Switch. Las partidas existentes en la Switch se respaldan localmente primero."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copie les sauvegardes iCloud vers une Switch uniquement pour les jeux présents des deux côtés. Les sauvegardes Switch existantes sont sauvegardées localement avant."
+            "value": "Récupérer les sauvegardes iCloud copie les sauvegardes iCloud différentes pour écraser celles qui correspondent sur la Switch. Les sauvegardes existantes de la Switch sont d’abord sauvegardées localement."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia i salvataggi da iCloud su una Switch solo per i giochi presenti su entrambi. I salvataggi Switch esistenti vengono prima copiati localmente."
+            "value": "Scarica salvataggi iCloud copia i salvataggi iCloud diversi sovrascrivendo quelli corrispondenti su Switch. I salvataggi esistenti su Switch vengono prima salvati in locale."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "双方に存在するゲームのセーブデータのみを iCloud から Switch へ書き込みます。上書き前に既存の Switch セーブデータをローカルにバックアップします。"
+            "value": "「iCloud セーブを取得」は内容が異なる iCloud セーブで一致する Switch セーブを上書きします。既存の Switch セーブは事前にローカルへバックアップされます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "양쪽 모두에 있는 게임의 저장 데이터만 iCloud에서 Switch로 복사합니다. 덮어쓰기 전에 기존 Switch 저장 데이터를 로컬에 백업합니다."
+            "value": "iCloud 저장 데이터 가져오기는 iCloud의 서로 다른 저장 데이터로 일치하는 Switch 저장 데이터를 덮어씁니다. 기존 Switch 저장 데이터는 먼저 로컬에 백업됩니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia saves do iCloud para um Switch apenas para jogos que existem nos dois. Os saves atuais do Switch recebem backup local antes."
+            "value": "Baixar saves do iCloud copia os saves diferentes do iCloud para sobrescrever os saves correspondentes no Switch. Os saves existentes no Switch são salvos localmente primeiro."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopierar iCloud-sparfiler till en Switch endast för spel som finns på båda. Befintliga Switch-sparfiler säkerhetskopieras lokalt först."
+            "value": "Hämta iCloud-sparfiler kopierar avvikande iCloud-sparfiler för att skriva över matchande Switch-sparfiler. Befintliga Switch-sparfiler säkerhetskopieras lokalt först."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“拉取 iCloud 存档”仅将双方都已存在的游戏存档从 iCloud 写入此 Switch，覆盖前会先在本地备份 Switch 现有存档。"
+            "value": "“拉取 iCloud 存档”会将 iCloud 中与 Switch 不同的存档覆盖写入匹配的游戏，覆盖前会先在本地备份 Switch 现有存档。"
           }
         }
       }

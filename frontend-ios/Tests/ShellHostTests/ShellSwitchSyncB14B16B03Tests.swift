@@ -70,7 +70,7 @@ private struct B16Picker: FolderPicker {
 struct ShellSwitchSyncB14B16B03Tests {
     private static let tid = "01008CF01BAAC000"
 
-    private func makeSandbox() throws -> (tmp: URL, gamesRoot: URL, appData: URL, cloud: URL, defaults: UserDefaults, suiteName: String) {
+    private func makeSandbox() throws -> (tmp: URL, gamesRoot: URL, appData: URL, cloud: URL, defaults: UserDefaults, defaultsFactory: @Sendable (String) -> UserDefaults) {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nx-ios-b16-\(UUID().uuidString)", isDirectory: true)
         let games = tmp.appendingPathComponent("games", isDirectory: true)
         let appData = tmp.appendingPathComponent("data", isDirectory: true)
@@ -78,9 +78,9 @@ struct ShellSwitchSyncB14B16B03Tests {
         for u in [games, appData, cloud] {
             try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         }
-        let suiteName = "test.b16.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        return (tmp, games, appData, cloud, defaults, suiteName)
+        let defaults = TestDefaults.make("ios-b16")
+        let defaultsFactory = TestDefaults.keyed("ios-b16-config")
+        return (tmp, games, appData, cloud, defaults, defaultsFactory)
     }
 
     private func seedPlayableGame(gamesRoot: URL, appData: URL) throws {
@@ -106,7 +106,7 @@ struct ShellSwitchSyncB14B16B03Tests {
         appData: URL,
         cloud: URL,
         defaults: UserDefaults,
-        suiteName: String,
+        defaultsFactory: @escaping @Sendable (String) -> UserDefaults,
         transport: B16FakeTransport
     ) async throws -> ShellHostModel {
         let settings = ShellSettingsStore(defaults: defaults)
@@ -114,7 +114,7 @@ struct ShellSwitchSyncB14B16B03Tests {
         let config = ShellHostConfig(
             gamesRoot: gamesRoot,
             appDataRoot: appData,
-            defaults: { _ in UserDefaults(suiteName: suiteName)! },
+            defaults: defaultsFactory,
             switchSyncTransport: transport,
             switchForegroundSyncDebounce: 0.02,
             switchBeaconSyncDebounce: 0.02
@@ -143,7 +143,7 @@ struct ShellSwitchSyncB14B16B03Tests {
         try seedPlayableGame(gamesRoot: sb.gamesRoot, appData: sb.appData)
 
         let transport = B16FakeTransport()
-        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, suiteName: sb.suiteName, transport: transport)
+        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, defaultsFactory: sb.defaultsFactory, transport: transport)
         model.switchIsInForeground = true
 
         // Offline first -> should defer to pendingPostGameRetryTitles
@@ -194,7 +194,7 @@ struct ShellSwitchSyncB14B16B03Tests {
 
         let transport = B16FakeTransport()
         transport.relayResult = .success(.alreadyInStep(hash: "same"))
-        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, suiteName: sb.suiteName, transport: transport)
+        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, defaultsFactory: sb.defaultsFactory, transport: transport)
         model.switchIsInForeground = true
         model.switchWakeSweepCooldownSeconds = 60.0
 
@@ -279,7 +279,7 @@ struct ShellSwitchSyncB14B16B03Tests {
 
         let transport = B16FakeTransport()
         transport.relayResult = .success(.pushedFromCloudToSwitch(hash: "newhash", generation: 6, frozenCloudHash: "newhash"))
-        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, suiteName: sb.suiteName, transport: transport)
+        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, defaultsFactory: sb.defaultsFactory, transport: transport)
         let reg = try model.switchDeviceRegistry()
         try reg.upsertDevice(SwitchDeviceRecord(
             deviceID: "aabb112233445566",
@@ -316,7 +316,7 @@ struct ShellSwitchSyncB14B16B03Tests {
 
         let transport = B16FakeTransport()
         transport.relayResult = .success(.alreadyInStep(hash: "same"))
-        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, suiteName: sb.suiteName, transport: transport)
+        let model = try await makeModel(tmp: sb.tmp, gamesRoot: sb.gamesRoot, appData: sb.appData, cloud: sb.cloud, defaults: sb.defaults, defaultsFactory: sb.defaultsFactory, transport: transport)
         model.switchIsInForeground = true
         model.switchWakeSweepCooldownSeconds = 0.25
 

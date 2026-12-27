@@ -1335,12 +1335,19 @@ extension ShellHostModel {
             ]
         )
         guard shellSettings.autoSyncSwitchOnForeground else { return }
+        if previousOnline == nil {
+            // B-5: Never let a prior 5s post-game dedup suppress an offline reconnect sync.
+            lastPostGameSyncAtByDeviceTitle = lastPostGameSyncAtByDeviceTitle.filter { !$0.key.hasPrefix(lower + ":") }
+        }
         if let exited = previousOnline?.activeTitle, exited != item.activeTitle {
+            lastPostGameSyncAtByDeviceTitle.removeValue(forKey: "\(lower):\(exited.uppercased())")
             switchPendingBeaconSyncTitles[lower, default: []].insert(exited)
             switchPendingTransientRecoveryTitles[lower]?.remove(exited)
             switchTransientRecoveryCountByDeviceTitle.removeValue(forKey: "\(lower):\(exited)")
             switchLastTransientRecoveryAttemptAt.removeValue(forKey: "\(lower):\(exited)")
         } else if item.hasUnobservedGenerationBump(after: previousOnline, persistedGeneration: persistedGeneration) || endpointChanged {
+            // B-5: Clear recent post-game dedup on generation bumps or endpoint changes so new saves always sync.
+            lastPostGameSyncAtByDeviceTitle = lastPostGameSyncAtByDeviceTitle.filter { !$0.key.hasPrefix(lower + ":") }
             let withinCooldown: Bool = {
                 if endpointChanged && !endpointRecentlySwept { return false }
                 guard let lastAt = switchLastWakeSweepAtByDevice[lower] else { return false }

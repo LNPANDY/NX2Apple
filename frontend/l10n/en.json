@@ -1,11 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "en"
-    ],
-    "name": "English",
-    "order": 1
-  },
+  "_language": {"locales": ["en"], "name": "English", "order": 1},
   "activity.averageSession": "Average %@",
   "activity.button": "Activity Log",
   "activity.dayCount": "%lld days",
@@ -1808,6 +1802,7 @@
   "ios.ui.chooseSameCloudFolder": "Choose the same iCloud Drive folder you use on your computer.",
   "ios.ui.close": "Close",
   "ios.ui.closeControllers": "Close controllers",
+  "ios.ui.cloud.latestLocalBackup": "Latest local backup: %@",
   "ios.ui.cloudConflictNote": "Both the cloud save and this device's save for %@ changed since they were last in sync. The save you do not pick is backed up in save-backups.",
   "ios.ui.cloudConflictTitle": "Which save do you want to use?",
   "ios.ui.cloudFolder.turnOffConfirmMessage": "Games without a folder of their own will stop syncing saves with iCloud Drive. Existing save files are kept.",
@@ -2133,9 +2128,10 @@
   "ios.ui.switch.pullCloudChecking": "Checking iCloud saves…",
   "ios.ui.switch.pullCloudConfirmBusy": "%lld currently running will be skipped.",
   "ios.ui.switch.pullCloudConfirmMessage": "%lld save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting.",
+  "ios.ui.switch.pullCloudConfirmSwitchNewer": "%lld save(s) on this Switch appear newer than iCloud.",
   "ios.ui.switch.pullCloudConfirmTitle": "Pull iCloud saves to %@?",
   "ios.ui.switch.pullCloudConfirmUpToDate": "%lld already up to date.",
-  "ios.ui.switch.pullCloudFooter": "Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first.",
+  "ios.ui.switch.pullCloudFooter": "Pull iCloud Saves copies differing iCloud saves to overwrite matching Switch saves. Existing Switch saves are backed up locally first.",
   "ios.ui.switch.pullCloudOverwrite": "Overwrite Saves",
   "ios.ui.switch.pullCloudProgress": "Updating %lld of %lld…",
   "ios.ui.switch.pullCloudSaves": "Pull iCloud Saves",

@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "zh",
-      "chinese"
-    ],
-    "name": "中文",
-    "order": 0
-  },
+  "_language": {"locales": ["zh", "chinese"], "name": "中文", "order": 0},
   "activity.averageSession": "平均 %@",
   "activity.button": "游玩记录",
   "activity.dayCount": "%lld 天",
@@ -1606,7 +1599,7 @@
   "ios.host.switch.missingHostOrKey": "缺少 Switch IP 地址或共享密钥。",
   "ios.host.switch.notFound": "Switch 上未找到该游戏的存档。",
   "ios.host.switch.paused": "Switch 端已暂停同步。",
-  "ios.host.switch.pullCloudAllUpToDate": "%@ 上 %lld 个匹配的存档均已是最新。",
+  "ios.host.switch.pullCloudAllUpToDate": "%lld 个匹配的存档在 %@ 上均已是最新。",
   "ios.host.switch.pullCloudCountFailed": "%lld 个失败",
   "ios.host.switch.pullCloudCountRunning": "%lld 个正在运行",
   "ios.host.switch.pullCloudCountUpToDate": "%lld 个已是最新",
@@ -1809,6 +1802,7 @@
   "ios.ui.chooseSameCloudFolder": "选择与电脑上相同的 iCloud Drive 文件夹。",
   "ios.ui.close": "关闭",
   "ios.ui.closeControllers": "关闭手柄列表",
+  "ios.ui.cloud.latestLocalBackup": "最近本地备份：%@",
   "ios.ui.cloudConflictNote": "%@ 的云存档与本机存档自上次同步后都有修改。未被选中的那份存档会自动备份到 save-backups。",
   "ios.ui.cloudConflictTitle": "你想使用哪一份存档？",
   "ios.ui.cloudFolder.turnOffConfirmMessage": "未单独指定目录的游戏将停止与 iCloud 云盘同步存档。已有存档文件会保留。",
@@ -2134,9 +2128,10 @@
   "ios.ui.switch.pullCloudChecking": "正在检查 iCloud 存档…",
   "ios.ui.switch.pullCloudConfirmBusy": "%lld 个正在运行的游戏将被跳过。",
   "ios.ui.switch.pullCloudConfirmMessage": "将从 iCloud 覆盖此 Switch 上的 %lld 个存档。覆盖前会先在本地备份 Switch 当前存档。",
+  "ios.ui.switch.pullCloudConfirmSwitchNewer": "此 Switch 上有 %lld 个存档的修改时间看起来比 iCloud 更新。",
   "ios.ui.switch.pullCloudConfirmTitle": "将 iCloud 存档拉取到 %@？",
   "ios.ui.switch.pullCloudConfirmUpToDate": "%lld 个已是最新。",
-  "ios.ui.switch.pullCloudFooter": "“拉取 iCloud 存档”仅将双方都已存在的游戏存档从 iCloud 写入此 Switch，覆盖前会先在本地备份 Switch 现有存档。",
+  "ios.ui.switch.pullCloudFooter": "“拉取 iCloud 存档”会将 iCloud 中与 Switch 不同的存档覆盖写入匹配的游戏，覆盖前会先在本地备份 Switch 现有存档。",
   "ios.ui.switch.pullCloudOverwrite": "覆盖存档",
   "ios.ui.switch.pullCloudProgress": "正在更新 %lld / %lld…",
   "ios.ui.switch.pullCloudSaves": "拉取 iCloud 存档",

@@ -471,4 +471,80 @@ private func writeCloudArchive(
             return
         }
     }
+
+    @MainActor @Test func multipleSlotsForSameTitleNeverOverwriteSwitchWithPlayer2() async throws {
+        let box = try Sandbox()
+        let cloudRoot = box.root.appendingPathComponent("icloud", isDirectory: true)
+        let staging = box.root.appendingPathComponent("staging", isDirectory: true)
+        let tid = titleSharedUninstalled
+        let switchDir = box.root.appendingPathComponent("switch/\(tid)/save", isDirectory: true)
+
+        // Both slot 1 (save.dmsync) and slot 2 (save_user2.dmsync) exist in iCloud for the same title.
+        _ = try writeCloudArchive(in: cloudRoot, stagingRoot: staging, titleID: tid, slot: 1, content: "player1-same")
+        _ = try writeCloudArchive(in: cloudRoot, stagingRoot: staging, titleID: tid, slot: 2, content: "player2-different")
+        try writeSaveDirectory(at: switchDir, content: "player1-same")
+
+        let transport = MultiTitleSwitchPullTransport()
+        transport.remoteSaveDirByTitle = [tid: switchDir]
+
+        let model = try await makeHost(box: box, transport: transport, cloudRoot: cloudRoot, suiteName: "cloud-pull-multislot-same")
+        // Slot 1 matches Switch, so slot 2 must NEVER be selected to overwrite player 1.
+        let samePreview = await model.previewPullCloudSavesToSwitch(deviceID: deviceID)
+        guard case .upToDate = samePreview else {
+            Issue.record("Expected upToDate when slot 1 matches and slot 2 differs, got \(samePreview)")
+            return
+        }
+
+        // Even when both slot 1 and slot 2 differ from Switch, only slot 1 is included.
+        try writeSaveDirectory(at: switchDir, content: "player1-older-on-switch")
+        let diffPreview = await model.previewPullCloudSavesToSwitch(deviceID: deviceID)
+        guard case .readyToConfirm(let plan) = diffPreview else {
+            Issue.record("Expected readyToConfirm, got \(diffPreview)")
+            return
+        }
+        #expect(plan.pending.count == 1)
+        #expect(plan.pending[0].slot == 1)
+        #expect(plan.pending[0].includeDevice == true)
+
+        // Verify execute writes player 1 save and leaves library entries free of uninstalled backup-only folders.
+        let result = await model.executePullCloudSavesToSwitch(plan: plan)
+        #expect(result.updatedTitles == [tid])
+        #expect(result.failedItems.isEmpty)
+        #expect(try String(contentsOf: switchDir.appendingPathComponent("slot.sav"), encoding: .utf8) == "player1-same")
+        model.reload()
+        #expect(!model.entries.contains { $0.id == tid })
+    }
+
+    @MainActor @Test func previewFlagsSwitchNewerThanCloudAndFailureOnlyReturnsFailed() async throws {
+        let box = try Sandbox()
+        let cloudRoot = box.root.appendingPathComponent("icloud", isDirectory: true)
+        let staging = box.root.appendingPathComponent("staging", isDirectory: true)
+        let tid = titleSharedUninstalled
+        let switchDir = box.root.appendingPathComponent("switch/\(tid)/save", isDirectory: true)
+
+        let (cloudFile, _) = try writeCloudArchive(in: cloudRoot, stagingRoot: staging, titleID: tid, content: "cloud-older")
+        try writeSaveDirectory(at: switchDir, content: "switch-newer")
+        let futureDate = Date(timeIntervalSince1970: 1_900_000_000)
+        try FileManager.default.setAttributes([.modificationDate: futureDate], ofItemAtPath: switchDir.appendingPathComponent("slot.sav").path)
+
+        let transport = MultiTitleSwitchPullTransport()
+        transport.remoteSaveDirByTitle = [tid: switchDir]
+        let model = try await makeHost(box: box, transport: transport, cloudRoot: cloudRoot, suiteName: "cloud-pull-newer-warn")
+        let preview = await model.previewPullCloudSavesToSwitch(deviceID: deviceID)
+        guard case .readyToConfirm(let plan) = preview else {
+            Issue.record("Expected readyToConfirm, got \(preview)")
+            return
+        }
+        #expect(plan.switchNewerCount == 1)
+        #expect(plan.pending[0].switchSavedAt != nil)
+        #expect(plan.pending[0].isSwitchNewer)
+
+        // Corrupt the cloud archive so preview sees only a failure -> must return .failed, not .upToDate.
+        try Data("not-a-dmsync-archive".utf8).write(to: cloudFile)
+        let failedPreview = await model.previewPullCloudSavesToSwitch(deviceID: deviceID)
+        guard case .failed = failedPreview else {
+            Issue.record("Expected failed when only corrupt entries exist, got \(failedPreview)")
+            return
+        }
+    }
 }

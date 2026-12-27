@@ -134,15 +134,28 @@ extension ShellHostModel {
         let installedNames: [String: String] = Dictionary(
             uniqueKeysWithValues: entries.map { ($0.id.uppercased(), $0.title) }
         )
+        let preferredSlotByTitle: [String: Int] = Dictionary(
+            uniqueKeysWithValues: entries.map { ($0.id.uppercased(), effectivePlayerSlot(for: $0.id)) }
+        )
 
         return await Task.detached(priority: .userInitiated) {
             let scoped = cloudFolder.startAccessingSecurityScopedResource()
             defer { if scoped { cloudFolder.stopAccessingSecurityScopedResource() } }
 
-            let discovered = Self.discoverCloudSaveEntries(in: cloudFolder)
-            let cloudTitleCount = Set(discovered.map(\.titleID)).count
-            guard !discovered.isEmpty else {
+            let allDiscovered = Self.discoverCloudSaveEntries(in: cloudFolder)
+            guard !allDiscovered.isEmpty else {
                 return .noIntersection(message: hostText("No matching saves were found in iCloud for this Switch."))
+            }
+
+            // B-1: Bind each titleID to at most one effective slot so multiple player slots never target the same Switch UID.
+            let grouped = Dictionary(grouping: allDiscovered, by: \.titleID)
+            let discovered: [DiscoveredCloudSaveEntry] = grouped.keys.sorted().compactMap { tid in
+                let candidates = grouped[tid] ?? []
+                let preferred = preferredSlotByTitle[tid] ?? 1
+                if let exact = candidates.first(where: { $0.slot == preferred }) {
+                    return exact
+                }
+                return candidates.min(by: { $0.slot < $1.slot })
             }
 
             let reg: SwitchDeviceRegistry
@@ -229,6 +242,7 @@ extension ShellHostModel {
                         upToDateCount += 1
                     } else {
                         let name = installedNames[entry.titleID].flatMap { $0.isEmpty ? nil : $0 } ?? entry.titleID
+                        let switchSavedAt = item.saved > 0 ? Date(timeIntervalSince1970: TimeInterval(item.saved)) : nil
                         pending.append(
                             SwitchCloudPullCandidate(
                                 titleID: entry.titleID,
@@ -239,7 +253,8 @@ extension ShellHostModel {
                                 expectedSwitchHash: item.hash,
                                 displayName: name,
                                 cloudBytes: cloudResult.bytes,
-                                cloudSavedAt: cloudResult.snapshot.saved
+                                cloudSavedAt: cloudResult.snapshot.saved,
+                                switchSavedAt: switchSavedAt
                             )
                         )
                     }
@@ -254,9 +269,11 @@ extension ShellHostModel {
                         skippedFailedCount: skippedFailedCount,
                         deviceName: deviceName
                     )
+                    if upToDateCount == 0 && skippedBusyTitles.isEmpty && skippedFailedCount > 0 {
+                        return .failed(message)
+                    }
                     return .upToDate(message: message)
                 }
-                _ = cloudTitleCount
                 return .noIntersection(message: hostText("No matching saves were found in iCloud for this Switch."))
             }
 
@@ -345,10 +362,19 @@ extension ShellHostModel {
         var skippedBusyTitles = plan.skippedBusyTitles
         var skippedBusySet = Set(plan.skippedBusyTitles)
         var failedItems: [SwitchCloudPullFailure] = []
+        var processedTitles: Set<String> = []
         let total = plan.pending.count
 
         for (index, candidate) in plan.pending.enumerated() {
             onProgress(index + 1, total, candidate.displayName)
+            guard processedTitles.insert(candidate.titleID).inserted else {
+                failedItems.append(SwitchCloudPullFailure(
+                    titleID: candidate.titleID,
+                    slot: candidate.slot,
+                    reason: hostText("Another save operation is already in progress.")
+                ))
+                continue
+            }
             let gameFolder = appDataRoot.appendingPathComponent(candidate.titleID, isDirectory: true)
             let saveURL = CloudSaveSyncCheck.saveURL(in: gameFolder, slot: candidate.slot)
             guard let pathLock = acquireSavePathLock(for: saveURL) else {

@@ -158,27 +158,13 @@ extension SwitchSyncStore {
                 )
             } else {
                 // Provider not yet mounted on cold start: do not lock lastWakeSweep* or mark the initial wake sweep complete.
-                let canScheduleWake = cloudEnabledContextsProvider != nil
-                    || pendingAutoRelayIntentsByDevice[lower] != nil
-                if !canScheduleWake {
-                    deferredWakeSweepNeededByDevice.insert(lower)
-                    diagLog.record(
-                        component: "mac.wake",
-                        event: "wake_sweep_deferred_no_provider",
-                        trigger: endpointChanged ? "endpoint_flap" : (previous == nil ? "beacon_online" : "generation_bump"),
-                        fields: ["deviceID": lower, "gen": String(item.generation)]
-                    )
-                } else if scheduleAutoPushOnSwitchWake(deviceID: lower, item: stamped) != nil {
-                    deferredWakeSweepNeededByDevice.remove(lower)
-                    lastWakeSweepAtByDevice[lower] = ts
-                    lastWakeSweepGenByDevice[lower] = item.generation
-                    lastWakeSweepEndpointByDevice[lower] = endpoint
-                    lastWakeSweepAttemptByEndpoint["\(lower)|\(endpoint)"] = ts
-                    let targets = activeVisibleTitleIDs.isEmpty ? Set(titleStatuses.keys) : activeVisibleTitleIDs
-                    let sortedTargets = targets.sorted()
+                let targets = activeVisibleTitleIDs.isEmpty ? Set(titleStatuses.keys) : activeVisibleTitleIDs
+                let sortedTargets = targets.sorted()
+                let scheduleReadOnlyRefresh: () -> Void = { [weak self] in
+                    guard let self else { return }
                     // Delay the initial TCP refresh right after game exit or idle gen bump to avoid transient system/Wi-Fi contention.
-                    if didIdleBump, gameExitSyncDelaySeconds > 0 {
-                        let delayNs = UInt64(gameExitSyncDelaySeconds * 1_000_000_000)
+                    if didIdleBump, self.gameExitSyncDelaySeconds > 0 {
+                        let delayNs = UInt64(self.gameExitSyncDelaySeconds * 1_000_000_000)
                         Task { @MainActor [weak self] in
                             try? await Task.sleep(nanoseconds: delayNs)
                             guard !Task.isCancelled,
@@ -189,10 +175,31 @@ extension SwitchSyncStore {
                             self.refreshTrackedTitlesIfContextAvailable(onlyTitles: sortedTargets)
                         }
                     } else {
-                        refreshTrackedTitlesIfContextAvailable(onlyTitles: sortedTargets)
+                        self.refreshTrackedTitlesIfContextAvailable(onlyTitles: sortedTargets)
                     }
+                }
+                let canScheduleWake = cloudEnabledContextsProvider != nil
+                    || pendingAutoRelayIntentsByDevice[lower] != nil
+                if !canScheduleWake {
+                    deferredWakeSweepNeededByDevice.insert(lower)
+                    diagLog.record(
+                        component: "mac.wake",
+                        event: "wake_sweep_deferred_no_provider",
+                        trigger: endpointChanged ? "endpoint_flap" : (previous == nil ? "beacon_online" : "generation_bump"),
+                        fields: ["deviceID": lower, "gen": String(item.generation)]
+                    )
+                    // B-4: Decouple read-only visible/tracked row refresh from cloudEnabledContextsProvider.
+                    scheduleReadOnlyRefresh()
+                } else if scheduleAutoPushOnSwitchWake(deviceID: lower, item: stamped) != nil {
+                    deferredWakeSweepNeededByDevice.remove(lower)
+                    lastWakeSweepAtByDevice[lower] = ts
+                    lastWakeSweepGenByDevice[lower] = item.generation
+                    lastWakeSweepEndpointByDevice[lower] = endpoint
+                    lastWakeSweepAttemptByEndpoint["\(lower)|\(endpoint)"] = ts
+                    scheduleReadOnlyRefresh()
                 } else {
                     deferredWakeSweepNeededByDevice.insert(lower)
+                    scheduleReadOnlyRefresh()
                 }
             }
         } else if previous?.activeTitle == nil && hadPending {

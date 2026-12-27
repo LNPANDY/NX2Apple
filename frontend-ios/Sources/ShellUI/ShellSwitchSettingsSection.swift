@@ -82,7 +82,7 @@ struct ShellSwitchSettingsDetailView: View {
                 if let cloudPullStatusMessage {
                     Text(verbatim: cloudPullStatusMessage)
                 } else if !devices.isEmpty && actions.onPreviewPullCloudToSwitch != nil && actions.onExecutePullCloudToSwitch != nil {
-                    Text(ShellStrings.text("Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first."))
+                    Text(ShellStrings.text("Pull iCloud Saves copies differing iCloud saves to overwrite matching Switch saves. Existing Switch saves are backed up locally first."))
                 }
             }
 
@@ -218,6 +218,10 @@ struct ShellSwitchSettingsDetailView: View {
         guard let plan = pendingCloudPull else { return "" }
         let saveCount = plan.pending.count
         var message = ShellStrings.text("\(saveCount) save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting.")
+        if plan.switchNewerCount > 0 {
+            let newerCount = plan.switchNewerCount
+            message += " " + ShellStrings.text("\(newerCount) save(s) on this Switch appear newer than iCloud.")
+        }
         if plan.upToDateCount > 0 {
             let count = plan.upToDateCount
             message += " " + ShellStrings.text("\(count) already up to date.")

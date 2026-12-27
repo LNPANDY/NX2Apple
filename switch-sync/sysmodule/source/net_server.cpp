@@ -920,7 +920,10 @@ bool NetServer::process_client_frame(uint64_t now_ns) {
                 client_.close_after_tx = true;
                 return queue_error(hdr.seq, "ERR_PROTOCOL", "Invalid client_nonce.");
             }
-            server_random_bytes(client_.server_nonce, sizeof(client_.server_nonce));
+            if (!generate_nonzero_random(client_.server_nonce, sizeof(client_.server_nonce))) {
+                client_.close_after_tx = true;
+                return queue_error(hdr.seq, "ERR_IO", "Failed to generate server nonce.");
+            }
             client_.challenge_issued = true;
             std::string running = query_running_title_id();
             std::string resp = "{\"protocol\":" + std::to_string(kProtocolVersion) +

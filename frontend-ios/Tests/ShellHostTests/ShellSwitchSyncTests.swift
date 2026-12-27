@@ -450,18 +450,29 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
         let pullWait = await awaitSemaphore(pullEntered)
         #expect(pullWait == .success)
 
-        // Attempting to launch during transfer must be blocked with zero launcher calls
-        await model.playNow(Fixtures.orbit)
+        // Attempting to launch during transfer must wait on the save lock instead of launching immediately.
+        let playTask = Task { @MainActor in
+            await model.playNow(Fixtures.orbit)
+        }
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(model.waitingForSaveLockTitleID == Fixtures.orbit, "Game launch must wait while Switch save transfer is active")
         #expect(launcher.launched.isEmpty, "Game launch must be blocked while Switch save transfer is active")
 
         // Second device devB targeting the same save path must be rejected by mutex
         let raceB = await model.pullSwitchToLocalNow(for: Fixtures.orbit, deviceID: devB)
         guard case .failed = raceB else {
             Issue.record("Expected cross-device same-path pull to be blocked, got \(raceB)")
+            model.cancelPendingPlayWait(reason: "test_cleanup")
             pullRelease.signal()
             _ = await pullTaskA.value
+            await playTask.value
             return
         }
+
+        // Cancel the queued launch wait before releasing the transfer lock so this test verifies transfer rejection cleanly.
+        model.cancelPendingPlayWait(reason: "test_cleanup")
+        await playTask.value
+        #expect(launcher.launched.isEmpty)
 
         // Modifying local save during devA download must abort before commit and preserve the latest local save
         try Data("local-modified-during-download".utf8).write(to: localSave.appendingPathComponent("slot.sav"))
@@ -1848,9 +1859,11 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
         ]
         transport.relayOutcomeOverride = .alreadyInStep(hash: "r12-recovered")
 
+        let clock = ClockBox(Date(timeIntervalSince1970: 1_800_000_000))
         var config = box.config()
         config.switchSyncTransport = transport
         config.switchBeaconSyncDebounce = 0
+        config.now = { clock.now() }
         let model = ShellHostModel(
             config: config,
             launcher: RecordingLauncher(),
@@ -1858,7 +1871,7 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
             shellSettings: ShellSettingsStore(defaults: TestDefaults.make("ios-r12-same-gen-recover"))
         )
         model.switchAutoSyncTransientRetryDelays = [0.02]
-        model.switchTransientRecoveryCooldownSeconds = 0.08
+        model.switchTransientRecoveryCooldownSeconds = 0.5
         model.switchMaxTransientRecoveryRetries = 2
         await model.pickCloudSavesNow(Fixtures.orbit)
         let devID = "57a7cbe7b1ab87c2"
@@ -1867,7 +1880,7 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
             linkKeyHex: LinkKey.generateRandom().hexString
         ) == nil)
 
-        let t0 = Date()
+        let t0 = clock.now()
         let busy = DiscoveredSwitch(
             deviceID: devID, deviceName: "Switch Lite", model: "Switch Lite",
             host: "192.168.31.12", tcpPort: 45872, runningTitle: Fixtures.orbit,
@@ -1879,7 +1892,8 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
             generation: 42, paused: false, discoveredAt: t0.addingTimeInterval(0.01)
         )
         model.handleIncomingSwitchBeacon(busy, at: t0)
-        model.handleIncomingSwitchBeacon(idleSameGen, at: t0.addingTimeInterval(0.01))
+        clock.advance(0.01)
+        model.handleIncomingSwitchBeacon(idleSameGen, at: clock.now())
         await model.switchBeaconAutoSyncTask?.value
 
         // Two inline attempts (1 initial + 1 retry) failed -> retain pending intent
@@ -1888,12 +1902,13 @@ private final class StubIOSSwitchTransport: ShellSwitchSyncTransport, @unchecked
         #expect(model.switchPendingTransientRecoveryTitles[devID]?.contains(Fixtures.orbit) == true)
 
         // Same-gen heartbeat inside cooldown is blocked by spam guard
-        model.handleIncomingSwitchBeacon(idleSameGen, at: Date())
+        clock.advance(0.1)
+        model.handleIncomingSwitchBeacon(idleSameGen, at: clock.now())
         #expect(model.switchBeaconAutoSyncTask == nil)
 
         // Same-gen heartbeat after cooldown automatically recovers sync and clears pending state
-        try await Task.sleep(nanoseconds: 120_000_000)
-        model.handleIncomingSwitchBeacon(idleSameGen, at: Date())
+        clock.advance(0.5)
+        model.handleIncomingSwitchBeacon(idleSameGen, at: clock.now())
         await model.switchBeaconAutoSyncTask?.value
         #expect(transport.relayCalls.count == 3)
         #expect(model.switchPendingBeaconSyncTitles[devID] == nil)

@@ -136,9 +136,13 @@ public enum PrePushSwitchBackup {
         DMSyncArchive.scanLocal(save: saveRoot, includeDevice: includeDevice)?.snapshot.hash
     }
 
-    public static func recomputedHash(ofBackupDirectory dir: URL, includeDevice: Bool) -> String? {
+    public static func recomputedHash(
+        ofBackupDirectory dir: URL,
+        includeDevice: Bool,
+        fileManager fm: FileManager = .default
+    ) -> String? {
         let nested = dir.appendingPathComponent("save", isDirectory: true)
-        if FileManager.default.fileExists(atPath: nested.path) {
+        if fm.fileExists(atPath: nested.path) {
             return recomputedHash(ofSaveRoot: nested, includeDevice: includeDevice)
         }
         return recomputedHash(ofSaveRoot: dir, includeDevice: includeDevice)
@@ -154,7 +158,7 @@ public enum PrePushSwitchBackup {
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             let extracted = try DMSyncArchive.extractVerifiedArchive(at: url, into: staging, fileManager: fm)
-            guard let rescanned = recomputedHash(ofBackupDirectory: staging, includeDevice: includeDevice),
+            guard let rescanned = recomputedHash(ofBackupDirectory: staging, includeDevice: includeDevice, fileManager: fm),
                   rescanned == archiveHash,
                   extracted.snapshot.hash == archiveHash else {
                 return nil

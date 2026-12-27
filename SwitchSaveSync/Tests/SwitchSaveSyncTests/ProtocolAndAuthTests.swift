@@ -59,7 +59,7 @@ final class ProtocolAndAuthTests: XCTestCase {
         let sMac = LinkAuth.serverMAC(linkKey: key, serverNonce: sNonce, clientNonce: cNonce, deviceID: deviceID)
         XCTAssertEqual(cMac.count, 32)
         XCTAssertEqual(sMac.count, 32)
-        XCTAssertNotEqual(cMac, sMac, "C2S 与 S2C 必须严格域分离")
+        XCTAssertNotEqual(cMac, sMac, "C2S and S2C MACs must be strictly domain-separated")
 
         XCTAssertTrue(LinkAuth.verifyClientMAC(
             hexMAC: LinkAuth.lowerHex(from: cMac),

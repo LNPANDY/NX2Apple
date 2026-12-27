@@ -78,7 +78,7 @@ final class DMSyncArchiveTests: XCTestCase {
         let scanned = try XCTUnwrap(DMSyncArchive.scanLocal(save: save))
         XCTAssertTrue(scanned.hasSizeRecord)
         XCTAssertNotEqual(scanned.snapshot.hash, "13ccb164be7f3e628ab478bd309e41d8",
-                          "加入 .size 记录后哈希必须变化以与 save_sync.c 对齐")
+                          "Hash must change after adding .size records to match save_sync.c")
         XCTAssertEqual(scanned.snapshot.saved, newerSizeDate)
 
         let bundle = root.appendingPathComponent("with-size.dmsync")

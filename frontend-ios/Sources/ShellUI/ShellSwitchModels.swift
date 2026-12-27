@@ -301,6 +301,7 @@ public struct SwitchCloudPullCandidate: Identifiable, Equatable, Sendable {
     public var displayName: String
     public var cloudBytes: UInt64
     public var cloudSavedAt: Date?
+    public var switchSavedAt: Date?
 
     public init(
         titleID: String,
@@ -311,7 +312,8 @@ public struct SwitchCloudPullCandidate: Identifiable, Equatable, Sendable {
         expectedSwitchHash: String,
         displayName: String,
         cloudBytes: UInt64 = 0,
-        cloudSavedAt: Date? = nil
+        cloudSavedAt: Date? = nil,
+        switchSavedAt: Date? = nil
     ) {
         self.titleID = titleID.uppercased()
         self.slot = max(1, slot)
@@ -322,6 +324,12 @@ public struct SwitchCloudPullCandidate: Identifiable, Equatable, Sendable {
         self.displayName = displayName
         self.cloudBytes = cloudBytes
         self.cloudSavedAt = cloudSavedAt
+        self.switchSavedAt = switchSavedAt
+    }
+
+    public var isSwitchNewer: Bool {
+        guard let switchSavedAt, let cloudSavedAt else { return false }
+        return switchSavedAt > cloudSavedAt
     }
 }
 
@@ -356,6 +364,10 @@ public struct SwitchCloudPullPlan: Identifiable, Equatable, Sendable {
 
     public var uniqueTitleCount: Int {
         Set(pending.map(\.titleID)).count
+    }
+
+    public var switchNewerCount: Int {
+        pending.filter(\.isSwitchNewer).count
     }
 }
 
