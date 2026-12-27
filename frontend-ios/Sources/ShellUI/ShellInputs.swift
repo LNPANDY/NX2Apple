@@ -615,6 +615,10 @@ public struct ShellActions {
     public var onPollSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingPollResult)?
     /// Cancels the active pending WarpPoint pairing request.
     public var onCancelSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> Void)?
+    /// Scans the global iCloud saves folder and intersects with a paired Switch before confirming overwrites.
+    public var onPreviewPullCloudToSwitch: (@MainActor (_ deviceID: String) async -> SwitchCloudPullPreviewResult)?
+    /// Executes a confirmed one-way iCloud -> Switch pull with local backups and CAS verification.
+    public var onExecutePullCloudToSwitch: (@MainActor (_ plan: SwitchCloudPullPlan, _ onProgress: @MainActor @Sendable (Int, Int, String) -> Void) async -> SwitchCloudPullExecutionResult)?
 
     public var supportsHomeScreen: Bool {
         onAddToHomeScreenWithGuide != nil || onAddToHomeScreen != nil || onCopyShortcutURL != nil
@@ -708,7 +712,9 @@ public struct ShellActions {
                 onRenameSwitchDevice: (@MainActor (_ deviceID: String, _ newName: String) async -> String?)? = nil,
                 onStartSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingStartResult)? = nil,
                 onPollSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingPollResult)? = nil,
-                onCancelSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> Void)? = nil) {
+                onCancelSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> Void)? = nil,
+                onPreviewPullCloudToSwitch: (@MainActor (_ deviceID: String) async -> SwitchCloudPullPreviewResult)? = nil,
+                onExecutePullCloudToSwitch: (@MainActor (_ plan: SwitchCloudPullPlan, _ onProgress: @MainActor @Sendable (Int, Int, String) -> Void) async -> SwitchCloudPullExecutionResult)? = nil) {
         self.onSelect = onSelect
         self.onPlay = onPlay
         self.onChange = onChange
@@ -785,5 +791,7 @@ public struct ShellActions {
         self.onStartSwitchPairing = onStartSwitchPairing
         self.onPollSwitchPairing = onPollSwitchPairing
         self.onCancelSwitchPairing = onCancelSwitchPairing
+        self.onPreviewPullCloudToSwitch = onPreviewPullCloudToSwitch
+        self.onExecutePullCloudToSwitch = onExecutePullCloudToSwitch
     }
 }

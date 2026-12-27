@@ -1493,6 +1493,22 @@ public struct ShellHostConfig: Sendable {
             },
             onCancelSwitchPairing: { [weak self] target, requestID in
                 await self?.cancelSwitchPairingNow(target: target, requestID: requestID)
+            },
+            onPreviewPullCloudToSwitch: { [weak self] deviceID in
+                guard let self else { return .failed("") }
+                return await self.previewPullCloudSavesToSwitch(deviceID: deviceID)
+            },
+            onExecutePullCloudToSwitch: { [weak self] plan, onProgress in
+                guard let self else {
+                    return SwitchCloudPullExecutionResult(
+                        updatedTitles: [],
+                        alreadyUpToDateCount: 0,
+                        skippedBusyTitles: [],
+                        failedItems: [],
+                        summaryMessage: ""
+                    )
+                }
+                return await self.executePullCloudSavesToSwitch(plan: plan, onProgress: onProgress)
             })
     }
 

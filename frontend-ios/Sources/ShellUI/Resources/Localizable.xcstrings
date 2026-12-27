@@ -385,6 +385,70 @@
         }
       }
     },
+    "%lld already up to date.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bereits aktuell."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld already up to date."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ya están actualizadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld déjà à jour."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld già aggiornati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件は最新です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개는 이미 최신입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld já estão atualizados."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld redan uppdaterade."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个已是最新。"
+          }
+        }
+      }
+    },
     "%lld cheats are ready right now on iPhone. %lld code cheats need one fast bake on the desktop builder before they can be switched on here.": {
       "localizations": {
         "de": {
@@ -637,6 +701,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "有 %lld 项代码金手指无法为 iPhone 离线烘焙，将保持关闭。"
+          }
+        }
+      }
+    },
+    "%lld currently running will be skipped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld laufendes Spiel wird übersprungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld currently running will be skipped."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld en ejecución se omitirán."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld en cours d’exécution seront ignorées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in esecuzione verranno saltati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動中の %lld 件はスキップされます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 중인 %lld개는 건너뜁니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld em execução serão ignorados."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld som körs hoppas över."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个正在运行的游戏将被跳过。"
           }
         }
       }
@@ -1469,6 +1597,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "同名 %lld 条"
+          }
+        }
+      }
+    },
+    "%lld save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Spielstand/-stände auf dieser Switch werden aus iCloud überschrieben. Vorhandene Switch-Spielstände werden vorher lokal gesichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se sobrescribirán %lld partida(s) en esta Switch desde iCloud. Las partidas actuales de la Switch se respaldan localmente antes de sobrescribir."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sauvegarde(s) seront écrasées sur cette Switch depuis iCloud. Les sauvegardes Switch existantes sont copiées localement avant."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld salvataggio/i su questa Switch verranno sovrascritti da iCloud. I salvataggi attuali della Switch vengono prima salvati localmente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud からこの Switch 上の %lld 件のセーブデータを上書きします。上書き前に既存の Switch セーブデータをローカルにバックアップします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud에서 이 Switch의 %lld개 저장 데이터를 덮어씁니다. 덮어쓰기 전에 기존 Switch 저장 데이터를 로컬에 백업합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld save(s) serão sobrescritos neste Switch a partir do iCloud. Os saves atuais do Switch recebem backup local antes da sobrescrita."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sparfil(er) skrivs över på denna Switch från iCloud. Befintliga Switch-sparfiler säkerhetskopieras lokalt innan överskrivning."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将从 iCloud 覆盖此 Switch 上的 %lld 个存档。覆盖前会先在本地备份 Switch 当前存档。"
           }
         }
       }
@@ -8381,6 +8573,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "请确认此 6 位配对码与 Switch 上 NXSaveSync 浮层显示的完全一致，然后点击「确认配对」。"
+          }
+        }
+      }
+    },
+    "Checking iCloud saves…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Spielstände werden geprüft…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking iCloud saves…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando partidas de iCloud…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification des sauvegardes iCloud…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controllo dei salvataggi iCloud…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud セーブデータを確認中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 저장 데이터 확인 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando saves do iCloud…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollerar iCloud-sparfiler…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 iCloud 存档…"
           }
         }
       }
@@ -29441,6 +29697,70 @@
         }
       }
     },
+    "Overwrite Saves": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielstände überschreiben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite Saves"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobrescribir partidas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écraser les sauvegardes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sovrascrivi salvataggi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セーブデータを上書き"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 데이터 덮어쓰기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobrescrever saves"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skriv över sparfiler"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆盖存档"
+          }
+        }
+      }
+    },
     "Pair": {
       "localizations": {
         "de": {
@@ -32381,6 +32701,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "拉取"
+          }
+        }
+      }
+    },
+    "Pull iCloud Saves": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Spielstände abrufen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull iCloud Saves"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traer partidas de iCloud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupérer les sauvegardes iCloud"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica salvataggi iCloud"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud セーブデータを取得"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 저장 데이터 가져오기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixar saves do iCloud"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hämta iCloud-sparfiler"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拉取 iCloud 存档"
+          }
+        }
+      }
+    },
+    "Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überträgt neuere iCloud-Spielstände auf eine Switch für Spiele, die auf beiden vorhanden sind. Vorhandene Switch-Spielstände werden vorher lokal gesichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia las partidas más recientes de iCloud a una Switch para los juegos que existen en ambos. Las partidas de la Switch se respaldan localmente primero."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie les sauvegardes iCloud vers une Switch uniquement pour les jeux présents des deux côtés. Les sauvegardes Switch existantes sont sauvegardées localement avant."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia i salvataggi da iCloud su una Switch solo per i giochi presenti su entrambi. I salvataggi Switch esistenti vengono prima copiati localmente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双方に存在するゲームのセーブデータのみを iCloud から Switch へ書き込みます。上書き前に既存の Switch セーブデータをローカルにバックアップします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양쪽 모두에 있는 게임의 저장 데이터만 iCloud에서 Switch로 복사합니다. 덮어쓰기 전에 기존 Switch 저장 데이터를 로컬에 백업합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia saves do iCloud para um Switch apenas para jogos que existem nos dois. Os saves atuais do Switch recebem backup local antes."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopierar iCloud-sparfiler till en Switch endast för spel som finns på båda. Befintliga Switch-sparfiler säkerhetskopieras lokalt först."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“拉取 iCloud 存档”仅将双方都已存在的游戏存档从 iCloud 写入此 Switch，覆盖前会先在本地备份 Switch 现有存档。"
+          }
+        }
+      }
+    },
+    "Pull iCloud saves to %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Spielstände auf %@ übertragen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull iCloud saves to %@?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Traer partidas de iCloud a %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier les sauvegardes iCloud sur %@ ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiare i salvataggi iCloud su %@?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud セーブデータを %@ に取得しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 저장 데이터를 %@로 가져올까요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixar saves do iCloud para %@?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hämta iCloud-sparfiler till %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 iCloud 存档拉取到 %@？"
           }
         }
       }
@@ -45373,6 +45885,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新时间：%@"
+          }
+        }
+      }
+    },
+    "Updating %lld of %lld…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere %lld von %lld…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating %lld of %lld…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizando %lld de %lld…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mise à jour %lld sur %lld…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiornamento %lld di %lld…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld 件を更新中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld 업데이트 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizando %lld de %lld…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdaterar %lld av %lld…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新 %lld / %lld…"
           }
         }
       }

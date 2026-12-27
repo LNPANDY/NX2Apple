@@ -288,3 +288,117 @@ public enum SwitchSyncActionOutcome: Equatable, Sendable {
     case conflict(cloudHash: String?, switchHash: String?)
     case failed(String)
 }
+
+/// One pending one-way iCloud -> Switch save overwrite discovered by strict intersection.
+public struct SwitchCloudPullCandidate: Identifiable, Equatable, Sendable {
+    public var id: String { "\(titleID)#s\(slot)" }
+    public var titleID: String
+    public var slot: Int
+    public var includeDevice: Bool
+    public var cloudFilePath: String
+    public var expectedCloudHash: String
+    public var expectedSwitchHash: String
+    public var displayName: String
+    public var cloudBytes: UInt64
+    public var cloudSavedAt: Date?
+
+    public init(
+        titleID: String,
+        slot: Int = 1,
+        includeDevice: Bool = true,
+        cloudFilePath: String,
+        expectedCloudHash: String,
+        expectedSwitchHash: String,
+        displayName: String,
+        cloudBytes: UInt64 = 0,
+        cloudSavedAt: Date? = nil
+    ) {
+        self.titleID = titleID.uppercased()
+        self.slot = max(1, slot)
+        self.includeDevice = includeDevice
+        self.cloudFilePath = cloudFilePath
+        self.expectedCloudHash = expectedCloudHash
+        self.expectedSwitchHash = expectedSwitchHash
+        self.displayName = displayName
+        self.cloudBytes = cloudBytes
+        self.cloudSavedAt = cloudSavedAt
+    }
+}
+
+/// Frozen plan produced by scanning iCloud saves and intersecting with a paired Switch.
+public struct SwitchCloudPullPlan: Identifiable, Equatable, Sendable {
+    public var id: String { "\(deviceID)#\(resolvedUID)" }
+    public var deviceID: String
+    public var deviceName: String
+    public var resolvedUID: String
+    public var pending: [SwitchCloudPullCandidate]
+    public var upToDateCount: Int
+    public var skippedBusyTitles: [String]
+    public var skippedFailedCount: Int
+
+    public init(
+        deviceID: String,
+        deviceName: String,
+        resolvedUID: String,
+        pending: [SwitchCloudPullCandidate],
+        upToDateCount: Int = 0,
+        skippedBusyTitles: [String] = [],
+        skippedFailedCount: Int = 0
+    ) {
+        self.deviceID = deviceID.lowercased()
+        self.deviceName = deviceName
+        self.resolvedUID = resolvedUID
+        self.pending = pending
+        self.upToDateCount = upToDateCount
+        self.skippedBusyTitles = skippedBusyTitles
+        self.skippedFailedCount = skippedFailedCount
+    }
+
+    public var uniqueTitleCount: Int {
+        Set(pending.map(\.titleID)).count
+    }
+}
+
+/// Result of previewing a one-way iCloud -> Switch pull before asking to overwrite.
+public enum SwitchCloudPullPreviewResult: Equatable, Sendable {
+    case readyToConfirm(SwitchCloudPullPlan)
+    case upToDate(message: String)
+    case noIntersection(message: String)
+    case failed(String)
+}
+
+/// One title that failed individually during a batch iCloud -> Switch pull.
+public struct SwitchCloudPullFailure: Equatable, Sendable {
+    public var titleID: String
+    public var slot: Int
+    public var reason: String
+
+    public init(titleID: String, slot: Int = 1, reason: String) {
+        self.titleID = titleID.uppercased()
+        self.slot = max(1, slot)
+        self.reason = reason
+    }
+}
+
+/// Summary returned after executing a confirmed one-way iCloud -> Switch pull.
+public struct SwitchCloudPullExecutionResult: Equatable, Sendable {
+    public var updatedTitles: [String]
+    public var alreadyUpToDateCount: Int
+    public var skippedBusyTitles: [String]
+    public var failedItems: [SwitchCloudPullFailure]
+    public var summaryMessage: String
+
+    public init(
+        updatedTitles: [String],
+        alreadyUpToDateCount: Int,
+        skippedBusyTitles: [String],
+        failedItems: [SwitchCloudPullFailure],
+        summaryMessage: String
+    ) {
+        self.updatedTitles = updatedTitles
+        self.alreadyUpToDateCount = alreadyUpToDateCount
+        self.skippedBusyTitles = skippedBusyTitles
+        self.failedItems = failedItems
+        self.summaryMessage = summaryMessage
+    }
+}

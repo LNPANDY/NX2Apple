@@ -35,6 +35,9 @@ public protocol ShellSwitchSyncTransport: Sendable {
     func queryTitleResolvingUID(
         device: SwitchDeviceRecord, host: String, titleID: String, includeDevice: Bool, registry: SwitchDeviceRegistry?
     ) throws -> (resolvedUID: String, response: QuerySavesResponse, item: SaveStatusItem)
+    func queryTitlesResolvingUID(
+        device: SwitchDeviceRecord, host: String, titleIDs: [String], includeDevice: Bool, registry: SwitchDeviceRegistry?
+    ) throws -> (resolvedUID: String, response: QuerySavesResponse)
     func queryTitle(device: SwitchDeviceRecord, host: String, titleID: String, includeDevice: Bool) throws -> (QuerySavesResponse, SaveStatusItem)
     func pullTitle(device: SwitchDeviceRecord, host: String, titleID: String, includeDevice: Bool, to destinationURL: URL) throws -> (DMSyncArchiveResult, PullSaveDone)
     func pullTitle(device: SwitchDeviceRecord, host: String, titleID: String, includeDevice: Bool, purpose: String?, to destinationURL: URL) throws -> (DMSyncArchiveResult, PullSaveDone)
@@ -130,6 +133,37 @@ public extension ShellSwitchSyncTransport {
         if !uid.isEmpty { pinned.preferredUserUID = uid }
         let (response, item) = try queryTitle(device: pinned, host: host, titleID: titleID, includeDevice: includeDevice)
         return (uid, response, item)
+    }
+
+    func queryTitlesResolvingUID(
+        device: SwitchDeviceRecord, host: String, titleIDs: [String], includeDevice: Bool, registry: SwitchDeviceRegistry?
+    ) throws -> (resolvedUID: String, response: QuerySavesResponse) {
+        var resolvedUID = device.preferredUserUID ?? ""
+        var latestRunning = ""
+        var latestGeneration: UInt64 = 0
+        var latestPaused: Bool? = nil
+        var items: [SaveStatusItem] = []
+        var pinned = device
+        for titleID in titleIDs {
+            let res = try queryTitleResolvingUID(
+                device: pinned,
+                host: host,
+                titleID: titleID,
+                includeDevice: includeDevice,
+                registry: registry
+            )
+            if !res.resolvedUID.isEmpty {
+                resolvedUID = res.resolvedUID
+                pinned.preferredUserUID = res.resolvedUID
+            }
+            if !res.response.runningTitle.isEmpty {
+                latestRunning = res.response.runningTitle
+            }
+            latestGeneration = max(latestGeneration, res.response.generation)
+            if let p = res.response.paused { latestPaused = p }
+            items.append(res.item)
+        }
+        return (resolvedUID, QuerySavesResponse(runningTitle: latestRunning, generation: latestGeneration, paused: latestPaused, items: items))
     }
 
     func pullTitle(device: SwitchDeviceRecord, host: String, titleID: String, includeDevice: Bool, purpose: String?, to destinationURL: URL) throws -> (DMSyncArchiveResult, PullSaveDone) {
@@ -242,6 +276,25 @@ public struct LiveShellSwitchSyncTransport: ShellSwitchSyncTransport {
             _ = try client.connectAndAuthenticate(host: host, port: device.lastPort, linkKey: key, clientName: "iPhone", expectedDeviceID: device.deviceID)
             return try SwitchSyncCoordinator.queryTitle(device: device, titleID: titleID, includeDevice: includeDevice,
                                                         client: client, registry: registry)
+        }
+    }
+
+    public func queryTitlesResolvingUID(
+        device: SwitchDeviceRecord, host: String, titleIDs: [String], includeDevice: Bool, registry: SwitchDeviceRegistry?
+    ) throws -> (resolvedUID: String, response: QuerySavesResponse) {
+        try SwitchDeviceSessionGate.withLock(deviceID: device.deviceID) {
+            guard let key = device.linkKey else { throw SwitchSyncError.unauthorized("Missing link key.") }
+            let client = SwitchSyncClient()
+            defer { client.disconnect() }
+            _ = try client.connectAndAuthenticate(host: host, port: device.lastPort, linkKey: key, clientName: "iPhone", expectedDeviceID: device.deviceID)
+            let uid = try SwitchSyncCoordinator.resolvePinnedUserUID(
+                explicitUID: device.preferredUserUID ?? "",
+                deviceID: device.deviceID,
+                client: client,
+                registry: registry
+            )
+            let response = try client.querySaves(titleIDs: titleIDs, userUID: uid, includeDevice: includeDevice)
+            return (uid, response)
         }
     }
 

@@ -19,6 +19,11 @@ struct ShellSwitchSettingsDetailView: View {
         let requestID: String
     }
 
+    struct CloudPullProgress: Equatable {
+        let deviceID: String
+        let phaseText: String
+    }
+
     static let maxConsecutivePollFailures = 5
 
     var store: ShellSettingsStore = .current
@@ -34,6 +39,10 @@ struct ShellSwitchSettingsDetailView: View {
     @State private var pairingResolvedOrCancelled = false
     @State private var pairingTask: Task<Void, Never>?
     @State private var statusMessage: String?
+    @State private var cloudPullProgress: CloudPullProgress?
+    @State private var cloudPullStatusMessage: String?
+    @State private var pendingCloudPull: SwitchCloudPullPlan?
+    @State private var cloudPullResultAlert: String?
     @State private var renamingDevice: SwitchDeviceSummary?
     @State private var renameDraft = ""
 
@@ -69,6 +78,12 @@ struct ShellSwitchSettingsDetailView: View {
                 }
             } header: {
                 Text(ShellStrings.text("Paired consoles"))
+            } footer: {
+                if let cloudPullStatusMessage {
+                    Text(verbatim: cloudPullStatusMessage)
+                } else if !devices.isEmpty && actions.onPreviewPullCloudToSwitch != nil && actions.onExecutePullCloudToSwitch != nil {
+                    Text(ShellStrings.text("Pull iCloud Saves copies newer iCloud saves to a Switch for games that exist on both. Existing Switch saves are backed up locally first."))
+                }
             }
 
             Section {
@@ -167,6 +182,101 @@ struct ShellSwitchSettingsDetailView: View {
                 }
             }
         }
+        .alert(
+            cloudPullConfirmTitle,
+            isPresented: Binding(get: { pendingCloudPull != nil }, set: { if !$0 { pendingCloudPull = nil } })
+        ) {
+            Button(ShellStrings.text("Cancel"), role: .cancel) {
+                pendingCloudPull = nil
+            }
+            Button(ShellStrings.text("Overwrite Saves"), role: .destructive) {
+                guard let plan = pendingCloudPull else { return }
+                pendingCloudPull = nil
+                executeCloudPull(plan)
+            }
+        } message: {
+            Text(verbatim: cloudPullConfirmMessage)
+        }
+        .alert(
+            ShellStrings.text("Pull iCloud Saves"),
+            isPresented: Binding(get: { cloudPullResultAlert != nil }, set: { if !$0 { cloudPullResultAlert = nil } })
+        ) {
+            Button(ShellStrings.text("Close"), role: .cancel) {
+                cloudPullResultAlert = nil
+            }
+        } message: {
+            Text(verbatim: cloudPullResultAlert ?? "")
+        }
+    }
+
+    private var cloudPullConfirmTitle: String {
+        guard let plan = pendingCloudPull else { return ShellStrings.text("Pull iCloud Saves") }
+        return ShellStrings.text("Pull iCloud saves to \(plan.deviceName)?")
+    }
+
+    private var cloudPullConfirmMessage: String {
+        guard let plan = pendingCloudPull else { return "" }
+        let saveCount = plan.pending.count
+        var message = ShellStrings.text("\(saveCount) save(s) will be overwritten on this Switch from iCloud. Existing Switch saves are backed up locally before overwriting.")
+        if plan.upToDateCount > 0 {
+            let count = plan.upToDateCount
+            message += " " + ShellStrings.text("\(count) already up to date.")
+        }
+        if !plan.skippedBusyTitles.isEmpty {
+            let count = plan.skippedBusyTitles.count
+            message += " " + ShellStrings.text("\(count) currently running will be skipped.")
+        }
+        return message
+    }
+
+    private var supportsCloudPullToSwitch: Bool {
+        actions.onPreviewPullCloudToSwitch != nil && actions.onExecutePullCloudToSwitch != nil
+    }
+
+    private func startCloudPullPreview(for dev: SwitchDeviceSummary) {
+        guard let preview = actions.onPreviewPullCloudToSwitch,
+              cloudPullProgress == nil else { return }
+        cloudPullStatusMessage = nil
+        cloudPullProgress = CloudPullProgress(
+            deviceID: dev.deviceID,
+            phaseText: ShellStrings.text("Checking iCloud saves…")
+        )
+        Task { @MainActor in
+            let result = await preview(dev.deviceID)
+            cloudPullProgress = nil
+            switch result {
+            case .readyToConfirm(let plan):
+                pendingCloudPull = plan
+            case .upToDate(let message), .noIntersection(let message):
+                cloudPullStatusMessage = message
+                cloudPullResultAlert = message
+            case .failed(let message):
+                cloudPullStatusMessage = message
+                cloudPullResultAlert = message
+            }
+        }
+    }
+
+    private func executeCloudPull(_ plan: SwitchCloudPullPlan) {
+        guard let execute = actions.onExecutePullCloudToSwitch,
+              cloudPullProgress == nil else { return }
+        let total = plan.pending.count
+        let initialStep = 1
+        cloudPullProgress = CloudPullProgress(
+            deviceID: plan.deviceID,
+            phaseText: ShellStrings.text("Updating \(initialStep) of \(total)…")
+        )
+        Task { @MainActor in
+            let result = await execute(plan) { done, count, _ in
+                cloudPullProgress = CloudPullProgress(
+                    deviceID: plan.deviceID,
+                    phaseText: ShellStrings.text("Updating \(done) of \(count)…")
+                )
+            }
+            cloudPullProgress = nil
+            cloudPullStatusMessage = result.summaryMessage
+            cloudPullResultAlert = result.summaryMessage
+        }
     }
 
     private func pairedRow(_ dev: SwitchDeviceSummary) -> some View {
@@ -178,39 +288,66 @@ struct ShellSwitchSettingsDetailView: View {
             if dev.isPaused { return ShellStrings.text("Paused") }
             return ShellStrings.text("Online")
         }()
-        return HStack(spacing: 10) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(dev.name) #\(dev.shortID)")
-                Text("\(stateText) · \(dev.host ?? "-")")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if actions.onRenameSwitchDevice != nil || actions.onRemoveSwitchDevice != nil {
-                Menu {
-                    if actions.onRenameSwitchDevice != nil {
-                        Button {
-                            renameDraft = dev.name
-                            renamingDevice = dev
-                        } label: {
-                            Label(ShellStrings.text("Rename"), systemImage: "pencil")
-                        }
-                    }
-                    if actions.onRemoveSwitchDevice != nil {
-                        Button(role: .destructive) {
-                            Task { await actions.onRemoveSwitchDevice?(dev.deviceID) }
-                        } label: {
-                            Label(ShellStrings.text("Remove"), systemImage: "trash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+        let activeProgress = cloudPullProgress?.deviceID.lowercased() == dev.deviceID.lowercased()
+            ? cloudPullProgress
+            : nil
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(dev.name) #\(dev.shortID)")
+                    Text("\(stateText) · \(dev.host ?? "-")")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                .accessibilityLabel(ShellStrings.text("More actions"))
+                Spacer()
+                if actions.onRenameSwitchDevice != nil || actions.onRemoveSwitchDevice != nil {
+                    Menu {
+                        if actions.onRenameSwitchDevice != nil {
+                            Button {
+                                renameDraft = dev.name
+                                renamingDevice = dev
+                            } label: {
+                                Label(ShellStrings.text("Rename"), systemImage: "pencil")
+                            }
+                        }
+                        if actions.onRemoveSwitchDevice != nil {
+                            Button(role: .destructive) {
+                                Task { await actions.onRemoveSwitchDevice?(dev.deviceID) }
+                            } label: {
+                                Label(ShellStrings.text("Remove"), systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel(ShellStrings.text("More actions"))
+                }
+            }
+            if supportsCloudPullToSwitch {
+                if let activeProgress {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(verbatim: activeProgress.phaseText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, 18)
+                } else {
+                    Button {
+                        startCloudPullPreview(for: dev)
+                    } label: {
+                        Label(ShellStrings.text("Pull iCloud Saves"), systemImage: "icloud.and.arrow.down")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.leading, 18)
+                    .disabled(!dev.isOnline || dev.isPaused || cloudPullProgress != nil)
+                    .accessibilityIdentifier("switchSettings.pullCloud.\(dev.deviceID)")
+                }
             }
         }
         .padding(.vertical, 2)
