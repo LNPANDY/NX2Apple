@@ -275,14 +275,26 @@ public struct GameDetailView: View {
             .id("set.cloud")
             if let backup = detail.latestSaveBackup, !backup.isEmpty {
                 divider
-                GameSettingsGlassButton(title: ShellStrings.text("Restore backup…")) {
-                    requestRestoreBackup(backup)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ShellStrings.text("Latest local backup: \(backup)"))
+                        .shellType(ShellType.note)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    GameSettingsGlassButton(title: ShellStrings.text("Restore backup…")) {
+                        requestRestoreBackup(backup)
+                    }
+                    .accessibilityIdentifier("cloud.restoreBackup")
+                    .shellTarget("set.cloud.restore") {
+                        requestRestoreBackup(backup)
+                    }
+                    .id("set.cloud.restore")
                 }
-                .accessibilityIdentifier("cloud.restoreBackup")
-                .shellTarget("set.cloud.restore") {
-                    requestRestoreBackup(backup)
-                }
-                .id("set.cloud.restore")
+            }
+        }
+        if actions.supportsSwitchSync || !detail.switchSaves.isEmpty {
+            group(ShellStrings.text("Nintendo Switch")) {
+                ShellSwitchSavesSection(gameID: detail.id, rows: detail.switchSaves, actions: actions)
+                    .id("set.switch")
             }
         }
         if !detail.game.version.isEmpty || !(detail.playSummary ?? "").isEmpty {

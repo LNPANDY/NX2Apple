@@ -118,6 +118,11 @@ extension ShellHostModel {
         let expectedFramework = initialEntry.frameworkURL
         let folder = appFolder(for: id)
         let slot = effectivePlayerSlot(for: id)
+        let saveURL = CloudSaveSyncCheck.saveURL(in: folder, slot: slot)
+        guard let pathLock = acquireSavePathLock(for: saveURL) else {
+            return .failed(hostText("Another save operation is already in progress."))
+        }
+        defer { releaseSavePathLock(pathLock) }
         let profilesSnapshot = players
         let now = config.now()
         let preview = pending.preview
@@ -177,6 +182,11 @@ extension ShellHostModel {
         }
         let folder = appFolder(for: id)
         let slot = effectivePlayerSlot(for: id)
+        let saveURL = CloudSaveSyncCheck.saveURL(in: folder, slot: slot)
+        guard let pathLock = acquireSavePathLock(for: saveURL) else {
+            return .failed(hostText("Another save operation is already in progress."))
+        }
+        defer { releaseSavePathLock(pathLock) }
         guard SaveArchiveService.hasLocalSaveEntries(in: folder, slot: slot) else {
             return .failed(hostText("This game has no save to export yet."))
         }

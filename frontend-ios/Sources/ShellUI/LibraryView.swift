@@ -49,6 +49,8 @@ public struct LibraryView: View {
     public let signingWarning: SigningWarning?
     public let bundleIDMismatch: BundleIDMismatchWarning?
     public let sideloadCertificate: SideloadCertificateSummary?
+    public let switchDevices: [SwitchDeviceSummary]
+    public let nearbySwitches: [SwitchNearbySummary]
     public let canOpenHomeButtonSettings: Bool
     public let notice: String?
     public let noticeTitle: String
@@ -147,7 +149,9 @@ public struct LibraryView: View {
                 onDismissNotice: @escaping () -> Void = {},
                 onModalPresentedChange: ((Bool) -> Void)? = nil,
                 activityLog: ActivityLogSnapshot = .empty, initialActivityLogOpen: Bool = false,
-                initialLandscapeMode: ShellSettingsStore.LandscapeLibraryMode? = nil) {
+                initialLandscapeMode: ShellSettingsStore.LandscapeLibraryMode? = nil,
+                switchDevices: [SwitchDeviceSummary] = [],
+                nearbySwitches: [SwitchNearbySummary] = []) {
         ShellPalette.configureNativeAppearance()
         self.games = games
         self.activityLog = activityLog
@@ -161,6 +165,8 @@ public struct LibraryView: View {
         self.signingWarning = signingWarning
         self.bundleIDMismatch = bundleIDMismatch
         self.sideloadCertificate = sideloadCertificate
+        self.switchDevices = switchDevices
+        self.nearbySwitches = nearbySwitches
         self.canOpenHomeButtonSettings = canOpenHomeButtonSettings
         self.notice = notice
         self.noticeTitle = noticeTitle

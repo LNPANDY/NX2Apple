@@ -240,4 +240,107 @@ import Testing
         #expect(calls.starts == 3, "replacing bookmark data after clear must attempt scope.start once")
         #expect(calls.stops == 0)
     }
+
+    /// Regression: Repeated `BookmarkStore.resolve()` calls must hit the cache instead of calling `URL(resolvingBookmarkData:)` again,
+    /// preventing ENOMEM (12) sandbox extension exhaustion on iOS, while invalidating on move, clear, or external bookmark changes.
+    @Test func repeatedResolveReturnsCachedURLWithoutReResolvingBookmarkData() throws {
+        let box = try Sandbox()
+        let folderA = box.root.appendingPathComponent("CachedA", isDirectory: true)
+        let folderB = box.root.appendingPathComponent("CachedB", isDirectory: true)
+        try FileManager.default.createDirectory(at: folderA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folderB, withIntermediateDirectories: true)
+
+        final class ResolverCounter: @unchecked Sendable {
+            private let lock = NSLock()
+            private(set) var count = 0
+            func resolve(_ data: Data, _ options: URL.BookmarkResolutionOptions) throws -> (url: URL, isStale: Bool) {
+                lock.lock()
+                count += 1
+                lock.unlock()
+                var stale = false
+                let url = try URL(resolvingBookmarkData: data, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+                return (url, stale)
+            }
+        }
+
+        let counter = ResolverCounter()
+        let defaults = box.defaults(Fixtures.orbit)
+        let store = BookmarkStore(
+            defaults: defaults,
+            key: BookmarkStore.cloudSavesKey,
+            scope: BookmarkStore.ScopeAccess(start: { _ in true }, stop: { _ in }),
+            bookmarkResolver: { try counter.resolve($0, $1) }
+        )
+
+        #expect(store.store(folderA))
+        #expect(counter.count == 1, "store verifies bookmark resolution once and primes the cache")
+
+        for _ in 0..<20 {
+            guard case .url(let resolved) = store.resolve() else {
+                Issue.record("expected cached URL")
+                return
+            }
+            #expect(resolved.resolvingSymlinksInPath().path == folderA.resolvingSymlinksInPath().path)
+        }
+        #expect(counter.count == 1, "20 repeated resolves must hit cache without re-resolving bookmark data")
+
+        // Simulate relaunch: new BookmarkStore instance resolves once, then hits cache for the next 10 calls
+        let relaunched = BookmarkStore(
+            defaults: defaults,
+            key: BookmarkStore.cloudSavesKey,
+            scope: BookmarkStore.ScopeAccess(start: { _ in true }, stop: { _ in }),
+            bookmarkResolver: { try counter.resolve($0, $1) }
+        )
+        for _ in 0..<10 {
+            guard case .url(let resolved) = relaunched.resolve() else {
+                Issue.record("expected resolved URL after relaunch")
+                return
+            }
+            #expect(resolved.resolvingSymlinksInPath().path == folderA.resolvingSymlinksInPath().path)
+        }
+        #expect(counter.count == 2, "relaunched store should resolve once and cache the remaining 9 calls")
+
+        // External bookmark Data change invalidates cache and resolves the new path
+        #if os(macOS)
+        let createOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
+        #else
+        let createOptions: URL.BookmarkCreationOptions = []
+        #endif
+        let dataB = try folderB.bookmarkData(options: createOptions, includingResourceValuesForKeys: nil, relativeTo: nil)
+        defaults.set(dataB, forKey: BookmarkStore.cloudSavesKey)
+        guard case .url(let resolvedB) = relaunched.resolve() else {
+            Issue.record("expected resolved folderB")
+            return
+        }
+        #expect(resolvedB.resolvingSymlinksInPath().path == folderB.resolvingSymlinksInPath().path)
+        #expect(counter.count == 3)
+        _ = relaunched.resolve()
+        #expect(counter.count == 3)
+    }
+
+    @Test func replacingDataAtSamePathRenewsScopeAndFailedReplacementKeepsIt() throws {
+        let box = try Sandbox()
+        let folder = box.root
+        final class Recorder: @unchecked Sendable {
+            var starts = 0
+            var stops = 0
+        }
+        let calls = Recorder()
+        let defaults = box.defaults(Fixtures.orbit)
+        let key = BookmarkStore.cloudSavesKey
+        let store = BookmarkStore(defaults: defaults, key: key, scope: .init(
+            start: { _ in calls.starts += 1; return true },
+            stop: { _ in calls.stops += 1 }
+        ), bookmarkResolver: { _, _ in (folder, false) })
+        for byte in [1, 2] {
+            defaults.set(Data([UInt8(byte)]), forKey: key)
+            #expect(store.resolve() == .url(folder))
+            #expect(calls.starts == byte)
+            #expect(calls.stops == byte - 1)
+        }
+        #expect(!store.store(folder.appendingPathComponent("missing")))
+        #expect(calls.starts - calls.stops == 1)
+        store.clear()
+        #expect(calls.starts == calls.stops)
+    }
 }

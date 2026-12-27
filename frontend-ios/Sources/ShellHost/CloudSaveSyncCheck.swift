@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import ShellUI
+import SwitchSaveSync
 
 /// Pre-launch cloud save inspection, backup creation and backup restoration for `ShellHost`, matching the binary format and
 /// three-way comparison rules of `engine/dm/host/save_sync.c`.
@@ -18,6 +19,7 @@ public enum CloudSaveSyncCheck {
     private static let endMarker = Array("DMSYNCE\n".utf8)
     private static let guestAttr = "org.d2rmobile.guest-name"
     private static let saveFolders = ["save", "save_device"]
+    private static let sizeFiles = ["save.size", "save_device.size"]
 
     /// Metadata of one save snapshot (`hash == nil` means empty / no save files).
     public struct Save: Equatable, Sendable {
@@ -247,12 +249,22 @@ public enum CloudSaveSyncCheck {
     /// - `.offline`: leaves local and cloud untouched and returns `DM_SAVE_SYNC_CHOICE=offline`.
     public static func applyChoice(_ choice: Choice, report: Report, appFolder: URL, slot: Int = 1, now: Date = Date(),
                                    fileManager fm: FileManager = .default) throws -> [String: String] {
+        try applyChoiceCapturingBackup(choice, report: report, appFolder: appFolder, slot: slot, now: now, fileManager: fm).env
+    }
+
+    /// R3-05: Returns environment variables passed to the engine and the newly created `cloud` backup folder name so it can be protected and pruned after publish.
+    public static func applyChoiceCapturingBackup(
+        _ choice: Choice,
+        report: Report,
+        appFolder: URL,
+        slot: Int = 1,
+        now: Date = Date(),
+        fileManager fm: FileManager = .default
+    ) throws -> (env: [String: String], createdCloudBackupName: String?) {
         let save = saveURL(in: appFolder, slot: slot)
-        let includeDevice = slot == 1
-        let folders = includeDevice ? saveFolders : ["save"]
         switch choice {
         case .offline:
-            return choiceEnvironment(.offline, cloud: nil)
+            return (choiceEnvironment(.offline, cloud: nil), nil)
 
         case .cloud:
             guard let cloud = report.cloud, let cloudHash = cloud.hash, !cloudHash.isEmpty else {
@@ -265,39 +277,69 @@ public enum CloudSaveSyncCheck {
                   unpacked.hash == cloudHash else {
                 throw CocoaError(.fileReadCorruptFile)
             }
+            var createdBackup: URL?
             if hasLocalSaveEntries(in: appFolder, slot: slot) {
-                _ = try backupLocalSave(in: appFolder, slot: slot, now: now, fileManager: fm)
+                createdBackup = try backupLocalSave(in: appFolder, slot: slot, now: now, prune: false, fileManager: fm)
             }
             try replaceSaveFolders(in: appFolder, from: staging, slot: slot, fileManager: fm)
+            if let createdBackup {
+                pruneBackups(
+                    in: backupsRoot(in: appFolder, slot: slot),
+                    side: "local",
+                    protectedNames: [createdBackup.lastPathComponent],
+                    fileManager: fm
+                )
+            }
             _ = writeBase(save: save, hash: cloudHash)
-            return choiceEnvironment(.cloud, cloud: cloud)
+            return (choiceEnvironment(.cloud, cloud: cloud), nil)
 
         case .local:
-            if let cloud = report.cloud, let cloudHash = cloud.hash, !cloudHash.isEmpty,
-               fm.fileExists(atPath: report.cloudFileURL.path) {
-                let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).sync-stage-\(UUID().uuidString)", isDirectory: true)
-                defer { try? fm.removeItem(at: staging) }
-                try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-                guard let unpacked = readArchive(at: report.cloudFileURL, into: staging),
-                      unpacked.hash == cloudHash else {
+            var createdCloudBackupName: String?
+            if let cloud = report.cloud, let cloudHash = cloud.hash, !cloudHash.isEmpty {
+                // R3-05: Explicitly throw stale if the report claims a conflicting cloud save that disappeared before backup instead of skipping silently.
+                guard fm.fileExists(atPath: report.cloudFileURL.path) else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                // R2-07: Verify the cloud file on disk still matches the report before backing it up.
+                guard let currentCloud = readArchive(at: report.cloudFileURL, into: nil),
+                      currentCloud.hash == cloudHash else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
-                let backupDir = try makeBackupDirectory(in: appFolder, slot: slot, side: "cloud", now: now, fileManager: fm)
-                do {
-                    for folder in folders {
-                        let src = staging.appendingPathComponent(folder, isDirectory: true)
-                        if fm.fileExists(atPath: src.path) {
-                            try fm.moveItem(at: src, to: backupDir.appendingPathComponent(folder, isDirectory: true))
-                        }
-                    }
-                } catch {
-                    try? fm.removeItem(at: backupDir)
-                    throw error
+                let root = backupsRoot(in: appFolder, slot: slot)
+                let backupDir = try SwitchSaveBackup.backupArchive(
+                    at: report.cloudFileURL,
+                    toBackupsRoot: root,
+                    side: "cloud",
+                    now: now,
+                    prune: false,
+                    metadata: SwitchBackupMetadata(side: "cloud", playerSlot: slot, savedAt: now),
+                    allowCorruptRescue: true,
+                    fileManager: fm
+                )
+                createdCloudBackupName = backupDir.lastPathComponent
+                // R2-07: Do not prune historical cloud backups before the engine publishes the new cloud save.
+                // Pruning waits until publish succeeds so failed launches preserve all existing backups (R3-05).
+                guard writeBase(save: save, hash: cloudHash) else {
+                    throw CocoaError(.fileWriteUnknown)
                 }
-                _ = writeBase(save: save, hash: cloudHash)
             }
-            return choiceEnvironment(.local, cloud: report.cloud)
+            return (choiceEnvironment(.local, cloud: report.cloud), createdCloudBackupName)
         }
+    }
+
+    /// R2-07: Prunes historical `cloud` backups to 10 only after the local save has been confirmed published to the cloud.
+    public static func pruneCloudBackupsAfterPublish(
+        in appFolder: URL,
+        slot: Int = 1,
+        protectedNames: Set<String> = [],
+        fileManager fm: FileManager = .default
+    ) {
+        pruneBackups(
+            in: backupsRoot(in: appFolder, slot: slot),
+            side: "cloud",
+            protectedNames: protectedNames,
+            fileManager: fm
+        )
     }
 
     // MARK: - Local save scanning & packing (`ss_scan` / `ss_pack`)
@@ -338,9 +380,30 @@ public enum CloudSaveSyncCheck {
                     remaining -= Int64(count)
                 }
                 files += 1
-                newest = max(newest, Int64(st.st_mtimespec.tv_sec))
+                let mt = Int64(st.st_mtimespec.tv_sec)
+                if mt > 0 { newest = max(newest, mt) }
                 return true
             }) else { return nil }
+        }
+        if files > 0 {
+            for index in 0..<folders.count {
+                switch readSizeRecord(at: sizeFilePath(save: save, index: index)) {
+                case .ioError: return nil
+                case .absentOrInvalid: continue
+                case .loaded(let canonical, let mt):
+                    let pathBytes = Array(sizeFiles[index].utf8)
+                    let payload = Array(canonical.utf8)
+                    var h = [UInt8](repeating: 0, count: 16)
+                    h[0] = 3
+                    putLE(UInt16(pathBytes.count), into: &h, at: 2)
+                    putLE(UInt16(0), into: &h, at: 4)
+                    putLE(UInt64(payload.count), into: &h, at: 8)
+                    sha.update(data: h)
+                    sha.update(data: pathBytes)
+                    sha.update(data: payload)
+                    if mt > 0 { newest = max(newest, mt) }
+                }
+            }
         }
         guard files > 0 else { return .empty }
         let digest = sha.finalize()
@@ -416,12 +479,44 @@ public enum CloudSaveSyncCheck {
                         remaining -= UInt64(got)
                     }
                     files += 1
-                    newest = max(newest, mt)
+                    if mt > 0 { newest = max(newest, mt) }
                     return true
                 }
                 if !ok {
                     failed = true
                     break
+                }
+            }
+            if !failed && files > 0 {
+                for index in 0..<folders.count {
+                    switch readSizeRecord(at: sizeFilePath(save: save, index: index)) {
+                    case .ioError:
+                        failed = true
+                    case .absentOrInvalid:
+                        continue
+                    case .loaded(let canonical, let mt):
+                        guard entries < UInt32(maxArchiveEntries) else {
+                            failed = true
+                            break
+                        }
+                        let pathBytes = Array(sizeFiles[index].utf8)
+                        let payload = Array(canonical.utf8)
+                        var h = [UInt8](repeating: 0, count: entryHeaderBytes)
+                        h[0] = 3
+                        putLE(UInt16(pathBytes.count), into: &h, at: 2)
+                        putLE(UInt16(0), into: &h, at: 4)
+                        putLE(UInt64(payload.count), into: &h, at: 8)
+                        putLE(mt, into: &h, at: 16)
+                        sha.update(data: h.prefix(16))
+                        sha.update(data: pathBytes)
+                        sha.update(data: payload)
+                        try out.write(contentsOf: Data(h))
+                        try out.write(contentsOf: Data(pathBytes))
+                        try out.write(contentsOf: Data(payload))
+                        entries += 1
+                        if mt > 0 { newest = max(newest, mt) }
+                    }
+                    if failed { break }
                 }
             }
             if !failed {
@@ -466,6 +561,9 @@ public enum CloudSaveSyncCheck {
                 for folder in saveFolders {
                     try? fm.removeItem(at: targetRoot.appendingPathComponent(folder, isDirectory: true))
                 }
+                for sf in sizeFiles {
+                    try? fm.removeItem(at: targetRoot.appendingPathComponent(sf, isDirectory: false))
+                }
             }
             return nil
         }
@@ -488,6 +586,7 @@ public enum CloudSaveSyncCheck {
         var sha = SHA256()
         var files = 0
         var usedBytes: UInt64 = 0
+        var seenSizeMask: UInt32 = 0
 
         for _ in 0..<entryCount {
             guard let eh = readExact(handle, count: entryHeaderBytes) else { return fail() }
@@ -497,20 +596,61 @@ public enum CloudSaveSyncCheck {
             let size = loadLE(UInt64.self, from: eh, at: 8)
             let mtime = loadLE(Int64.self, from: eh, at: 16)
 
-            guard (kind == 1 || kind == 2),
+            guard (kind == 1 || kind == 2 || kind == 3),
                   pathLen > 0, pathLen < Int(PATH_MAX),
-                  guestLen <= 1024,
-                  (kind == 2 || size == 0),
-                  size <= maxArchiveBytes - usedBytes else {
+                  guestLen <= 1024 else {
                 return fail()
             }
-            usedBytes += size
+            if kind == 1 && size != 0 { return fail() }
+            if kind == 3 && (guestLen != 0 || size == 0 || size >= 128) { return fail() }
+            if kind == 2 {
+                guard size <= maxArchiveBytes - usedBytes else { return fail() }
+                usedBytes += size
+            }
 
             guard let pathData = readExact(handle, count: pathLen),
                   let guestData = readExact(handle, count: guestLen),
                   !pathData.contains(0),
-                  let relPath = String(bytes: pathData, encoding: .utf8),
-                  isSafeArchivePath(relPath) else {
+                  let relPath = String(bytes: pathData, encoding: .utf8) else {
+                return fail()
+            }
+
+            if kind == 3 {
+                guard let si = sizeFiles.firstIndex(of: relPath) else { return fail() }
+                let bit = UInt32(1) << UInt32(si)
+                guard (seenSizeMask & bit) == 0,
+                      let sizePayload = readExact(handle, count: Int(size)),
+                      parseSizeRecord(sizePayload) != nil else {
+                    return fail()
+                }
+                seenSizeMask |= bit
+                sha.update(data: eh.prefix(16))
+                sha.update(data: pathData)
+                sha.update(data: sizePayload)
+                if let targetRoot {
+                    do {
+                        try fm.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+                    } catch {
+                        return fail()
+                    }
+                    let targetURL = targetRoot.appendingPathComponent(relPath, isDirectory: false)
+                    let fd = open(targetURL.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)
+                    if fd < 0 { return fail() }
+                    let wroteOK = sizePayload.withUnsafeBytes { raw -> Bool in
+                        guard let base = raw.baseAddress else { return true }
+                        return writeAll(fd: fd, ptr: base, count: sizePayload.count)
+                    }
+                    // B11: Keep entry mtime as 0 (unknown) when <= 0 instead of falling back to savedSec, which may reflect container write time.
+                    let effectiveMtime: Int64 = mtime > 0 ? mtime : 0
+                    var times = [timespec(tv_sec: time_t(effectiveMtime), tv_nsec: 0), timespec(tv_sec: time_t(effectiveMtime), tv_nsec: 0)]
+                    _ = futimens(fd, &times)
+                    let closeRC = close(fd)
+                    if !wroteOK || closeRC != 0 { return fail() }
+                }
+                continue
+            }
+
+            guard isSafeArchivePath(relPath) else {
                 return fail()
             }
 
@@ -566,7 +706,9 @@ public enum CloudSaveSyncCheck {
             }
 
             if outFD >= 0 {
-                var times = [timespec(tv_sec: time_t(mtime), tv_nsec: 0), timespec(tv_sec: time_t(mtime), tv_nsec: 0)]
+                // B11: Keep entry mtime as 0 (unknown) when <= 0 instead of falling back to savedSec, which may reflect container write time.
+                let effectiveMtime: Int64 = mtime > 0 ? mtime : 0
+                var times = [timespec(tv_sec: time_t(effectiveMtime), tv_nsec: 0), timespec(tv_sec: time_t(effectiveMtime), tv_nsec: 0)]
                 _ = futimens(outFD, &times)
                 let closeRC = close(outFD)
                 outFD = -1
@@ -576,6 +718,10 @@ public enum CloudSaveSyncCheck {
             if kind == 2 {
                 files += 1
             }
+        }
+
+        if seenSizeMask != 0 && files == 0 {
+            return fail()
         }
 
         guard let tail = readExact(handle, count: endMarker.count),
@@ -623,16 +769,31 @@ public enum CloudSaveSyncCheck {
     }
 
     /// Lists restorable backups under `<appFolder>/<save>-backups/` newest-first.
+    /// CODE-13: sorts by `(timestamp, suffixInt)` so `2 < 10`.
+    /// PLAN-08: includes seconds/suffix on same-minute collisions plus short device ID / player slot from metadata.
     public static func listBackups(in appFolder: URL, slot: Int = 1, fileManager fm: FileManager = .default) -> [BackupInfo] {
         let root = backupsRoot(in: appFolder, slot: slot)
-        guard let names = namesInByteOrder(root.path) else { return [] }
-        var backups: [BackupInfo] = []
-        for name in names where !name.hasPrefix(".") {
+        guard let rawNames = namesInByteOrder(root.path) else { return [] }
+        let sortedNames = rawNames.sorted(by: SwitchSaveBackup.compareBackupNames)
+        var validEntries: [(name: String, dir: URL, minutePrefix: String)] = []
+        var minuteCounts: [String: Int] = [:]
+        for name in sortedNames where !name.hasPrefix(".") {
             let dir = root.appendingPathComponent(name, isDirectory: true)
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue,
                   backupHasSavePayload(dir) else { continue }
-            backups.append(BackupInfo(url: dir, name: name, label: displayLabel(forBackupName: name)))
+            let minutePrefix = String(name.prefix(16))
+            minuteCounts[minutePrefix, default: 0] += 1
+            validEntries.append((name: name, dir: dir, minutePrefix: minutePrefix))
+        }
+        let backups: [BackupInfo] = validEntries.map { entry in
+            let meta = SwitchSaveBackup.loadMetadata(in: entry.dir)
+            let includeSeconds = (minuteCounts[entry.minutePrefix] ?? 0) > 1
+            return BackupInfo(
+                url: entry.dir,
+                name: entry.name,
+                label: displayLabel(forBackupName: entry.name, metadata: meta, includeSeconds: includeSeconds)
+            )
         }
         return backups.reversed()
     }
@@ -656,16 +817,29 @@ public enum CloudSaveSyncCheck {
         let staging = appFolder.appendingPathComponent("\(save.lastPathComponent).restore-stage-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: staging) }
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        for folder in folders {
+        for (index, folder) in folders.enumerated() {
             let src = backup.url.appendingPathComponent(folder, isDirectory: true)
             if hasEntries(src.path) {
                 try fm.copyItem(at: src, to: staging.appendingPathComponent(folder, isDirectory: true))
             }
+            let szSrc = backup.url.appendingPathComponent(sizeFiles[index], isDirectory: false)
+            if fm.fileExists(atPath: szSrc.path) {
+                try fm.copyItem(at: szSrc, to: staging.appendingPathComponent(sizeFiles[index], isDirectory: false))
+            }
         }
+        var createdBackup: URL?
         if hasLocalSaveEntries(in: appFolder, slot: slot) {
-            _ = try backupLocalSave(in: appFolder, slot: slot, now: now, protectedNames: [backup.name], fileManager: fm)
+            createdBackup = try backupLocalSave(in: appFolder, slot: slot, now: now, prune: false, protectedNames: [backup.name], fileManager: fm)
         }
         try replaceSaveFolders(in: appFolder, from: staging, slot: slot, fileManager: fm)
+        if let createdBackup {
+            pruneBackups(
+                in: backupsRoot(in: appFolder, slot: slot),
+                side: "local",
+                protectedNames: [backup.name, createdBackup.lastPathComponent],
+                fileManager: fm
+            )
+        }
         clearBase(save: save)
     }
 
@@ -684,132 +858,171 @@ public enum CloudSaveSyncCheck {
         saveFolders.contains { hasEntries(dir.appendingPathComponent($0, isDirectory: true).path) }
     }
 
+    /// CODE-06 + CODE-07: stages local backup inside a hidden sibling directory and publishes atomically via `renamex_np(..., RENAME_EXCL)`;
+    /// pruning defaults to deferred (`false`) so failed replacements never discard older history.
     @discardableResult
-    static func backupLocalSave(in appFolder: URL, slot: Int = 1, now: Date, protectedNames: Set<String> = [],
+    static func backupLocalSave(in appFolder: URL, slot: Int = 1, now: Date, prune: Bool = false, protectedNames: Set<String> = [],
                                 fileManager fm: FileManager = .default) throws -> URL {
-        let backupDir = try makeBackupDirectory(in: appFolder, slot: slot, side: "local", now: now,
-                                                protectedNames: protectedNames, fileManager: fm)
-        let folders = slot == 1 ? saveFolders : ["save"]
-        do {
-            for folder in folders {
-                let src = targetFolder(folder, in: appFolder, slot: slot)
-                if hasEntries(src.path) {
-                    try fm.copyItem(at: src, to: backupDir.appendingPathComponent(folder, isDirectory: true))
-                }
-            }
-            return backupDir
-        } catch {
-            try? fm.removeItem(at: backupDir)
-            throw error
+        let root = backupsRoot(in: appFolder, slot: slot)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let staging = root.appendingPathComponent(".backup-stage-\(UUID().uuidString)", isDirectory: true)
+        var published = false
+        defer {
+            if !published { try? fm.removeItem(at: staging) }
         }
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+
+        let save = saveURL(in: appFolder, slot: slot)
+        let folders = slot == 1 ? saveFolders : ["save"]
+        for (index, folder) in folders.enumerated() {
+            let src = targetFolder(folder, in: appFolder, slot: slot)
+            if hasEntries(src.path) {
+                try fm.copyItem(at: src, to: staging.appendingPathComponent(folder, isDirectory: true))
+            }
+            let szSrc = URL(fileURLWithPath: sizeFilePath(save: save, index: index))
+            if fm.fileExists(atPath: szSrc.path) {
+                try fm.copyItem(at: szSrc, to: staging.appendingPathComponent(sizeFiles[index], isDirectory: false))
+            }
+        }
+        let meta = SwitchBackupMetadata(side: "local", playerSlot: slot, savedAt: now)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        if let metaData = try? encoder.encode(meta) {
+            try metaData.write(to: staging.appendingPathComponent(SwitchBackupMetadata.fileName, isDirectory: false), options: .atomic)
+        }
+        let backupDir = try SwitchSaveBackup.publishDirectoryAtomically(staging: staging, into: root, side: "local", now: now)
+        published = true
+        if prune {
+            var keep = protectedNames
+            keep.insert(backupDir.lastPathComponent)
+            pruneBackups(in: root, side: "local", protectedNames: keep, fileManager: fm)
+        }
+        return backupDir
     }
 
-    /// Replaces the slot's committed save folder(s) from `stagedRoot` with unconditional partial-target cleanup and rollback.
-    static func replaceSaveFolders(in appFolder: URL, from stagedRoot: URL, slot: Int = 1, fileManager fm: FileManager = .default) throws {
+    /// Replaces the slot's committed save folder(s) from `stagedRoot` with precise rollback (CR-03):
+    /// tracks every actually moved original and every actually installed new entry so failures never remove untouched
+    /// originals (e.g. `save_device` / `.size`), restores moved items in reverse order, and keeps `rollbackRoot` if any
+    /// restore step fails.
+    static func replaceSaveFolders(
+        in appFolder: URL,
+        from stagedRoot: URL,
+        slot: Int = 1,
+        fileManager fm: FileManager = .default,
+        faultHook: ((String) throws -> Void)? = nil
+    ) throws {
         try fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
         let mainSave = saveURL(in: appFolder, slot: slot)
         let folders = slot == 1 ? saveFolders : ["save"]
         let rollbackRoot = appFolder.appendingPathComponent("\(mainSave.lastPathComponent).rollback-\(UUID().uuidString)", isDirectory: true)
-        var movedOld: [String] = []
-        defer { try? fm.removeItem(at: rollbackRoot) }
+        var movedOld: [(backup: URL, target: URL, label: String)] = []
+        var installedNew: [URL] = []
+        var swappedOK = false
+        defer {
+            if swappedOK {
+                try? fm.removeItem(at: rollbackRoot)
+            }
+        }
 
         do {
             try fm.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
-            for folder in folders {
+            for (index, folder) in folders.enumerated() {
                 let target = targetFolder(folder, in: appFolder, slot: slot)
                 if fm.fileExists(atPath: target.path) {
+                    try faultHook?("beforeMoveOld:\(folder)")
                     let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
                     try fm.moveItem(at: target, to: backup)
-                    movedOld.append(folder)
+                    movedOld.append((backup: backup, target: target, label: folder))
+                    try faultHook?("afterMoveOld:\(folder)")
+                }
+                let sizeName = sizeFiles[index]
+                let szTarget = URL(fileURLWithPath: sizeFilePath(save: mainSave, index: index))
+                if fm.fileExists(atPath: szTarget.path) {
+                    try faultHook?("beforeMoveOld:\(sizeName)")
+                    let backup = rollbackRoot.appendingPathComponent(sizeName, isDirectory: false)
+                    try fm.moveItem(at: szTarget, to: backup)
+                    movedOld.append((backup: backup, target: szTarget, label: sizeName))
+                    try faultHook?("afterMoveOld:\(sizeName)")
                 }
             }
-            for folder in folders {
+            try faultHook?("afterMoveOld")
+            for (index, folder) in folders.enumerated() {
                 let incoming = stagedRoot.appendingPathComponent(folder, isDirectory: true)
                 let target = targetFolder(folder, in: appFolder, slot: slot)
                 if fm.fileExists(atPath: incoming.path) {
+                    try faultHook?("beforeMoveIncoming:\(folder)")
                     try fm.moveItem(at: incoming, to: target)
+                    installedNew.append(target)
+                    try faultHook?("afterMoveIncoming:\(folder)")
+                }
+                let sizeName = sizeFiles[index]
+                let incomingSize = stagedRoot.appendingPathComponent(sizeName, isDirectory: false)
+                let szTarget = URL(fileURLWithPath: sizeFilePath(save: mainSave, index: index))
+                if fm.fileExists(atPath: incomingSize.path) {
+                    try faultHook?("beforeMoveIncoming:\(sizeName)")
+                    try fm.moveItem(at: incomingSize, to: szTarget)
+                    installedNew.append(szTarget)
+                    try faultHook?("afterMoveIncoming:\(sizeName)")
                 }
             }
+            try faultHook?("afterMoveIncoming")
             if !fm.fileExists(atPath: mainSave.path) {
+                try faultHook?("beforeCreateEmptySave")
                 try fm.createDirectory(at: mainSave, withIntermediateDirectories: true)
+                installedNew.append(mainSave)
             }
+            swappedOK = true
         } catch {
-            for folder in folders {
-                let target = targetFolder(folder, in: appFolder, slot: slot)
-                try? fm.removeItem(at: target)
+            var restoredAll = true
+            for installed in installedNew.reversed() {
+                if fm.fileExists(atPath: installed.path) {
+                    do {
+                        try fm.removeItem(at: installed)
+                    } catch {
+                        restoredAll = false
+                    }
+                }
             }
-            for folder in movedOld {
-                let backup = rollbackRoot.appendingPathComponent(folder, isDirectory: true)
-                let target = targetFolder(folder, in: appFolder, slot: slot)
-                try? fm.moveItem(at: backup, to: target)
+            for item in movedOld.reversed() {
+                do {
+                    try faultHook?("beforeRestore:\(item.label)")
+                    try fm.moveItem(at: item.backup, to: item.target)
+                } catch {
+                    restoredAll = false
+                }
+            }
+            if restoredAll {
+                try? fm.removeItem(at: rollbackRoot)
             }
             throw error
         }
     }
 
-    private static func makeBackupDirectory(in appFolder: URL, slot: Int = 1, side: String, now: Date,
-                                            protectedNames: Set<String> = [],
-                                            fileManager fm: FileManager) throws -> URL {
-        let root = backupsRoot(in: appFolder, slot: slot)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let stamp = backupTimestamp(now)
-        var candidateName = "\(stamp) \(side)"
-        var suffix = 2
-        while fm.fileExists(atPath: root.appendingPathComponent(candidateName).path) {
-            candidateName = "\(stamp) \(side) \(suffix)"
-            suffix += 1
-        }
-        let created = root.appendingPathComponent(candidateName, isDirectory: true)
-        try fm.createDirectory(at: created, withIntermediateDirectories: true)
-        var keep = protectedNames
-        keep.insert(candidateName)
-        pruneBackups(in: root, side: side, protectedNames: keep, fileManager: fm)
-        return created
-    }
-
-    private static func pruneBackups(in backupsRoot: URL, side: String, protectedNames: Set<String>, fileManager fm: FileManager) {
-        guard let names = namesInByteOrder(backupsRoot.path) else { return }
-        let candidates = names.filter { isAutoBackupName($0, side: side) && !protectedNames.contains($0) }
-        guard candidates.count >= keepBackups else { return }
-        let removeCount = candidates.count - (keepBackups - 1)
-        for name in candidates.prefix(removeCount) {
-            try? fm.removeItem(at: backupsRoot.appendingPathComponent(name, isDirectory: true))
-        }
+    static func pruneBackups(in backupsRoot: URL, side: String, protectedNames: Set<String>, fileManager fm: FileManager = .default) {
+        SwitchSaveBackup.pruneBackups(
+            in: backupsRoot,
+            side: side,
+            keep: keepBackups,
+            protectedNames: protectedNames,
+            fileManager: fm
+        )
     }
 
     /// Matches `is_backup` in `save_sync.c`: `"YYYY-MM-DD HH.MM.SS <side>"` or `"YYYY-MM-DD HH.MM.SS <side> <k>"`.
     static func isAutoBackupName(_ name: String, side: String) -> Bool {
-        let pattern = Array("0000-00-00 00.00.00 ".utf8)
-        let bytes = Array(name.utf8)
-        guard bytes.count > pattern.count else { return false }
-        for (i, p) in pattern.enumerated() {
-            if p == UInt8(ascii: "0") {
-                guard bytes[i] >= UInt8(ascii: "0") && bytes[i] <= UInt8(ascii: "9") else { return false }
-            } else {
-                guard bytes[i] == p else { return false }
-            }
-        }
-        let rest = String(decoding: bytes.dropFirst(pattern.count), as: UTF8.self)
-        guard rest.hasPrefix(side) else { return false }
-        let tail = rest.dropFirst(side.count)
-        if tail.isEmpty { return true }
-        guard tail.first == " " else { return false }
-        let digits = tail.dropFirst()
-        return !digits.isEmpty && digits.allSatisfy { $0.isASCII && $0.isNumber }
+        SwitchSaveBackup.isAutoBackupName(name, side: side)
     }
 
     static func backupTimestamp(_ date: Date) -> String {
-        var sec = time_t(date.timeIntervalSince1970)
-        var tmVal = tm()
-        localtime_r(&sec, &tmVal)
-        var buf = [CChar](repeating: 0, count: 32)
-        let n = strftime(&buf, buf.count, "%Y-%m-%d %H.%M.%S", &tmVal)
-        guard n > 0 else { return "1970-01-01 00.00.00" }
-        return String(decoding: buf.prefix(n).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        SwitchSaveBackup.backupTimestamp(date)
     }
 
-    static func displayLabel(forBackupName name: String) -> String {
-        // Convert `"2026-04-19 14.30.00 local"` into `"2026-04-19 14:30"` for readable UI text.
+    static func displayLabel(
+        forBackupName name: String,
+        metadata: SwitchBackupMetadata? = nil,
+        includeSeconds: Bool = false
+    ) -> String {
         let bytes = Array(name.utf8)
         if bytes.count >= 19,
            bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"),
@@ -817,12 +1030,98 @@ public enum CloudSaveSyncCheck {
             let datePart = String(decoding: bytes[0..<10], as: UTF8.self)
             let hh = String(decoding: bytes[11..<13], as: UTF8.self)
             let mm = String(decoding: bytes[14..<16], as: UTF8.self)
-            return "\(datePart) \(hh):\(mm)"
+            let ss = String(decoding: bytes[17..<19], as: UTF8.self)
+            let parsed = SwitchSaveBackup.parseAutoBackupName(name)
+            let hasNumericSuffix = (parsed?.suffix ?? 1) > 1
+            let timeStr = (includeSeconds || hasNumericSuffix) ? "\(hh):\(mm):\(ss)" : "\(hh):\(mm)"
+            var base = "\(datePart) \(timeStr)"
+            if let suffix = parsed?.suffix, suffix > 1 {
+                base += " #\(suffix)"
+            }
+            var tags: [String] = []
+            if isAutoBackupName(name, side: "switch") {
+                if let shortID = metadata?.shortDeviceID {
+                    tags.append("Switch #\(shortID)")
+                } else {
+                    tags.append("Switch")
+                }
+            } else if isAutoBackupName(name, side: "cloud") {
+                if let shortID = metadata?.shortDeviceID {
+                    tags.append("iCloud · #\(shortID)")
+                } else {
+                    tags.append("iCloud")
+                }
+            } else if let shortID = metadata?.shortDeviceID {
+                tags.append("#\(shortID)")
+            }
+            if let slot = metadata?.playerSlot, slot > 1 {
+                tags.append("P\(slot)")
+            }
+            if !tags.isEmpty {
+                return "\(base) (\(tags.joined(separator: " · ")))"
+            }
+            return base
         }
         return name
     }
 
     // MARK: - Low-level helpers
+
+    private enum SizeRecordRead {
+        case absentOrInvalid
+        case loaded(canonical: String, mtime: Int64)
+        case ioError
+    }
+
+    private static func sizeFilePath(save: URL, index: Int) -> String {
+        index == 0 ? save.path + ".size" : save.path + "_device.size"
+    }
+
+    static func parseSizeRecord(_ data: Data) -> (Int64, Int64)? {
+        guard !data.isEmpty, data.count < 128, !data.contains(0),
+              let str = String(bytes: data, encoding: .utf8) else { return nil }
+        let bytes = Array(str.utf8)
+        var i = 0
+        func isWS(_ b: UInt8) -> Bool { b == 0x20 || b == 0x09 || b == 0x0a || b == 0x0d || b == 0x0b || b == 0x0c }
+        func skipWS() { while i < bytes.count && isWS(bytes[i]) { i += 1 } }
+        func parseInt() -> Int64? {
+            skipWS()
+            let start = i
+            if i < bytes.count && (bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-")) { i += 1 }
+            let digits = i
+            while i < bytes.count && bytes[i] >= UInt8(ascii: "0") && bytes[i] <= UInt8(ascii: "9") { i += 1 }
+            guard i > digits else { return nil }
+            return Int64(String(decoding: bytes[start..<i], as: UTF8.self))
+        }
+        guard let s = parseInt(), s > 0, i < bytes.count, isWS(bytes[i]),
+              let j = parseInt(), j >= 0 else { return nil }
+        skipWS()
+        guard i == bytes.count else { return nil }
+        return (s, j)
+    }
+
+    private static func readSizeRecord(at path: String) -> SizeRecordRead {
+        var st = stat()
+        if lstat(path, &st) != 0 { return errno == ENOENT ? .absentOrInvalid : .ioError }
+        guard (st.st_mode & S_IFMT) == S_IFREG else { return .absentOrInvalid }
+        let fd = open(path, O_RDONLY)
+        if fd < 0 { return errno == ENOENT ? .absentOrInvalid : .ioError }
+        defer { close(fd) }
+        var raw = [UInt8](repeating: 0, count: 128)
+        var got = 0
+        while got < raw.count {
+            let k = raw.withUnsafeMutableBytes { buf -> ssize_t in
+                guard let base = buf.baseAddress else { return -1 }
+                return read(fd, base.advanced(by: got), buf.count - got)
+            }
+            if k < 0 { if errno == EINTR { continue }; return .ioError }
+            if k == 0 { break }
+            got += Int(k)
+        }
+        if got == raw.count { return .absentOrInvalid }
+        guard let (s, j) = parseSizeRecord(Data(raw.prefix(got))) else { return .absentOrInvalid }
+        return .loaded(canonical: "\(s) \(j)\n", mtime: Int64(st.st_mtimespec.tv_sec))
+    }
 
     private static func isLowerHex(_ ch: Character) -> Bool {
         guard let ascii = ch.asciiValue else { return false }

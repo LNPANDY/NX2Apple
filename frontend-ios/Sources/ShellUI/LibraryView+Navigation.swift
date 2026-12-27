@@ -317,6 +317,8 @@ extension LibraryView {
                     ShellSettingsView(actions: menuActions, players: players, activePlayerSlot: activePlayerSlot,
                                       sideloadCertificate: sideloadCertificate,
                                       bundleIDMismatch: bundleIDMismatch,
+                                      switchDevices: switchDevices,
+                                      nearbySwitches: nearbySwitches,
                                       onOpenActivityLog: { shellSettingsOpen = false; openActivityLog() },
                                       onOpenPlayers: { openPlayers() },
                                       onClose: closeShellSettings,

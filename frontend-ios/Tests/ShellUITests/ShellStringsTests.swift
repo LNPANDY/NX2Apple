@@ -43,6 +43,9 @@ import Testing
         "BT.2446": ["de", "sv", "fr", "it", "ja"],                       // ITU-R BT.2446 tone-mapping standard
         "L3 / R3": ["de", "sv", "fr", "it", "ja"],                       // controller stick-click labels
         "1 file · %@": ["it"],                                            // "file" is identical in Italian
+        "Nintendo Switch": ["de", "sv", "fr", "it", "ja"],                // Nintendo console brand name
+        "Online": ["de", "sv", "it"],                                     // identical loanword in German, Swedish and Italian
+        "Offline": ["de", "sv", "it"],                                    // identical loanword in German, Swedish and Italian
     ]
 
     private func table(_ name: String, in folder: String) throws -> [String: Any] {

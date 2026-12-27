@@ -68,6 +68,8 @@ struct ShellSettingsView: View {
     var activePlayerSlot: Int = 1
     var sideloadCertificate: SideloadCertificateSummary? = nil
     var bundleIDMismatch: BundleIDMismatchWarning? = nil
+    var switchDevices: [SwitchDeviceSummary] = []
+    var nearbySwitches: [SwitchNearbySummary] = []
     var onOpenActivityLog: (() -> Void)? = nil
     var onOpenPlayers: (() -> Void)? = nil
     var onClose: () -> Void
@@ -217,6 +219,29 @@ struct ShellSettingsView: View {
                     }
                 } footer: {
                     Text(ShellStrings.text("Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your computer."))
+                }
+
+                if actions.supportsSwitchSync || !switchDevices.isEmpty || !nearbySwitches.isEmpty {
+                    Section {
+                        NavigationLink {
+                            ShellSwitchSettingsDetailView(
+                                store: store,
+                                devices: switchDevices,
+                                nearbySwitches: nearbySwitches,
+                                actions: actions
+                            )
+                        } label: {
+                            LabeledContent {
+                                Text(switchDevicesSummaryText)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            } label: {
+                                Label(ShellStrings.text("Nintendo Switch"), systemImage: "gamecontroller")
+                                    .labelStyle(SettingsRowLabelStyle())
+                            }
+                        }
+                        .accessibilityIdentifier("shellSettings.switch")
+                    }
                 }
 
                 TouchControlsSection(
@@ -671,6 +696,19 @@ struct ShellSettingsView: View {
         pendingCertFileName = nil
         certPromptPresented = false
         actions.onCancelSideloadCertificateImport?()
+    }
+
+    private var switchDevicesSummaryText: String {
+        if switchDevices.isEmpty {
+            return ShellStrings.text("Not paired")
+        }
+        let onlineCount = switchDevices.filter(\.isOnline).count
+        if onlineCount > 0 {
+            let onlineText = String(onlineCount)
+            return ShellStrings.text("\(onlineText) online")
+        }
+        let totalText = String(switchDevices.count)
+        return ShellStrings.text("\(totalText) paired")
     }
 
     private var activePlayerName: String {
