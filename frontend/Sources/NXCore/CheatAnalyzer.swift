@@ -12,6 +12,8 @@ package enum CheatCapability: String, Equatable, Sendable {
     case fixedHeapWarning
     /// Modifies executable code but was blocked by the trampoline baker's static safety check (`unsafe_code`).
     case unsafeCode
+    /// Modifies executable code that could not be baked offline (e.g. rewriter conflict, dynamic offset, or read-only data).
+    case unbakedCode
 }
 
 /// Metadata parsed from `dm/main.fixups.tsv`.
@@ -470,8 +472,11 @@ package enum CheatStaticAnalyzer {
 
                 let capability: CheatCapability
                 let safetyDetail: String
-                if tRecord?.kind == "unsafe_code" || tRecord?.kind == "unbaked_code" {
+                if tRecord?.kind == "unsafe_code" {
                     capability = .unsafeCode
+                    safetyDetail = tRecord?.detail ?? ""
+                } else if tRecord?.kind == "unbaked_code" {
+                    capability = .unbakedCode
                     safetyDetail = tRecord?.detail ?? ""
                 } else if let activeTrampolines, activeTrampolines.isBaked(key: entry.key) {
                     capability = .codeBaked

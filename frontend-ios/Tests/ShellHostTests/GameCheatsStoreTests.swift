@@ -384,8 +384,10 @@ private struct FixedCheatPicker: CheatFilePicker {
         #expect(entries.count == 2)
         #expect(entries[0].capability == .codeBaked)
         #expect(entries[0].switchableOnIOS == true)
-        #expect(entries[1].isUnsafeCode == true)
-        #expect(entries[1].unsafeCodeReason == "conflict with rewriter site at 0x500")
+        #expect(entries[1].isUnsafeCode == false)
+        #expect(entries[1].isUnbakedCode == true)
+        #expect(entries[1].switchableOnIOS == false)
+        #expect(entries[1].unbakedCodeReason == "conflict with rewriter site at 0x500")
         let snap = GameCheatsSnapshot(
             gameID: "010015100B514000",
             gameTitle: "Test",
@@ -398,6 +400,7 @@ private struct FixedCheatPicker: CheatFilePicker {
         )
         #expect(snap.codeBakedCount == 1)
         #expect(snap.codeNeedsBakeCount == 0)
-        #expect(snap.unsafeCodeCount == 1)
+        #expect(snap.unsafeCodeCount == 0)
+        #expect(snap.unbakedCodeCount == 1)
     }
 }
