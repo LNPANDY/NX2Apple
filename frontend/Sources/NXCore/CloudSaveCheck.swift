@@ -205,11 +205,13 @@ package enum CloudSaveCheck {
     }
 
     /// This Mac's committed save (`save`, plus `save` + `_device` when `includeDevice` is true — matching `folder_count(user)` in `save_sync.c`),
-    /// hashed as the engine's `ss_scan`. nil when it cannot be read.
+    /// hashed as the engine's `ss_scan` (including optional `type == 3` `.size` records when `files > 0`). nil when it cannot be read.
     package static func localSave(save: URL, includeDevice: Bool = true) -> Save? {
         var sha = SHA256(), files = 0, newest: Int64 = 0
-        let folders = includeDevice ? ["save", "save_device"] : ["save"]
-        for (i, folder) in folders.enumerated() {
+        let folderCount = includeDevice ? 2 : 1
+        let folders = ["save", "save_device"]
+        for i in 0..<folderCount {
+            let folder = folders[i]
             let dir = i == 0 ? save.path : save.path + "_device"
             guard let has = hasEntriesChecked(dir) else { return nil }
             guard has else { continue }
@@ -235,13 +237,92 @@ package enum CloudSaveCheck {
                     sha.update(data: buffer.prefix(n)); left -= Int64(n)
                 }
                 files += 1
-                newest = max(newest, Int64(st.st_mtimespec.tv_sec))
+                let mt = Int64(st.st_mtimespec.tv_sec)
+                if mt > 0 { newest = max(newest, mt) }
                 return true
             }) else { return nil }
         }
+        if files > 0 {
+            for i in 0..<folderCount {
+                switch readSizeRecord(at: sizeFilePath(save: save, index: i)) {
+                case .ioError: return nil
+                case .absentOrInvalid: continue
+                case .loaded(let canonical, let mt):
+                    let pathBytes = Array(sizeFiles[i].utf8)
+                    let payload = Array(canonical.utf8)
+                    var h = [UInt8](repeating: 0, count: 16)
+                    h[0] = 3
+                    put(UInt16(pathBytes.count), into: &h, at: 2)
+                    put(UInt16(0), into: &h, at: 4)
+                    put(UInt64(payload.count), into: &h, at: 8)
+                    sha.update(data: h)
+                    sha.update(data: pathBytes)
+                    sha.update(data: payload)
+                    if mt > 0 { newest = max(newest, mt) }
+                }
+            }
+        }
         guard files > 0 else { return Save.empty }
         let hash = sha.finalize().prefix(hashDigits / 2).map { String(format: "%02x", $0) }.joined()
-        return Save(hash: hash, saved: Date(timeIntervalSince1970: TimeInterval(newest)))
+        return Save(hash: hash, saved: newest > 0 ? Date(timeIntervalSince1970: TimeInterval(newest)) : nil)
+    }
+
+    static let sizeFiles = ["save.size", "save_device.size"]
+
+    package enum SizeRecordRead {
+        case absentOrInvalid
+        case loaded(canonical: String, mtime: Int64)
+        case ioError
+    }
+
+    package static func sizeFilePath(save: URL, index: Int) -> String {
+        index == 0 ? save.path + ".size" : save.path + "_device.size"
+    }
+
+    static func parseSizeRecord(_ data: Data) -> (Int64, Int64)? {
+        guard !data.isEmpty, data.count < 128, !data.contains(0),
+              let str = String(bytes: data, encoding: .utf8) else { return nil }
+        let bytes = Array(str.utf8)
+        var i = 0
+        func isWS(_ b: UInt8) -> Bool { b == 0x20 || b == 0x09 || b == 0x0a || b == 0x0d || b == 0x0b || b == 0x0c }
+        func skipWS() { while i < bytes.count && isWS(bytes[i]) { i += 1 } }
+        func parseInt() -> Int64? {
+            skipWS()
+            let start = i
+            if i < bytes.count && (bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-")) { i += 1 }
+            let digits = i
+            while i < bytes.count && bytes[i] >= UInt8(ascii: "0") && bytes[i] <= UInt8(ascii: "9") { i += 1 }
+            guard i > digits else { return nil }
+            return Int64(String(decoding: bytes[start..<i], as: UTF8.self))
+        }
+        guard let s = parseInt(), s > 0, i < bytes.count, isWS(bytes[i]),
+              let j = parseInt(), j >= 0 else { return nil }
+        skipWS()
+        guard i == bytes.count else { return nil }
+        return (s, j)
+    }
+
+    package static func readSizeRecord(at path: String) -> SizeRecordRead {
+        var st = stat()
+        if lstat(path, &st) != 0 { return errno == ENOENT ? .absentOrInvalid : .ioError }
+        guard (st.st_mode & S_IFMT) == S_IFREG else { return .absentOrInvalid }
+        let fd = open(path, O_RDONLY)
+        if fd < 0 { return errno == ENOENT ? .absentOrInvalid : .ioError }
+        defer { close(fd) }
+        var raw = [UInt8](repeating: 0, count: 128)
+        var got = 0
+        while got < raw.count {
+            let k = raw.withUnsafeMutableBytes { buf -> ssize_t in
+                guard let base = buf.baseAddress else { return -1 }
+                return read(fd, base.advanced(by: got), buf.count - got)
+            }
+            if k < 0 { if errno == EINTR { continue }; return .ioError }
+            if k == 0 { break }
+            got += Int(k)
+        }
+        if got == raw.count { return .absentOrInvalid }
+        guard let (s, j) = parseSizeRecord(Data(raw.prefix(got))) else { return .absentOrInvalid }
+        return .loaded(canonical: "\(s) \(j)\n", mtime: Int64(st.st_mtimespec.tv_sec))
     }
 
     static func put<T: FixedWidthInteger>(_ value: T, into bytes: inout [UInt8], at offset: Int) {

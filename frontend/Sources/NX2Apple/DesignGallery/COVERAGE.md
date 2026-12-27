@@ -6,7 +6,7 @@ popover and alert, every notice and every case of the state enums the views swit
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
 350 scenes.
 
-## Views: 245 of 255 in a scene
+## Views: 250 of 260 in a scene
 
 | View | Scenes |
 |---|---|
@@ -150,6 +150,8 @@ popover and alert, every notice and every case of the state enums the views swit
 | `DSTextButton` | `buildSteps`, `settingsTools` |
 | `DSWizardFooter` | `onboarding-fresh` |
 | `DeleteGameSheet` | `deleteGame`, `desktop-deleteGameIOS` |
+| `DeviceActionPullDownButton` | `saves`, `gameOptions` |
+| `DeviceSaveConfirmSheet` | `saves`, `gameOptions` |
 | `DiagnosticsButton` | `settingsTools` |
 | `EngineDropdownPanel` | `desktop-engineDropdown` |
 | `EngineExperimentalBadge` | `desktop-engineDropdown` |
@@ -213,6 +215,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `MngSaveMigrationSheet` | `mngSaveMigration` |
 | `NxkitFeedbackRow` | `nxkitFinished`, `nxkitLibrary` |
 | `NxkitGenericBuildRow` | `nxkitGeneric` |
+| `ObservedSwitchDevicesBridge` | `saves`, `gameOptions` |
 | `OnboardingCheck` | `onboarding-done` |
 | `OnboardingDemoHost` | `onboarding-fresh` |
 | `OnboardingDropZone` | `onboarding-gamesEmpty` |
@@ -258,6 +261,8 @@ popover and alert, every notice and every case of the state enums the views swit
 | `StickVisualizer` | `settingsControls` |
 | `SupportedGameRow` | `supportedGames` |
 | `SupportedGamesSheet` | `supportedGames` |
+| `SwitchDevicesSettingsCard` | `settingsLibrary` |
+| `SwitchPairWizardSheet` | `settingsLibrary` |
 | `TargetCard` | `gamePage`, `wizardPlatform` |
 | `ToolsCard` | `settingsTools` |
 | `TransferCard` | `desktop-transfersEveryState` |
@@ -266,7 +271,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 37 of 44 in a scene
+## Presentations: 41 of 48 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -288,6 +293,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `InstallCard.swift .sheet SendSelectedSheet` | `sendSelectedDevice` |
 | `LaunchOptionsView.swift .sheet LauncherConfirmSheet` | `confirmTestedValues` |
 | `LaunchOptionsView.swift .sheet GameControllerMappingView` | `desktop-controllerMapping` |
+| `LaunchOptionsView.swift .sheet DeviceSaveConfirmSheet` | `gameOptions` |
 | `LauncherDropdown.swift .popover LauncherDropdownList` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `LauncherInfoHelp.swift .popover VStack` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `LauncherView+SeedCompression.swift .sheet SeedCompressionSheet` | `seedCompressionPrompt` |
@@ -310,8 +316,11 @@ popover and alert, every notice and every case of the state enums the views swit
 | `OnboardingKeysContent.swift .popover VStack` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |
 | `PlayersCard.swift .sheet PlayerNameSheet` | `playerName` |
 | `PlayersCard.swift .sheet LauncherConfirmSheet` | `confirmRemovePlayer` |
+| `SaveTransfer.swift .sheet DeviceSaveConfirmSheet` | `saves` |
 | `ShellCopySheet.swift .sheet ShellCopySheet` | `shellCopy` |
 | `StaleFrameworksPrompt.swift .sheet LauncherConfirmSheet` | `confirmStaleFrameworks` |
+| `SwitchDevicesSettingsCard.swift .sheet SwitchPairWizardSheet` | `settingsLibrary` |
+| `SwitchDevicesSettingsCard.swift .sheet DSScrollingSheet` | `settingsLibrary` |
 | `ToolsCard.swift .sheet DSSheet` | `invalidXcode` |
 | `ToolsCard.swift .sheet LauncherConfirmSheet` | `confirmEngineChannel` |
 

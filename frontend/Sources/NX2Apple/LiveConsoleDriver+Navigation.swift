@@ -24,8 +24,8 @@ extension LiveConsoleDriver {
         update()
     }
 
-    func showToast(_ message: String, glyph: ConsoleGlyphs.Glyph? = nil, kind: String = "general") {
-        notices.post(kind: kind, message: message, glyph: glyph, now: Date(), suppressed: state.startingGame != nil)
+    func showToast(_ message: String, glyph: ConsoleGlyphs.Glyph? = nil, symbol: String = "gamecontroller", kind: String = "general") {
+        notices.post(kind: kind, message: message, glyph: glyph, symbol: symbol, now: Date(), suppressed: state.startingGame != nil)
         publishNotices()
     }
 
@@ -33,7 +33,7 @@ extension LiveConsoleDriver {
         notices.advance(now: Date(), suppressed: state.startingGame != nil)
         let shown = notices.current
         if state.toast?.id != shown?.id {
-            state.toast = shown.map { ConsoleToast(id: $0.id, glyph: $0.glyph, message: $0.message) }
+            state.toast = shown.map { ConsoleToast(id: $0.id, glyph: $0.glyph, symbol: $0.symbol, message: $0.message) }
         }
         if shown == nil { state.identifyingControllerID = nil }
         toastTask?.cancel()

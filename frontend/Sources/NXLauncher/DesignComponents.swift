@@ -79,15 +79,18 @@ package struct DSWizardFooter<Leading: View, Trailing: View>: View {
 /// The "…" beside a row's control column: the row's second and further actions, in the launcher's menu, so the column keeps one
 /// button. A controller's A on it runs `padDefault` (the first option), as the menu cannot be walked with the pad.
 package struct DSOverflowMenu: View {
-    package init(label: String, options: [(value: String, label: String)], padID: String, destructiveValues: Set<String> = [],
+    package init(label: String, options: [(value: String, label: String)], padID: String, padScope: String = "main", destructiveValues: Set<String> = [], disabledValues: Set<String> = [], dividerBeforeValues: Set<String> = [],
                  choose: @escaping (String) -> Void) {
-        self.label = label; self.options = options; self.padID = padID; self.destructiveValues = destructiveValues; self.choose = choose
+        self.label = label; self.options = options; self.padID = padID; self.padScope = padScope; self.destructiveValues = destructiveValues; self.disabledValues = disabledValues; self.dividerBeforeValues = dividerBeforeValues; self.choose = choose
     }
     let label: String
     /// Options drawn as destructive (red) in the list, a removal or a delete.
     let destructiveValues: Set<String>
+    let disabledValues: Set<String>
+    let dividerBeforeValues: Set<String>
     let options: [(value: String, label: String)]
     let padID: String
+    let padScope: String
     let choose: (String) -> Void
     @Environment(\.launcherDropdownHost) private var dropdowns
     @EnvironmentObject private var pad: PadFocus
@@ -98,12 +101,20 @@ package struct DSOverflowMenu: View {
             .buttonStyle(LauncherIconButtonStyle())
             .help(label).accessibilityLabel(label)
             .anchorPreference(key: LauncherDropdownAnchorKey.self, value: .bounds) { [menuID: $0] }
-            .padTarget(padID, scope: "main") { if let first = options.first { choose(first.value) } }
+            .padTarget(padID, scope: padScope) { if let first = options.first(where: { !disabledValues.contains($0.value) }) { choose(first.value) } }
     }
 
     private func open() {
-        dropdowns?.request = LauncherDropdownRequest(id: menuID, options: options, selection: "", label: label, destructiveValues: destructiveValues) { value in
-            dropdowns?.close(); pad.scope = "main"
+        dropdowns?.request = LauncherDropdownRequest(
+            id: menuID,
+            options: options,
+            selection: "",
+            label: label,
+            destructiveValues: destructiveValues,
+            disabledValues: disabledValues,
+            dividerBeforeValues: dividerBeforeValues
+        ) { value in
+            dropdowns?.close(); pad.scope = padScope
             choose(value)
         }
     }

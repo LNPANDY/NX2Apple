@@ -20,6 +20,7 @@ final class FrenchLocalizationTests: IsolatedDefaultsTestCase {
         "controls.fn.ZL", "controls.fn.ZR", "controls.fn.Plus", "controls.fn.Minus", "launch.mods",
         "pad.options", "engine.channel.stable", "launch.set.DM_HDR", "launch.opt.DM_HDR.1", "launch.opt.DM_DISPLAY_RES.720", "launch.opt.DM_DISPLAY_RES.1080", "launch.opt.DM_DISPLAY_RES.1440", "launch.opt.DM_DISPLAY_RES.2160", "launch.opt.DM_PRESENT_UPSCALE.off", "launch.opt.DM_PRESENT_UPSCALE.metalfx", "launch.opt.DM_UPSCALER.metalfx", "launch.opt.DM_ROTATION.portrait", "launch.opt.DM_NVN_ANISO.2", "launch.opt.DM_NVN_ANISO.4", "launch.opt.DM_NVN_ANISO.8", "launch.opt.DM_NVN_ANISO.16", "key.tab",
         "switch2.badge",   // the console's name
+        "switchSync.sectionTitle", "ios.ui.switch.title",   // Nintendo Switch brand name
         "nxkit.name", "nxkit.version",   // the engine's name and its version number
         "ios.ui.switch2Badge",   // the console's name
         "console.mapping.place.Plus", "console.menu", "console.mapping.group.menus",   // the Switch's Plus button, and Menu and Menus, as French writes them

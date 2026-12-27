@@ -1,4 +1,5 @@
 import Foundation
+import SwitchSaveSync
 
 /// Off-game bidirectional `save.dmsync` inspection and synchronization for Mac games,
 /// enforcing runtime mutual exclusion, `.pull` recovery journal protection, `.nosync` atomic cloud writes,
@@ -131,6 +132,8 @@ package enum CloudSaveNow {
         guard plan.isDefaultPlayer else { return .failure(.nonDefaultPlayer) }
         guard !isRunning() else { return .failure(.gameRunning) }
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .failure(.pendingPullJournal) }
+        guard let lock = SaveStoreLockHandle.acquire(save: plan.save) else { return .failure(.writeFailed) }
+        defer { lock.release() }
 
         let scanSave = sourceSave(for: plan)
         guard let local = CloudSaveCheck.localSave(save: scanSave, includeDevice: plan.includeDevice) else { return .failure(.unpackFailed) }
@@ -161,7 +164,9 @@ package enum CloudSaveNow {
                     plan: plan,
                     sourceSave: scanSave,
                     expectedLocalHash: local.hash,
-                    backupExistingCloud: false,
+                    expectedCloudHash: cloud.hash,
+                    backupExistingCloud: cloud.hash != nil,
+                    now: now,
                     isRunning: isRunning,
                     fileManager: fm
                 )
@@ -191,6 +196,8 @@ package enum CloudSaveNow {
         guard plan.isDefaultPlayer else { return .failure(.nonDefaultPlayer) }
         guard !isRunning() else { return .failure(.gameRunning) }
         guard !CloudSaveCheck.hasPendingPullJournal(save: plan.save, fm: fm) else { return .failure(.pendingPullJournal) }
+        guard let lock = SaveStoreLockHandle.acquire(save: plan.save) else { return .failure(.writeFailed) }
+        defer { lock.release() }
 
         let scanSave = sourceSave(for: plan)
         guard let currentLocal = CloudSaveCheck.localSave(save: scanSave, includeDevice: plan.includeDevice) else { return .failure(.unpackFailed) }
@@ -216,6 +223,7 @@ package enum CloudSaveNow {
                     plan: plan,
                     sourceSave: scanSave,
                     expectedLocalHash: currentLocal.hash,
+                    expectedCloudHash: currentCloud.hash,
                     backupExistingCloud: currentCloud.hash != nil,
                     now: now,
                     isRunning: isRunning,
@@ -325,6 +333,7 @@ package enum CloudSaveNow {
         plan: SyncPlan,
         sourceSave: URL,
         expectedLocalHash: String?,
+        expectedCloudHash: String?,
         backupExistingCloud: Bool,
         now: @escaping @Sendable () -> Date = { Date() },
         isRunning: @escaping @Sendable () -> Bool,
@@ -337,34 +346,89 @@ package enum CloudSaveNow {
             return .failure(.changedDuringOperation)
         }
 
-        var backupURL: URL?
-        if backupExistingCloud, fm.fileExists(atPath: plan.cloudFile.path) {
-            do {
-                backupURL = try CloudSaveArchive.backupCloudArchive(
-                    cloudFile: plan.cloudFile,
-                    save: plan.save,
-                    now: now(),
-                    fileManager: fm
-                )
-            } catch {
-                return .failure(.writeFailed)
-            }
-        }
-
-        guard !isRunning() else { return .failure(.gameRunning) }
-        guard let packed = CloudSaveArchive.writeCloudAtomically(
+        // CODE-07: Stage and verify the new archive locally first, then verify cloud version, back up old cloud (prune: false), and publish atomically inside NSFileCoordinator;
+        // protect the new backup and prune to 10 only after publish commits.
+        let stagingArchive = URL(fileURLWithPath: plan.save.path + ".cloud-push-\(UUID().uuidString).dmsync")
+        defer { try? fm.removeItem(at: stagingArchive) }
+        guard let packed = DMSyncArchive.packSave(
             save: sourceSave,
             titleID: plan.titleID,
-            to: plan.cloudFile,
+            device: CloudSaveCheck.currentDeviceModel(),
+            to: stagingArchive,
             includeDevice: plan.includeDevice,
             fileManager: fm
-        ), let packedHash = packed.save.hash else {
+        ), let packedHash = packed.snapshot.hash, packed.files > 0 else {
             return .failure(.packFailed)
         }
+        guard packedHash == expectedLocalHash else {
+            return .failure(.changedDuringOperation)
+        }
 
-        guard CloudSaveCheck.writeBase(save: plan.save, hash: packedHash) else {
+        let cloudFolder = plan.cloudFile.deletingLastPathComponent()
+        do {
+            try fm.createDirectory(at: cloudFolder, withIntermediateDirectories: true)
+        } catch {
             return .failure(.writeFailed)
         }
-        return .success(.pushed(backup: backupURL))
+        let expectedVersion: DMSyncCloudVersion = {
+            if let expectedCloudHash, !expectedCloudHash.isEmpty {
+                return DMSyncCloudVersion(exists: true, archiveHash: expectedCloudHash)
+            }
+            return DMSyncCloudVersion(exists: false)
+        }()
+
+        var backupURL: URL?
+        var runningAborted = false
+        let nowDate = now()
+        let publishOutcome = DMSyncArchive.publishVerifiedArchiveCoordinated(
+            from: stagingArchive,
+            to: plan.cloudFile,
+            cloudFolder: cloudFolder,
+            expectedTitleID: plan.titleID,
+            expectedVersion: expectedVersion,
+            beforeReplace: { coordinatedCloudURL in
+                if isRunning() {
+                    runningAborted = true
+                    throw SyncFailure.gameRunning
+                }
+                if backupExistingCloud {
+                    backupURL = try CloudSaveArchive.backupCloudArchive(
+                        cloudFile: coordinatedCloudURL,
+                        save: plan.save,
+                        now: nowDate,
+                        prune: false,
+                        fileManager: fm
+                    )
+                }
+            },
+            fileManager: fm
+        )
+
+        if runningAborted {
+            return .failure(.gameRunning)
+        }
+
+        switch publishOutcome {
+        case .published(let published):
+            let finalHash = published.snapshot.hash ?? packedHash
+            if let backupURL {
+                CloudSaveArchive.pruneBackups(
+                    for: plan.save,
+                    side: "cloud",
+                    protectedNames: [backupURL.lastPathComponent],
+                    fileManager: fm
+                )
+            }
+            guard CloudSaveCheck.writeBase(save: plan.save, hash: finalHash) else {
+                return .failure(.writeFailed)
+            }
+            return .success(.pushed(backup: backupURL))
+
+        case .conflict:
+            return .failure(.changedDuringOperation)
+
+        case .failed:
+            return .failure(.writeFailed)
+        }
     }
 }

@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import SwitchSaveSync
 @testable import NX2Apple
 @testable import NXCore
 import NXModel
@@ -293,6 +294,42 @@ import NXModel
     /// A fake device: `container/<bundle ID>/...` is the app data container of each app.
     private var container: String { path("device") }
     private var state: String { path("state") }
+
+    func testReinstallSendsSwitchDeviceSeedToTheReinstalledBundleAndDevice() async throws {
+        let app = path("cached", "DmShell.app")
+        let bundleID = "org.nxnative.shell.OLDTEAM"
+        try write(app + "/bundle.txt", bundleID)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": bundleID], format: .xml, options: 0)
+        try info.write(to: URL(fileURLWithPath: app + "/Info.plist"))
+
+        let stores = LauncherStores(xcrun: try makeXcrun(), defaults: testDefaults)
+        let regRoot = stores.switchSync.rootDirectory
+        defer { try? fm.removeItem(at: regRoot) }
+        let registry = try SwitchDeviceRegistry(rootDirectory: regRoot)
+        let switchID = "1122334455667788"
+        try registry.upsertDevice(.init(deviceID: switchID, deviceName: "Switch", model: "Switch",
+                                       linkKeyHex: LinkKey.generateRandom().hexString, lastHost: "192.0.2.10"))
+
+        stores.deviceStore.installDevice = "OTHER-PHONE"
+        stores.build.installedOn = device
+        stores.build.installedAppPath = app
+        let marker = "\(container)/\(bundleID)/Documents/games/test-save-marker"
+        try write(marker, "fixture")
+        let finished = expectation(description: "Reinstall and seed copy finished")
+        stores.build.reinstallOnDevice { finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 15)
+
+        let calls = try String(contentsOfFile: state + "/calls.txt", encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(calls.count, 2, stores.build.log.text)
+        XCTAssertTrue(calls.first?.hasPrefix("devicectl device install app --device \(device) ") == true)
+        XCTAssertTrue(calls.last?.hasPrefix("devicectl device copy to --device \(device) ") == true)
+        let seed = try Data(contentsOf: URL(fileURLWithPath: "\(container)/\(bundleID)/\(SwitchSyncedDeviceManifest.iosSeedRelativePath)"))
+        let decoded = try SwitchDeviceManifestSync.decodeManifest(seed)
+        XCTAssertEqual(decoded.devices.map(\.deviceID), [switchID])
+        XCTAssertFalse(String(decoding: seed, as: UTF8.self).contains("192.0.2.10"))
+        XCTAssertEqual(try String(contentsOfFile: marker, encoding: .utf8), "fixture")
+        XCTAssertFalse(stores.build.running)
+    }
 
     /// xcodebuild and devicectl as one script. `state/taken` makes the plain bundle ID "registered to another team", `state/noprofile`
     /// makes the bundle ID it holds have no profile.

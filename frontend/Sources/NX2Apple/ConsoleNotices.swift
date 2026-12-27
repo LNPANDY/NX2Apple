@@ -13,6 +13,7 @@ struct ConsoleNoticeQueue {
         var kind: String
         var message: String
         var glyph: ConsoleGlyphs.Glyph?
+        var symbol: String = "gamecontroller"
     }
 
     static let duration: TimeInterval = 3
@@ -22,9 +23,9 @@ struct ConsoleNoticeQueue {
     private(set) var until: Date?
     private(set) var waiting: [Notice] = []
 
-    mutating func post(kind: String, message: String, glyph: ConsoleGlyphs.Glyph? = nil, now: Date, suppressed: Bool) {
+    mutating func post(kind: String, message: String, glyph: ConsoleGlyphs.Glyph? = nil, symbol: String = "gamecontroller", now: Date, suppressed: Bool) {
         guard !suppressed else { clear(); return }
-        let notice = Notice(kind: kind, message: message, glyph: glyph)
+        let notice = Notice(kind: kind, message: message, glyph: glyph, symbol: symbol)
         if current?.kind == kind {
             current = notice
             until = now.addingTimeInterval(Self.duration)

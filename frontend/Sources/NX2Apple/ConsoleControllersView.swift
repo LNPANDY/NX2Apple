@@ -148,14 +148,23 @@ struct ConsoleBattery: View {
 
 struct ConsoleToastView: View {
     let toast: ConsoleToast
+    var maxWidth: CGFloat? = nil
     var body: some View {
-        HStack(spacing: 10) {
-            Label(toast.message, systemImage: "gamecontroller")
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: toast.symbol)
+                .font(.system(size: 16, weight: .semibold))
+            Text(toast.message)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
             if let glyph = toast.glyph { ConsoleGlyphView(glyph: glyph, size: 20) }
         }
-            .font(.manrope(17, .semibold)).padding(.horizontal, 22).padding(.vertical, 15)
-            .background(LauncherPalette.surface, in: Capsule())
-            .overlay(DSPill().strokeBorder(LauncherPalette.ink(0.15)))
+            .font(.manrope(16, .semibold))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 13)
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .background(LauncherPalette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LauncherPalette.ink(0.15)))
             .foregroundStyle(LauncherPalette.accent)
             .accessibilityElement(children: .combine)
             .allowsHitTesting(false)

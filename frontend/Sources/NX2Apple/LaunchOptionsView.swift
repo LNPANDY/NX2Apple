@@ -31,7 +31,12 @@ struct LaunchOptionsView: View {
     var initialAdvancedOpen = false
     var savesDevicectl: DeviceControl? = nil
     var savesListDevices: (() -> [AppleDevice])? = nil
+    var switchSync: SwitchSyncStore? = nil
+    var onRepairSwitch: ((SwitchRepairRequest) -> Void)? = nil
     @State private var initializedSelection = false
+    @State private var pendingSaveConfirmation: DeviceSavePendingConfirmation?
+    @State private var confirmedSaveAction: DeviceSavePendingConfirmation?
+    @Environment(\.launcherDropdownHost) private var dropdowns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choicesRevision = 0   // bumped by a change: the values are read from the store again
     @State private var modsRevision = 0   // bumped by Refresh: the folder is read again
@@ -123,6 +128,25 @@ struct LaunchOptionsView: View {
                 GameControllerMappingView(game: game, globalControls: globalControls)
                     .environmentObject(focus).environmentObject(loc).launcherDropdownHost()
             }
+        }
+        .sheet(item: $pendingSaveConfirmation) { item in
+            DeviceSaveConfirmSheet(
+                confirmation: item,
+                cancel: {
+                    pendingSaveConfirmation = nil
+                    focus.scope = "launch"
+                },
+                confirm: {
+                    pendingSaveConfirmation = nil
+                    focus.scope = "launch"
+                    confirmedSaveAction = item
+                }
+            )
+            .environmentObject(loc)
+            .environmentObject(focus)
+        }
+        .onChange(of: pendingSaveConfirmation?.id) { id in
+            focus.scope = id != nil ? "saveconfirm" : "launch"
         }
         .frame(width: LauncherSheet.width)
         .background(LauncherPalette.background)
@@ -229,13 +253,28 @@ struct LaunchOptionsView: View {
         }
     }
 
-    /// Saves: unified Mac save location/import/export, cloud saves, and Mac <-> iPhone/iPad transfer.
+    /// PLAN-01: Unified order matching `SavesView`: (1) Devices -> (2) Local save -> (3) Cloud saves.
     @ViewBuilder private func saves(_ game: LibraryGame, destination: LaunchDestination) -> some View {
+        if SaveEngines.forApp(game.appPath, titleID: game.titleID).managesSavesInLauncher {
+            LaunchOptionsDeviceSavesCard(
+                m: m,
+                game: game,
+                saveSettings: saveSettings,
+                players: players,
+                switchSync: switchSync,
+                pendingConfirmation: $pendingSaveConfirmation,
+                confirmedAction: $confirmedSaveAction,
+                onRepairSwitch: { req in
+                    dropdowns?.close()
+                    pendingSaveConfirmation = nil
+                    onRepairSwitch?(req)
+                },
+                devicectl: savesDevicectl,
+                listDevices: savesListDevices
+            )
+        }
         GameSavesSection(game: game, settings: saveSettings, players: players, padScope: "launch")
         if destination == .mac { CloudSavesCard(game: game, overrides: saveSettings, players: players, padScope: "launch") }
-        if SaveEngines.forApp(game.appPath, titleID: game.titleID).managesSavesInLauncher {
-            LaunchOptionsDeviceSavesCard(m: m, game: game, saveSettings: saveSettings, devicectl: savesDevicectl, listDevices: savesListDevices)
-        }
     }
 
     private func actionRow(title: String, detail: String, button: String, id: String, action: @escaping () -> Void) -> some View {
@@ -267,8 +306,11 @@ struct LaunchOptionsView: View {
                     .accessibilityLabel(loc.t("launch.useForNewLabel"))
                     .padTarget("opt.useForNew", scope: "launch") { useForNewGames(game, settings) }
             }
-            DSSheetPrimaryButton(loc.t("launch.done")) { dismiss() }
-                .padTarget("opt.done", scope: "launch", focusColor: DS.Color.accentOn) { dismiss() }
+            DSSheetPrimaryButton(loc.t("launch.done"), takesReturn: pendingSaveConfirmation == nil) { dismiss() }
+                .disabled(pendingSaveConfirmation != nil)
+                .padTarget("opt.done", scope: "launch", focusColor: DS.Color.accentOn, enabled: pendingSaveConfirmation == nil) {
+                    if pendingSaveConfirmation == nil { dismiss() }
+                }
         })
         .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DSSheetInsets.buttons).padding(.bottom, DSSheetInsets.vertical)
     }

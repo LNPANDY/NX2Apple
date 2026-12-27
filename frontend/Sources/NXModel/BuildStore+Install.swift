@@ -86,11 +86,13 @@ extension BuildStore {
     // MARK: Installing on a device
 
     /// The installer with this store's tools, log, stages and process hand-off wired in. The install and the export (BuildStore+Export.swift) share it.
-    func makeInstaller(respectSkipMode: Bool = true) -> ShellInstaller {
+    func makeInstaller(respectSkipMode: Bool = true, device overrideDevice: String? = nil) -> ShellInstaller {
         let python = resolveBuildPython()
-        var installer = ShellInstaller(xcrun: devices.xcrun, repo: repo.path, python: python, root: shellRoot, device: devices.installDevice, team: devices.signingTeam)
+        let device = overrideDevice ?? devices.installDevice
+        var installer = ShellInstaller(xcrun: devices.xcrun, repo: repo.path, python: python, root: shellRoot, device: device, team: devices.signingTeam)
         installer.exportBundleID = devices.exportBundleID
-        installer.deviceName = devices.deviceName(devices.installDevice)
+        installer.deviceName = devices.deviceName(device)
+        installer.switchSyncRoot = switchSyncRoot?.path
         installer.defaults = defaults
         installer.lang = localizer.lang
         installer.ownGroup = true
@@ -438,6 +440,7 @@ extension BuildStore {
             then?(); return
         }
         let deviceName = devices.deviceName(device)
+        let installer = makeInstaller(device: device)
         buildingGame = false; runningTarget = BuildTarget.ios
         beginOperation(.installing, game: nil, titleID: nil, destination: .device(deviceName))
         needsReplaceOldImgReminder = false; updatedImgPath = ""; shellUpdatedOnDevice = false
@@ -449,12 +452,21 @@ extension BuildStore {
                 // The app is still on the device: a failed reinstall is a note, not a failed build
                 self.running = false
                 self.doneNote = String(format: self.t("dev.reinstallFailed"), error)
-            } else {
-                self.running = false
-                self.doneNote = String(format: self.t("dev.reinstalled"), self.devices.deviceName(device))
-                self.cleanupStaging()
+                then?()
+                return
             }
-            then?()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let info = NSDictionary(contentsOfFile: app + "/Info.plist")
+                if let bundleID = info?["CFBundleIdentifier"] as? String {
+                    installer.syncSwitchDeviceSeedIfPresent(bundleID: bundleID)
+                }
+                hop {
+                    self.running = false
+                    self.doneNote = String(format: self.t("dev.reinstalled"), self.devices.deviceName(device))
+                    self.cleanupStaging()
+                    then?()
+                }
+            }
         }
     }
 
@@ -616,8 +628,9 @@ extension BuildStore {
         append("[\(name)] \(command.joined(separator: " "))\n")
         let env = environment ?? ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "USER": NSUserName(), "LANG": "en_US.UTF-8"]
         let resolvedGroupPy = resolveBuildPython()
-        let launch = ProcessLaunch(command, environment: env,
-                                   groupPython: resolvedGroupPy.isEmpty ? "/usr/bin/python3" : resolvedGroupPy)
+        let groupPython = resolvedGroupPy.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: resolvedGroupPy)
+            ? resolvedGroupPy : "/usr/bin/python3"
+        let launch = ProcessLaunch(command, environment: env, groupPython: groupPython)
         let utf8 = UTF8StreamDecoder.Locked()
         var buffer = "", lastError = "", devModeError = "", noAccountError = ""
         let handleLine: @MainActor (BuildStore, String) -> Void = { store, raw in

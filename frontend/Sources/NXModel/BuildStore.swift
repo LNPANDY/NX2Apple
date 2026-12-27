@@ -501,13 +501,14 @@ func hop(_ body: @escaping @MainActor () -> Void) {
     var psoPollGeneration = 0
     var psoPollTask: Task<Void, Never>?
     var archiveGeneration = 0
+    let switchSyncRoot: URL?
 
     /// - Parameters:
     ///   - volumesRoot: where external drives are mounted (the failure classifier reads it).
     ///   - targetChanged: see the property of the same name.
     package init(localizer: Localizer, runner: ProcessRunner, log: BuildLog = BuildLog(), repo: RepoLocation, deps: DependencyInstalling,
                  engine: EngineSyncing, devices: InstallTarget, defaults: UserDefaults = .standard, volumesRoot: String = "/Volumes",
-                 targetChanged: @escaping () -> Void = {}) {
+                 switchSyncRoot: URL? = nil, targetChanged: @escaping () -> Void = {}) {
         self.localizer = localizer
         self.runner = runner
         self.log = log
@@ -517,6 +518,7 @@ func hop(_ body: @escaping @MainActor () -> Void) {
         self.devices = devices
         self.defaults = defaults
         self.volumesRoot = volumesRoot
+        self.switchSyncRoot = switchSyncRoot
         self.targetChanged = targetChanged
         outDir = defaults.string(forKey: Self.outputKey) ?? ""
         let savedTarget = BuildTarget.saved(defaults)

@@ -79,6 +79,7 @@ extension ShellInstaller {
             hotGames.append(HotGame(framework: framework, titleID: titleID, name: name, pickedArtwork: pickedArtwork))
             switch attemptHotInstall(games: hotGames) {
             case .completed(let outcome, let notes):
+                if outcome.ok { syncSwitchDeviceSeedIfPresent(bundleID: outcome.bundleID) }
                 return outcome.ok ? withNotes((outcome, notes)) : outcome
             case .fallback(let shellOutdated):
                 let signed = signAndInstallApp(framework: framework, titleID: titleID, name: name,
@@ -124,6 +125,7 @@ extension ShellInstaller {
                 failed.batchGameResults = buildBatchResults(games: games, completedIndices: [], failureReason: outcome.message)
                 return failed
             }
+            syncSwitchDeviceSeedIfPresent(bundleID: outcome.bundleID)
             var result = copyBatchGameData(games, app: outcome.appPath, bundleID: outcome.bundleID, start: outcome)
             if result.ok, !notes.isEmpty {
                 result.message = ([result.message] + notes).joined(separator: "\n")

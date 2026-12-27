@@ -305,4 +305,126 @@ final class CloudSaveArchiveTests: XCTestCase {
         let preserved = container.appendingPathComponent(rollbackDirs[0]).appendingPathComponent("save/slot.sav")
         XCTAssertEqual(try Data(contentsOf: preserved), Data("precious-save".utf8))
     }
+
+    func testEntryType3SizeRecordsRoundTripAndSyncReplace() throws {
+        let fm = FileManager.default
+        let save = root.appendingPathComponent("save")
+        let baseDate = try makeSaveFixture(at: save)
+        let sizeURL = URL(fileURLWithPath: save.path + ".size")
+        let devSizeURL = URL(fileURLWithPath: save.path + "_device.size")
+        try Data("  33554432   4194304 \r\n".utf8).write(to: sizeURL)
+        try Data("16777216 0\n".utf8).write(to: devSizeURL)
+        let sizeDate = baseDate.addingTimeInterval(120)
+        try fm.setAttributes([.modificationDate: sizeDate], ofItemAtPath: sizeURL.path)
+        try fm.setAttributes([.modificationDate: baseDate.addingTimeInterval(60)], ofItemAtPath: devSizeURL.path)
+
+        let scanned = try XCTUnwrap(CloudSaveCheck.localSave(save: save))
+        XCTAssertNotEqual(scanned.hash, "13ccb164be7f3e628ab478bd309e41d8")
+        XCTAssertEqual(scanned.saved, sizeDate)
+
+        let bundle = root.appendingPathComponent("cloud/\(titleID)/save.dmsync")
+        let packed = try XCTUnwrap(CloudSaveArchive.writeCloudAtomically(save: save, titleID: titleID, device: "Mac16,1", to: bundle))
+        XCTAssertEqual(packed.save.hash, scanned.hash)
+        XCTAssertEqual(packed.save.saved, sizeDate)
+
+        let unpackedRoot = root.appendingPathComponent("unpacked-size")
+        let unpacked = try XCTUnwrap(CloudSaveArchive.readArchive(at: bundle, into: unpackedRoot))
+        XCTAssertEqual(unpacked.save.hash, packed.save.hash)
+        XCTAssertEqual(try Data(contentsOf: unpackedRoot.appendingPathComponent("save.size")), Data("33554432 4194304\n".utf8))
+        XCTAssertEqual(try Data(contentsOf: unpackedRoot.appendingPathComponent("save_device.size")), Data("16777216 0\n".utf8))
+
+        let dstSave = root.appendingPathComponent("dst/save")
+        try CloudSaveArchive.replaceSaveFolders(save: dstSave, from: unpackedRoot)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: dstSave.path + ".size")), Data("33554432 4194304\n".utf8))
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: dstSave.path + "_device.size")), Data("16777216 0\n".utf8))
+        XCTAssertEqual(CloudSaveCheck.localSave(save: dstSave)?.hash, packed.save.hash)
+    }
+
+    /// CR-03: Injects failure before/after each move (keeping unmoved save_device / save_device.size intact when save.size fails)
+    /// and during restore itself, verifying original files, quota records, and retained rollback copies byte for byte.
+    func testReplaceSaveFoldersPerMoveFaultInjectionAndRestoreFailurePreservesAllOriginals() throws {
+        let fm = FileManager.default
+        let faultPoints = [
+            "beforeMoveOld:save",
+            "afterMoveOld:save",
+            "beforeMoveOld:save.size",
+            "afterMoveOld:save.size",
+            "beforeMoveOld:save_device",
+            "afterMoveOld:save_device",
+            "beforeMoveOld:save_device.size",
+            "afterMoveOld:save_device.size",
+            "beforeMoveIncoming:save",
+            "afterMoveIncoming:save",
+            "beforeMoveIncoming:save.size",
+            "afterMoveIncoming:save.size",
+            "beforeMoveIncoming:save_device",
+            "afterMoveIncoming:save_device",
+            "beforeMoveIncoming:save_device.size",
+            "afterMoveIncoming:save_device.size",
+        ]
+
+        for (idx, point) in faultPoints.enumerated() {
+            let caseDir = root.appendingPathComponent("fault-\(idx)", isDirectory: true)
+            let save = caseDir.appendingPathComponent("save", isDirectory: true)
+            let dev = caseDir.appendingPathComponent("save_device", isDirectory: true)
+            let staged = caseDir.appendingPathComponent("staged", isDirectory: true)
+            try fm.createDirectory(at: save, withIntermediateDirectories: true)
+            try fm.createDirectory(at: dev, withIntermediateDirectories: true)
+            try fm.createDirectory(at: staged.appendingPathComponent("save"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: staged.appendingPathComponent("save_device"), withIntermediateDirectories: true)
+
+            try Data("orig-user-\(idx)".utf8).write(to: save.appendingPathComponent("u.sav"))
+            try Data("33554432 4194304\n".utf8).write(to: URL(fileURLWithPath: save.path + ".size"))
+            try Data("orig-dev-\(idx)".utf8).write(to: dev.appendingPathComponent("d.sav"))
+            try Data("8388608 1048576\n".utf8).write(to: URL(fileURLWithPath: save.path + "_device.size"))
+
+            try Data("new-user".utf8).write(to: staged.appendingPathComponent("save/u.sav"))
+            try Data("67108864 4194304\n".utf8).write(to: staged.appendingPathComponent("save.size"))
+            try Data("new-dev".utf8).write(to: staged.appendingPathComponent("save_device/d.sav"))
+            try Data("16777216 1048576\n".utf8).write(to: staged.appendingPathComponent("save_device.size"))
+
+            XCTAssertThrowsError(try CloudSaveArchive.replaceSaveFolders(
+                save: save, from: staged, includeDevice: true, fileManager: fm,
+                faultHook: { hook in
+                    if hook == point { throw CocoaError(.fileWriteUnknown) }
+                }
+            ), "Expected injected failure at \(point)")
+
+            // Verify original user, save.size, save_device, and save_device.size byte for byte
+            XCTAssertEqual(try Data(contentsOf: save.appendingPathComponent("u.sav")), Data("orig-user-\(idx)".utf8), "user save corrupted at \(point)")
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: save.path + ".size")), Data("33554432 4194304\n".utf8), "save.size corrupted at \(point)")
+            XCTAssertEqual(try Data(contentsOf: dev.appendingPathComponent("d.sav")), Data("orig-dev-\(idx)".utf8), "save_device corrupted at \(point)")
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: save.path + "_device.size")), Data("8388608 1048576\n".utf8), "save_device.size corrupted at \(point)")
+            let leftovers = try fm.contentsOfDirectory(atPath: caseDir.path).filter { $0.hasPrefix("save.rollback-") }
+            XCTAssertTrue(leftovers.isEmpty, "Successful rollback at \(point) should clean rollbackRoot")
+        }
+
+        // Restore failure (beforeRestore:save.size): restored items return, un-restored save.size stays in rollbackRoot, original save_device untouched
+        let restoreFailDir = root.appendingPathComponent("restore-fail", isDirectory: true)
+        let save = restoreFailDir.appendingPathComponent("save", isDirectory: true)
+        let dev = restoreFailDir.appendingPathComponent("save_device", isDirectory: true)
+        let staged = restoreFailDir.appendingPathComponent("staged", isDirectory: true)
+        try fm.createDirectory(at: save, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dev, withIntermediateDirectories: true)
+        try fm.createDirectory(at: staged.appendingPathComponent("save"), withIntermediateDirectories: true)
+        try Data("orig-user-rf".utf8).write(to: save.appendingPathComponent("u.sav"))
+        try Data("33554432 4194304\n".utf8).write(to: URL(fileURLWithPath: save.path + ".size"))
+        try Data("orig-dev-rf".utf8).write(to: dev.appendingPathComponent("d.sav"))
+        try Data("new-user-rf".utf8).write(to: staged.appendingPathComponent("save/u.sav"))
+
+        XCTAssertThrowsError(try CloudSaveArchive.replaceSaveFolders(
+            save: save, from: staged, includeDevice: true, fileManager: fm,
+            faultHook: { hook in
+                if hook == "beforeMoveOld:save_device" { throw CocoaError(.fileWriteUnknown) }
+                if hook == "beforeRestore:save.size" { throw CocoaError(.fileWriteNoPermission) }
+            }
+        ))
+        // Unmoved save_device stays untouched, save is restored, un-restored save.size remains in rollbackRoot
+        XCTAssertEqual(try Data(contentsOf: dev.appendingPathComponent("d.sav")), Data("orig-dev-rf".utf8))
+        XCTAssertEqual(try Data(contentsOf: save.appendingPathComponent("u.sav")), Data("orig-user-rf".utf8))
+        let rbDirs = try fm.contentsOfDirectory(atPath: restoreFailDir.path).filter { $0.hasPrefix("save.rollback-") }
+        XCTAssertEqual(rbDirs.count, 1)
+        let preservedSize = restoreFailDir.appendingPathComponent(rbDirs[0]).appendingPathComponent("save.size")
+        XCTAssertEqual(try Data(contentsOf: preservedSize), Data("33554432 4194304\n".utf8))
+    }
 }

@@ -24,23 +24,31 @@ package enum LauncherDropdownLayout {
     package static let margin: CGFloat = 8     // kept free at the edges of the window
     package static let maxHeight: CGFloat = 320
     package static let minWidth: CGFloat = 180
-    package static let maxWidth: CGFloat = 360
+    package static let maxWidth: CGFloat = 440
 
-    package static func contentHeight(rows: Int) -> CGFloat {
-        CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * rowSpacing + padding * 2
+    package static func contentHeight(rows: Int, dividers: Int = 0) -> CGFloat {
+        CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * rowSpacing + CGFloat(dividers) * 9 + padding * 2
     }
 
-    /// As wide as the longest label needs (plus room for the checkmark), never narrower than the button.
-    package static func width(labels: [String], button: CGFloat) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let widest = labels.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width * 1.1) }.max() ?? 0
-        return min(max(widest + 12 * 2 + 16 + 12 + padding * 2, button, minWidth), maxWidth)
+    /// Measures the widest item using the real UI font (including CJK fallback):
+    /// - With checkmarks (`showsCheckmark == true`), accounts for 12pt padding, 10+16+10pt spacing, and 14pt checkmark.
+    /// - Without checkmarks (action menus), accounts only for 12pt inner and 6pt outer padding to avoid dead space or clipping.
+    package static func width(labels: [String], button: CGFloat, showsCheckmark: Bool = true) -> CGFloat {
+        let measureFont: Any = Typography.manropeFont(size: 13, weight: .semibold)
+            ?? NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let widest = labels.map {
+            ceil(($0 as NSString).size(withAttributes: [.font: measureFont]).width)
+        }.max() ?? 0
+        let chrome: CGFloat = showsCheckmark
+            ? (12 * 2 + 10 + 16 + 10 + 14 + padding * 2)
+            : (12 * 2 + padding * 2 + 6)
+        return min(max(widest + chrome, button, minWidth), maxWidth)
     }
 
     /// The list opens below the button, above it when there is no room below, and takes the bigger side when it fits on
     /// neither (then it scrolls). A button in the right half of the window gets its list aligned to its right edge.
-    package static func place(button: CGRect, container: CGSize, rows: Int, width: CGFloat) -> (origin: CGPoint, size: CGSize) {
-        let wanted = min(contentHeight(rows: rows), maxHeight)
+    package static func place(button: CGRect, container: CGSize, rows: Int, width: CGFloat, dividers: Int = 0) -> (origin: CGPoint, size: CGSize) {
+        let wanted = min(contentHeight(rows: rows, dividers: dividers), maxHeight)
         let below = container.height - margin - (button.maxY + gap)
         let above = button.minY - gap - margin
         let opensBelow = below >= wanted || below >= above
@@ -78,13 +86,15 @@ package enum LauncherDropdownLayout {
 
 /// One dropdown being open: what its list shows and what a pick does.
 package struct LauncherDropdownRequest {
-    package init(id: UUID, options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], choose: @escaping (String) -> Void) {
+    package init(id: UUID, options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], dividerBeforeValues: Set<String> = [], choose: @escaping (String) -> Void) {
         self.id = id; self.options = options; self.selection = selection; self.label = label; self.choose = choose
         self.destructiveValues = destructiveValues
         self.disabledValues = disabledValues
+        self.dividerBeforeValues = dividerBeforeValues
     }
     package let destructiveValues: Set<String>
     package let disabledValues: Set<String>
+    package let dividerBeforeValues: Set<String>
     package let id: UUID
     package let options: [(value: String, label: String)]
     package let selection: String
@@ -270,14 +280,16 @@ private struct LauncherDropdownLayer: View {
         GeometryReader { g in
             if let request, let anchor = anchors[request.id] {
                 let button = g[anchor]
-                let width = LauncherDropdownLayout.width(labels: request.options.map(\.label), button: button.width)
-                let spot = LauncherDropdownLayout.place(button: button, container: g.size, rows: request.options.count, width: width)
+                let showsCheckmark = !request.selection.isEmpty && request.options.contains { $0.value == request.selection }
+                let width = LauncherDropdownLayout.width(labels: request.options.map(\.label), button: button.width, showsCheckmark: showsCheckmark)
+                let dividerCount = request.options.enumerated().filter { $0.offset > 0 && request.dividerBeforeValues.contains($0.element.value) }.count
+                let spot = LauncherDropdownLayout.place(button: button, container: g.size, rows: request.options.count, width: width, dividers: dividerCount)
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(0.001).contentShape(Rectangle())
                         .onTapGesture { state.close() }
                         .accessibilityHidden(true)
                     LauncherDropdownList(options: request.options, selection: request.selection, label: request.label, destructiveValues: request.destructiveValues,
-                                         disabledValues: request.disabledValues,
+                                         disabledValues: request.disabledValues, dividerBeforeValues: request.dividerBeforeValues,
                                          choose: { value in request.choose(value); state.close() }, close: { state.close() }, pad: pad)
                         .frame(width: spot.size.width, height: spot.size.height)
                         .launcherDropdownSurface()
@@ -316,14 +328,16 @@ private struct LauncherDropdownLayer: View {
 /// The rows of an open dropdown: the chosen one with a checkmark, the one under the pointer or the arrow keys lit.
 /// Arrow keys move, Return or Space pick, Esc closes (a local key monitor while it is open, as in the Manage menu).
 package struct LauncherDropdownList: View {
-    package init(options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], choose: @escaping (String) -> Void, close: @escaping () -> Void, pad: PadFocus? = nil) {
+    package init(options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], dividerBeforeValues: Set<String> = [], choose: @escaping (String) -> Void, close: @escaping () -> Void, pad: PadFocus? = nil) {
         self.options = options; self.selection = selection; self.label = label; self.choose = choose; self.close = close
         self.pad = pad
         self.destructiveValues = destructiveValues
         self.disabledValues = disabledValues
+        self.dividerBeforeValues = dividerBeforeValues
     }
     package let destructiveValues: Set<String>
     package let disabledValues: Set<String>
+    package let dividerBeforeValues: Set<String>
     package let options: [(value: String, label: String)]
     package let selection: String
     package let label: String
@@ -348,7 +362,12 @@ package struct LauncherDropdownList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: LauncherDropdownLayout.rowSpacing) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in row(option, index: index).id(index) }
+                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                        if index > 0 && dividerBeforeValues.contains(option.value) {
+                            DS.Color.separator.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 3)
+                        }
+                        row(option, index: index).id(index)
+                    }
                 }
                 .padding(LauncherDropdownLayout.padding)
             }
@@ -368,18 +387,32 @@ package struct LauncherDropdownList: View {
         .accessibilityAction(.escape, close)
     }
 
+    private var showsCheckmarkColumn: Bool {
+        !selection.isEmpty && options.contains { $0.value == selection }
+    }
+
     @ViewBuilder private func row(_ option: (value: String, label: String), index: Int) -> some View {
         let selected = option.value == selection
         let disabled = disabledValues.contains(option.value)
+        let showCheck = showsCheckmarkColumn
         let button = Button(role: destructiveValues.contains(option.value) ? .destructive : nil) {
             if !disabled { choose(option.value) }
         } label: {
-            HStack(spacing: 10) {
-                Text(option.label).font(.manrope(13, selected ? .bold : .medium)).lineLimit(1)
-                Spacer(minLength: 16)
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(LauncherPalette.accent)
-                    .opacity(selected ? 1 : 0)
+            HStack(spacing: showCheck ? 10 : 0) {
+                Text(option.label)
+                    .font(.manrope(13, selected ? .bold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+                Spacer(minLength: showCheck ? 16 : 0)
+                if showCheck {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(LauncherPalette.accent)
+                        .opacity(selected ? 1 : 0)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(disabled ? DS.Color.textTertiary : destructiveValues.contains(option.value) ? LauncherPalette.danger : LauncherPalette.text)
             .padding(.horizontal, 12).frame(height: LauncherDropdownLayout.rowHeight)
             .background(!disabled && highlighted == index ? LauncherPalette.ink(0.09) : (selected ? LauncherPalette.ink(0.045) : .clear),

@@ -27,6 +27,7 @@ struct CardPages: View {
     var onSelectGames: () -> Void = {}
     var sticks: StickDeadzoneStore? = nil
     var saveSettings: SaveSettingsStore? = nil
+    var switchSync: SwitchSyncStore? = nil
     var players: PlayerProfileStore? = nil   // Settings > Library > Players (PlayersCard)
     @ObservedObject var library: GameLibrary
     var diagnostics: (LibraryGame?, @escaping (String) -> Void) -> Void = { _, _ in }   // the report of Copy diagnostics (LauncherStores)
@@ -50,15 +51,16 @@ struct CardPages: View {
     var onBuildFileDetails: (UUID) -> Void = { _ in }   // the game's Free space sheet
     var seedCompression: SeedCompressionStore? = nil
     @Binding var settingsCategory: SettingsCategory   // the part of Settings shown (kept by the launcher, so a test opens any of them)
+    var highlightedSwitchRepair: Binding<SwitchRepairRequest?> = .constant(nil)
     @State private var extrasOpen = false
     @EnvironmentObject var loc: Localizer
 
     var body: some View {
         Group {
             if settings {
-                SettingsPage(build: build, updates: updates, repo: repo, engine: engine, dependencies: dependencies, library: library, players: players, sticks: sticks, saveSettings: saveSettings,
+                SettingsPage(build: build, updates: updates, repo: repo, engine: engine, dependencies: dependencies, library: library, players: players, sticks: sticks, saveSettings: saveSettings, switchSync: switchSync,
                              diagnostics: diagnostics, onChooseLibraryFolder: onChooseLibraryFolder, onOpenControls: onOpenControls,
-                             onOpenControllers: onOpenControllers, onRunSetup: onRunSetup, controlChanges: controlChanges, padMerge: padMerge, keyboardMode: keyboardMode, inputMonitoringGrantedOverride: inputMonitoringGrantedOverride, buildFiles: buildFiles, buildingID: buildingID, onBuildFileDetails: onBuildFileDetails, seedCompression: seedCompression, category: $settingsCategory)
+                             onOpenControllers: onOpenControllers, onRunSetup: onRunSetup, controlChanges: controlChanges, padMerge: padMerge, keyboardMode: keyboardMode, inputMonitoringGrantedOverride: inputMonitoringGrantedOverride, buildFiles: buildFiles, buildingID: buildingID, onBuildFileDetails: onBuildFileDetails, seedCompression: seedCompression, highlightedSwitchRepair: highlightedSwitchRepair, category: $settingsCategory)
             } else {
                 Group {
                     BuildPage(library: library, artworkStore: artworkStore, fetchMetadata: fetchMetadata, step: $buildStep, build: build, running: build.running, repo: repo, dependencies: dependencies, devices: devices, queue: queue, transfers: transfers, onSelectGames: onSelectGames, extrasOpen: $extrasOpen, logOpen: buildLogOpen, allStepsOpen: allBuildStepsOpen,

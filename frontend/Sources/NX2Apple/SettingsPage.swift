@@ -16,6 +16,7 @@ struct SettingsPage: View {
     var players: PlayerProfileStore? = nil
     var sticks: StickDeadzoneStore? = nil   // Controls: StickDeadzoneCard
     var saveSettings: SaveSettingsStore? = nil   // the cloud saves and save folder for every game (GlobalSavesCard)
+    var switchSync: SwitchSyncStore? = nil       // Settings > Library > Nintendo Switch Saves (SwitchDevicesSettingsCard)
     var diagnostics: (LibraryGame?, @escaping (String) -> Void) -> Void = { _, _ in }   // the report of Copy diagnostics (LauncherStores)
     var onChooseLibraryFolder: () -> Void = {}
     var onOpenControls: () -> Void = {}
@@ -29,6 +30,7 @@ struct SettingsPage: View {
     var buildingID: UUID? = nil   // the game a build runs for: its build files cannot be removed
     var onBuildFileDetails: (UUID) -> Void = { _ in }   // Details…: the game's Free space sheet, part by part
     var seedCompression: SeedCompressionStore? = nil
+    var highlightedSwitchRepair: Binding<SwitchRepairRequest?> = .constant(nil)
     @Binding var category: SettingsCategory
     @AppStorage(ConsolePrompt.defaultsKey) private var consolePromptOn = true   // ConsoleCoordinator.swift
     @AppStorage(ConsolePrompt.startKey) private var startInConsole = false   // ConsoleCoordinator.swift (#336)
@@ -63,6 +65,18 @@ struct SettingsPage: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if inputMonitoringGrantedOverride == nil { inputMonitoringGranted = InputMonitoringSettings.granted }
         }
+        .onAppear {
+            if let req = highlightedSwitchRepair.wrappedValue {
+                category = .library
+                pendingScrollID = "switch.row.\(req.deviceID.lowercased())"
+            }
+        }
+        .onChange(of: highlightedSwitchRepair.wrappedValue) { req in
+            if let req {
+                category = .library
+                pendingScrollID = "switch.row.\(req.deviceID.lowercased())"
+            }
+        }
     }
 
     private func move(_ by: Int) {
@@ -93,6 +107,7 @@ struct SettingsPage: View {
     @ViewBuilder private var libraryCategory: some View {
         LibraryFoldersCard(library: library, onAddFolder: onChooseLibraryFolder)
         if let saveSettings { GlobalSavesCard(settings: saveSettings) }
+        if let switchSync { SwitchDevicesSettingsCard(store: switchSync, highlightedRepair: highlightedSwitchRepair) }
         if let players { PlayersCard(players: players) }
     }
 

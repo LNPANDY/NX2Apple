@@ -59,6 +59,8 @@ struct LauncherView: View {
     @State private var controlsOpen = false
     @State private var controlsCancelRequest = 0   // the controller's B in the Controls sheet: asks to leave like Cancel
     @State var savesFor: UUID?   // the game whose Saves sheet is open (SaveTransfer.swift)
+    @State var pendingSwitchRepair: SwitchRepairRequest?
+    @State var highlightedSwitchRepair: SwitchRepairRequest?
     @State var cheatsFor: UUID?  // the game whose Cheats sheet is open (CheatsView.swift)
     @State var amiiboFor: UUID?  // the game whose Amiibo sheet is open (AmiiboView.swift)
     @State var manageOpenFor: UUID?   // the game whose Manage menu is open (ManageMenu.swift)
@@ -272,7 +274,7 @@ struct LauncherView: View {
                 let allowsArtworkFetch = performStartupChecks || artworkStore !== ArtworkStore.shared
                 VStack(spacing: 0) {
                 CardPages(artworkStore: artworkStore, fetchMetadata: allowsArtworkFetch, buildStep: $buildStep, confirmingBuildCancel: $confirmingBuildCancel, buildLogOpen: $buildLogOpen, allBuildStepsOpen: $allBuildStepsOpen, settings: page == .settings, build: m, updates: updates, repo: repo, engine: engine, dependencies: stores.dependencies, devices: devices, queue: stores.queue, transfers: stores.transfers, onSelectGames: { selectingGames = true },
-                          sticks: stores.sticks, saveSettings: stores.saveSettings, players: stores.players,
+                          sticks: stores.sticks, saveSettings: stores.saveSettings, switchSync: stores.switchSync, players: stores.players,
                           library: library, diagnostics: stores.diagnostics, onCancelBuild: { buildEditorOpen = false }, onViewGame: {
                               if let game = completedBuildGame { showInLibrary(game.id) } else { page = .library }
                               buildEditorOpen = false
@@ -280,7 +282,7 @@ struct LauncherView: View {
                               if let game = library.games.first(where: { $0.titleID == titleID }), game.isReady, !launching { primaryAction(game) }
                           }, queuePlayEnabled: !launching, editingBuildResult: $editingBuildResult, onOpenSettings: { settingsCategory = .tools; page = .settings },
                           onChooseLibraryFolder: chooseLibraryFolder, onOpenControls: { controlsOpen = true }, onOpenControllers: { controllerSheet = true }, onRunSetup: onRunSetup, controlChanges: controls.changeCount,
-                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), keyboardMode: Binding(get: { controls.keyboardPlayerMode }, set: { controls.keyboardPlayerMode = $0; if injectedDriver { consoleDriver.setKeyboardPlayerMode($0) } }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, settingsCategory: $settingsCategory)
+                          padMerge: Binding(get: { controls.padMerge }, set: { setPadMerge($0) }), keyboardMode: Binding(get: { controls.keyboardPlayerMode }, set: { controls.keyboardPlayerMode = $0; if injectedDriver { consoleDriver.setKeyboardPlayerMode($0) } }), buildFiles: stores.buildFiles, buildingID: m.running ? activeBuildID : nil, onBuildFileDetails: { freeSpaceFor = $0 }, seedCompression: stores.seedCompression, settingsCategory: $settingsCategory, highlightedSwitchRepair: $highlightedSwitchRepair)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -427,11 +429,12 @@ struct LauncherView: View {
                 cancel: { removing = nil }, confirm: { library.remove(game.id); removing = nil }).environmentObject(padFocus)
         }
         .onChange(of: removing?.id) { _ in padFocus.scope = currentPadScope }
-        .sheet(isPresented: Binding(get: { optionsFor != nil }, set: { if !$0 { optionsFor = nil } })) {
+        .sheet(isPresented: Binding(get: { optionsFor != nil }, set: { if !$0 { optionsFor = nil } }), onDismiss: consumePendingSwitchRepairIfNeeded) {
             if let id = optionsFor { LaunchOptionsView(m: m, library: library, gameID: id, globalControls: controls, controllerMappingPresentation: $controllerMappingOpen,
                               onBuild: { game in DispatchQueue.main.async { configureBuild(game) } },
                               openCheats: { id in optionsFor = nil; DispatchQueue.main.async { cheatsFor = id } },
-                              openAmiibo: { id in optionsFor = nil; DispatchQueue.main.async { amiiboFor = id } }).environmentObject(padFocus).environmentObject(stores.saveSettings).environmentObject(stores.players).launcherDropdownHost(dropdowns, pad: padFocus) }
+                              openAmiibo: { id in optionsFor = nil; DispatchQueue.main.async { amiiboFor = id } },
+                              switchSync: stores.switchSync, onRepairSwitch: beginSwitchRepairNavigation).environmentObject(padFocus).environmentObject(stores.saveSettings).environmentObject(stores.players).launcherDropdownHost(dropdowns, pad: padFocus) }
         }
         .sheet(isPresented: $controlsOpen) { ControlsView(layout: controls, cancelRequest: controlsCancelRequest).environmentObject(padFocus).launcherDropdownHost() }
         .sheet(isPresented: Binding(get: { freeSpaceFor != nil }, set: { if !$0 { freeSpaceFor = nil } })) {
@@ -468,7 +471,7 @@ struct LauncherView: View {
                 .environmentObject(loc).environmentObject(padFocus)
         }
         .refreshSheetsWiring(batchOpen: $batchRefreshOpen, imgGuide: $missingImgGuideFor, rebuildGame: $rebuildSheetGame, stores: stores, library: library, toolsAge: toolsAge, page: $page, buildEditorOpen: $buildEditorOpen, editingBuildResult: $editingBuildResult, buildStep: $buildStep, pad: padFocus, scope: { currentPadScope }, onRebuildWithSeed: handleRebuildWithSeed, onRebuildChooseImg: handleRebuildChooseImg, onRebuildFromPackage: handleRebuildFromPackage)
-        .shellCopySheetWiring(devices: devices, loc: loc, pad: padFocus, scope: { currentPadScope }).deviceFrameworkSyncWiring(devices: devices, library: library, build: m, performStartupChecks: performStartupChecks, checkTools: checkTools)
+        .shellCopySheetWiring(devices: devices, loc: loc, pad: padFocus, scope: { currentPadScope }).deviceFrameworkSyncWiring(devices: devices, library: library, build: m, performStartupChecks: performStartupChecks, checkTools: checkTools).switchSyncAutoRelayWiring(store: stores.switchSync, library: library, saveSettings: stores.saveSettings, players: stores.players, suppressToast: false)
         .onChange(of: selectingGames) { _ in padFocus.scope = currentPadScope }
         .sheet(isPresented: Binding(get: { supportedGames != nil }, set: { if !$0 { supportedGames = nil } })) {
             SupportedGamesSheet(games: supportedGames ?? [], owned: { id in library.games.first { $0.titleID.uppercased() == id } },
@@ -488,8 +491,8 @@ struct LauncherView: View {
                 cancel: { updates.uninstallPlan = nil }, confirm: { updates.confirmUninstall() }).environmentObject(padFocus)
         }
         .onChange(of: updates.uninstallPlan == nil) { _ in padFocus.scope = currentPadScope }
-        .sheet(isPresented: Binding(get: { savesFor != nil }, set: { if !$0 { savesFor = nil } })) {
-            if let id = savesFor { SavesView(m: m, library: library, gameID: id, saveSettings: stores.saveSettings, players: stores.players).environmentObject(padFocus).launcherDropdownHost(dropdowns, pad: padFocus) }
+        .sheet(isPresented: Binding(get: { savesFor != nil }, set: { if !$0 { savesFor = nil } }), onDismiss: consumePendingSwitchRepairIfNeeded) {
+            if let id = savesFor { SavesView(m: m, library: library, gameID: id, saveSettings: stores.saveSettings, players: stores.players, switchSync: stores.switchSync, onRepairSwitch: beginSwitchRepairNavigation).environmentObject(padFocus).launcherDropdownHost(dropdowns, pad: padFocus) }
         }
         .onChange(of: savesFor) { id in padFocus.scope = id != nil ? "saves" : currentPadScope }
         .cheatsSheet(for: $cheatsFor, m: m, library: library, pad: padFocus, restoreScope: { currentPadScope }) {

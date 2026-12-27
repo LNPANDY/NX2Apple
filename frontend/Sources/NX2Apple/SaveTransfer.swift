@@ -4,21 +4,15 @@ import SwiftUI
 import NXCore
 import NXModel
 import NXLauncher
+import SwitchSaveSync
 
 /// A game's save on this Mac and in its app on a paired iPhone or iPad (#66), copied either way over the route the install
 /// takes (devicectl and the app's data container). The save that is replaced is backed up on the Mac
 /// first, so a copy in the wrong direction loses nothing.
 ///
-/// Where the saves are: the Mac app keeps them beside itself in <app's folder>/save/<title ID> when that folder holds the
-/// library marker (.nx2apple-library, which the launcher's build writes, fork patch mac-library-folder), else in ~/Library/Application Support/nxnative/<title ID>/save (dm/mac/launcher.c, DM_SAVE;
-/// the device save is DM_SAVE + "_device", dm/host/hle_fs.c); the iPhone app in Documents/games/<title ID>/save (dm/ios/Sources/main.m), the per-game folder it uses when the
-/// game files come from Documents/games/<title ID>/, which is where the launcher's install puts them, or in Documents/save
-/// for a sideloaded IPA with the game files inside. Both are read (resolveDevice), and the one in use decides where a copy
-/// goes. The app itself is found on the device (SaveDiscovery), not from the launcher's install records.
+/// CODE-10: Integrates Mac local replacement with the shared `<save>.lock`, `.pull` journal check, same-volume staging, atomic backup, and step-wise rollback.
+/// Clears the cloud baseline and prunes backups only after commit succeeds; partial `devicectl` failures report completed scope and backup path.
 struct SaveTransfer {
-    /// The committed save folders (dm/host/hle_fs.c): `save`, and `save_device` for a game that mounts device save data beside
-    /// its account save (Mario Kart 8 Deluxe). The `.work` and `.new` folders beside them are one session's uncommitted copy,
-    /// cloned again from the committed folder at every mount, so they are not part of the save.
     static let folders = ["save", "save_device"]
 
     let titleID: String
@@ -38,14 +32,33 @@ struct SaveTransfer {
 
     enum Failure: Error, Equatable {
         case noMacSave, noDeviceSave
+        case gameRunning
+        case pendingPullJournal
+        case saveLocked
+        case authorizationStale
         case device(String)   // devicectl's last line
         case timeout          // a command ran out of time (DeviceControl.timedOut)
+        case partialDeviceWrite(copied: [String], failedFolder: String, backup: URL?, detail: String)
     }
 
-    /// What the device holds: the save folders with files in them, and the newest file's date.
+    /// R2-01: Structured per-file manifest item for Apple devices used to detect edits to older files before and after confirmation.
+    struct FileManifestEntry: Equatable, Hashable, Sendable {
+        var path: String
+        var size: UInt64?
+        var modified: Date?
+    }
+
+    /// What the device holds: the save folders with files in them, the newest file's date,
+    /// plus R2-01 resolved container base and per-file manifest.
     struct Contents: Equatable {
         var folders: [String] = []
         var newest: Date?
+        var resolvedBase: String = ""
+        var manifest: [FileManifestEntry] = []
+
+        static func == (lhs: Contents, rhs: Contents) -> Bool {
+            lhs.folders == rhs.folders && lhs.newest == rhs.newest
+        }
     }
 
     static func legacyMacSave(titleID: String,
@@ -53,9 +66,6 @@ struct SaveTransfer {
         support.appendingPathComponent("nxnative").appendingPathComponent(titleID).appendingPathComponent("save")
     }
 
-    /// The Mac app's DM_SAVE, by launcher.c's rule: beside the app when the app's folder holds the library marker, else ~/Library.
-    /// The second value is the ~/Library save the app copies across on its first start in a library folder (nil without the marker).
-    /// An app nxkit built keeps its save in its engine's place, ~/Library/Application Support/nxkit/<TITLE ID>/save (SaveEngine).
     static func macSave(titleID: String, appPath: String,
                         support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
                         engine: (any SaveEngine)? = nil) -> (save: URL, legacy: URL?) {
@@ -67,7 +77,6 @@ struct SaveTransfer {
         return (folder.appendingPathComponent("save").appendingPathComponent(titleID), legacy)
     }
 
-    /// Resolves the effective Mac save folder respecting global and per-game overrides from `SaveSettingsStore`.
     static func macSave(titleID: String, appPath: String,
                         global: SaveGlobalSettings, game: SaveGameOverride,
                         support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
@@ -85,40 +94,43 @@ struct SaveTransfer {
         return (effective.path, legacy)
     }
 
-    /// A save folder on the Mac: `save_device` sits beside `save` as `save + "_device"`; `save` and `save_user<N>` map to `save`.
     static func macPath(_ folder: String, save: URL) -> URL {
         folder == "save_device" ? URL(fileURLWithPath: save.path + "_device") : save
     }
 
-    /// Where a save folder is read from: macSave, or while that is still empty the ~/Library save the app brings across.
     func macSource(_ folder: String) -> URL? {
         let current = Self.macPath(folder, save: macSave)
-        if Self.newest(in: current) != nil { return current }
-        if let legacySave, userSlot == 1, Self.newest(in: Self.macPath("save", save: macSave)) == nil, Self.newest(in: Self.macPath("save_device", save: macSave)) == nil {
+        if Self.hasSaveFiles(in: current) { return current }
+        if let legacySave, userSlot == 1, !Self.hasSaveFiles(in: Self.macPath("save", save: macSave)), !Self.hasSaveFiles(in: Self.macPath("save_device", save: macSave)) {
             let old = Self.macPath(folder, save: legacySave)
-            if Self.newest(in: old) != nil { return old }
+            if Self.hasSaveFiles(in: old) { return old }
         }
         return nil
     }
 
-    /// The per-game layout (patch 0003, the launcher's install). The other is Documents itself (resolveDevice).
+    /// R2-01: Resolves the effective local source save root (matching `macSource`/`readMac` so empty `macSave` never mismatches `legacySave`).
+    func effectiveMacSourceRoot() -> URL {
+        if let legacySave, userSlot == 1,
+           !Self.hasSaveFiles(in: Self.macPath("save", save: macSave)),
+           !Self.hasSaveFiles(in: Self.macPath("save_device", save: macSave)),
+           (Self.hasSaveFiles(in: Self.macPath("save", save: legacySave))
+            || Self.hasSaveFiles(in: Self.macPath("save_device", save: legacySave))) {
+            return legacySave
+        }
+        return macSave
+    }
+
     var deviceFolder: String { "Documents/games/\(titleID)" }
-    /// Backups go beside the save, one folder per copy: "<date> mac" holds the Mac save a copy from the device replaced,
-    /// "<date> device" the device save a copy from the Mac replaced.
     var backups: URL { macSave.deletingLastPathComponent().appendingPathComponent(macSave.lastPathComponent + "-backups") }
 
     // ---- reading ----
 
-    /// Which Mac save the Saves window reads, for the line under "This Mac".
     enum MacLocation: Equatable {
-        case library(URL)    // beside the app, the library folder's save/<title ID>: what the game reads
-        case standard(URL)   // ~/Library/Application Support, the default location (no library folder)
-        case pending(URL)    // the ~/Library save of a game in a library folder, which the game copies across on its next start
+        case library(URL)
+        case standard(URL)
+        case pending(URL)
     }
 
-    /// The folder the game reads its save from, by the launcher's rule. In a library folder that is save/<title ID> beside the
-    /// app, also when both exist (the game reads that one and copies the ~/Library save only while it is empty), and the
-    /// ~/Library one only while nothing is beside the app yet.
     func macLocation() -> MacLocation {
         guard legacySave != nil else { return .standard(macSave) }
         for f in activeFolders {
@@ -129,130 +141,406 @@ struct SaveTransfer {
 
     func readMac() -> Contents {
         activeFolders.reduce(into: Contents()) { c, f in
-            guard let source = macSource(f), let date = Self.newest(in: source) else { return }
+            guard let source = macSource(f), Self.hasSaveFiles(in: source) else { return }
             c.folders.append(f)
-            c.newest = max(c.newest ?? date, date)
+            if let date = Self.newest(in: source) {
+                c.newest = max(c.newest ?? date, date)
+            }
         }
     }
 
-    /// What the device holds, from the layout the app uses (resolveDevice).
     func readDevice() throws -> Contents { try resolveDevice().contents }
 
-    /// Which of the two save layouts the app on the device uses, and what is in it. Documents is listed first: when that
-    /// fails the device or the app cannot be reached, which is an error (a timeout is one too, never an empty save). The
-    /// layout that holds a save is the one in use. With saves in both, or in neither, it is the per-game folder when that
-    /// holds the game's files (the runtime then uses it, dm/ios/Sources/main.m), else Documents.
+    private enum ListFailure: Error {
+        case commandFailed(rawOutput: String, jsonOutput: Data?, failure: Failure)
+    }
+
     func resolveDevice() throws -> (base: String, contents: Contents) {
         let documents = try list("Documents", recurse: false)
-        let games = try readDevice(at: deviceFolder), plain = try readDevice(at: "Documents")
+        guard let docNames = Self.namesChecked(documents) else {
+            throw Failure.device("Invalid devicectl listing for Documents")
+        }
+        let hasGames = docNames.contains("games")
+        let games: Contents
+        var gameRootFiles: Set<String> = []
+        if hasGames {
+            do {
+                let rawGameDir = try listPreservingRawError(deviceFolder, recurse: false)
+                guard let parsedNames = Self.namesChecked(rawGameDir) else {
+                    throw Failure.device("Invalid devicectl listing for \(deviceFolder)")
+                }
+                gameRootFiles = parsedNames
+                games = try readDevice(at: deviceFolder, knownParentEntries: gameRootFiles)
+            } catch ListFailure.commandFailed(let rawOutput, let jsonOutput, let failure) {
+                guard Self.isMissingSubdirectoryError(rawOutput, requestedPath: deviceFolder, jsonOutput: jsonOutput) else {
+                    throw failure
+                }
+                gameRootFiles = []
+                games = Contents(resolvedBase: deviceFolder)
+            }
+        } else {
+            games = Contents(resolvedBase: deviceFolder)
+        }
+        // B08: Skip redundant probes when Documents already lists games and lacks the flat folder for the current slot.
+        let hasFlatSaveEntries = activeFolders.contains { docNames.contains($0.lowercased()) }
+        let plain = (hasGames && !hasFlatSaveEntries)
+            ? Contents(resolvedBase: "Documents")
+            : try readDevice(at: "Documents", knownParentEntries: docNames)
         switch (games.folders.isEmpty, plain.folders.isEmpty) {
         case (false, true): return (deviceFolder, games)
         case (true, false): return ("Documents", plain)
         default:
-            let hasGames = Self.names(documents).contains("games")
-            let files = hasGames ? (try? list(deviceFolder, recurse: false)).map(Self.names) ?? [] : []
-            let perGame = !files.isDisjoint(with: ["romfs.img", "romfs"])
+            let perGame = !gameRootFiles.isDisjoint(with: ["romfs.img", "romfs"])
             return perGame ? (deviceFolder, games) : ("Documents", plain)
         }
     }
 
-    /// The save folders under a layout. A folder that cannot be listed is one the app has not made yet, except when the
-    /// command timed out: that is rethrown.
-    private func readDevice(at base: String) throws -> Contents {
-        var c = Contents()
+    private func readDevice(at base: String, knownParentEntries: Set<String>) throws -> Contents {
+        var c = Contents(resolvedBase: base)
         for f in activeFolders {
+            let subPath = base + "/" + f
+            // B08: Skip directly when the parent listing confirms this subdirectory is absent, avoiding redundant ListFiles timeouts.
+            guard knownParentEntries.contains(f.lowercased()) else { continue }
             let data: Data
-            do { data = try list(base + "/" + f, recurse: true) } catch Failure.timeout { throw Failure.timeout } catch { continue }
-            guard let entries = Self.parseListing(data), entries.files > 0 else { continue }
+            do { data = try listPreservingRawError(subPath, recurse: true) }
+            catch ListFailure.commandFailed(_, _, let failure) { throw failure }
+            guard let entries = Self.parseListingDetailed(data, folderPrefix: f) else {
+                throw Failure.device("Invalid devicectl file listing for \(subPath)")
+            }
+            guard entries.files > 0 else { continue }
             c.folders.append(f)
+            c.manifest.append(contentsOf: entries.manifest)
             if let date = entries.newest { c.newest = max(c.newest ?? date, date) }
         }
+        c.manifest.sort { ($0.path, $0.size ?? 0, $0.modified?.timeIntervalSince1970 ?? 0) < ($1.path, $1.size ?? 0, $1.modified?.timeIntervalSince1970 ?? 0) }
         return c
     }
 
     private func list(_ subdirectory: String, recurse: Bool) throws -> Data {
+        do {
+            return try listPreservingRawError(subdirectory, recurse: recurse)
+        } catch ListFailure.commandFailed(_, _, let failure) {
+            throw failure
+        }
+    }
+
+    /// R4-01: Keeps full `devicectl` output and `--json-output` errors for precise classification before throwing `Failure`.
+    private func listPreservingRawError(_ subdirectory: String, recurse: Bool) throws -> Data {
         let json = scratch.appendingPathComponent("nxnative-files-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: json) }
         let r = devicectl.run(Self.listCommand(device: device, bundle: bundle, subdirectory: subdirectory, recurse: recurse, json: json.path))
-        guard r.ok, let data = try? Data(contentsOf: json) else { throw Self.failure(r.output) }
+        let jsonData = try? Data(contentsOf: json)
+        guard r.ok, let data = jsonData else {
+            throw ListFailure.commandFailed(rawOutput: r.output, jsonOutput: jsonData, failure: Self.failure(r.output))
+        }
         return data
     }
 
-    /// The file and folder names in a non-recursive listing, lowercased.
-    static func names(_ data: Data) -> Set<String> {
+    static func namesChecked(_ data: Data) -> Set<String>? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let result = root["result"] as? [String: Any], let files = result["files"] as? [[String: Any]] else { return [] }
+              let result = root["result"] as? [String: Any],
+              let files = result["files"] as? [[String: Any]] else { return nil }
         return Set(files.compactMap { ($0["name"] as? String).map { ($0 as NSString).lastPathComponent.lowercased() } })
+    }
+
+    static func names(_ data: Data) -> Set<String> {
+        namesChecked(data) ?? []
     }
 
     static func failure(_ output: String) -> Failure {
         output.contains(DeviceControl.timedOut) || output.lowercased().contains("timed out") ? .timeout : .device(lastLine(output))
     }
 
-    // ---- copying ----
+    // ---- copying (CODE-10: shared save.lock, journal guard, staging, atomic backup, reverse rollback) ----
 
-    /// The device's save replaces the Mac's. The device save comes into a folder beside the Mac's first, so a copy that
-    /// fails leaves the Mac save as it was; then the Mac save moves into the backup and the copy takes its place.
-    /// Returns the backup, nil when the Mac had no save.
-    func deviceToMac() throws -> URL? {
+    /// The device's save replaces the Mac's.
+    /// CODE-10: acquires `<save>.lock`, verifies game not running and no `.pull` journal, validates expected snapshot,
+    /// downloads into hidden staging, atomically backs up existing Mac save, swaps with full reverse rollback on any failure,
+    /// and clears the cloud base only after replacement succeeds.
+    func deviceToMac(
+        isRunning: () -> Bool = { false },
+        expectedMacSourcePath: String? = nil,
+        expectedMacHash: String?? = nil,
+        expectedDeviceBase: String? = nil,
+        expectedDeviceManifest: [FileManifestEntry]? = nil,
+        expectedDeviceNewest: Date?? = nil,
+        expectedDeviceFolders: [String]? = nil,
+        expectedDeviceContentDigest: String?? = nil,
+        faultHook: ((String) throws -> Void)? = nil
+    ) throws -> URL? {
+        guard !isRunning() else { throw Failure.gameRunning }
+        let fm = FileManager.default
+        guard !CloudSaveCheck.hasPendingPullJournal(save: macSave, fm: fm) else {
+            throw Failure.pendingPullJournal
+        }
+        guard let lock = SaveStoreLockHandle.acquire(save: macSave) else {
+            throw Failure.saveLocked
+        }
+        defer { lock.release() }
+
+        let includeDevice = (userSlot == 1)
+        let activeMacRoot = effectiveMacSourceRoot()
+        if let expectedMacSourcePath,
+           activeMacRoot.standardizedFileURL.path != URL(fileURLWithPath: expectedMacSourcePath).standardizedFileURL.path {
+            throw Failure.authorizationStale
+        }
+        if let expectedMac = expectedMacHash {
+            let currentMacHash = CloudSaveCheck.localSave(save: activeMacRoot, includeDevice: includeDevice)?.hash
+            guard currentMacHash == expectedMac else { throw Failure.authorizationStale }
+        }
+
         let (folder, there) = try resolveDevice()
         guard !there.folders.isEmpty else { throw Failure.noDeviceSave }
-        let fm = FileManager.default
-        let incoming = macSave.deletingLastPathComponent().appendingPathComponent(".save-incoming-\(UUID().uuidString)")
+        if let expectedDeviceBase, !expectedDeviceBase.isEmpty, folder != expectedDeviceBase {
+            throw Failure.authorizationStale
+        }
+        if let expectedFolders = expectedDeviceFolders, Set(expectedFolders) != Set(there.folders) {
+            throw Failure.authorizationStale
+        }
+        if let expectedDeviceManifest, expectedDeviceManifest != there.manifest {
+            throw Failure.authorizationStale
+        }
+        if let expectedNewest = expectedDeviceNewest, expectedNewest != there.newest {
+            throw Failure.authorizationStale
+        }
+
+        let incoming = macSave.deletingLastPathComponent().appendingPathComponent(".save-incoming-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: incoming, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: incoming) }
+        var stagedPairs: [(logical: String, staged: String)] = []
         for f in there.folders {
-            try copyFrom(folder + "/" + f, to: incoming.appendingPathComponent(f))
+            let stagedName = (f == "save_device") ? "save_device" : "save"
+            try copyFrom(folder + "/" + f, to: incoming.appendingPathComponent(stagedName, isDirectory: true))
+            stagedPairs.append((logical: f, staged: stagedName))
         }
+        // R3-03: Strictly verify read-back files by path and size, plus SHA-256 when provided, to catch same-size/same-mtime edits.
+        guard let stagedInfo = Self.inspectStagedDeviceDirectory(in: incoming, folderPairs: stagedPairs) else {
+            throw Failure.authorizationStale
+        }
+        if !there.manifest.isEmpty {
+            guard Self.verifyStagedMatchesManifest(stagedSizes: stagedInfo.fileSizes, expectedManifest: there.manifest) else {
+                throw Failure.authorizationStale
+            }
+        }
+        if let expectedDigest = expectedDeviceContentDigest {
+            guard stagedInfo.sha256 == expectedDigest else {
+                throw Failure.authorizationStale
+            }
+        }
+
+        guard !isRunning() else { throw Failure.gameRunning }
+        if let expectedMac = expectedMacHash {
+            let recheckMacHash = CloudSaveCheck.localSave(save: effectiveMacSourceRoot(), includeDevice: includeDevice)?.hash
+            guard recheckMacHash == expectedMac else { throw Failure.authorizationStale }
+        }
+
+        // Atomically back up the existing Mac save without pruning yet (skip if macSave is currently empty).
         var backup: URL?
-        // A ~/Library save the app has not brought across yet stays where it is: macSave gets the copy, so the app keeps it
-        for f in there.folders where fm.fileExists(atPath: Self.macPath(f, save: macSave).path) {
-            let into = try backup ?? makeBackup("mac")
-            backup = into
-            try fm.moveItem(at: Self.macPath(f, save: macSave), to: into.appendingPathComponent(f))
+        let existingLocalFolders = there.folders.filter { fm.fileExists(atPath: Self.macPath($0, save: macSave).path) }
+        if !existingLocalFolders.isEmpty {
+            backup = try atomicBackupMacFolders(existingLocalFolders, side: "mac", fileManager: fm)
         }
-        for f in there.folders { try fm.moveItem(at: incoming.appendingPathComponent(f), to: Self.macPath(f, save: macSave)) }
+
+        // Move entries step by step with full reverse rollback if the second move fails.
+        let rollbackRoot = macSave.deletingLastPathComponent().appendingPathComponent(".save-rollback-\(UUID().uuidString)", isDirectory: true)
+        var movedOld: [(backup: URL, target: URL, label: String)] = []
+        var installedNew: [URL] = []
+        var swappedOK = false
+        defer {
+            if swappedOK { try? fm.removeItem(at: rollbackRoot) }
+        }
+
+        do {
+            try fm.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
+            for f in there.folders {
+                let target = Self.macPath(f, save: macSave)
+                if fm.fileExists(atPath: target.path) {
+                    try faultHook?("beforeMoveOld:\(f)")
+                    let savedOld = rollbackRoot.appendingPathComponent(f, isDirectory: true)
+                    try fm.moveItem(at: target, to: savedOld)
+                    movedOld.append((backup: savedOld, target: target, label: f))
+                }
+            }
+            for f in there.folders {
+                let stagedName = (f == "save_device") ? "save_device" : "save"
+                let src = incoming.appendingPathComponent(stagedName, isDirectory: true)
+                let target = Self.macPath(f, save: macSave)
+                try faultHook?("beforeMoveIncoming:\(f)")
+                try fm.moveItem(at: src, to: target)
+                installedNew.append(target)
+            }
+            swappedOK = true
+        } catch {
+            var restoredAll = true
+            for installed in installedNew.reversed() {
+                if fm.fileExists(atPath: installed.path) {
+                    do { try fm.removeItem(at: installed) } catch { restoredAll = false }
+                }
+            }
+            for item in movedOld.reversed() {
+                do { try fm.moveItem(at: item.backup, to: item.target) } catch { restoredAll = false }
+            }
+            if restoredAll {
+                try? fm.removeItem(at: rollbackRoot)
+            }
+            throw error
+        }
+
+        // Clear the cloud baseline only after replacement commits cleanly (CODE-10).
+        CloudSaveCheck.clearBase(save: macSave)
         return backup
     }
 
-    /// The Mac's save replaces the device's. The device save is copied to the Mac first; if that fails nothing is replaced.
-    /// Returns the backup, nil when the device had no save.
-    func macToDevice() throws -> URL? {
+    /// The Mac's save replaces the device's.
+    /// CODE-10: acquires `<save>.lock`, freezes local source snapshot before copying, backs up device save atomically first,
+    /// and reports partial device write scope + backup path clearly if a later folder fails.
+    func macToDevice(
+        isRunning: () -> Bool = { false },
+        expectedMacSourcePath: String? = nil,
+        expectedMacHash: String?? = nil,
+        expectedDeviceBase: String? = nil,
+        expectedDeviceManifest: [FileManifestEntry]? = nil,
+        expectedDeviceNewest: Date?? = nil,
+        expectedDeviceFolders: [String]? = nil,
+        expectedDeviceContentDigest: String?? = nil
+    ) throws -> URL? {
+        guard !isRunning() else { throw Failure.gameRunning }
+        let fm = FileManager.default
+        guard !CloudSaveCheck.hasPendingPullJournal(save: macSave, fm: fm) else {
+            throw Failure.pendingPullJournal
+        }
+        guard let lock = SaveStoreLockHandle.acquire(save: macSave) else {
+            throw Failure.saveLocked
+        }
+        defer { lock.release() }
+
+        let includeDevice = (userSlot == 1)
+        let activeMacRoot = effectiveMacSourceRoot()
+        if let expectedMacSourcePath,
+           activeMacRoot.standardizedFileURL.path != URL(fileURLWithPath: expectedMacSourcePath).standardizedFileURL.path {
+            throw Failure.authorizationStale
+        }
+        if let expectedMac = expectedMacHash {
+            let currentMacHash = CloudSaveCheck.localSave(save: activeMacRoot, includeDevice: includeDevice)?.hash
+            guard currentMacHash == expectedMac else { throw Failure.authorizationStale }
+        }
+
         let here = readMac()
         guard !here.folders.isEmpty else { throw Failure.noMacSave }
+
+        // Freeze the local source copy and matching sibling .size files (R3-02),
+        // then re-hash the frozen copy with CloudSaveCheck.localSave to avoid false authorizationStale on saves with .size.
+        let frozenSource = macSave.deletingLastPathComponent().appendingPathComponent(".save-frozen-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: frozenSource, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: frozenSource) }
+        for f in here.folders {
+            let src = Self.macPath(f, save: activeMacRoot)
+            guard fm.fileExists(atPath: src.path) else { throw Failure.authorizationStale }
+            let frozenName = (f == "save_device") ? "save_device" : f
+            try fm.copyItem(at: src, to: frozenSource.appendingPathComponent(frozenName, isDirectory: true))
+        }
+        let frozenPrimaryName = here.folders.first(where: { $0 != "save_device" }) ?? (userSlot > 1 ? "save_user\(userSlot)" : "save")
+        let frozenPrimary = frozenSource.appendingPathComponent(frozenPrimaryName, isDirectory: true)
+        try Self.copyValidSizeRecords(from: activeMacRoot, to: frozenPrimary, includeDevice: includeDevice, fileManager: fm)
+        if let expectedMac = expectedMacHash {
+            let frozenHash = CloudSaveCheck.localSave(save: frozenPrimary, includeDevice: includeDevice)?.hash
+            guard frozenHash == expectedMac else { throw Failure.authorizationStale }
+        }
+
         let (folder, there) = try resolveDevice()
+        if let expectedDeviceBase, !expectedDeviceBase.isEmpty, folder != expectedDeviceBase {
+            throw Failure.authorizationStale
+        }
+        if let expectedFolders = expectedDeviceFolders, Set(expectedFolders) != Set(there.folders) {
+            throw Failure.authorizationStale
+        }
+        if let expectedDeviceManifest, expectedDeviceManifest != there.manifest {
+            throw Failure.authorizationStale
+        }
+        if let expectedNewest = expectedDeviceNewest, expectedNewest != there.newest {
+            throw Failure.authorizationStale
+        }
+
         var backup: URL?
         if !there.folders.isEmpty {
-            let into = try makeBackup("device")
-            backup = into
-            for f in there.folders { try copyFrom(folder + "/" + f, to: into.appendingPathComponent(f)) }
+            try fm.createDirectory(at: backups, withIntermediateDirectories: true)
+            let backupStage = backups.appendingPathComponent(".backup-stage-\(UUID().uuidString)", isDirectory: true)
+            var published = false
+            defer { if !published { try? fm.removeItem(at: backupStage) } }
+            try fm.createDirectory(at: backupStage, withIntermediateDirectories: true)
+            var stagedPairs: [(logical: String, staged: String)] = []
+            for f in there.folders {
+                try copyFrom(folder + "/" + f, to: backupStage.appendingPathComponent(f, isDirectory: true))
+                stagedPairs.append((logical: f, staged: f))
+            }
+            // R3-03: Verify the read-back device save by path, size, and content digest; abort with 0 copyTo on any drift.
+            guard let backedInfo = Self.inspectStagedDeviceDirectory(in: backupStage, folderPairs: stagedPairs) else {
+                throw Failure.authorizationStale
+            }
+            if !there.manifest.isEmpty {
+                guard Self.verifyStagedMatchesManifest(stagedSizes: backedInfo.fileSizes, expectedManifest: there.manifest) else {
+                    throw Failure.authorizationStale
+                }
+            }
+            if let expectedDigest = expectedDeviceContentDigest {
+                guard backedInfo.sha256 == expectedDigest else {
+                    throw Failure.authorizationStale
+                }
+            }
+            backup = try SwitchSaveBackup.publishDirectoryAtomically(staging: backupStage, into: backups, side: "device", now: now())
+            published = true
+        } else if let expectedDigest = expectedDeviceContentDigest, expectedDigest != nil {
+            throw Failure.authorizationStale
         }
+
+        guard !isRunning() else { throw Failure.gameRunning }
+
+        var copiedFolders: [String] = []
         for f in here.folders {
-            let r = devicectl.run(Self.copyToCommand(device: device, bundle: bundle, source: (macSource(f) ?? Self.macPath(f, save: macSave)).path, destination: folder + "/" + f))
-            guard r.ok else { throw Self.failure(r.output) }
+            let frozenDir = frozenSource.appendingPathComponent(f, isDirectory: true)
+            let r = devicectl.run(Self.copyToCommand(device: device, bundle: bundle, source: frozenDir.path, destination: folder + "/" + f))
+            guard r.ok else {
+                let failure = Self.failure(r.output)
+                if !copiedFolders.isEmpty {
+                    let detail: String = {
+                        if case .device(let line) = failure { return line }
+                        if case .timeout = failure { return DeviceControl.timedOut }
+                        return r.output
+                    }()
+                    throw Failure.partialDeviceWrite(copied: copiedFolders, failedFolder: f, backup: backup, detail: detail)
+                }
+                throw failure
+            }
+            copiedFolders.append(f)
         }
         return backup
     }
 
-    private func copyFrom(_ source: String, to local: URL) throws {
+    private func atomicBackupMacFolders(_ folders: [String], side: String, fileManager fm: FileManager) throws -> URL {
+        try fm.createDirectory(at: backups, withIntermediateDirectories: true)
+        let staging = backups.appendingPathComponent(".backup-stage-\(UUID().uuidString)", isDirectory: true)
+        var published = false
+        defer { if !published { try? fm.removeItem(at: staging) } }
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        for f in folders {
+            let src = Self.macPath(f, save: macSave)
+            if fm.fileExists(atPath: src.path) {
+                try fm.copyItem(at: src, to: staging.appendingPathComponent(f, isDirectory: true))
+            }
+        }
+        let publishedDir = try SwitchSaveBackup.publishDirectoryAtomically(staging: staging, into: backups, side: side, now: now())
+        published = true
+        return publishedDir
+    }
+
+    func copyFrom(_ source: String, to local: URL) throws {
         let r = devicectl.run(Self.copyFromCommand(device: device, bundle: bundle, source: source, destination: local.path))
         guard r.ok else { throw Self.failure(r.output) }
         Self.hoist(local)
-        guard Self.newest(in: local) != nil else { throw Failure.device(source) }   // the device listed files that did not come
+        guard Self.hasSaveFiles(in: local) else { throw Failure.device(source) }
     }
 
-    private func makeBackup(_ side: String) throws -> URL {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let stamp = f.string(from: now())
-        var url = backups.appendingPathComponent("\(stamp) \(side)"), n = 2
-        while FileManager.default.fileExists(atPath: url.path) { url = backups.appendingPathComponent("\(stamp) \(side) \(n)"); n += 1 }
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    // ---- devicectl's command lines (the same domain as the install's archiveCopy) ----
+    // ---- devicectl's command lines ----
 
     static func listCommand(device: String, bundle: String, subdirectory: String, recurse: Bool, json: String) -> [String] {
         ["device", "info", "files", "--device", device, "--domain-type", "appDataContainer", "--domain-identifier", bundle,
@@ -264,10 +552,6 @@ struct SaveTransfer {
          "--domain-type", "appDataContainer", "--domain-identifier", bundle]
     }
 
-    /// The destination is the folder itself, as in the install's archiveCopy. Never `--remove-existing-content true`: on a
-    /// real device it also deletes the destination's siblings (Documents/romfs.img, env.txt), not only its contents (#250).
-    /// Without it devicectl merges and overwrites, so a file the Mac no longer has can stay in the device's folder, which
-    /// costs far less than wiping game data (devicectl has no command to delete a single file). The backup has the old save.
     static func copyToCommand(device: String, bundle: String, source: String, destination: String) -> [String] {
         ["device", "copy", "to", "--device", device, "--source", source, "--destination", destination,
          "--domain-type", "appDataContainer", "--domain-identifier", bundle]
@@ -275,44 +559,39 @@ struct SaveTransfer {
 
     // ---- pure helpers ----
 
-    /// The newest modification date of a file in the folder, nil when it has no files (a save the game has not written).
+    static func hasSaveFiles(in folder: URL) -> Bool {
+        guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return false }
+        return walk.contains { ($0 as? URL).flatMap { try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile } == true }
+    }
+
     static func newest(in folder: URL) -> Date? {
         guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey]) else { return nil }
         var newest: Date?
         for case let url as URL in walk {
             guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]), v.isRegularFile == true,
-                  let date = v.contentModificationDate else { continue }
+                  let date = v.contentModificationDate,
+                  date.timeIntervalSince1970 > 0 else { continue }
             newest = max(newest ?? date, date)
         }
         return newest
     }
 
-    /// `devicectl device info files --json-output`: the entries that carry a `modificationDate` (or `lastModDate` in the
-    /// `metadata` of the current CoreDevice), wherever the JSON nests them, directories left out when an entry says it is one. nil for JSON that
-    /// cannot be read.
-    static func parseListing(_ data: Data) -> (files: Int, newest: Date?)? {
-        guard let root = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        var files = 0, newest: Date?
-        func walk(_ node: Any) {
-            if let list = node as? [Any] { list.forEach(walk); return }
-            guard let dict = node as? [String: Any] else { return }
-            let metadata = dict["metadata"] as? [String: Any]
-            let raw = dict["modificationDate"] ?? metadata?["modificationDate"] ?? metadata?["lastModDate"]
-            if let raw {
-                let kind = ["fileType", "type", "kind"].compactMap { dict[$0] as? String }.joined().lowercased()
-                if !kind.contains("dir") && (dict["resources"] as? [String: Any])?["isDirectory"] as? Bool != true {
-                    files += 1
-                    if let date = date(raw) { newest = max(newest ?? date, date) }
-                }
+    static func countRegularFiles(in folder: URL) -> Int {
+        guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
+        var count = 0
+        for case let url as URL in walk {
+            if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                count += 1
             }
-            for (key, value) in dict where key != "metadata" || raw == nil { walk(value) }
         }
-        walk(root)
-        return (files, newest)
+        return count
     }
 
-    /// An ISO 8601 date, with or without fractions of a second, or a number of seconds (since 1970, or since 2001 as
-    /// Foundation's reference date when it is small enough to be one).
+    static func parseListing(_ data: Data) -> (files: Int, newest: Date?)? {
+        guard let detailed = parseListingDetailed(data, folderPrefix: "") else { return nil }
+        return (detailed.files, detailed.newest)
+    }
+
     static func date(_ raw: Any) -> Date? {
         if let n = raw as? Double { return n > 1_000_000_000 ? Date(timeIntervalSince1970: n) : Date(timeIntervalSinceReferenceDate: n) }
         guard let s = raw as? String else { return nil }
@@ -323,8 +602,6 @@ struct SaveTransfer {
         return f.date(from: s)
     }
 
-    /// A copy that put the folder inside the destination (local/save/save) instead of being it: its contents move up one
-    /// level, so either way the copy is the save folder itself.
     static func hoist(_ local: URL) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
@@ -343,7 +620,6 @@ struct SaveTransfer {
 
     enum Side { case mac, device }
 
-    /// The newer of the two saves; nil when neither has one or they were written within the same few seconds.
     static func newer(mac: Date?, device: Date?) -> Side? {
         switch (mac, device) {
         case (nil, nil): return nil
@@ -353,8 +629,6 @@ struct SaveTransfer {
         }
     }
 
-    /// A copy of the game is running on this Mac: one of the running apps is a build of it (DMTitleID in its Info.plist).
-    /// Its save may be half written, and it would write its own over the copy when it saves next.
     static func running(titleID: String, apps: [URL]) -> Bool {
         apps.contains { app in
             (NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["DMTitleID"] as? String)?.uppercased() == titleID.uppercased()
@@ -366,29 +640,32 @@ struct SaveTransfer {
     }
 }
 
-/// The unified Saves sheet: Mac <-> iPhone/iPad transfer, Mac save folder location/import/export/backups, and cloud save status.
+/// PLAN-01 + PLAN-04: Unified saves sheet ordered (1) Devices -> (2) Local save -> (3) Cloud saves with the confirm sheet at the stable root.
 struct SavesView: View {
     @ObservedObject var m: BuildStore
     @EnvironmentObject var loc: Localizer
     @ObservedObject var library: GameLibrary
     let gameID: UUID
-    var support: URL? = nil               // the Application Support folder; tests use a temporary one
+    var support: URL? = nil
     @ObservedObject private var saveSettings: SaveSettingsStore
     @ObservedObject private var players: PlayerProfileStore
+    private let switchSync: SwitchSyncStore?
+    var onRepairSwitch: ((SwitchRepairRequest) -> Void)? = nil
     @StateObject private var model: SavesModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var focus: PadFocus
+    @Environment(\.launcherDropdownHost) private var dropdowns
 
-    @State private var asking: SaveTransfer.Side?   // the side whose save a copy would replace
+    @State private var pendingConfirmation: DeviceSavePendingConfirmation?
+    @State private var confirmedAction: DeviceSavePendingConfirmation?
     @State private var busy = false
-    /// The state gallery's device state: shown as it is, nothing is asked (DesignGallery).
     private let galleryState: SavesModel.DeviceState?
     private let galleryCloudPreview: (check: CloudSaveSync.FolderCheck?, last: (state: CloudSaveSync.LogState?, date: Date?)?)?
 
-    /// `devicectl` and `listDevices` are what tests and the visual QA hand in as stand-ins: with a stand-in devicectl and no
-    /// device list, the devices are the ones the launcher already knows, so nothing asks the system for them.
     init(m: BuildStore, library: GameLibrary, gameID: UUID,
          saveSettings: SaveSettingsStore? = nil, players: PlayerProfileStore? = nil,
+         switchSync: SwitchSyncStore? = nil,
+         onRepairSwitch: ((SwitchRepairRequest) -> Void)? = nil,
          devicectl: DeviceControl? = nil, support: URL? = nil,
          listDevices: (() -> [AppleDevice])? = nil, timeout: TimeInterval = 30,
          galleryState: SavesModel.DeviceState? = nil,
@@ -396,6 +673,8 @@ struct SavesView: View {
         self.galleryState = galleryState
         self.galleryCloudPreview = galleryCloudPreview
         self.m = m; self.library = library; self.gameID = gameID; self.support = support
+        self.switchSync = switchSync
+        self.onRepairSwitch = onRepairSwitch
         let resolvedSettings = saveSettings ?? SaveSettingsStore()
         let resolvedPlayers = players ?? PlayerProfileStore()
         self._saveSettings = ObservedObject(wrappedValue: resolvedSettings)
@@ -426,21 +705,29 @@ struct SavesView: View {
     }
 
     private var game: LibraryGame? { library.games.first { $0.id == gameID } }
-    private var deviceName: String { model.selectedDevice?.name ?? game.map { m.devices.deviceName($0.installedDevice) } ?? "iPhone" }
 
     var body: some View {
         DSScrollingSheet(width: 640, height: 700, title: loc.t("saves.title"), message: game?.displayName(loc.lang) ?? "") {
+            // PLAN-01: Keep strict order (1) Devices -> (2) Local save -> (3) Cloud saves.
             SaveDeviceTransferSection(
                 game: game,
                 model: model,
                 saveSettings: saveSettings,
-                asking: $asking,
+                players: players,
+                switchSync: switchSync,
+                pendingConfirmation: $pendingConfirmation,
+                confirmedAction: $confirmedAction,
                 busy: $busy,
                 support: support,
                 padScope: "saves",
                 showSectionHeader: true,
                 shortPath: m.shortPath,
-                onMacSaveChanged: { model.refreshMacOnly() }
+                onMacSaveChanged: { model.refreshMacOnly() },
+                onRepairSwitch: { req in
+                    dropdowns?.close()
+                    pendingConfirmation = nil
+                    onRepairSwitch?(req)
+                }
             )
             if let game {
                 GameSavesSection(
@@ -454,20 +741,56 @@ struct SavesView: View {
                     game: game,
                     overrides: saveSettings,
                     players: players,
+                    switchSync: switchSync,
                     preview: galleryCloudPreview,
                     support: support,
-                    padScope: "saves"
+                    padScope: "saves",
+                    onCloudStateChanged: {
+                        model.refreshMacOnly()
+                        guard let switchSync else { return }
+                        let engine = SaveEngines.forApp(game.appPath, titleID: game.titleID)
+                        let eff = SaveLocations.effectiveSave(titleID: game.titleID, appPath: game.appPath, global: saveSettings.global, game: saveSettings.game(game.titleID), support: support ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], engine: engine)
+                        let slot = engine is DmSaveEngine ? players.active.effectiveSlot : 1
+                        let local = players.active.saveFolder(base: eff.path, engine: engine)
+                        let cloud = switchCloudFolder(for: game.titleID, appPath: game.appPath, saveSettings: saveSettings).map { URL(fileURLWithPath: CloudSaveSync.saveFile(folder: $0.path, titleID: game.titleID, slot: slot)) }
+                        _ = switchSync.refreshTitle(game.titleID, localSave: local, cloudFile: cloud, slot: slot, includeDevice: slot == 1)
+                    }
                 )
             }
         } leading: {
-            Text(String(format: loc.t("saves.note"), deviceName)).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
-                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Text(loc.t("saves.noteUnified"))
+                .font(DS.Font.callout)
+                .foregroundStyle(DS.Color.textSecondary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
         } buttons: {
-            DSSheetPrimaryButton(loc.t("launch.done"), takesReturn: asking == nil) { dismiss() }
-                .disabled(busy)
-                .padTarget("saves.done", scope: "saves", focusColor: DS.Color.accentOn, enabled: !busy) { if !busy { dismiss() } }
+            DSSheetPrimaryButton(loc.t("launch.done"), takesReturn: pendingConfirmation == nil) { dismiss() }
+                .disabled(busy || pendingConfirmation != nil)
+                .padTarget("saves.done", scope: "saves", focusColor: DS.Color.accentOn, enabled: !busy && pendingConfirmation == nil) {
+                    if !busy && pendingConfirmation == nil { dismiss() }
+                }
         }
         .padScope("saves", focus)
+        .sheet(item: $pendingConfirmation) { item in
+            DeviceSaveConfirmSheet(
+                confirmation: item,
+                cancel: {
+                    pendingConfirmation = nil
+                    focus.scope = "saves"
+                },
+                confirm: {
+                    pendingConfirmation = nil
+                    focus.scope = "saves"
+                    confirmedAction = item
+                }
+            )
+            .environmentObject(loc)
+            .environmentObject(focus)
+        }
+        .onChange(of: pendingConfirmation?.id) { id in
+            focus.scope = id != nil ? "saveconfirm" : "saves"
+        }
         .onAppear { if let galleryState { model.showForGallery(galleryState) } else { model.begin() } }
+        .onDisappear { model.invalidate() }
     }
 }
