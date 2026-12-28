@@ -1227,6 +1227,78 @@ void test_crypto_hmac_and_ct_eq() {
     assert(!nxsync::constant_time_eq(mac1, mac2, 32));
 }
 
+void test_auto_save_quota_without_size_record() {
+    constexpr int64_t kMiB = 1024LL * 1024LL;
+
+    // 1. Empty content requires no quota extension
+    {
+        nxsync::SizeRecord cur{true, 2 * kMiB, 1 * kMiB, 0};
+        nxsync::SizeRecord req = nxsync::compute_auto_save_quota(0, 0, cur);
+        assert(!req.present);
+    }
+
+    // 2. Fresh Switch OLED BOTW case: 6,300,552 bytes, 20 files, no .size record, small journal/data
+    {
+        nxsync::SizeRecord cur{true, 2 * kMiB, 1 * kMiB, 0};
+        nxsync::SizeRecord req = nxsync::compute_auto_save_quota(6300552ULL, 20, cur);
+        assert(req.present);
+        assert(req.data_size == 11 * kMiB);
+        assert(req.journal_size == 12 * kMiB);
+        assert(req.data_size % kMiB == 0);
+        assert(req.journal_size % kMiB == 0);
+
+        nxsync::ContainerQuotaState st{true, 42, cur};
+        int extend_calls = 0;
+        std::string err;
+        bool ok = nxsync::ensure_container_quota_and_refresh(
+            st,
+            req,
+            [&](nxsync::ContainerQuotaState &out) {
+                out = st;
+                return true;
+            },
+            [&](uint64_t id, int64_t wd, int64_t wj, std::string &) {
+                assert(id == 42);
+                assert(wd == 11 * kMiB);
+                assert(wj == 12 * kMiB);
+                st.extra_size.data_size = wd;
+                st.extra_size.journal_size = wj;
+                ++extend_calls;
+                return true;
+            },
+            err);
+        assert(ok);
+        assert(extend_calls == 1);
+        assert(st.extra_size.data_size == 11 * kMiB);
+        assert(st.extra_size.journal_size == 12 * kMiB);
+    }
+
+    // 3. Never shrink when existing container already exceeds minimum data and journal
+    {
+        nxsync::SizeRecord cur{true, 64 * kMiB, 32 * kMiB, 0};
+        nxsync::SizeRecord req = nxsync::compute_auto_save_quota(6300552ULL, 20, cur);
+        assert(!req.present);
+    }
+
+    // 4. Only journal too small: preserve larger data_size and extend journal_size
+    {
+        nxsync::SizeRecord cur{true, 64 * kMiB, 1 * kMiB, 0};
+        nxsync::SizeRecord req = nxsync::compute_auto_save_quota(6300552ULL, 20, cur);
+        assert(req.present);
+        assert(req.data_size == 64 * kMiB);
+        assert(req.journal_size == 12 * kMiB);
+    }
+
+    // 5. Only data too small: extend data_size and preserve larger journal_size
+    {
+        nxsync::SizeRecord cur{true, 4 * kMiB, 32 * kMiB, 0};
+        nxsync::SizeRecord req = nxsync::compute_auto_save_quota(6300552ULL, 20, cur);
+        assert(req.present);
+        assert(req.data_size == 11 * kMiB);
+        assert(req.journal_size == 32 * kMiB);
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -1277,6 +1349,7 @@ int main(int argc, char **argv) {
     test_dual_container_txn_rollback_and_power_loss_recovery();
     test_sidecar_quota_preservation_write_failure_and_query_pull_timestamp_parity();
     test_crypto_hmac_and_ct_eq();
+    test_auto_save_quota_without_size_record();
     std::printf("host_dmsync_test: ALL PASSED\n");
     return 0;
 }

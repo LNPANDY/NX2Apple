@@ -109,6 +109,54 @@ struct ContainerQuotaState {
     SizeRecord extra_size{};
 };
 
+// Computes a safe minimum physical container quota (1 MiB aligned) when an archive carries no .size record
+// (e.g. iOS/Mac DMSYNC1 bundles). Never shrinks an existing container; returns present=false if no extend is needed.
+// The returned record must only be used for fsExtendSaveDataFileSystem and never persisted as a .size sidecar.
+inline SizeRecord compute_auto_save_quota(uint64_t content_bytes, uint32_t file_count, const SizeRecord &current) {
+    SizeRecord req{};
+    if (content_bytes == 0) return req;
+
+    constexpr uint64_t kAlign = 1024ULL * 1024ULL;
+    constexpr uint64_t kFileOverhead = 64ULL * 1024ULL;
+    constexpr uint64_t kMinDataHeadroom = 2ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kMinJournalHeadroom = 4ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kMaxJournalExtraHeadroom = 16ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kMaxQuota = static_cast<uint64_t>(INT64_MAX);
+
+    auto align_up = [](uint64_t v) -> uint64_t {
+        uint64_t rem = v % kAlign;
+        if (rem == 0) return v;
+        uint64_t pad = kAlign - rem;
+        return (v > kMaxQuota - pad) ? kMaxQuota : (v + pad);
+    };
+
+    uint64_t meta_overhead = static_cast<uint64_t>(file_count) * kFileOverhead;
+    uint64_t data_extra = content_bytes / 2ULL;
+    if (data_extra < kMinDataHeadroom) data_extra = kMinDataHeadroom;
+    uint64_t journal_extra = content_bytes / 2ULL;
+    if (journal_extra > kMaxJournalExtraHeadroom) journal_extra = kMaxJournalExtraHeadroom;
+    if (journal_extra < kMinJournalHeadroom) journal_extra = kMinJournalHeadroom;
+
+    uint64_t raw_data = (content_bytes > kMaxQuota - data_extra) ? kMaxQuota : (content_bytes + data_extra);
+    raw_data = (raw_data > kMaxQuota - meta_overhead) ? kMaxQuota : (raw_data + meta_overhead);
+    uint64_t raw_journal = (content_bytes > kMaxQuota - journal_extra) ? kMaxQuota : (content_bytes + journal_extra);
+    raw_journal = (raw_journal > kMaxQuota - meta_overhead) ? kMaxQuota : (raw_journal + meta_overhead);
+
+    int64_t need_data = static_cast<int64_t>(align_up(raw_data));
+    int64_t need_journal = static_cast<int64_t>(align_up(raw_journal));
+
+    int64_t cur_data = current.present ? current.data_size : 0;
+    int64_t cur_journal = current.present ? current.journal_size : 0;
+    if (current.present && need_data <= cur_data && need_journal <= cur_journal) {
+        return req;
+    }
+
+    req.present = true;
+    req.data_size = (need_data > cur_data) ? need_data : cur_data;
+    req.journal_size = (need_journal > cur_journal) ? need_journal : cur_journal;
+    return req;
+}
+
 // CR-04a: Expands the target save container as needed and re-queries extra_size (data_size and journal_size)
 // instead of keeping the stale pre-expansion snapshot.
 template <typename LookupFn, typename ExtendFn>
@@ -522,14 +570,22 @@ DualTxnPushStatus execute_dual_container_push_txn(
     }
 
     DmSyncError unpack_err = DmSyncError::None;
+    std::string unpack_diag;
     if (!dmsync_verify_and_unpack(bundle_path, title_id, user_root, dev_root, out_meta,
-                                  &unpack_err, false, unpack_meta_budget, pump_cb, pump_ctx)) {
+                                  &unpack_err, false, unpack_meta_budget, pump_cb, pump_ctx, false, &unpack_diag)) {
         txn_cleanup_files(txn_json_path, fixed_backup_path);
         out_err_code = (unpack_err == DmSyncError::Aborted) ? "ERR_PAUSED"
                      : (unpack_err == DmSyncError::BudgetExceeded ? "ERR_QUOTA_EXCEEDED" : "ERR_IO");
-        out_err_msg = (unpack_err == DmSyncError::Aborted)
-            ? "Sync paused while unpacking archive."
-            : "Failed to unpack DMSYNC1 into dual save containers.";
+        if (unpack_err == DmSyncError::Aborted) {
+            out_err_msg = "Sync paused while unpacking archive.";
+        } else {
+            out_err_msg = "Failed to unpack DMSYNC1 into dual save containers.";
+            if (!unpack_diag.empty()) {
+                out_err_msg += " (" + unpack_diag + ")";
+            } else {
+                out_err_msg += " (err=" + std::to_string(static_cast<int>(unpack_err)) + ")";
+            }
+        }
         return DualTxnPushStatus::AbortedBeforeCommit;
     }
 

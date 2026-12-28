@@ -17,6 +17,10 @@
 #include <unordered_set>
 #include <vector>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
 namespace nxsync {
 
 namespace {
@@ -30,6 +34,19 @@ constexpr size_t kClearBatchMaxBytes = 4096;
 
 inline void set_err(DmSyncError *out_err, DmSyncError code) {
     if (out_err) *out_err = code;
+}
+
+std::string format_unpack_diag(const char *step, const std::string &path, DmSyncError err, int saved_errno) {
+    char buf[256];
+#ifdef __SWITCH__
+    Result fs_rc = fsdevGetLastResult();
+    std::snprintf(buf, sizeof(buf), "step=%s path=%s err=%d errno=%d fs=0x%x",
+                  step, path.c_str(), static_cast<int>(err), saved_errno, static_cast<unsigned int>(fs_rc));
+#else
+    std::snprintf(buf, sizeof(buf), "step=%s path=%s err=%d errno=%d",
+                  step, path.c_str(), static_cast<int>(err), saved_errno);
+#endif
+    return std::string(buf);
 }
 
 inline void put_le16(uint8_t *dst, uint16_t v) {
@@ -796,9 +813,11 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
                               size_t unpack_meta_budget,
                               DmSyncPumpCallback pump_cb,
                               void *pump_ctx,
-                              bool allow_internal_backup_names) {
+                              bool allow_internal_backup_names,
+                              std::string *out_diag) {
     out_meta = DmSyncMeta{};
     set_err(out_err, DmSyncError::None);
+    if (out_diag) out_diag->clear();
     FILE *f = std::fopen(bundle_path.c_str(), "rb");
     if (!f) {
         set_err(out_err, DmSyncError::IoError);
@@ -972,12 +991,16 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
         int out_fd = -1;
         std::string target_root;
         std::string final_sub;
+        bool is_user_entry = false;
+        bool is_device_entry = false;
         if (final_rel.rfind("save/", 0) == 0) {
             out_meta.has_user_entries = true;
+            is_user_entry = true;
             target_root = save_dir;
             final_sub = final_rel.substr(5);
         } else if (final_rel.rfind("save_device/", 0) == 0) {
             out_meta.has_device_entries = true;
+            is_device_entry = true;
             target_root = device_dir;
             final_sub = final_rel.substr(12);
         }
@@ -989,10 +1012,14 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
             return false;
         }
 
+        std::string dest;
         if (!target_root.empty()) {
-            std::string dest = (target_root.back() == '/') ? (target_root + final_sub) : (target_root + "/" + final_sub);
+            dest = (target_root.back() == '/') ? (target_root + final_sub) : (target_root + "/" + final_sub);
             if (kind == 1) {
+                errno = 0;
                 if (!mkdirs(dest)) {
+                    int saved_errno = errno;
+                    if (out_diag) *out_diag = format_unpack_diag("mkdir", dest, DmSyncError::IoError, saved_errno);
                     std::fclose(f);
                     set_err(out_err, DmSyncError::IoError);
                     return false;
@@ -1003,17 +1030,51 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
                     std::string parent = (slash > 0 && dest[slash - 1] == ':')
                         ? dest.substr(0, slash + 1)
                         : dest.substr(0, slash);
+                    errno = 0;
                     if (!mkdirs(parent)) {
+                        int saved_errno = errno;
+                        if (out_diag) *out_diag = format_unpack_diag("mkdir_parent", parent, DmSyncError::IoError, saved_errno);
                         std::fclose(f);
                         set_err(out_err, DmSyncError::IoError);
                         return false;
                     }
                 }
                 // Create files exclusively (O_CREAT | O_EXCL) so duplicate targets can never be silently truncated.
+                // On Switch fsdev, pre-allocate non-empty files with fsdevCreateFile to avoid repeated fsFileSetSize
+                // calls per 16 KiB chunk, which can exhaust the save journal mapping table (2002-6706).
+#ifdef __SWITCH__
+                if (size > 0 && dest.find(":/") != std::string::npos) {
+                    Result create_rc = fsdevCreateFile(dest.c_str(), static_cast<size_t>(size), 0);
+                    if (R_FAILED(create_rc)) {
+                        DmSyncError create_err = (R_MODULE(create_rc) == 2 && R_DESCRIPTION(create_rc) == 2)
+                            ? DmSyncError::DuplicateOrConflict
+                            : DmSyncError::IoError;
+                        if (out_diag) {
+                            char buf[256];
+                            std::snprintf(buf, sizeof(buf), "step=create_file path=%s err=%d fs=0x%x",
+                                          dest.c_str(), static_cast<int>(create_err), static_cast<unsigned int>(create_rc));
+                            *out_diag = buf;
+                        }
+                        std::fclose(f);
+                        set_err(out_err, create_err);
+                        return false;
+                    }
+                    errno = 0;
+                    out_fd = open(dest.c_str(), O_WRONLY, 0644);
+                } else {
+                    errno = 0;
+                    out_fd = open(dest.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+                }
+#else
+                errno = 0;
                 out_fd = open(dest.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+#endif
                 if (out_fd < 0) {
+                    int saved_errno = errno;
+                    DmSyncError open_err = (saved_errno == EEXIST) ? DmSyncError::DuplicateOrConflict : DmSyncError::IoError;
+                    if (out_diag) *out_diag = format_unpack_diag("open", dest, open_err, saved_errno);
                     std::fclose(f);
-                    set_err(out_err, errno == EEXIST ? DmSyncError::DuplicateOrConflict : DmSyncError::IoError);
+                    set_err(out_err, open_err);
                     return false;
                 }
             }
@@ -1023,18 +1084,28 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
         size_t pumped_bytes = 0;
         while (remaining > 0) {
             size_t step = remaining < sizeof(g_dmsync_io_buf) ? static_cast<size_t>(remaining) : sizeof(g_dmsync_io_buf);
+            errno = 0;
             if (std::fread(g_dmsync_io_buf, 1, step, f) != step) {
+                int saved_errno = errno;
+                if (out_diag) {
+                    *out_diag = format_unpack_diag("fread", dest.empty() ? rel_path : dest, DmSyncError::CorruptArchive, saved_errno);
+                }
                 if (out_fd >= 0) close(out_fd);
                 std::fclose(f);
                 set_err(out_err, DmSyncError::CorruptArchive);
                 return false;
             }
             sha256_update(sha, g_dmsync_io_buf, step);
-            if (out_fd >= 0 && !write_all_fd(out_fd, g_dmsync_io_buf, step)) {
-                close(out_fd);
-                std::fclose(f);
-                set_err(out_err, DmSyncError::IoError);
-                return false;
+            if (out_fd >= 0) {
+                errno = 0;
+                if (!write_all_fd(out_fd, g_dmsync_io_buf, step)) {
+                    int saved_errno = errno;
+                    if (out_diag) *out_diag = format_unpack_diag("write", dest, DmSyncError::IoError, saved_errno);
+                    close(out_fd);
+                    std::fclose(f);
+                    set_err(out_err, DmSyncError::IoError);
+                    return false;
+                }
             }
             remaining -= step;
             pumped_bytes += step;
@@ -1049,7 +1120,10 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
             }
         }
         if (out_fd >= 0) {
+            errno = 0;
             if (close(out_fd) != 0) {
+                int saved_errno = errno;
+                if (out_diag) *out_diag = format_unpack_diag("close", dest, DmSyncError::IoError, saved_errno);
                 std::fclose(f);
                 set_err(out_err, DmSyncError::IoError);
                 return false;
@@ -1058,6 +1132,13 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
         if (kind == 2) {
             out_meta.files++;
             used_bytes += size;
+            if (is_user_entry) {
+                out_meta.user_files++;
+                out_meta.user_bytes += size;
+            } else if (is_device_entry) {
+                out_meta.device_files++;
+                out_meta.device_bytes += size;
+            }
         }
     }
 

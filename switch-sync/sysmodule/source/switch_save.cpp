@@ -872,6 +872,18 @@ bool push_bundle_to_title_save(uint64_t tid,
             out_err_msg = quota_msg;
             return false;
         }
+    } else if (user_info.exists && verified.user_bytes > 0) {
+        // iOS/Mac DMSYNC1 bundles omit type=3 .size records; extend physical container quota (data + journal)
+        // when needed without mutating verified.save_size so no synthetic .size sidecar is written.
+        SizeRecord auto_user_req = compute_auto_save_quota(verified.user_bytes, verified.user_files, user_info.extra_size);
+        if (auto_user_req.present) {
+            std::string quota_msg;
+            if (!ensure_container_quota_for_size_record(tid, FsSaveDataType_Account, &uid, user_info, auto_user_req, quota_msg)) {
+                out_err_code = "ERR_QUOTA_EXCEEDED";
+                out_err_msg = quota_msg;
+                return false;
+            }
+        }
     }
     if (verified.device_size.present) {
         std::string quota_msg;
@@ -879,6 +891,16 @@ bool push_bundle_to_title_save(uint64_t tid,
             out_err_code = "ERR_QUOTA_EXCEEDED";
             out_err_msg = quota_msg;
             return false;
+        }
+    } else if (dev_info.exists && verified.device_bytes > 0) {
+        SizeRecord auto_dev_req = compute_auto_save_quota(verified.device_bytes, verified.device_files, dev_info.extra_size);
+        if (auto_dev_req.present) {
+            std::string quota_msg;
+            if (!ensure_container_quota_for_size_record(tid, FsSaveDataType_Device, nullptr, dev_info, auto_dev_req, quota_msg)) {
+                out_err_code = "ERR_QUOTA_EXCEEDED";
+                out_err_msg = quota_msg;
+                return false;
+            }
         }
     }
 
@@ -1034,12 +1056,18 @@ bool push_bundle_to_title_save(uint64_t tid,
         }
         if (ok) {
             DmSyncError unpack_err = DmSyncError::None;
+            std::string unpack_diag;
             if (!dmsync_verify_and_unpack(bundle_path, format_title_id(tid), user_root, dev_root, out_meta,
-                                          &unpack_err, false, kMaxUnpackMetaBytes, pump_cb, pump_ctx)) {
+                                          &unpack_err, false, kMaxUnpackMetaBytes, pump_cb, pump_ctx, false, &unpack_diag)) {
                 ok = false;
                 out_err_code = (unpack_err == DmSyncError::Aborted) ? "ERR_PAUSED"
                              : (unpack_err == DmSyncError::BudgetExceeded ? "ERR_QUOTA_EXCEEDED" : "ERR_IO");
                 out_err_msg = "Failed to unpack DMSYNC1 into Switch save.";
+                if (!unpack_diag.empty()) {
+                    out_err_msg += " (" + unpack_diag + ")";
+                } else {
+                    out_err_msg += " (err=" + std::to_string(static_cast<int>(unpack_err)) + ")";
+                }
             }
         }
         // CR-06 / CR-06a: Verify non-empty staged rescan, counts, sizes, and canonical hash before commit;

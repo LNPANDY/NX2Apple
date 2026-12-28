@@ -37,6 +37,10 @@ struct DmSyncMeta {
     int64_t saved = 0;      // Unix seconds of newest file or .size record
     uint32_t files = 0;
     uint64_t bytes = 0;
+    uint32_t user_files = 0;
+    uint64_t user_bytes = 0;
+    uint32_t device_files = 0;
+    uint64_t device_bytes = 0;
     std::string title_id;
     std::string device;
     bool has_size_record = false;
@@ -100,6 +104,7 @@ bool dmsync_verify_and_unpack(const std::string &bundle_path,
                               size_t unpack_meta_budget = kMaxUnpackMetaBytes,
                               DmSyncPumpCallback pump_cb = nullptr,
                               void *pump_ctx = nullptr,
-                              bool allow_internal_backup_names = false);
+                              bool allow_internal_backup_names = false,
+                              std::string *out_diag = nullptr);
 
 } // namespace nxsync
