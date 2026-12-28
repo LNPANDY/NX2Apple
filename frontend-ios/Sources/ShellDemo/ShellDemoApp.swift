@@ -157,7 +157,7 @@ struct DemoScreen: View {
     private var controllers: [ControllerInfo] {
         if !args.contains("--samples"), !connected.isEmpty {
             return connected.map { ControllerInfo(id: $0.id, name: $0.name, player: demoText("Player \($0.player)"),
-                                                  batteryPercent: $0.batteryPercent, charging: $0.charging) }
+                                                  batteryPercent: $0.batteryPercent, charging: $0.charging, features: $0.features) }
         }
         return SampleData.controllers
     }

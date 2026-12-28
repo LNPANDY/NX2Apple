@@ -1,3 +1,4 @@
+import PadDiagram
 #if os(macOS)
 import AppKit
 import SwiftUI
@@ -17,7 +18,7 @@ final class PadMappingCaptureTests: XCTestCase {
                 || ProcessInfo.processInfo.environment["NX_V150_CONTROLLERS_AFTER_DIR"] != nil else {
             throw XCTSkip("Set NX_SHELL_CAPTURE_DIR to capture the shell")
         }
-        if let path = ShellStrings.bundle.path(forResource: lang == "zh" ? "zh-Hans" : lang, ofType: "lproj") {
+        if let path = ShellStrings.bundle.path(forResource: lang == "zh" ? "zh-Hans" : lang == "pt-br" ? "pt-BR" : lang, ofType: "lproj") {
             ShellStrings.captureBundle = Bundle(path: path)
         }
     }
@@ -53,14 +54,15 @@ final class PadMappingCaptureTests: XCTestCase {
         let swap = SettingRow(id: "pad.swapAB", label: ShellStrings.text("Swap A and B"),
                               kind: .choice([follow, SettingOption("on", ShellStrings.text("On")), SettingOption("off", ShellStrings.text("Off"))]),
                               value: "off")
-        return [swap] + PadMap.buttons.map { button in
+        return [swap] + PadMap.sources.map { button in
             SettingRow(id: "pad.\(button)", label: PadMap.label(button), kind: .choice([follow] + PadMap.options),
                        value: own[button] ?? "follow", fromShell: own[button] == nil)
         }
     }
 
     private func card(_ title: String, rows: [SettingRow], inherited: PadMap?, open: String? = nil) -> some View {
-        PadMappingCard(title: title, rows: rows, inherited: inherited, openRow: open, open: { _ in }, pick: { _, _ in },
+        PadMappingCard(title: title, rows: rows, inherited: inherited, openRow: open,
+                       controller: ControllerInfo(id: "1", name: inherited == nil ? "DualSense" : "Backbone One", player: "1"), open: { _ in }, pick: { _, _ in },
                        backToList: {}, reset: {}, close: {})
             .padding(16)
             .background(Color.black.opacity(0.55))
@@ -110,13 +112,33 @@ final class PadMappingCaptureTests: XCTestCase {
     /// The drawing alone and large, to look at the shoulders: the card's (Switch names, rings on changed buttons, nothing
     /// held, as the card never shows a controller's input) and the test's (Xbox names, the triggers pulled).
     func testCaptureTheDrawingUpClose() throws {
-        let card = XboxControllerDiagram(snapshot: PadSnapshot(), switchNames: true, marked: [.rightBumper, .leftTrigger, .b])
+        let card = ControllerDiagram(snapshot: PadSnapshot(), cream: ShellPalette.cream, model: .xbox, switchNames: true, marked: [.rightBumper, .leftTrigger, .b])
         try capture("pad-drawing-card", width: 960, card.aspectRatio(320 / 220, contentMode: .fit).padding(24))
         // The triggers at 25, 50, 75 and 100 percent, LT and RT side by side in each, a face button held.
         for (name, left, right) in [("25-50", 0.25, 0.5), ("75-100", 0.75, 1.0)] {
-            let test = XboxControllerDiagram(snapshot: PadSnapshot(pressed: [.rightBumper, .a], leftTrigger: left, rightTrigger: right))
+            let test = ControllerDiagram(snapshot: PadSnapshot(pressed: [.rightBumper, .a], leftTrigger: left, rightTrigger: right), cream: ShellPalette.cream, model: .xbox)
             try capture("pad-drawing-test-\(name)", width: 960, test.aspectRatio(320 / 220, contentMode: .fit).padding(24))
         }
+    }
+
+    func testCaptureControllerFamilies() throws {
+        var touch = PadFeatures(.dualSense, light: SIMD3(0.12, 0.55, 1))
+        touch.touches = [CGPoint(x: -0.5, y: 0.4), CGPoint(x: 0.6, y: -0.5)]
+        let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 24) {
+            ForEach(PadModel.allCases, id: \.self) { model in
+                let features = PadFeatures(model, light: model.playStation ? SIMD3(0.1, 0.55, 1) : nil)
+                ControllerDiagram(snapshot: PadSnapshot(pressed: [.leftBumper], features: features),
+                                  cream: ShellPalette.cream, switchNames: true, marked: [.b, .a])
+                    .aspectRatio(320.0 / 220, contentMode: .fit)
+            }
+            RearDiagram(model: .pro2, buttons: ["GR", "GL"], cream: ShellPalette.cream, marked: ["GL"], lit: ["GR"], tap: { _ in })
+                .aspectRatio(320.0 / 220, contentMode: .fit)
+            RearDiagram(model: .xbox, buttons: ["P1", "P2", "P3", "P4"], cream: ShellPalette.cream, lit: ["P3"])
+                .aspectRatio(320.0 / 220, contentMode: .fit)
+            ControllerDiagram(snapshot: PadSnapshot(pressed: [.a], rightTrigger: 0.7, features: touch), cream: ShellPalette.cream)
+                .aspectRatio(320.0 / 220, contentMode: .fit)
+        }
+        try capture("pad-families", width: 1240, grid.padding(24))
     }
 
     func testCaptureTheButtonTest() throws {

@@ -1,3 +1,4 @@
+import PadDiagram
 import SwiftUI
 import Combine
 import NXCore
@@ -125,6 +126,7 @@ struct ConsoleController: Identifiable, Equatable {
     var charging = false
     /// Whether Identify can do anything on this controller (a player light, a light bar or a rumble). Hidden when it cannot.
     var canIdentify = true
+    var features: PadFeatures?
     var batteryPercent: Int? { battery.map { Int((min(max($0.isFinite ? $0 : 0, 0), 1) * 100).rounded()) } }
 }
 
@@ -234,6 +236,10 @@ struct ConsolePadLayout: Equatable {
         ("console.mapping.group.more", ["LS", "RS", "Plus", "Minus"]),
     ]
     static var buttons: [String] { groups.flatMap(\.buttons) }
+    static let rear = ["GL", "GR"]
+    static var sources: [String] { buttons + rear }
+    static func defaultOutput(_ button: String) -> String { rear.contains(button) ? "none" : button }
+
     var mode: PadMode = .standard
     /// The game whose own mapping this is, nil for all games. A game's mapping has no layouts, only its buttons.
     var gameTitle: String? = nil
@@ -246,8 +252,8 @@ struct ConsolePadLayout: Equatable {
     /// The Custom layout's buttons as stored, whichever layout is chosen: an edit there is kept at once (ControlLayout.setSends), so
     /// going back to another layout does not undo it, and the mapping page asks about it on leaving.
     var custom: [String: String] = [:]
-    func output(_ button: String) -> String { sends[button] ?? button }
-    func changed(_ button: String) -> Bool { output(button) != (baseline[button] ?? button) }
+    func output(_ button: String) -> String { sends[button] ?? Self.defaultOutput(button) }
+    func changed(_ button: String) -> Bool { output(button) != (baseline[button] ?? Self.defaultOutput(button)) }
     /// Whether anything differs from what Reset goes back to: the standard layout, or for a game the mapping of all games.
     var isDefault: Bool { gameTitle == nil ? mode == .standard && sends.isEmpty : sends == baseline }
 }
@@ -407,7 +413,7 @@ struct ConsoleState {
     }
     /// A button's choices in the mapping sheet, or nil for the list again.
     mutating func openMappingRow(_ button: String?) {
-        guard presentedSheet == .mapping, button.map(ConsolePadLayout.buttons.contains) ?? true else { return }
+        guard presentedSheet == .mapping, button.map(ConsolePadLayout.sources.contains) ?? true else { return }
         mappingRow = button
     }
     /// The Home button hint (HomeButtonHint.swift), over the home screen after a game quit.

@@ -182,7 +182,7 @@ enum ConsoleInput: Equatable {
                 ZStack(alignment: .bottomLeading) {
                     DS.Color.background
                     VStack(alignment: .leading, spacing: DS.Console.Space.xl) {
-                        ConsolePadDiagram(marked: Set(ConsolePadLayout.buttons.filter(state.padLayout.changed)),
+                        ConsolePadDiagram(controllers: state.controllers, lang: lang, marked: Set(ConsolePadLayout.sources.filter(state.padLayout.changed)),
                                           highlighted: ConsolePadDiagram.mappingHighlight(row: state.mappingRow, focused: pad.focused),
                                           tap: { driver.openMappingRow($0) })
                             .frame(maxWidth: 640).frame(maxWidth: .infinity, maxHeight: .infinity)

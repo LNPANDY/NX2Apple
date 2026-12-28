@@ -1,3 +1,4 @@
+import PadDiagram
 import Foundation
 import Testing
 @testable import ShellUI
@@ -82,53 +83,53 @@ import Testing
     }
     @Test func aTouchPicksTheNearestButton() {
         for element in PadElement.allCases where element != .home {
-            #expect(XboxControllerDiagram.nearest(to: XboxControllerDiagram.frame(element).center) == element, "\(element)")
+            #expect(ControllerDiagram.nearest(to: ControllerDiagram.frame(element).center) == element, "\(element)")
         }
         // Between the right and the bottom face button, nearer the right one.
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 256, y: 99)) == .b)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 256, y: 99)) == .b)
         // The outer end of a bumper, where it wraps the body's corner, is the bumper, the paddle above it the trigger.
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 40, y: 55)) == .leftBumper)
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 280, y: 55)) == .rightBumper)
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 64, y: 8)) == .leftTrigger)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 40, y: 55)) == .leftBumper)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 280, y: 55)) == .rightBumper)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 64, y: 8)) == .leftTrigger)
         // The controller's body, away from every button, and the Xbox button pick nothing.
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 160, y: 200)) == nil)
-        #expect(XboxControllerDiagram.nearest(to: CGPoint(x: 50, y: 150)) == nil)
-        #expect(XboxControllerDiagram.nearest(to: XboxControllerDiagram.frame(.home).center) == nil)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 160, y: 200)) == nil)
+        #expect(ControllerDiagram.nearest(to: CGPoint(x: 50, y: 150)) == nil)
+        #expect(ControllerDiagram.nearest(to: ControllerDiagram.frame(.home).center) == nil)
     }
     @Test func theShouldersAreFourShapesApartAndMirrored() throws {
         let shoulders: [PadElement] = [.leftBumper, .rightBumper, .leftTrigger, .rightTrigger]
         for e in shoulders {
-            let outline = try #require(XboxControllerDiagram.shoulder(e))
+            let outline = try #require(ControllerDiagram.shoulder(e))
             // The frame the hotspot and the ring use is the outline's bounds, inside the drawing.
-            let f = XboxControllerDiagram.frame(e)
+            let f = ControllerDiagram.frame(e)
             #expect(abs(f.center.x - outline.boundingRect.midX) < 0.01 && abs(f.size.width - outline.boundingRect.width) < 0.01)
-            #expect(outline.boundingRect.minY >= 0 && outline.boundingRect.maxX <= XboxControllerDiagram.design.width)
+            #expect(outline.boundingRect.minY >= 0 && outline.boundingRect.maxX <= ControllerDiagram.design.width)
         }
         // A trigger and its bumper do not touch: there is a gap between the paddle and the slab.
         for (trigger, bumper) in [(PadElement.leftTrigger, PadElement.leftBumper), (.rightTrigger, .rightBumper)] {
-            let paddle = try #require(XboxControllerDiagram.shoulder(trigger)), slab = try #require(XboxControllerDiagram.shoulder(bumper))
+            let paddle = try #require(ControllerDiagram.shoulder(trigger)), slab = try #require(ControllerDiagram.shoulder(bumper))
             // Even the bounds keep apart: the paddle ends above the slab's highest point.
             #expect(paddle.boundingRect.maxY + 3 < slab.boundingRect.minY, "\(paddle.boundingRect) \(slab.boundingRect)")
         }
         // The right side mirrors the left.
-        let left = XboxControllerDiagram.frame(.leftBumper), right = XboxControllerDiagram.frame(.rightBumper)
-        #expect(abs(left.center.x + right.center.x - XboxControllerDiagram.design.width) < 0.01 && abs(left.center.y - right.center.y) < 0.01)
+        let left = ControllerDiagram.frame(.leftBumper), right = ControllerDiagram.frame(.rightBumper)
+        #expect(abs(left.center.x + right.center.x - ControllerDiagram.design.width) < 0.01 && abs(left.center.y - right.center.y) < 0.01)
         // The other elements have no outline of their own.
-        #expect(XboxControllerDiagram.shoulder(.a) == nil)
+        #expect(ControllerDiagram.shoulder(.a) == nil)
     }
     /// The pulled part of a trigger is cut along the paddle's own tilted axis and bounded by its outline: 0 fills nothing,
     /// 1 fills every point of the paddle, a half pull about half (a little more, the paddle is rounder on top), and every
     /// point of the paddle is either pulled or rest, never both and never neither.
     @Test func aTriggerFillsItsOwnOutline() throws {
         for trigger in [PadElement.leftTrigger, .rightTrigger] {
-            let outline = try #require(XboxControllerDiagram.shoulder(trigger))
+            let outline = try #require(ControllerDiagram.shoulder(trigger))
             let box = outline.boundingRect
             let inside = stride(from: box.minX, through: box.maxX, by: 0.5).flatMap { x in
                 stride(from: box.minY, through: box.maxY, by: 0.5).map { CGPoint(x: x, y: $0) }
             }.filter { outline.contains($0) }
             #expect(inside.count > 1000)
             func share(_ level: Double) -> Double {
-                let fill = XboxControllerDiagram.triggerFill(trigger, level: level)
+                let fill = ControllerDiagram.triggerFill(trigger, level: level)
                 return Double(inside.filter { fill.contains($0) }.count) / Double(inside.count)
             }
             #expect(share(0) == 0)
@@ -136,7 +137,7 @@ import Testing
             let half = share(0.5), quarter = share(0.25), most = share(0.75)
             #expect(half > 0.48 && half < 0.66, "\(half)")
             #expect(quarter > 0.2 && quarter < half && most > half && most < 1, "\(quarter) \(most)")
-            let fill = XboxControllerDiagram.triggerFill(trigger, level: 0.5), rest = XboxControllerDiagram.triggerRest(trigger, level: 0.5)
+            let fill = ControllerDiagram.triggerFill(trigger, level: 0.5), rest = ControllerDiagram.triggerRest(trigger, level: 0.5)
             let both = inside.filter { fill.contains($0) && rest.contains($0) }.count
             let neither = inside.filter { !fill.contains($0) && !rest.contains($0) }.count
             // A point on the cut itself may count either way: allow a sliver, nothing more.

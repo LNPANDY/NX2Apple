@@ -1,3 +1,4 @@
+import PadDiagram
 import SwiftUI
 
 /// The open button-mapping card: whose map it is (`ControllersView.mappingID` for the shell's, else a game's ID) and the
@@ -29,14 +30,14 @@ extension EnvironmentValues {
 /// The rows of a mapping, shared by the card and the compact row that opens it. A row's `fromShell` means it does what it
 /// would do anyway: the default for the shell's map, the shell's choice for a game's.
 public enum PadMappingRows {
-    /// The shell's map as rows: Swap A and B, then the 16 buttons.
+    /// The shell's map as rows: Swap A and B, then the standard and back buttons.
     static func global(_ map: PadMap) -> [SettingRow] {
         let swap = SettingRow(id: "swapAB", label: ShellStrings.text("Swap A and B"),
                               kind: .choice([SettingOption("0", ShellStrings.text("Off")), SettingOption("1", ShellStrings.text("On"))]),
                               value: map.swapAB ? "1" : "0", fromShell: !map.swapAB)
-        return [swap] + PadMap.buttons.map { button in
+        return [swap] + PadMap.sources.map { button in
             SettingRow(id: button, label: PadMap.label(button), kind: .choice(PadMap.options), value: map.output(for: button),
-                       fromShell: map.output(for: button) == button)
+                       fromShell: map.output(for: button) == PadMap.defaultOutput(button))
         }
     }
     /// A game's rows, as the host puts them in its "pad" section.
@@ -127,6 +128,8 @@ struct PadMappingCard: View {
     /// The shell's map, which a game's rows follow until they are changed. Nil on the shell's own card.
     var inherited: PadMap?
     let openRow: String?
+    var controller: ControllerInfo?
+    @State private var choice = DiagramChoice()
     let open: (String) -> Void
     let pick: (String, String) -> Void
     let backToList: () -> Void
@@ -168,9 +171,11 @@ struct PadMappingCard: View {
                     }
                 case .stacked(let drawingHeight):
                     VStack(spacing: 0) {
+                        // Reserve a row for the layout controls while leaving room for the list in short windows.
+                        let height = min(drawingHeight, max(0, geometry.size.width - 40) * 220 / 320)
                         drawing
-                            .frame(height: min(drawingHeight, max(0, geometry.size.width - 40) * 220 / 320))
-                            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
+                            .frame(height: min(height + 44, max(44, geometry.size.height / 2)))
+                            .padding(.horizontal, 20).padding(.top, 4)
                         nativeList
                             .scrollEdgeEffectHidden(true, for: .top)
                             .overlay(alignment: .top) {
@@ -258,7 +263,7 @@ struct PadMappingCard: View {
                         Text(ShellStrings.text("For this game only. A button left alone does what it does in all games."))
                     }
                 }
-                ForEach(PadMap.groups, id: \.title) { group in
+                ForEach(PadMap.inputGroups, id: \.title) { group in
                     Section {
                         ForEach(group.buttons, id: \.self) { button in
                             if let row = rows.first(where: { PadMappingRows.button(of: $0) == button }) {
@@ -445,7 +450,7 @@ struct PadMappingCard: View {
                 .shellType(ShellType.note).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
             drawing
             if let swapRow { swap(swapRow) }
-            ForEach(PadMap.groups, id: \.title) { group in
+            ForEach(PadMap.inputGroups, id: \.title) { group in
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeading(title: group.title)
                     VStack(spacing: 0) {
@@ -472,23 +477,43 @@ struct PadMappingCard: View {
     /// presses and is no focus target. The card is a menu, so a controller moves through the rows below, A picks and B
     /// closes. Trying buttons is the button test's job, which takes the controller's input for itself (#495).
     private var drawing: some View {
-        func row(_ e: PadElement) -> SettingRow? {
-            PadMap.button(at: e).flatMap { button in rows.first { PadMappingRows.button(of: $0) == button } }
+        let features = controller?.diagramFeatures ?? PadFeatures(.generic)
+        let model = choice.model(features)
+        let rear = choice.back(features)
+        let changed = Set(rows.filter { !$0.fromShell }.map(PadMappingRows.button))
+        let focused = rows.first { $0.id == openRow || (openRow == nil && focus.visible && focus.id == "map.row." + $0.id) }
+            .map(PadMappingRows.button)
+        func select(_ button: String) {
+            if let row = rows.first(where: { PadMappingRows.button(of: $0) == button }) { open(row.id) }
         }
-        let marked = Set(rows.filter { !$0.fromShell }.compactMap { PadMap.element(of: PadMappingRows.button(of: $0)) })
-        return VStack(spacing: 10) {
-            XboxControllerDiagram(snapshot: PadSnapshot(), switchNames: true, marked: marked,
-                                  tap: { e in if let row = row(e) { open(row.id) } },
-                                  value: { e in
-                                      guard let row = row(e) else { return "" }
-                                      let sends = PadMap.label(PadMappingRows.output(of: row, inherited: inherited))
-                                      return row.fromShell ? sends : sends + ", " + ShellStrings.text("Changed")
-                                  })
-                .aspectRatio(XboxControllerDiagram.design.width / XboxControllerDiagram.design.height, contentMode: .fit)
+        func value(_ button: String) -> String {
+            guard let row = rows.first(where: { PadMappingRows.button(of: $0) == button }) else { return "" }
+            let sends = PadMap.label(PadMappingRows.output(of: row, inherited: inherited))
+            return row.fromShell ? sends : sends + ", " + ShellStrings.text("Changed")
+        }
+        return VStack(spacing: 0) {
+            Group {
+                if choice.rear && !rear.isEmpty {
+                    RearDiagram(model: model, buttons: rear, cream: ShellPalette.cream, marked: changed,
+                                lit: Set([focused].compactMap { $0 }), tap: select, value: value)
+                } else {
+                    let lit = Set([focused.flatMap(PadMap.element)].compactMap { $0 })
+                    ControllerDiagram(snapshot: PadSnapshot(pressed: lit, features: features), cream: ShellPalette.cream,
+                                      model: model, switchNames: true, marked: Set(changed.compactMap(PadMap.element)),
+                                      tap: { if let button = $0.switchName { select(button) } },
+                                      accessibilityName: { PadMap.label($0) + ", " + PadMap.place($0) },
+                                      value: { value($0.switchName ?? "") })
+                }
+            }
+                .aspectRatio(320.0 / 220, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(ShellStrings.text("Controller"))
                 .accessibilityIdentifier("padMapping.drawing")
+            DiagramControls(choice: $choice, features: features, mapping: true)
+        }
+        .onChange(of: focused) { _, button in
+            if let button { choice.rear = model.backButtons && PadMap.rear.contains(button) }
         }
         .frame(maxWidth: .infinity)
     }

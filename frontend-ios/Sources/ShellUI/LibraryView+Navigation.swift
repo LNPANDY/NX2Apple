@@ -72,7 +72,7 @@ extension LibraryView {
         case .padMapping:
             if let mapping = padMapping {
                 PadMappingCard(title: padMappingTitle(mapping.gameID), rows: padMappingRows(mapping.gameID),
-                               inherited: mapping.gameID == ControllersView.mappingID ? nil : globalPadMap, openRow: mapping.row,
+                               inherited: mapping.gameID == ControllersView.mappingID ? nil : globalPadMap, openRow: mapping.row, controller: controllers.first,
                                open: openPadRow, pick: pickPadValue, backToList: closePadRow, reset: resetPadMapping, close: closePadMapping,
                                onChoiceTargets: { targets.values = visibleTargets($0) },
                                onChoiceInput: { handle($0, from: .keyboard) })

@@ -1,3 +1,4 @@
+import PadDiagram
 import XCTest
 import SwiftUI
 import Combine
@@ -10,6 +11,36 @@ import NXModel
 /// closure the desktop launcher and the onboarding use). A real controller still needs a manual check.
 @MainActor final class ConsolePadTests: IsolatedDefaultsTestCase {
     private func freshDefaults() -> UserDefaults { TestDefaults.make("ConsolePadTests") }
+
+    func testDiagramFollowsPlayerOneAndDisconnectWithoutChangingMappings() {
+        let keyboard = ConsoleController(id: "keys", name: "Keyboard", player: 1, kind: .keyboard)
+        let second = ConsoleController(id: "2", name: "Backbone One", player: 2)
+        let first = ConsolePadSnapshot(id: "1", name: "Wireless Controller", category: "DualSense", playerIndex: 1, battery: nil)
+        XCTAssertEqual(ConsolePadDiagram.features([keyboard, second, first.controller]).model, .dualSense)
+        XCTAssertEqual(ConsolePadDiagram.features([keyboard, second]).model, .grip)
+        XCTAssertEqual(ConsolePadDiagram.features([keyboard]).model, .generic)
+        XCTAssertEqual(ConsolePadDiagram.mappingHighlight(row: "GL", focused: "console.map.row.X"), "GL")
+        XCTAssertEqual(ConsolePadDiagram.mappingHighlight(row: nil, focused: "console.map.row.X"), "X")
+    }
+
+    func testSwitch2InputsPersistWithoutBecomingOutputs() {
+        let defaults = freshDefaults()
+        let layout = ControlLayout(defaults: defaults)
+        XCTAssertEqual(layout.sends("GL"), "none")
+        layout.setSends("GL", "X")
+        layout.setSends("GR", "Y")
+        layout.setSends("A", "none")
+        let restored = ControlLayout(defaults: defaults)
+        XCTAssertEqual(restored.environment["DM_PAD_MAP"], "A=none,GL=X,GR=Y")
+        restored.setSends("GL", "none")
+        XCTAssertEqual(restored.environment["DM_PAD_MAP"], "A=none,GR=Y")
+        XCTAssertFalse(ConsolePadLayout.buttons.contains("GR"))
+        XCTAssertFalse(ConsolePadLayout().changed("GL"))
+        var state = ConsoleState()
+        state.openMapping()
+        state.openMappingRow("GR")
+        XCTAssertEqual(state.mappingRow, "GR")
+    }
 
     func testPadMergeIsOffByDefaultAndPassesNothing() {
         let layout = ControlLayout(defaults: freshDefaults())

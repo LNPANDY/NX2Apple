@@ -1,3 +1,5 @@
+import PadDiagram
+import PadHardware
 import Foundation
 import GameController
 import ShellUI
@@ -12,6 +14,7 @@ public struct ConnectedController: Equatable, Sendable {
     /// 0 to 100, nil when the controller does not report it.
     public var batteryPercent: Int?
     public var charging: Bool
+    public var features: PadFeatures?
 }
 
 /// Real controllers for the shell, on top of GameController: every controller GameController lists, wired or wireless,
@@ -32,7 +35,7 @@ public struct ConnectedController: Equatable, Sendable {
     }
     private func reportFirstSnapshot() {
         guard let onSnapshot else { return }
-        onSnapshot(GCController.controllers().first.map { Self.snapshot(of: $0.physicalInputProfile, name: Self.name(of: $0)) })
+        onSnapshot(GCController.controllers().first.map { Self.snapshot(of: $0.physicalInputProfile, name: Self.name(of: $0), features: PadFeatures(controller: $0)) })
     }
 
     private var mapper = PadMapper()
@@ -89,11 +92,11 @@ public struct ConnectedController: Equatable, Sendable {
             let id = Self.id(of: pad)
             let family = ControllerFamily(productCategory: pad.productCategory)
             let name = Self.name(of: pad)
+            let features = PadFeatures(controller: pad)
             pad.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, _ in
                 let state = Self.state(of: profile)
-                let snapshot = Self.snapshot(of: profile, name: name)
                 MainActor.assumeIsolated {
-                    self?.onSnapshot?(snapshot)
+                    self?.onSnapshot?(Self.snapshot(of: profile, name: name, features: features))
                     self?.read(state, controller: id, family: family)
                 }
             }
@@ -118,8 +121,8 @@ public struct ConnectedController: Equatable, Sendable {
 
     private nonisolated static func name(of pad: GCController) -> String { pad.vendorName ?? pad.productCategory }
 
-    /// Everything the button test draws, by GameController's names: buttonA is the bottom face button on the drawing.
-    private nonisolated static func snapshot(of pad: GCPhysicalInputProfile, name: String) -> PadSnapshot {
+    /// Everything the button test draws, by GameController's names. The tester converts these to positions.
+    private nonisolated static func snapshot(of pad: GCPhysicalInputProfile, name: String, features: PadFeatures) -> PadSnapshot {
         func pressed(_ name: String) -> Bool { pad.buttons[name]?.isPressed ?? false }
         let names: [(String, PadElement)] = [(GCInputButtonA, .a), (GCInputButtonB, .b), (GCInputButtonX, .x), (GCInputButtonY, .y),
                                              (GCInputLeftShoulder, .leftBumper), (GCInputRightShoulder, .rightBumper),
@@ -139,7 +142,7 @@ public struct ConnectedController: Equatable, Sendable {
         }
         return PadSnapshot(name: name, pressed: held, leftStick: stick(GCInputLeftThumbstick), rightStick: stick(GCInputRightThumbstick),
                            leftTrigger: Double(pad.buttons[GCInputLeftTrigger]?.value ?? 0),
-                           rightTrigger: Double(pad.buttons[GCInputRightTrigger]?.value ?? 0))
+                           rightTrigger: Double(pad.buttons[GCInputRightTrigger]?.value ?? 0), features: features.reading(pad))
     }
 
     private func read(_ state: PadState, controller: String, family: ControllerFamily) {
@@ -191,7 +194,7 @@ public struct ConnectedController: Equatable, Sendable {
             return ConnectedController(id: Self.id(of: pad), name: pad.vendorName ?? pad.productCategory,
                                        player: index + 1, family: ControllerFamily(productCategory: category),
                                        batteryPercent: level,
-                                       charging: battery?.batteryState == .charging)
+                                       charging: battery?.batteryState == .charging, features: PadFeatures(controller: pad))
         })
     }
 }

@@ -77,11 +77,11 @@ extension LiveConsoleDriver {
         controls.setPadMode(mode)
     }
     func setPadSends(button: String, to output: String) {
-        guard ConsolePadLayout.buttons.contains(button), output == "none" || ConsolePadLayout.buttons.contains(output) else { return }
+        guard ConsolePadLayout.sources.contains(button), output == "none" || ConsolePadLayout.buttons.contains(output) else { return }
         guard let game = mappedGame else { controls.setSends(button, output); return }
         var map = state.padLayout.sends
-        map[button] = output == button ? nil : output
-        let value = ConsolePadLayout.buttons.compactMap { b in map[b].map { "\(b)=\($0)" } }.joined(separator: ",")
+        map[button] = output == ConsolePadLayout.defaultOutput(button) ? nil : output
+        let value = ConsolePadLayout.sources.compactMap { b in map[b].map { "\(b)=\($0)" } }.joined(separator: ",")
         game.controllerPreferences().setMap("DM_PAD_MAP", value: value.isEmpty ? nil : value)
         refreshPadLayout()
     }
@@ -96,9 +96,9 @@ extension LiveConsoleDriver {
 
     /// What all games' buttons send now (Auto's follow the controller connected now).
     private var globalSends: [String: String] {
-        Dictionary(uniqueKeysWithValues: ConsolePadLayout.buttons.compactMap { b -> (String, String)? in
+        Dictionary(uniqueKeysWithValues: ConsolePadLayout.sources.compactMap { b -> (String, String)? in
             let to = controls.sends(b)
-            return to == b ? nil : (b, to)
+            return to == ConsolePadLayout.defaultOutput(b) ? nil : (b, to)
         })
     }
 

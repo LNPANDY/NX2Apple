@@ -257,16 +257,16 @@ import NXLauncher
         }
     }
     func setPadSends(button: String, to output: String) {
-        guard ConsolePadLayout.buttons.contains(button) else { return }
+        guard ConsolePadLayout.sources.contains(button) else { return }
         if let id = state.mappingGameID {
             var map = state.padLayout.sends
-            map[button] = output == button ? nil : output
+            map[button] = output == ConsolePadLayout.defaultOutput(button) ? nil : output
             gamePads[id] = map
             state.padLayout.sends = map
             return
         }
         if state.padLayout.mode != .custom { customPad = state.padLayout.sends; state.padLayout.mode = .custom }
-        customPad[button] = output == button ? nil : output
+        customPad[button] = output == ConsolePadLayout.defaultOutput(button) ? nil : output
         state.padLayout.sends = customPad
         state.padLayout.custom = customPad
     }

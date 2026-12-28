@@ -1,3 +1,4 @@
+import PadDiagram
 import Foundation
 import GameController
 import IOKit.hid
@@ -81,12 +82,16 @@ final class HIDGamepads {
 
     var snapshots: [ConsolePadSnapshot] {
         devices.keys.sorted().compactMap { id in
-            devices[id].map {
-                let name = $0.name.isEmpty ? "Game controller" : $0.name
+            devices[id].map { device in
+                let name = device.name.isEmpty ? "Game controller" : device.name
+                func number(_ key: String) -> Int? {
+                    (IOHIDDeviceGetProperty(device.hid, key as CFString) as? NSNumber)?.intValue
+                }
+                let model = PadModel.match(vendor: number(kIOHIDVendorIDKey), product: number(kIOHIDProductIDKey), name: name)
                 let hid = JoyConBattery.shared.reading(forProductName: name)
                 return ConsolePadSnapshot(id: id, name: name, category: Self.category(forProductName: name),
                                           playerIndex: nil, battery: hid?.level, charging: hid?.charging ?? false,
-                                          canIdentify: false)
+                                          canIdentify: false, features: PadFeatures(model))
             }
         }
     }
