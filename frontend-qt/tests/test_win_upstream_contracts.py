@@ -1138,9 +1138,9 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
         self.assertIn("'DOTNET_CLI_UI_LANGUAGE': 'en'", shim_src)
 
     def test_win_subprocess_text_calls_always_use_errors_replace(self) -> None:
-        win_dir = ROOT / 'frontend-qt' / 'nspb_qt' / 'win'
+        pkg_dir = ROOT / 'frontend-qt' / 'nspb_qt'
         offenders: list[str] = []
-        for py_file in sorted(win_dir.rglob('*.py')):
+        for py_file in sorted(pkg_dir.rglob('*.py')):
             tree = ast.parse(py_file.read_text(encoding='utf-8'), filename=str(py_file))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
@@ -1151,14 +1151,16 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                 kws = {k.arg: k.value for k in node.keywords if k.arg}
                 is_text = (
                     (isinstance(kws.get('text'), ast.Constant) and kws['text'].value is True)
+                    or (isinstance(kws.get('universal_newlines'), ast.Constant) and kws['universal_newlines'].value is True)
                     or ('encoding' in kws)
                 )
                 if is_text and 'errors' not in kws:
-                    offenders.append(f'{py_file.name}:{node.lineno} ({fn_name})')
+                    rel = py_file.relative_to(pkg_dir).as_posix()
+                    offenders.append(f'{rel}:{node.lineno} ({fn_name})')
         self.assertEqual(
             offenders,
             [],
-            'Every text-mode subprocess call under nspb_qt/win/ must specify errors="replace" '
+            'Every text-mode subprocess call under nspb_qt/ must specify errors="replace" '
             'to avoid GBK UnicodeDecodeError on Chinese Windows (#2017): ' + ', '.join(offenders),
         )
 

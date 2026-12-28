@@ -244,7 +244,8 @@ def venv_base(preferred: str) -> str | None:
 def _python_version(py: str) -> str:
     try:
         r = subprocess.run([py, '-c', 'import sys;print("%d.%d"%sys.version_info[:2])'],
-                           capture_output=True, text=True, timeout=20, env=child_env())
+                           capture_output=True, text=True, errors='replace',
+                           timeout=20, env=child_env())
         return r.stdout.strip() if r.returncode == 0 else ''
     except Exception:
         return ''
@@ -432,7 +433,8 @@ def dotnet_root(dotnet: str) -> str | None:
     the build script derives and verifies its own in that case.
     """
     try:
-        r = subprocess.run([dotnet, '--list-runtimes'], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([dotnet, '--list-runtimes'], capture_output=True,
+                           text=True, errors='replace', timeout=60)
         if r.returncode != 0:
             return None
     except Exception:
@@ -491,7 +493,7 @@ def xcode_developer_dir() -> str:
         return ''
     try:
         r = subprocess.run(['/usr/bin/xcode-select', '-p'], capture_output=True, text=True,
-                           timeout=30)
+                           errors='replace', timeout=30)
     except (OSError, subprocess.SubprocessError):
         return ''
     return (r.stdout or '').strip() if r.returncode == 0 else ''

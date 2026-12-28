@@ -901,6 +901,7 @@ def _list_device_apps_devicectl(device_id: str, *, xcrun_path: str = '/usr/bin/x
             devicectl_list_apps_command(xcrun_path, device_id, tmp_json),
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=15,
         )
         if res.returncode != 0 or not os.path.isfile(tmp_json):
@@ -937,6 +938,7 @@ def _push_file_devicectl(
             devicectl_copy_to_command(xcrun_path, device_id, bundle_id, local_file, remote_path),
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=30,
         )
         if res.returncode == 0:
