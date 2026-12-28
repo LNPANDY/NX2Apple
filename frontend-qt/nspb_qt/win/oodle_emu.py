@@ -51,7 +51,12 @@ else:
     import arm64_emu as E  # type: ignore[no-redef]
 
 _CACHE_VERSION = b'nspb-oodle-cache-v3-json-bin'
-_REDIRECT_SIGNATURES = (b'LZ5_decompress_safe', b'OodleLZ_Decompress', b'oodlelzcompressors.cpp')
+_REDIRECT_SIGNATURES = (
+    b'LZ5_decompress_safe',
+    b'OodleLZ_Decompress',
+    b'oodlelzcompressors.cpp',
+    b'OODLE ERROR : OodleLZ_Decompress',
+)
 _MAX_CALL_TIMEOUT_US = 300_000_000
 
 
@@ -204,17 +209,18 @@ class NativeOodleDll:
         self._out_cap = 16 << 20
         self._out_buf = ctypes.create_string_buffer(self._out_cap)
 
-    def decompress(self, comp: bytes, rl: int) -> bytes | None:
+    def decompress(self, comp: bytes, rl: int, *, legacy_lzna: bool = False) -> bytes | None:
         if rl < 0:
             return None
         if rl == 0:
             return b''
         need_out = rl + 0x10000
         out_buf = self._out_buf if need_out <= self._out_cap else ctypes.create_string_buffer(need_out)
+        fuzz_safe = 0 if legacy_lzna else 1
         got = self._fn(
             comp, len(comp),
             out_buf, rl,
-            1, 0, 0,
+            fuzz_safe, 0, 0,
             None, 0,
             None, None,
             self._scratch, self._scratch_n,
@@ -654,13 +660,16 @@ class Decoder:
                 off = addr - mod.base
                 mod.img[off:off + len(patch)] = patch
 
-    def run(self, comp: bytes, rl: int) -> bytes | None:
+    def run(self, comp: bytes, rl: int, *, legacy_lzna: bool = False) -> bytes | None:
         if rl < 0:
             return None
         if rl == 0:
             return b''
         if self.native_dll is not None and self.kind != 'LZ5_decompress_safe':
-            res = self.native_dll.decompress(comp, rl)
+            if legacy_lzna:
+                res = self.native_dll.decompress(comp, rl, legacy_lzna=True)
+            else:
+                res = self.native_dll.decompress(comp, rl)
             if res is not None:
                 return res
             if self.m is None:
@@ -685,8 +694,9 @@ class Decoder:
                 )
                 got = got - (1 << 64) if got >= 1 << 63 else got
             elif self.kind == 'OodleLZ_Decompress':
+                fuzz_safe = 0 if legacy_lzna else 1
                 got = m.call_fast(
-                    self.fn, c, cl, r, rl, 1, 0, 0, 0, self._oodle_stack, timeout_us=timeout_us
+                    self.fn, c, cl, r, rl, fuzz_safe, 0, 0, 0, self._oodle_stack, timeout_us=timeout_us
                 )
                 got = got - (1 << 64) if got >= 1 << 63 else got
             else:
@@ -774,14 +784,16 @@ def serve(dec: Decoder) -> int:
         h = read_all(i, 16)
         if h is None:
             break
-        cl, rl = struct.unpack('<QQ', h)
+        cl, raw_hdr = struct.unpack('<QQ', h)
+        legacy_lzna = bool(raw_hdr >> 63)
+        rl = raw_hdr & ((1 << 63) - 1)
         if cl > 1 << 32 or rl > 1 << 32:
             die(f'DM_OODLE_SERVE: request too large ({cl:#x} -> {rl:#x})')
         comp = read_all(i, cl)
         if comp is None:
             die('DM_OODLE_SERVE: request cut short')
         try:
-            out = dec.run(comp, rl)
+            out = dec.run(comp, rl, legacy_lzna=legacy_lzna)
         except E.EmuError as e:
             out = None
             log(f'[RED] DM_OODLE_SERVE: request {n}: {e}')

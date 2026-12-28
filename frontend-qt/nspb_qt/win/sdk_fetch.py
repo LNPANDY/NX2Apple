@@ -474,7 +474,7 @@ def available_versions(log: Callable[[str], None] | None = None) -> list[str]:
         return []
     try:
         r = subprocess.run([git, 'ls-remote', '--heads', tc.SDK_REPO], capture_output=True,
-                           text=True, timeout=120, env=_git_env(), **tc.no_window())
+                           text=True, errors='replace', timeout=120, env=_git_env(), **tc.no_window())
     except (OSError, subprocess.SubprocessError):
         return []
     return [] if r.returncode else list(tc.SDK_ACCEPTED)

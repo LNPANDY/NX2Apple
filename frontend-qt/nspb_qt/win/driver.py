@@ -627,6 +627,16 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
             raise BuildError(f'nx_extract was not built from the in-repo source '
                              f'(embedded {got} / in repo {want})')
 
+    def _dotnet_build_env(env):
+        base = dict(env if env is not None else os.environ)
+        # Prevent MSBuild/VBCSCompiler background server nodes from outliving `dotnet.exe`
+        # and tripping the 5 s process-group straggler watchdog, and keep build output UTF-8 safe
+        # on non-English Windows code pages (issue #2017).
+        base['MSBUILDDISABLENODEREUSE'] = '1'
+        base['DOTNET_CLI_UI_LANGUAGE'] = 'en'
+        base.setdefault('DOTNET_CLI_TELEMETRY_OPTOUT', '1')
+        return base
+
     def build_nx_extract(repo_: Path, work: Path, logs: Path, env, *a, **kw):
         """Use the executable shipped with this engine, or build it for a source checkout."""
         repo_p = Path(repo_)
@@ -655,9 +665,10 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix='nx_extract_') as td, \
                 tempfile.TemporaryDirectory(prefix='nx_extract_art_') as art:
             mod.run([dotnet, 'build', proj, '-c', 'Release',
-                     '-p:PublishAot=false', *tc.csc_tool_args(), '--artifacts-path', art,
+                     '-p:PublishAot=false', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                     *tc.csc_tool_args(), '--artifacts-path', art,
                      '-o', td, '-v', 'quiet', '-nologo'],
-                    Path(logs) / 'nx_extract_build.log', env=env)
+                    Path(logs) / 'nx_extract_build.log', env=_dotnet_build_env(env))
             exe = Path(td) / 'nx_extract.exe'
             if not exe.exists():
                 raise BuildError(f'nx_extract built without nx_extract.exe (see '
@@ -695,9 +706,10 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix='nx_extract_') as td, \
                 tempfile.TemporaryDirectory(prefix='nx_extract_art_') as art:
             mod.run([dotnet, 'build', proj, '-c', 'Release', '-p:PublishAot=false',
+                     '-nodeReuse:false', '-p:UseSharedCompilation=false',
                      *tc.csc_tool_args(), '--artifacts-path', art, '-o', td, '-v', 'quiet',
                      '-nologo'],
-                    log, env=env if env is not None else os.environ)
+                    log, env=_dotnet_build_env(env))
             exe = Path(td) / 'nx_extract.exe'
             if not exe.exists():
                 raise BuildError(f'nx_extract built without nx_extract.exe (see {log})')
@@ -1246,6 +1258,9 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         except Exception:
             pg = None
 
+    def _norm_rom_key(path) -> str:
+        return os.path.normcase(os.path.normpath(str(path)))
+
     if pg is not None:
         if not hasattr(pg, '_nspb_orig_build_sources') and hasattr(pg, 'build_sources'):
             pg._nspb_orig_build_sources = pg.build_sources
@@ -1259,13 +1274,50 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                     if not isinstance(cache, dict):
                         cache = {}
                         mod._nspb_build_sources_oodle = cache
-                    cache[str(romfs)] = bool(res['oodle_packs'][0])
+                    val = bool(res['oodle_packs'][0])
+                    cache[str(romfs)] = val
+                    cache[_norm_rom_key(romfs)] = val
                 return res
 
             pg.build_sources = build_sources
 
+        if not hasattr(pg, '_nspb_orig_decoder_sources') and hasattr(pg, 'decoder_sources'):
+            pg._nspb_orig_decoder_sources = pg.decoder_sources
+        if hasattr(pg, '_nspb_orig_decoder_sources'):
+            _orig_decoder_sources = pg._nspb_orig_decoder_sources
+
+            def decoder_sources(roots, mains=(), *a, **kw):
+                res = _orig_decoder_sources(roots, mains, *a, **kw)
+                if isinstance(res, dict) and 'oodle_packs' in res:
+                    cache = getattr(mod, '_nspb_build_sources_oodle', None)
+                    if not isinstance(cache, dict):
+                        cache = {}
+                        mod._nspb_build_sources_oodle = cache
+                    val = bool(res['oodle_packs'][0])
+                    for r in (roots or ()):
+                        cache[str(r)] = val
+                        cache[_norm_rom_key(r)] = val
+                return res
+
+            pg.decoder_sources = decoder_sources
+
     def _rom_has_oodle_packs(pg_mod, romfs, main_path) -> bool:
-        if pg_mod is None or main_path is None or not callable(getattr(pg_mod, 'build_sources', None)):
+        if pg_mod is None:
+            return False
+        # Prefer upstream `decoder_sources([romfs], mains=...)` when available: it handles both
+        # RomFS folders and packed `RomFS.img` images (including Visual Concepts stores, idcl,
+        # dcx, drp, sdf, and method-15 Oodle ZIPs) without re-parsing ExeFS imports.
+        dec_fn = getattr(pg_mod, 'decoder_sources', None)
+        if callable(dec_fn):
+            try:
+                mains_arg = [str(main_path)] if main_path is not None and Path(main_path).is_file() else []
+                res = dec_fn([str(romfs)], mains=mains_arg)
+                if isinstance(res, dict) and 'oodle_packs' in res:
+                    return bool(res['oodle_packs'][0])
+            except Exception:
+                # Never silently drop an upstream-requested Oodle decoder on probe error.
+                return True
+        if main_path is None or not callable(getattr(pg_mod, 'build_sources', None)):
             return False
         mp = Path(main_path)
         if not mp.is_file():
@@ -1280,7 +1332,7 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
             if isinstance(res, dict) and 'oodle_packs' in res:
                 return bool(res['oodle_packs'][0])
         except Exception:
-            pass
+            return True
         return False
 
     if not hasattr(mod, '_nspb_orig_split_shaders') and hasattr(mod, 'split_shaders'):
@@ -1293,25 +1345,31 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                           provisional=False, oodle=None, *a, **kw):
             """Wire `oodle_emu.py` for Oodle/LZ5 games while keeping pure Zlib/LZ4 paks zero-overhead.
 
-            When `oodle_packs` is empty and the game's `ExeFS/main` embeds no Oodle or LZ5 decoder
-            (e.g., OCTOPATH TRAVELER I or Yoshi's Crafted World), `oodle` is cleared to `None` so
-            `shader_split.py` runs purely in Python with zero child-process overhead. When the game
-            does have Oodle packs or an embedded Oodle/LZ5 decoder, `oodle` resolves `DM_OODLE_HOST`
-            to `oodle_emu.py`.
+            When `oodle_packs` is empty across RomFS and DLC roots and the game's modules embed no
+            Oodle or LZ5 decoder (e.g., OCTOPATH TRAVELER I or Yoshi's Crafted World), `oodle` is
+            cleared to `None` so `shader_split.py` runs purely in Python with zero child-process
+            overhead. When the game does have Oodle packs (including Visual Concepts ZIP / legacy
+            LZNA) or an embedded Oodle/LZ5 decoder, `oodle` resolves `DM_OODLE_HOST` to `oodle_emu.py`.
             """
             if oodle is not None:
                 cur_pg = getattr(mod, 'pg', None) or pg
                 cache = getattr(mod, '_nspb_build_sources_oodle', None)
                 recorded = cache if isinstance(cache, dict) else {}
+                dlc_roms = kw.get('dlc_roms') if 'dlc_roms' in kw else (a[0] if a else ())
                 pairs = [
                     (r, mains[i] if mains and i < len(mains) else None)
                     for i, r in enumerate(roms)
                 ]
+                for dr in (dlc_roms or ()):
+                    pairs.append((dr, mains[0] if mains else None))
                 has_oodle_packs = False
                 for r, m in pairs:
                     key = str(r)
+                    nkey = _norm_rom_key(r)
                     if key in recorded:
-                        val = bool(recorded.pop(key))
+                        val = bool(recorded[key])
+                    elif nkey in recorded:
+                        val = bool(recorded[nkey])
                     else:
                         val = _rom_has_oodle_packs(cur_pg, r, m)
                     if val:

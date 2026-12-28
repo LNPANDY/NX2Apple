@@ -37,3 +37,4 @@
 0089-tools-arm32-xlate-use-binary-stdin-and-lf-fixups.patch
 0090-tools-romfs-image-include-supplemental-gl-shader.patch
 0091-cheats-support-16-kb-rx-tail-page-code-caves-and.patch
+0092-nvn-textures-compute-nvn-zcull-storage-size-with.patch
