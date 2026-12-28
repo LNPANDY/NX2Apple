@@ -697,11 +697,11 @@ def _dm_chain(repo: Path) -> str:
 def _dm_commit(repo: Path) -> str:
     try:
         r = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--short=12', 'HEAD'],
-                           capture_output=True, text=True, timeout=5, **pu.no_window_kwargs())
+                           capture_output=True, text=True, errors='replace', timeout=5, **pu.no_window_kwargs())
         if r.returncode == 0 and r.stdout.strip():
             commit = r.stdout.strip()
             s = subprocess.run(['git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=no'],
-                               capture_output=True, text=True, timeout=5, **pu.no_window_kwargs())
+                               capture_output=True, text=True, errors='replace', timeout=5, **pu.no_window_kwargs())
             if s.returncode == 0 and s.stdout.strip():
                 commit += '+dirty'
             return commit

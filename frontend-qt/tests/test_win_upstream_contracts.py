@@ -935,6 +935,233 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
         finally:
             dlg.close()
 
+    def test_oodle_emu_matches_upstream_hle_oodle_legacy_lzna_protocol(self) -> None:
+        import ctypes
+        import io
+        import struct
+        from nspb_qt.win import oodle_emu
+
+        # 1) Upstream contract: verify hle_oodle.c legacy_lzna wire format is mirrored in oodle_emu.
+        hle_src = (ENGINE / 'dm' / 'host' / 'hle_oodle.c').read_text(encoding='utf-8')
+        self.assertIn('hdr[1] >> 63', hle_src)
+        self.assertIn('!legacy_lzna', hle_src)
+
+        # 2) NativeOodleDll.decompress forwards fuzzSafe = 0 for legacy_lzna, 1 otherwise.
+        native_calls: list[tuple] = []
+
+        def fake_native_fn(comp, cl, out_buf, rl, fuzz_safe, *_rest):
+            native_calls.append((bytes(comp), cl, rl, fuzz_safe))
+            ctypes.memmove(out_buf, b'Z' * rl, rl)
+            return rl
+
+        ndll = oodle_emu.NativeOodleDll.__new__(oodle_emu.NativeOodleDll)
+        ndll._fn = fake_native_fn
+        ndll._scratch_n = 1024
+        ndll._scratch = ctypes.create_string_buffer(1024)
+        ndll._out_cap = 1024
+        ndll._out_buf = ctypes.create_string_buffer(1024)
+        self.assertEqual(ndll.decompress(b'abc', 4, legacy_lzna=False), b'ZZZZ')
+        self.assertEqual(ndll.decompress(b'def', 3, legacy_lzna=True), b'ZZZ')
+        self.assertEqual([c[3] for c in native_calls], [1, 0])
+
+        # 3) Emulated Decoder.run forwards fuzz_safe = 0 when legacy_lzna=True, 1 when False.
+        emu_calls: list[tuple] = []
+
+        class _FakeEmu:
+            heap_size = 1024
+            initial_heap_size = 1024
+
+            def heap_reset(self, _mark):
+                pass
+
+            def write(self, _addr, _data):
+                pass
+
+            def read(self, _addr, n):
+                return b'Q' * n
+
+            def call_fast(self, fn, c, cl, r, rl, fuzz_safe, *_rest, **_kw):
+                emu_calls.append((fn, cl, rl, fuzz_safe))
+                return rl
+
+        dec = oodle_emu.Decoder.__new__(oodle_emu.Decoder)
+        dec.native_dll = None
+        dec.kind = 'OodleLZ_Decompress'
+        dec.fn = 0x1000
+        dec.m = _FakeEmu()
+        dec.mark = 0
+        dec.in_cap = 1024
+        dec.out_cap = 0x20000
+        dec.in_buf = 0x2000
+        dec.out_buf = 0x3000
+        dec._oodle_stack = b'\x00' * 48
+        self.assertEqual(dec.run(b'12', 5, legacy_lzna=False), b'QQQQQ')
+        self.assertEqual(dec.run(b'34', 6, legacy_lzna=True), b'QQQQQQ')
+        self.assertEqual([c[3] for c in emu_calls], [1, 0])
+
+        # 4) serve() strips the bit-63 legacy_lzna flag instead of dying on request-too-large.
+        seen_serve: list[tuple[bytes, int, bool]] = []
+
+        class _StubDec:
+            kind = 'OodleLZ_Decompress'
+            using_native_dll = False
+            mod_name = 'main'
+            off = 0x1234
+
+            def run(self, comp: bytes, rl: int, *, legacy_lzna: bool = False):
+                seen_serve.append((comp, rl, legacy_lzna))
+                return b'X' * rl
+
+        req_normal = struct.pack('<QQ', 2, 3) + b'ab'
+        req_lzna = struct.pack('<QQ', 3, 4 | (1 << 63)) + b'cde'
+        in_buf = io.BytesIO(req_normal + req_lzna)
+        out_buf = io.BytesIO()
+        fake_stdin = types.SimpleNamespace(buffer=in_buf)
+        fake_stdout = types.SimpleNamespace(buffer=out_buf)
+        with mock.patch.object(sys, 'stdin', fake_stdin), mock.patch.object(sys, 'stdout', fake_stdout):
+            rc = oodle_emu.serve(_StubDec())
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen_serve, [(b'ab', 3, False), (b'cde', 4, True)])
+        expected_out = struct.pack('<Q', 3) + b'XXX' + struct.pack('<Q', 4) + b'XXXX'
+        self.assertEqual(out_buf.getvalue(), expected_out)
+
+    def test_driver_split_shaders_preserves_oodle_for_vc_img_dlc_and_probe_errors(self) -> None:
+        from nspb_qt.win import driver, oodle_emu
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            rom_img = root / 'RomFS.img'
+            rom_img.write_bytes(b'DMROMFS1')
+            dlc_img = root / 'dlc.img'
+            dlc_img.write_bytes(b'DMROMFS1')
+            main_nso = root / 'main'
+            main_nso.write_bytes(b'NSO0' + bytes(0x80))
+
+            recorded_oodles: list[object] = []
+
+            def fake_orig_split(py_, repo_, roms, mains, pkg, env, logs, g,
+                                provisional=False, oodle=None, *a, **kw):
+                recorded_oodles.append(oodle)
+                return 'pkg-key'
+
+            def make_mod(dec_fn):
+                pg = types.SimpleNamespace(decoder_sources=dec_fn)
+                return types.SimpleNamespace(
+                    pg=pg,
+                    say=lambda *a, **kw: None,
+                    run=lambda *a, **kw: 0,
+                    split_shaders=fake_orig_split,
+                    BuildError=RuntimeError,
+                )
+
+            dummy_oodle = lambda: {'DM_OODLE_HOST': 'host'}
+
+            # 1) Visual Concepts / Oodle pack in RomFS.img keeps oodle even if has_decoder() is False.
+            mod1 = make_mod(lambda roots, mains=(): {'oodle_packs': (True, 'Visual Concepts'), 'ue_legacy': (False, '')})
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                    mock.patch.object(oodle_emu, 'has_decoder', return_value=False):
+                driver.patch(mod1, ENGINE)
+                mod1.split_shaders(Path(sys.executable), ENGINE, [rom_img], [main_nso], Path('pkg'), {}, Path('logs'), None, False, dummy_oodle)
+            self.assertIsNotNone(recorded_oodles[-1])
+
+            # 2) Oodle pack only in DLC root keeps oodle.
+            mod2 = make_mod(lambda roots, mains=(): {'oodle_packs': (str(dlc_img) in [str(r) for r in roots], ''), 'ue_legacy': (False, '')})
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                    mock.patch.object(oodle_emu, 'has_decoder', return_value=False):
+                driver.patch(mod2, ENGINE)
+                mod2.split_shaders(Path(sys.executable), ENGINE, [rom_img], [main_nso], Path('pkg'), {}, Path('logs'), None, False, dummy_oodle, [dlc_img])
+            self.assertIsNotNone(recorded_oodles[-1])
+
+            # 3) Probe exception must conservatively keep oodle rather than silently clearing it to None.
+            def boom_dec(*_a, **_kw):
+                raise OSError('probe failed')
+
+            mod3 = make_mod(boom_dec)
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                    mock.patch.object(oodle_emu, 'has_decoder', return_value=False):
+                driver.patch(mod3, ENGINE)
+                mod3.split_shaders(Path(sys.executable), ENGINE, [rom_img], [main_nso], Path('pkg'), {}, Path('logs'), None, False, dummy_oodle)
+            self.assertIsNotNone(recorded_oodles[-1])
+
+            # 4) Confirmed pure Zlib ue_legacy with no oodle_packs and no decoder still clears oodle.
+            mod4 = make_mod(lambda roots, mains=(): {'oodle_packs': (False, ''), 'ue_legacy': (True, '')})
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                    mock.patch.object(oodle_emu, 'has_decoder', return_value=False):
+                driver.patch(mod4, ENGINE)
+                mod4.split_shaders(Path(sys.executable), ENGINE, [rom_img], [main_nso], Path('pkg'), {}, Path('logs'), None, False, dummy_oodle)
+            self.assertIsNone(recorded_oodles[-1])
+
+    def test_win_dotnet_invocations_disable_node_reuse_and_shared_compilation(self) -> None:
+        from nspb_qt.win import driver, toolchain as tc
+
+        # 1) Behavioral check on build_nx_extract and find_nx_extract (#2017).
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = root / 'engine'
+            (repo / 'dm' / 'tools' / 'nx_extract').mkdir(parents=True)
+            (repo / 'dm' / 'tools' / 'nx_extract' / 'Program.cs').write_text('class P{}', encoding='utf-8')
+            (repo / 'dm' / 'tools' / 'nx_extract' / 'nx_extract.csproj').write_text('<Project/>', encoding='utf-8')
+            seen: list[tuple[list[str], dict]] = []
+
+            def fake_run(cmd, log, env=None, **_kw):
+                seen.append(([str(x) for x in cmd], dict(env or {})))
+                out_idx = cmd.index('-o') + 1
+                Path(cmd[out_idx], 'nx_extract.exe').write_bytes(b'MZ')
+
+            mod = types.SimpleNamespace(
+                say=lambda *a, **kw: None,
+                run=fake_run,
+                rmtree=lambda p: None,
+                BuildError=RuntimeError,
+                nx_extract_source_sha=lambda _r: '',
+            )
+            with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                    mock.patch.object(tc, 'dotnet_dir', return_value=Path('C:/dotnet')), \
+                    mock.patch.object(tc, 'csc_tool_args', return_value=[]), \
+                    mock.patch.object(tc, 'tools_dir', return_value=root / 'tools'):
+                driver.patch(mod, repo)
+                mod.build_nx_extract(repo, root / 'work', root / 'logs', {})
+                mod.find_nx_extract(repo, {})
+
+            self.assertEqual(len(seen), 2)
+            for cmd, env in seen:
+                self.assertIn('-nodeReuse:false', cmd)
+                self.assertIn('-p:UseSharedCompilation=false', cmd)
+                self.assertEqual(env.get('MSBUILDDISABLENODEREUSE'), '1')
+                self.assertEqual(env.get('DOTNET_CLI_UI_LANGUAGE'), 'en')
+
+        # 2) Contract check on shim.py's dotnet publish call.
+        shim_src = (ROOT / 'frontend-qt' / 'nspb_qt' / 'win' / 'shim.py').read_text(encoding='utf-8')
+        self.assertIn("'-nodeReuse:false'", shim_src)
+        self.assertIn("'-p:UseSharedCompilation=false'", shim_src)
+        self.assertIn("'MSBUILDDISABLENODEREUSE': '1'", shim_src)
+        self.assertIn("'DOTNET_CLI_UI_LANGUAGE': 'en'", shim_src)
+
+    def test_win_subprocess_text_calls_always_use_errors_replace(self) -> None:
+        win_dir = ROOT / 'frontend-qt' / 'nspb_qt' / 'win'
+        offenders: list[str] = []
+        for py_file in sorted(win_dir.rglob('*.py')):
+            tree = ast.parse(py_file.read_text(encoding='utf-8'), filename=str(py_file))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                fn_name = getattr(node.func, 'attr', getattr(node.func, 'id', ''))
+                if fn_name not in ('run', 'Popen', 'check_output', '_run'):
+                    continue
+                kws = {k.arg: k.value for k in node.keywords if k.arg}
+                is_text = (
+                    (isinstance(kws.get('text'), ast.Constant) and kws['text'].value is True)
+                    or ('encoding' in kws)
+                )
+                if is_text and 'errors' not in kws:
+                    offenders.append(f'{py_file.name}:{node.lineno} ({fn_name})')
+        self.assertEqual(
+            offenders,
+            [],
+            'Every text-mode subprocess call under nspb_qt/win/ must specify errors="replace" '
+            'to avoid GBK UnicodeDecodeError on Chinese Windows (#2017): ' + ', '.join(offenders),
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

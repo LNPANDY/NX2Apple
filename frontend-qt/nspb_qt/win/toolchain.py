@@ -674,7 +674,7 @@ def _clean_python_env() -> dict[str, str]:
 def _runs_quiet(exe: Path) -> bool:
     try:
         r = subprocess.run([str(exe), '-c', 'print(1)'], capture_output=True, text=True,
-                           timeout=60, env=_clean_python_env(), **no_window())
+                           errors='replace', timeout=60, env=_clean_python_env(), **no_window())
     except (OSError, subprocess.SubprocessError):
         return False
     return r.returncode == 0 and (r.stdout or '').strip() == '1'
@@ -712,7 +712,7 @@ def dotnet_sdks(root: Path) -> list[str]:
     """The SDK versions `dotnet --list-sdks` reports, newest first. Empty when it will not run."""
     try:
         r = subprocess.run([str(root / 'dotnet.exe'), '--list-sdks'], capture_output=True,
-                           text=True, timeout=120, **no_window())
+                           text=True, errors='replace', timeout=120, **no_window())
     except (OSError, subprocess.SubprocessError):
         return []
     if r.returncode != 0:
@@ -771,7 +771,7 @@ def csc_tool_args() -> list[str]:
         env = {**os.environ, 'DOTNET_ROOT': str(root), 'DOTNET_ROOT_X64': str(root)}
         try:
             r = subprocess.run([str(apphost), '-?'], capture_output=True, text=True,
-                               timeout=120, env=env, **no_window())
+                               errors='replace', timeout=120, env=env, **no_window())
         except (OSError, subprocess.SubprocessError):
             return []
         needed = r.returncode != 0 and 'CET' in ((r.stdout or '') + (r.stderr or ''))
@@ -1129,6 +1129,7 @@ def spaceless_sdk_path(sdk: Path) -> Path:
                     ['cmd', '/c', 'mklink', '/J', str(link), str(sdk)],
                     capture_output=True,
                     text=True,
+                    errors='replace',
                     timeout=30,
                     **no_window(),
                 )
@@ -1360,7 +1361,7 @@ def metal_version() -> str:
         return ''
     try:
         r = subprocess.run([str(m), '--version'], capture_output=True, text=True,
-                           timeout=60, **no_window())
+                           errors='replace', timeout=60, **no_window())
     except (OSError, subprocess.SubprocessError):
         return ''
     text = (r.stdout or '') + (r.stderr or '')
@@ -1474,7 +1475,7 @@ def probe_compile(sdk: Path, clang: Path | None = None) -> tuple[bool, str]:
         cmd = [str(clang), '-target', f'arm64-apple-ios{IOS_DEPLOYMENT}', '-isysroot', str(sdk),
                '-fobjc-arc', '-c', str(c), '-o', str(o)]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, **no_window())
+            r = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=180, **no_window())
         except subprocess.TimeoutExpired:
             return False, 'clang timed out on the probe'
         except OSError as e:
@@ -1573,7 +1574,7 @@ def probe_metal(sdk: Path) -> tuple[bool, str]:
             ([str(metallib), str(a), '-o', str(lib)], 'metallib'),
         ):
             try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+                r = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=180,
                                    cwd=td, **no_window())
             except subprocess.TimeoutExpired:
                 return False, f'{what} timed out'
@@ -1644,7 +1645,7 @@ def probe_link(sdk: Path, t=None) -> tuple[bool, str]:
     # either stream) cannot say whether the linker is broken or clang's drive of it is, and the
     # two have different fixes. lld --version is the smallest probe that separates them.
     try:
-        v = subprocess.run([str(lld), '--version'], capture_output=True, text=True, timeout=60,
+        v = subprocess.run([str(lld), '--version'], capture_output=True, text=True, errors='replace', timeout=60,
                            **no_window())
     except OSError as e:
         return False, f'cannot run {lld.name}: {e}'
@@ -1688,7 +1689,7 @@ def probe_link(sdk: Path, t=None) -> tuple[bool, str]:
             if extra[:1] == ['-fuse-ld=lld'] and how.startswith('fuse-ld'):
                 run_env['PATH'] = str(lld.parent) + os.pathsep + run_env.get('PATH', '')
             cmd = [*base, *extra, '-o', str(out), str(c)]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+            r = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=180,
                                env=run_env, **no_window())
             if r.returncode == 0:
                 how_ok = how
@@ -1699,7 +1700,7 @@ def probe_link(sdk: Path, t=None) -> tuple[bool, str]:
             # (-lSystem, crt) and the library search paths — the three things that decide whether
             # libc (puts) resolves. Capped, since -v prints hundreds of lines.
             rv = subprocess.run([*base, '-fuse-ld=lld', '-v', '-o', str(out), str(c)],
-                                capture_output=True, text=True, timeout=180,
+                                capture_output=True, text=True, errors='replace', timeout=180,
                                 env=dict(os.environ), **no_window())
             interesting = [l.strip() for l in (rv.stderr or rv.stdout or '').splitlines()
                            if any(k in l for k in ('-lSystem', 'crt', 'Library search',

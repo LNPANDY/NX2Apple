@@ -917,7 +917,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 py_exe = os.environ.get('NSPB_PYTHON') or sys.executable
                 try:
                     r = _run([py_exe, str(chain_py), '--xlate-source-sha'],
-                             capture_output=True, text=True,
+                             capture_output=True, text=True, encoding='utf-8', errors='replace',
                              env={**os.environ, 'NSPB_SHIM_OFF': '1'},
                              check=False, **tc.no_window())
                     out = (r.stdout or '').strip() if r.returncode == 0 else ''
@@ -953,12 +953,15 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         with tempfile.TemporaryDirectory(prefix='dmsh_xlate_') as td, \
                 tempfile.TemporaryDirectory(prefix='dmsh_xlate_art_') as art:
             pub_args = [dotnet, 'publish', str(proj), '-c', 'Release', '--self-contained', 'false',
-                        '-p:PublishAot=false', '-p:SatelliteResourceLanguages=en']
+                        '-p:PublishAot=false', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                        '-p:SatelliteResourceLanguages=en']
             if xlate_sha:
                 pub_args.append(f'-p:XlateSourceSha={xlate_sha}')
             pub_args.extend([*tc.csc_tool_args(),   # the SDK's csc.exe apphost cannot start on every Windows
                              '--artifacts-path', art, '-o', td, '-v', 'quiet', '-nologo'])
-            _run(pub_args, check=True, **tc.no_window())
+            pub_env = {**os.environ, 'MSBUILDDISABLENODEREUSE': '1',
+                       'DOTNET_CLI_UI_LANGUAGE': 'en', 'DOTNET_CLI_TELEMETRY_OPTOUT': '1'}
+            _run(pub_args, check=True, env=pub_env, **tc.no_window())
             shutil.rmtree(cache_dir, ignore_errors=True)
             try:
                 shutil.copytree(td, cache_dir)
@@ -1313,7 +1316,7 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
     env['PYTHONPATH'] = os.pathsep.join(
         dict.fromkeys([str(sd), pkg_root] + existing_pypath))
     env.setdefault('PYTHONUTF8', '1')     # the pipeline reads and writes UTF-8 without naming it
-    env.setdefault('PYTHONIOENCODING', 'utf-8')
+    env.setdefault('PYTHONIOENCODING', 'utf-8:replace')
 
     sdk = tc.ios_sdk()
     if sdk:
@@ -1351,7 +1354,7 @@ def verify_shim(env: dict[str, str]) -> tuple[bool, str]:
     try:
         r = subprocess.run([env.get('NSPB_PYTHON') or sys.executable, '-c',
                             'import sys; sys.exit(0 if "sitecustomize" in sys.modules else 3)'],
-                           capture_output=True, text=True, env=env, timeout=60, **tc.no_window())
+                           capture_output=True, text=True, errors='replace', env=env, timeout=60, **tc.no_window())
     except (OSError, subprocess.SubprocessError) as e:
         return False, f'cannot run a probe interpreter: {e}'
     if r.returncode == 0:
