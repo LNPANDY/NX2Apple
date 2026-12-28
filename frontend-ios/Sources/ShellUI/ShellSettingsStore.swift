@@ -41,6 +41,7 @@ public final class ShellSettingsStore: @unchecked Sendable {
     public static let touchOrientationMigratedKey = "touchOrientationMigrated"
     public static let touchLayoutKey = "touchLayout"             // the player's arrangement: DM_TOUCH_LAYOUT for every game
     public static let landscapeLibraryModeKey = "landscapeLibraryMode"
+    public static let autoSyncSwitchOnForegroundKey = "switchSync.autoSyncOnForeground"
 
     public enum LandscapeLibraryMode: String, Equatable, Sendable {
         case coverFlow
@@ -451,6 +452,19 @@ public final class ShellSettingsStore: @unchecked Sendable {
             defaults.removeObject(forKey: Self.landscapeLibraryModeKey)
         } else {
             defaults.set(mode.rawValue, forKey: Self.landscapeLibraryModeKey)
+        }
+    }
+
+    /// Whether returning to the foreground automatically runs safe bidirectional Switch <-> iCloud sync (default `true`).
+    public var autoSyncSwitchOnForeground: Bool {
+        guard defaults.object(forKey: Self.autoSyncSwitchOnForegroundKey) != nil else { return true }
+        return defaults.bool(forKey: Self.autoSyncSwitchOnForegroundKey)
+    }
+    public func storeAutoSyncSwitchOnForeground(_ on: Bool) {
+        if on {
+            defaults.removeObject(forKey: Self.autoSyncSwitchOnForegroundKey)
+        } else {
+            defaults.set(false, forKey: Self.autoSyncSwitchOnForegroundKey)
         }
     }
 

@@ -656,6 +656,131 @@ import Testing
             #expect(ShellHostModel.effectivePlayerSlot(in: gameFolder, fallbackSlot: 2) == 2)
         }
     }
+
+    @Test func cloudSaveSyncCheckSupportsEntryType3SizeRecords() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let srcApp = dir.appendingPathComponent("src", isDirectory: true)
+        let srcSave = CloudSaveSyncCheck.saveURL(in: srcApp, slot: 1)
+        let srcDev = srcApp.appendingPathComponent("save_device", isDirectory: true)
+        try FileManager.default.createDirectory(at: srcSave, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: srcDev, withIntermediateDirectories: true)
+        try Data("payload".utf8).write(to: srcSave.appendingPathComponent("slot.sav"))
+        try Data("dev".utf8).write(to: srcDev.appendingPathComponent("dev.sav"))
+        try Data("33554432 4194304\n".utf8).write(to: srcApp.appendingPathComponent("save.size"))
+        try Data("16777216 0\n".utf8).write(to: srcApp.appendingPathComponent("save_device.size"))
+
+        let scanned = try #require(CloudSaveSyncCheck.localSave(save: srcSave))
+        let bundle = dir.appendingPathComponent("save.dmsync")
+        let packed = try #require(CloudSaveSyncCheck.packSave(save: srcSave, titleID: titleID, device: "iPhone17,1", to: bundle))
+        #expect(packed.hash == scanned.hash)
+
+        let staged = dir.appendingPathComponent("staged", isDirectory: true)
+        let unpacked = try #require(CloudSaveSyncCheck.readArchive(at: bundle, into: staged))
+        #expect(unpacked.hash == packed.hash)
+        #expect(try Data(contentsOf: staged.appendingPathComponent("save.size")) == Data("33554432 4194304\n".utf8))
+        #expect(try Data(contentsOf: staged.appendingPathComponent("save_device.size")) == Data("16777216 0\n".utf8))
+
+        let dstApp = dir.appendingPathComponent("dst", isDirectory: true)
+        try CloudSaveSyncCheck.replaceSaveFolders(in: dstApp, from: staged, slot: 1)
+        #expect(try Data(contentsOf: dstApp.appendingPathComponent("save.size")) == Data("33554432 4194304\n".utf8))
+        #expect(CloudSaveSyncCheck.localSave(save: CloudSaveSyncCheck.saveURL(in: dstApp, slot: 1))?.hash == packed.hash)
+    }
+
+    /// CR-03 (iOS): Injects failures before/after each move (keeping unmoved save_device / save_device.size intact when save.size fails)
+    /// and verifies rollbackRoot retention when restore fails.
+    @Test func replaceSaveFoldersPerMoveFaultInjectionAndRestoreFailurePreservesOriginals() throws {
+        let fm = FileManager.default
+        let dir = try makeTempDir()
+        defer { try? fm.removeItem(at: dir) }
+
+        let faultPoints = [
+            "beforeMoveOld:save",
+            "afterMoveOld:save",
+            "beforeMoveOld:save.size",
+            "afterMoveOld:save.size",
+            "beforeMoveOld:save_device",
+            "afterMoveOld:save_device",
+            "beforeMoveOld:save_device.size",
+            "afterMoveOld:save_device.size",
+            "beforeMoveIncoming:save",
+            "afterMoveIncoming:save",
+            "beforeMoveIncoming:save.size",
+            "afterMoveIncoming:save.size",
+            "beforeMoveIncoming:save_device",
+            "afterMoveIncoming:save_device",
+            "beforeMoveIncoming:save_device.size",
+            "afterMoveIncoming:save_device.size",
+        ]
+
+        for (idx, point) in faultPoints.enumerated() {
+            let appDir = dir.appendingPathComponent("case-\(idx)", isDirectory: true)
+            let save = appDir.appendingPathComponent("save", isDirectory: true)
+            let dev = appDir.appendingPathComponent("save_device", isDirectory: true)
+            let staged = dir.appendingPathComponent("staged-\(idx)", isDirectory: true)
+            try fm.createDirectory(at: save, withIntermediateDirectories: true)
+            try fm.createDirectory(at: dev, withIntermediateDirectories: true)
+            try fm.createDirectory(at: staged.appendingPathComponent("save"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: staged.appendingPathComponent("save_device"), withIntermediateDirectories: true)
+
+            try Data("ios-orig-u-\(idx)".utf8).write(to: save.appendingPathComponent("u.sav"))
+            try Data("33554432 4194304\n".utf8).write(to: appDir.appendingPathComponent("save.size"))
+            try Data("ios-orig-d-\(idx)".utf8).write(to: dev.appendingPathComponent("d.sav"))
+            try Data("8388608 1048576\n".utf8).write(to: appDir.appendingPathComponent("save_device.size"))
+
+            try Data("ios-new-u".utf8).write(to: staged.appendingPathComponent("save/u.sav"))
+            try Data("67108864 4194304\n".utf8).write(to: staged.appendingPathComponent("save.size"))
+            try Data("ios-new-d".utf8).write(to: staged.appendingPathComponent("save_device/d.sav"))
+            try Data("16777216 1048576\n".utf8).write(to: staged.appendingPathComponent("save_device.size"))
+
+            var threw = false
+            do {
+                try CloudSaveSyncCheck.replaceSaveFolders(in: appDir, from: staged, slot: 1, fileManager: fm) { hook in
+                    if hook == point { throw CocoaError(.fileWriteUnknown) }
+                }
+            } catch {
+                threw = true
+            }
+            #expect(threw)
+            #expect(try Data(contentsOf: save.appendingPathComponent("u.sav")) == Data("ios-orig-u-\(idx)".utf8))
+            #expect(try Data(contentsOf: appDir.appendingPathComponent("save.size")) == Data("33554432 4194304\n".utf8))
+            #expect(try Data(contentsOf: dev.appendingPathComponent("d.sav")) == Data("ios-orig-d-\(idx)".utf8))
+            #expect(try Data(contentsOf: appDir.appendingPathComponent("save_device.size")) == Data("8388608 1048576\n".utf8))
+            let leftovers = try fm.contentsOfDirectory(atPath: appDir.path).filter { $0.hasPrefix("save.rollback-") }
+            #expect(leftovers.isEmpty)
+        }
+
+        // Never delete rollbackRoot when restore fails, and keep unmoved save_device intact
+        let rfApp = dir.appendingPathComponent("restore-fail", isDirectory: true)
+        let save = rfApp.appendingPathComponent("save", isDirectory: true)
+        let dev = rfApp.appendingPathComponent("save_device", isDirectory: true)
+        let staged = dir.appendingPathComponent("staged-rf", isDirectory: true)
+        try fm.createDirectory(at: save, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dev, withIntermediateDirectories: true)
+        try fm.createDirectory(at: staged.appendingPathComponent("save"), withIntermediateDirectories: true)
+        try Data("ios-rf-u".utf8).write(to: save.appendingPathComponent("u.sav"))
+        try Data("33554432 4194304\n".utf8).write(to: rfApp.appendingPathComponent("save.size"))
+        try Data("ios-rf-d".utf8).write(to: dev.appendingPathComponent("d.sav"))
+        try Data("ios-new-rf".utf8).write(to: staged.appendingPathComponent("save/u.sav"))
+
+        var rfThrew = false
+        do {
+            try CloudSaveSyncCheck.replaceSaveFolders(in: rfApp, from: staged, slot: 1, fileManager: fm) { hook in
+                if hook == "beforeMoveOld:save_device" { throw CocoaError(.fileWriteUnknown) }
+                if hook == "beforeRestore:save.size" { throw CocoaError(.fileWriteNoPermission) }
+            }
+        } catch {
+            rfThrew = true
+        }
+        #expect(rfThrew)
+        #expect(try Data(contentsOf: dev.appendingPathComponent("d.sav")) == Data("ios-rf-d".utf8))
+        #expect(try Data(contentsOf: save.appendingPathComponent("u.sav")) == Data("ios-rf-u".utf8))
+        let rbDirs = try fm.contentsOfDirectory(atPath: rfApp.path).filter { $0.hasPrefix("save.rollback-") }
+        #expect(rbDirs.count == 1)
+        let kept = rfApp.appendingPathComponent(rbDirs[0]).appendingPathComponent("save.size")
+        #expect(try Data(contentsOf: kept) == Data("33554432 4194304\n".utf8))
+    }
 }
 
 private func testDeflateRaw(_ data: Data) -> Data? {

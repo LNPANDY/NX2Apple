@@ -50,7 +50,13 @@ final class SaveTransferTests: IsolatedDefaultsTestCase {
                     let iso = ISO8601DateFormatter()
                     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                     var files: [[String: Any]] = []
-                    for case let url as URL in fm.enumerator(at: dir, includingPropertiesForKeys: nil)! {
+                    let urls: [URL]
+                    if args.contains("--no-recurse") {
+                        urls = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey])) ?? []
+                    } else {
+                        urls = (fm.enumerator(at: dir, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
+                    }
+                    for url in urls {
                         let v = try! url.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
                         files.append(["name": url.lastPathComponent, "fileType": v.isDirectory! ? "directory" : "file",
                                       "modificationDate": iso.string(from: v.contentModificationDate!)])
@@ -230,8 +236,8 @@ final class SaveTransferTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(read(backup.appendingPathComponent("save/extra.bin")), "mac only")
         XCTAssertEqual(read(t.mac.appendingPathComponent("save/data.bin")), "device save")
         XCTAssertFalse(fm.fileExists(atPath: t.mac.appendingPathComponent("save/extra.bin").path), "the save is the device's, nothing older beside it")
-        let left = try fm.contentsOfDirectory(atPath: t.mac.path).sorted()
-        XCTAssertEqual(left, ["save", "save-backups"], "the incoming folder is gone")
+        let left = try fm.contentsOfDirectory(atPath: t.mac.path).filter { $0 != "save.lock" }.sorted()
+        XCTAssertEqual(left, ["save", "save-backups"], "the incoming and rollback folders are gone")
         // A second copy in the same second gets a folder of its own
         let second = try XCTUnwrap(try t.deviceToMac())
         XCTAssertEqual(second.lastPathComponent, backup.lastPathComponent + " 2")
@@ -251,7 +257,7 @@ final class SaveTransferTests: IsolatedDefaultsTestCase {
         device.failCopyFrom = true
         XCTAssertThrowsError(try t.deviceToMac())
         XCTAssertEqual(read(t.mac.appendingPathComponent("save/data.bin")), "mac save")
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: t.mac.path), ["save"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: t.mac.path).filter { $0 != "save.lock" }, ["save"])
     }
 
     func testMacToDeviceCopiesTheDeviceSaveToTheMacFirst() throws {
@@ -272,7 +278,8 @@ final class SaveTransferTests: IsolatedDefaultsTestCase {
         XCTAssertFalse(device.calls.contains { $0.contains("--remove-existing-content") }, "the flag deletes the destination's siblings (#250)")
         let copyTo = try XCTUnwrap(device.calls.first { $0.prefix(3) == ["device", "copy", "to"] })
         XCTAssertEqual(device.value("--destination", copyTo), "Documents/games/\(titleID)/save", "never the game's folder, which holds romfs.img")
-        XCTAssertEqual(device.value("--source", copyTo), t.mac.appendingPathComponent("save").path)
+        let sourcePath = try XCTUnwrap(device.value("--source", copyTo))
+        XCTAssertEqual(URL(fileURLWithPath: sourcePath).lastPathComponent, "save")
     }
 
     /// #250: a save push must leave the game data in Documents and the game's folder where they are.

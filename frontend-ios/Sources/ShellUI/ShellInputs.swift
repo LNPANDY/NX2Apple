@@ -276,11 +276,14 @@ public struct GameDetail: Identifiable, Equatable, Sendable {
     public var hasLocalSave: Bool
     /// Optional localized summary of local save files and size (for example "3 files · 1.2 MB").
     public var localSaveSummary: String?
+    /// Per-Switch LAN/hotspot save rows for this game (isolated by device ID).
+    public var switchSaves: [SwitchGameRowState]
     public init(game: GameTile, sections: [SettingSection] = [], dataSource: String = "", dataNote: String = "",
                 cloudSaves: String? = nil, cloudNote: String = "", dlc: String = "", hasModifiedSettings: Bool = false,
                 dataFromShell: Bool = false, cloudFromShell: Bool = false, cloudCanUseShell: Bool = false,
                 latestSaveBackup: String? = nil, playSummary: String? = nil, cheatsSummary: GameCheatsSummary? = nil,
-                hasLocalSave: Bool = false, localSaveSummary: String? = nil) {
+                hasLocalSave: Bool = false, localSaveSummary: String? = nil,
+                switchSaves: [SwitchGameRowState] = []) {
         self.game = game
         self.sections = sections
         self.dataSource = dataSource
@@ -297,6 +300,7 @@ public struct GameDetail: Identifiable, Equatable, Sendable {
         self.cheatsSummary = cheatsSummary
         self.hasLocalSave = hasLocalSave
         self.localSaveSummary = localSaveSummary
+        self.switchSaves = switchSaves
     }
 }
 
@@ -580,6 +584,41 @@ public struct ShellActions {
     public var onCancelSaveImport: ((_ gameID: String, _ token: String) -> Void)?
     /// Packs the game's local save as a JKSV-compatible `.zip` and opens the system share/export sheet.
     public var onExportSave: (@MainActor (_ gameID: String) async -> SaveExportOutcome)?
+    /// Scans LAN and Personal Hotspot (`172.20.10.x`) for Switch consoles running NXSaveSync.
+    public var onDiscoverSwitches: (@MainActor () async -> Void)?
+    /// Adds or updates a Switch console pairing record (device ID + 64-hex link key). Returns nil on success or a localized error.
+    public var onSaveSwitchDevice: (@MainActor (_ deviceID: String, _ name: String, _ host: String, _ linkKeyHex: String) async -> String?)?
+    /// Removes a paired Switch console from the local device registry.
+    public var onRemoveSwitchDevice: (@MainActor (_ deviceID: String) async -> Void)?
+    /// Queries all registered Switch consoles for `gameID` and updates per-device save rows.
+    public var onRefreshSwitchSaves: (@MainActor (_ gameID: String) async -> Void)?
+    /// Pulls a save directly from one Switch console to this iOS device (backing up any existing local save first).
+    public var onPullSwitchToLocal: (@MainActor (_ gameID: String, _ deviceID: String) async -> SwitchSyncActionOutcome)?
+    /// Pushes this iOS device's local save directly to one Switch console with CAS verification.
+    public var onPushLocalToSwitch: (@MainActor (_ gameID: String, _ deviceID: String) async -> SwitchSyncActionOutcome)?
+    /// Syncs a Switch console through the local isolated relay into the single iCloud `save.dmsync` file.
+    /// Carries the dialog's bound cloud/Switch snapshot hashes for conflict resolutions (CR-09).
+    public var onRelaySyncSwitchWithCloud: (@MainActor (_ gameID: String, _ deviceID: String, _ preferSwitch: Bool?, _ expectedCloudHash: String?, _ expectedSwitchHash: String?) async -> SwitchSyncActionOutcome)?
+    /// R2-02: Receives the full immutable authorization snapshot frozen before presenting the confirmation sheet for re-verification inside the save lock.
+    public var onExecuteSwitchManualAction: (@MainActor (_ gameID: String, _ request: SwitchManualActionRequest) async -> SwitchSyncActionOutcome)?
+    /// R3-01: Notifies the host immediately when the foreground auto-sync toggle changes so active tokens invalidate.
+    public var onAutoSyncSwitchChanged: (@MainActor (_ enabled: Bool) -> Void)?
+    /// Syncs paired Switch devices and keys (consumes Mac seed and merges with iCloud).
+    public var onSyncSwitchDevices: (@MainActor () async -> Void)?
+    /// Copies the Switch sync key to the clipboard (kept for signature compatibility; button removed from UI).
+    public var onCopySwitchLinkKey: (@MainActor (_ keyHex: String) -> Void)?
+    /// Renames a paired Switch and syncs to the iCloud manifest.
+    public var onRenameSwitchDevice: (@MainActor (_ deviceID: String, _ newName: String) async -> String?)?
+    /// Starts a WarpPoint v2 encrypted mutual pairing request (caller pre-generates requestID to support in-flight cancellation).
+    public var onStartSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingStartResult)?
+    /// Polls WarpPoint pairing status and saves/syncs credentials once approved.
+    public var onPollSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingPollResult)?
+    /// Cancels the active pending WarpPoint pairing request.
+    public var onCancelSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> Void)?
+    /// Scans the global iCloud saves folder and intersects with a paired Switch before confirming overwrites.
+    public var onPreviewPullCloudToSwitch: (@MainActor (_ deviceID: String) async -> SwitchCloudPullPreviewResult)?
+    /// Executes a confirmed one-way iCloud -> Switch pull with local backups and CAS verification.
+    public var onExecutePullCloudToSwitch: (@MainActor (_ plan: SwitchCloudPullPlan, _ onProgress: @MainActor @Sendable (Int, Int, String) -> Void) async -> SwitchCloudPullExecutionResult)?
 
     public var supportsHomeScreen: Bool {
         onAddToHomeScreenWithGuide != nil || onAddToHomeScreen != nil || onCopyShortcutURL != nil
@@ -599,6 +638,10 @@ public struct ShellActions {
 
     public var supportsSaves: Bool {
         onPickSaveImport != nil || onExportSave != nil
+    }
+
+    public var supportsSwitchSync: Bool {
+        onDiscoverSwitches != nil || onStartSwitchPairing != nil || onRefreshSwitchSaves != nil
     }
 
     public init(onSelect: @escaping (String) -> Void = { _ in }, onPlay: @escaping (String) -> Void = { _ in },
@@ -654,7 +697,24 @@ public struct ShellActions {
                 onPickSaveImport: (@MainActor (_ gameID: String) async -> SaveImportPreviewOutcome)? = nil,
                 onConfirmSaveImport: (@MainActor (_ gameID: String, _ token: String, _ mode: SaveImportMode) async -> SaveImportCommitOutcome)? = nil,
                 onCancelSaveImport: ((_ gameID: String, _ token: String) -> Void)? = nil,
-                onExportSave: (@MainActor (_ gameID: String) async -> SaveExportOutcome)? = nil) {
+                onExportSave: (@MainActor (_ gameID: String) async -> SaveExportOutcome)? = nil,
+                onDiscoverSwitches: (@MainActor () async -> Void)? = nil,
+                onSaveSwitchDevice: (@MainActor (_ deviceID: String, _ name: String, _ host: String, _ linkKeyHex: String) async -> String?)? = nil,
+                onRemoveSwitchDevice: (@MainActor (_ deviceID: String) async -> Void)? = nil,
+                onRefreshSwitchSaves: (@MainActor (_ gameID: String) async -> Void)? = nil,
+                onPullSwitchToLocal: (@MainActor (_ gameID: String, _ deviceID: String) async -> SwitchSyncActionOutcome)? = nil,
+                onPushLocalToSwitch: (@MainActor (_ gameID: String, _ deviceID: String) async -> SwitchSyncActionOutcome)? = nil,
+                onRelaySyncSwitchWithCloud: (@MainActor (_ gameID: String, _ deviceID: String, _ preferSwitch: Bool?, _ expectedCloudHash: String?, _ expectedSwitchHash: String?) async -> SwitchSyncActionOutcome)? = nil,
+                onExecuteSwitchManualAction: (@MainActor (_ gameID: String, _ request: SwitchManualActionRequest) async -> SwitchSyncActionOutcome)? = nil,
+                onAutoSyncSwitchChanged: (@MainActor (_ enabled: Bool) -> Void)? = nil,
+                onSyncSwitchDevices: (@MainActor () async -> Void)? = nil,
+                onCopySwitchLinkKey: (@MainActor (_ keyHex: String) -> Void)? = nil,
+                onRenameSwitchDevice: (@MainActor (_ deviceID: String, _ newName: String) async -> String?)? = nil,
+                onStartSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingStartResult)? = nil,
+                onPollSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> SwitchPairingPollResult)? = nil,
+                onCancelSwitchPairing: (@MainActor (_ target: SwitchNearbySummary, _ requestID: String) async -> Void)? = nil,
+                onPreviewPullCloudToSwitch: (@MainActor (_ deviceID: String) async -> SwitchCloudPullPreviewResult)? = nil,
+                onExecutePullCloudToSwitch: (@MainActor (_ plan: SwitchCloudPullPlan, _ onProgress: @MainActor @Sendable (Int, Int, String) -> Void) async -> SwitchCloudPullExecutionResult)? = nil) {
         self.onSelect = onSelect
         self.onPlay = onPlay
         self.onChange = onChange
@@ -716,5 +776,22 @@ public struct ShellActions {
         self.onConfirmSaveImport = onConfirmSaveImport
         self.onCancelSaveImport = onCancelSaveImport
         self.onExportSave = onExportSave
+        self.onDiscoverSwitches = onDiscoverSwitches
+        self.onSaveSwitchDevice = onSaveSwitchDevice
+        self.onRemoveSwitchDevice = onRemoveSwitchDevice
+        self.onRefreshSwitchSaves = onRefreshSwitchSaves
+        self.onPullSwitchToLocal = onPullSwitchToLocal
+        self.onPushLocalToSwitch = onPushLocalToSwitch
+        self.onRelaySyncSwitchWithCloud = onRelaySyncSwitchWithCloud
+        self.onExecuteSwitchManualAction = onExecuteSwitchManualAction
+        self.onAutoSyncSwitchChanged = onAutoSyncSwitchChanged
+        self.onSyncSwitchDevices = onSyncSwitchDevices
+        self.onCopySwitchLinkKey = onCopySwitchLinkKey
+        self.onRenameSwitchDevice = onRenameSwitchDevice
+        self.onStartSwitchPairing = onStartSwitchPairing
+        self.onPollSwitchPairing = onPollSwitchPairing
+        self.onCancelSwitchPairing = onCancelSwitchPairing
+        self.onPreviewPullCloudToSwitch = onPreviewPullCloudToSwitch
+        self.onExecutePullCloudToSwitch = onExecutePullCloudToSwitch
     }
 }

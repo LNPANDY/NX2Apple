@@ -23,6 +23,7 @@ final class GermanLocalizationTests: IsolatedDefaultsTestCase {
         "launch.opt.DM_FPS_TARGET.30", "launch.opt.DM_FPS_TARGET.40", "launch.opt.DM_FPS_TARGET.60", "launch.opt.DM_FPS_TARGET.120", "launch.set.DM_HDR", "launch.opt.DM_HDR.1", "launch.opt.DM_DISPLAY_RES.720", "launch.opt.DM_DISPLAY_RES.1080", "launch.opt.DM_DISPLAY_RES.1440", "launch.opt.DM_DISPLAY_RES.2160", "launch.opt.DM_PRESENT_UPSCALE.metalfx", "launch.opt.DM_UPSCALER.metalfx",
         "launch.opt.DM_NVN_ANISO.2", "launch.opt.DM_NVN_ANISO.4", "launch.opt.DM_NVN_ANISO.8", "launch.opt.DM_NVN_ANISO.16",
         "switch2.badge",   // the console's name
+        "switchSync.sectionTitle", "ios.ui.switch.title", "switchSync.online", "ios.ui.switch.online", "ios.ui.Offline",   // Nintendo Switch brand name and Online/Offline loanwords
         "nxkit.name", "nxkit.version",   // the engine's name and its version number
         "ios.ui.switch2Badge", "appearance.system", "settings.language.system", "sort.name",   // the console's name, System, Name
         // Steam Controller names and button labels, and Touchscreen, read the same in German.

@@ -140,6 +140,15 @@ python3 frontend/tools/nxbuild.py fetch "$app/Contents/Resources" "$work/nxbuild
 ditto "$work/engine-tree" "$app/Contents/Resources/engine"
 frontend/tools/sign_engine_tree.sh "$app/Contents/Resources/engine" "$work/engine-tree"
 rsync -a --exclude .build --exclude .swiftpm frontend-ios/ "$app/Contents/Resources/frontend-ios/"
+rsync -a --exclude .build --exclude .swiftpm SwitchSaveSync/ "$app/Contents/Resources/SwitchSaveSync/"
+if [ -f switch-sync/sysmodule/exefs.nsp ] && [ -f switch-sync/sysmodule/toolbox.json ]; then
+    mkdir -p "$app/Contents/Resources/switch-sync/sysmodule"
+    cp switch-sync/sysmodule/exefs.nsp switch-sync/sysmodule/toolbox.json "$app/Contents/Resources/switch-sync/sysmodule/"
+    if [ -f switch-sync/overlay/nxsync.ovl ]; then
+        mkdir -p "$app/Contents/Resources/switch-sync/overlay"
+        cp switch-sync/overlay/nxsync.ovl "$app/Contents/Resources/switch-sync/overlay/"
+    fi
+fi
 rsync -a frontend/l10n/ "$app/Contents/Resources/l10n/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -175,6 +184,7 @@ cmp "$E/.engine-id" "$work/engine-tree/.engine-id"
 cmp "$E/.upstream-ref" .upstream-ref
 test -f "$E/scripts/build_ipa_from_nsp.py" && test -f "$E/dm/tools/romfs_image.py" && test -f "$E/dm/fork_patches.txt"
 test -f "$app/Contents/Resources/frontend-ios/Package.swift" && test -d "$app/Contents/Resources/frontend-ios/AppIcon.icon"
+test -f "$app/Contents/Resources/SwitchSaveSync/Package.swift"
 diff -r frontend/l10n "$app/Contents/Resources/l10n"
 test ! -e "$E/.git"
 frontend/tools/sign_engine_tree.sh --check "$E" "$work/engine-tree"

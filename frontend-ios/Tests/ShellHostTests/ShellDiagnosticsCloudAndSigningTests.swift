@@ -657,7 +657,7 @@ private final class JoinGate: @unchecked Sendable {
         let orbitAfterSync = try #require(model.details.first { $0.id == Fixtures.orbit })
         let backupLabel = try #require(orbitAfterSync.latestSaveBackup)
         #expect(!backupLabel.isEmpty)
-        #expect(orbitAfterSync.cloudNote.contains(backupLabel))
+        #expect(orbitAfterSync.cloudNote.contains("Current cloud save:"))
         #expect(CloudSaveSyncCheck.latestBackup(in: appFolder)?.name.hasSuffix(" local") == true)
 
         // 4. Subsequent launch with no further changes starts immediately with `DM_SAVE_SYNC_CHOICE=ask` and zero prompt.

@@ -169,7 +169,7 @@ final class SaveDiscoveryTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(read(fresh.container.appendingPathComponent("Documents/save/data.bin")), "mac")
     }
 
-    // ---- two devices ----
+    // ---- two devices (PLAN-03: single listDevices, prioritized serial background queries across all online devices) ----
 
     func testTheSelectorStartsOnTheRecordedDeviceAndAsksTheOneChosen() throws {
         let phone = fake("phone"), pad = fake("pad")
@@ -179,27 +179,34 @@ final class SaveDiscoveryTests: IsolatedDefaultsTestCase {
         try write("d", pad.container.appendingPathComponent("Documents/save/data.bin"), date: newer)
         let control = fleet(["PHONE": phone, "PAD": pad])
         var remembered: [String] = []
+        var listCount = 0
         let m = SavesModel(template: template(control), name: "Hades", recordedBundle: nil, recordedDevice: "PAD", installTarget: "PHONE",
-                           rememberChoice: { remembered.append($0) }, listDevices: { [self.iPhone, self.iPad] }, timeout: 5)
+                           rememberChoice: { remembered.append($0) }, listDevices: { listCount += 1; return [self.iPhone, self.iPad] }, timeout: 5)
         XCTAssertFalse(m.showsSelector, "nothing listed yet")
         m.begin()
-        wait("ready") { m.deviceSave != nil }
+        wait("all rows ready") { !m.isReading && m.appleRows.count == 2 }
+        XCTAssertEqual(listCount, 1, "global refresh calls listDevices exactly once")
         XCTAssertTrue(m.showsSelector)
         XCTAssertEqual(m.selected, "PAD", "the device the game was installed on")
         XCTAssertEqual(m.selectedDevice?.name, "Zijad's iPad")
         XCTAssertEqual(m.found?.device, "PAD")
         XCTAssertEqual(m.deviceSave?.newest, newer)
-        XCTAssertTrue(phone.calls.isEmpty, "the other device is not asked")
+        // Both online devices now have independent ready rows without concurrent overlap
+        if case .ready(let phoneSave) = m.row(for: "PHONE")?.status {
+            XCTAssertEqual(phoneSave.newest, older)
+        } else {
+            XCTFail("Expected PHONE row to finish serially, got \(String(describing: m.row(for: "PHONE")?.status))")
+        }
         m.select("PHONE")
-        XCTAssertEqual(m.deviceState, .reading)
         XCTAssertEqual(m.selected, "PHONE")
-        wait("the iPhone answered") { m.found?.device == "PHONE" && m.deviceSave != nil }
+        XCTAssertEqual(m.found?.device, "PHONE")
         XCTAssertEqual(m.deviceSave?.newest, older)
         XCTAssertEqual(m.found?.bundle, "org.nxnative.\(titleID.lowercased())")
         XCTAssertEqual(remembered, ["PHONE"])
         m.refresh()
-        wait("refreshed") { m.deviceSave != nil }
+        wait("refreshed") { !m.isReading && m.deviceSave != nil }
         XCTAssertEqual(m.selected, "PHONE", "a refresh keeps the choice")
+        XCTAssertEqual(listCount, 2)
     }
 
     func testTheDefaultDeviceFollowsWhatIsConnected() {
@@ -294,17 +301,16 @@ final class SaveDiscoveryTests: IsolatedDefaultsTestCase {
         let m = model(fleet(["PHONE": phone, "PAD": pad]), devices: [iPhone, iPad], remembered: "PHONE")
         m.begin()
         wait("the iPhone is asked") { !phone.calls.isEmpty && m.showsSelector }
+        // PLAN-03: while PHONE is actively running on the serial queue, PAD must remain queued and never overlap concurrently.
+        XCTAssertTrue(pad.calls.isEmpty, "serial queue must not start PAD while PHONE is still executing")
         m.refresh(); m.refresh(); m.begin()
         XCTAssertEqual(m.deviceState, .reading)
-        m.select("PAD")   // the iPad is asked in its place
-        wait("the iPad answered") { m.deviceSave != nil }
-        XCTAssertEqual(m.found?.device, "PAD")
-        XCTAssertEqual(m.deviceSave?.newest, newer)
+        m.select("PAD")   // switches generation and prioritizes PAD once PHONE's underlying command returns
         phone.hang = nil
-        gate.signal()     // the iPhone's answer comes after, and is dropped
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        gate.signal()     // PHONE finishes its stuck command; stale batch result is dropped and PAD runs next
+        wait("the iPad answered") { m.found?.device == "PAD" && m.deviceSave?.newest == newer }
         XCTAssertEqual(m.found?.device, "PAD")
         XCTAssertEqual(m.deviceSave?.newest, newer)
-        XCTAssertEqual(phone.calls.filter { $0.prefix(3) == ["device", "info", "apps"] }.count, 1, "the clicks while it ran asked nothing")
+        XCTAssertEqual(phone.calls.filter { $0.prefix(3) == ["device", "info", "apps"] }.count, 2, "initial blocked query + new batch after select, never duplicate refresh clicks")
     }
 }

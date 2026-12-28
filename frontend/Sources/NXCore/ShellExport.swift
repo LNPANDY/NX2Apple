@@ -101,6 +101,18 @@ extension ShellInstall {
                     try? fm.createSymbolicLink(atPath: shellLink, withDestinationPath: shellTarget)
                 }
             }
+            // CR-02: Keep a symlink at `<root>/project/SwitchSaveSync` pointing to the sibling package so Xcode resolves `../SwitchSaveSync` via either logical or real paths.
+            let pkgParent = (pkg as NSString).deletingLastPathComponent
+            let syncTarget = pkgParent + "/SwitchSaveSync"
+            let syncLink = proj + "/SwitchSaveSync"
+            if fm.fileExists(atPath: syncTarget + "/Package.swift"), syncTarget != syncLink {
+                let depAttrs = try? fm.attributesOfItem(atPath: syncLink)
+                let depIsSymlink = (depAttrs?[.type] as? FileAttributeType) == .typeSymbolicLink
+                if depIsSymlink || depAttrs == nil, (try? fm.destinationOfSymbolicLink(atPath: syncLink)) != syncTarget {
+                    if depIsSymlink { try? fm.removeItem(atPath: syncLink) }
+                    try? fm.createSymbolicLink(atPath: syncLink, withDestinationPath: syncTarget)
+                }
+            }
         }
         for item in ["Sources", "tools"] {
             let itemLink = proj + "/" + item

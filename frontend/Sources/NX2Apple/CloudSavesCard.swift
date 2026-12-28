@@ -14,12 +14,14 @@ struct CloudSavesCard: View {
     /// The global setup and this game's own cloud choice (#864). Without it the card works on the game's env.txt and preferences only, as before.
     var overrides: SaveSettingsStore?
     var players: PlayerProfileStore? = nil
+    var switchSync: SwitchSyncStore? = nil
     var running: (String) -> Bool = { SaveTransfer.runningOnMac(titleID: $0) }
     var preview: (check: CloudSaveSync.FolderCheck?, last: (state: CloudSaveSync.LogState?, date: Date?)?)?
     var previewSync: CloudSaveNow.SyncStatus? = nil
     var support: URL? = nil
     var padScope: String = "launch"
     var chooseFolder: (URL?) -> URL? = CloudSavesCard.openPanel
+    var onCloudStateChanged: (() -> Void)? = nil
     var home = NSHomeDirectory()
     @EnvironmentObject var loc: Localizer
     @EnvironmentObject private var pad: PadFocus
@@ -47,6 +49,13 @@ struct CloudSavesCard: View {
     private var engineManaged: Bool { preview != nil || previewSync != nil || SaveEngines.forApp(game.appPath, titleID: game.titleID).managesSavesInLauncher }
     private var isMacNativeGames: Bool { SaveEngines.forApp(game.appPath, titleID: game.titleID) is MacNativeGamesSaveEngine }
     static let attention = DS.Color.statusWarning
+
+    private func isStatusInStepOrSynced(_ status: CloudSaveNow.SyncStatus) -> Bool {
+        switch status {
+        case .inStep, .synced: return true
+        default: return false
+        }
+    }
 
     var body: some View {
         let _ = revision
@@ -99,6 +108,20 @@ struct CloudSavesCard: View {
             .onChange(of: revision) { _ in inspectSync(plan: plan) }
             .onChange(of: overrides?.revision ?? 0) { _ in inspectSync(plan: plan) }
             .onChange(of: players?.active.id ?? "") { _ in inspectSync(plan: plan) }
+            .onChange(of: syncStore.lastOutcome) { outcome in
+                guard outcome != nil else { return }
+                readLog()
+                onCloudStateChanged?()
+            }
+            .onChange(of: switchSync?.lastSyncMessageByTitle[game.titleID.uppercased()]?.text ?? "") { _ in
+                guard engineManaged, preview == nil, previewSync == nil else { return }
+                readLog()
+                inspectSync(plan: plan)
+            }
+            .onChange(of: switchSync?.titleStatuses[game.titleID.uppercased()] ?? []) { _ in
+                guard engineManaged, preview == nil, previewSync == nil else { return }
+                inspectSync(plan: plan)
+            }
             .onChange(of: syncStore.conflict != nil) { open in pad.scope = open ? "cloudsync" : padScope }
             .sheet(item: $syncStore.conflict) { prompt in
                 CloudSyncConflictSheet(
@@ -369,12 +392,28 @@ struct CloudSavesCard: View {
 
     @ViewBuilder private var lastRow: some View {
         let shown = preview?.last ?? last ?? nil
+        let lastIsSynced: Bool = {
+            switch shown?.state {
+            case .inStep, .sent: return true
+            default: return false
+            }
+        }()
+        let isRedundantSynced = isStatusInStepOrSynced(previewSync ?? syncStore.status) && lastIsSynced
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Circle().fill(color(shown?.state)).frame(width: 8, height: 8).frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(stateText(shown)).font(DS.Font.body).fixedSize(horizontal: false, vertical: true)
                 if let date = shown?.date {
-                    Text(String(format: loc.t("cloud.lastSession"), when(date))).font(DS.Font.callout).foregroundStyle(LauncherPalette.secondaryText)
+                    Text(String(format: loc.t("cloud.lastSession"), when(date)))
+                        .font(DS.Font.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !isRedundantSynced {
+                        Text(stateText(shown))
+                            .font(DS.Font.callout)
+                            .foregroundStyle(LauncherPalette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text(stateText(shown)).font(DS.Font.body).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
@@ -420,8 +459,8 @@ struct CloudSavesCard: View {
         case .waitingForChoice: return loc.t("cloud.state.choose")
         case .offline: return loc.t("cloud.state.offline")
         case .nothingYet: return loc.t("cloud.state.nothingYet")
-        case .off(let why): return String(format: loc.t("cloud.state.off"), why)
-        case .failed(let why): return String(format: loc.t("cloud.state.failed"), why)
+        case .off(let why): return String(format: loc.t("cloud.state.off"), SaveLocationText.shown(why))
+        case .failed(let why): return String(format: loc.t("cloud.state.failed"), SaveLocationText.shown(why))
         }
     }
 

@@ -70,25 +70,25 @@ package enum ShellInstall {
         ["/bin/bash", package + "/Shell/build_shell.sh", "--prepare-xcode"]
     }
 
-    /// The `frontend-ios` Swift package the shell project links (build_shell.sh's DM_SHELL_PACKAGE), which also holds
-    /// `Shell/build_shell.sh`, `Shell/project-shell.yml` and `Shell/App/`. In a release app this is Contents/Resources/frontend-ios,
-    /// else the source checkout's `frontend-ios` (`repo`). nil when neither has a Package.swift.
+    /// The `frontend-ios` Swift package the shell links (requires sibling `SwitchSaveSync` when declared).
     package static func shellPackage(resources: String?, repo: String, fm: FileManager = .default) -> String? {
-        ([resources, repo].compactMap { $0 }.filter { !$0.isEmpty }).map { $0 + "/frontend-ios" }
-            .first { fm.fileExists(atPath: $0 + "/Package.swift") }
+        for base in [resources, repo].compactMap({ $0 }).filter({ !$0.isEmpty }) {
+            let manifestPath = base + "/frontend-ios/Package.swift"
+            guard fm.fileExists(atPath: manifestPath) else { continue }
+            if let manifest = try? String(contentsOfFile: manifestPath, encoding: .utf8),
+               manifest.contains("../SwitchSaveSync"), !fm.fileExists(atPath: base + "/SwitchSaveSync/Package.swift") { continue }
+            return base + "/frontend-ios"
+        }
+        return nil
     }
 
     /// What build_shell.sh reads. `path` is the build's own tool PATH (xcodegen must be found on it).
     package static func projectEnvironment(root: String, frameworks: [String], bundleID: String, team: String, python: String,
                                    path: String, home: String, user: String, tmp: String? = nil, package: String? = nil,
                                    engine: String? = nil) -> [String: String] {
-        var env = ["SHELL_DIR": projectFolder(root: root),
-                   "DM_SHELL_FRAMEWORKS": frameworks.joined(separator: "\n"),
-                   "DM_BUNDLE_ID": bundleID,
-                   "DM_TEAM_ID": team,
-                   "DM_XCODE_DERIVED_DATA": derivedData(root: root),
-                   "FONT_PY": python,
-                   "PATH": path, "HOME": home, "USER": user, "LANG": "en_US.UTF-8"]
+        var env = ["SHELL_DIR": projectFolder(root: root), "DM_SHELL_FRAMEWORKS": frameworks.joined(separator: "\n"),
+                   "DM_BUNDLE_ID": bundleID, "DM_TEAM_ID": team, "DM_XCODE_DERIVED_DATA": derivedData(root: root),
+                   "FONT_PY": python, "PATH": path, "HOME": home, "USER": user, "LANG": "en_US.UTF-8"]
         if let tmp { env["TMPDIR"] = tmp }
         if let package { env["DM_SHELL_PACKAGE"] = package }
         if let engine { env["DM_ENGINE_DIR"] = engine }
@@ -360,6 +360,7 @@ package struct ShellInstaller {
     package var allowHotInstall = ProcessInfo.processInfo.environment["NX_DISABLE_HOT_INSTALL"] != "1"
     package var now: () -> Date = { Date() }
     package var home: String = NSHomeDirectory()
+    package var switchSyncRoot: String? = nil
 
     package init(xcrun: String = "/usr/bin/xcrun", repo: String, python: String, root: String, device: String, team: String) {
         self.xcrun = xcrun; self.repo = repo; self.python = python; self.root = root; self.device = device; self.team = team
@@ -465,6 +466,7 @@ package struct ShellInstaller {
         if allowHotRetry {
             switch attemptHotInstall(games: [HotGame(framework: framework, titleID: titleID, name: name, pickedArtwork: pickedArtwork)]) {
             case .completed(let outcome, let notes):
+                if outcome.ok { syncSwitchDeviceSeedIfPresent(bundleID: outcome.bundleID) }
                 return (outcome, notes)
             case .fallback(let outdated):
                 shellOutdated = shellOutdated || outdated
@@ -541,6 +543,7 @@ package struct ShellInstaller {
         }
         ShellLibrary.recordInstalled(root: root, device: device)
         end(Self.installStageID, installName, ok: true)
+        syncSwitchDeviceSeedIfPresent(bundleID: bundleID)
 
         var outcome = Outcome(ok: true, message: fmt("dev.installed", deviceName), appPath: app, bundleID: bundleID)
         outcome.noMemoryCapability = noMemoryCapability

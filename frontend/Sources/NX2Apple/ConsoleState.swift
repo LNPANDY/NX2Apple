@@ -141,6 +141,8 @@ struct ConsoleToast: Equatable, Identifiable {
     var id = UUID()   // the notice's own (ConsoleNoticeQueue), so the view animates one change per notice
     /// A button glyph shown after the message (the controller in use), for a toast that names a button.
     var glyph: ConsoleGlyphs.Glyph? = nil
+    /// SF Symbol drawn at the leading edge of the toast capsule.
+    var symbol: String = "gamecontroller"
     /// Already localized by the driver, using console connection/identification keys.
     var message: String
 }

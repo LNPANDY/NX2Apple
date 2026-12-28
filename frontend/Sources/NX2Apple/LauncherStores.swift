@@ -34,6 +34,7 @@ import NXModel
     private var queueWatch: AnyCancellable?
     let players: PlayerProfileStore
     let saveSettings: SaveSettingsStore
+    let switchSync: SwitchSyncStore
     let sticks: StickDeadzoneStore
     /// Per-title play sessions (#816, #1161), shared by the desktop launcher and console mode.
     let playSessions: PlaySessionStore
@@ -45,6 +46,8 @@ import NXModel
     /// The games' build files (#232), measured and removed by `BuildFiles` (the Free space code).
     let buildFiles = BuildFilesStore(measure: { BuildFiles.measure($0) }, remove: { try BuildFiles.remove($0) })
     private var quitObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
+    private var appTerminateObserver: NSObjectProtocol?
 
     /// - Parameters:
     ///   - xcrun: runs xcodebuild and devicectl: a test points it at a stand-in.
@@ -101,9 +104,12 @@ import NXModel
                 NSApp.terminate(nil)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
             })
+        let switchRoot: URL = defaults === UserDefaults.standard
+            ? SwitchSyncStore.defaultRootDirectory()
+            : FileManager.default.temporaryDirectory.appendingPathComponent("nx-test-switch-\(UUID().uuidString)", isDirectory: true)
         let build = BuildStore(
             localizer: localizer, runner: runner, log: log, repo: repo, deps: dependencies, engine: engineSync, devices: devices, defaults: defaults,
-            volumesRoot: volumesRoot,
+            volumesRoot: volumesRoot, switchSyncRoot: switchRoot,
             targetChanged: {
                 // A Mac-only setup needs no iOS SDK for a Mac build, but does for an iPhone one (needsIOSPlatform)
                 if defaults.string(forKey: OnboardingDefaults.platform) == "mac" { _ = dependencies.check() }
@@ -157,6 +163,18 @@ import NXModel
                 }
             }
         self.saveSettings = SaveSettingsStore(defaults: defaults)
+        self.switchSync = SwitchSyncStore(
+            localizer: localizer,
+            rootDirectory: switchRoot,
+            repoPath: { [weak repo] in repo?.path ?? "" },
+            onSaveChanged: { [weak saveSettings] in saveSettings?.notifySaveChanged() }
+        )
+        if defaults === UserDefaults.standard {
+            switchSync.startLiveMonitoring()
+            if !switchSync.devices.isEmpty {
+                _ = switchSync.discoverNow()
+            }
+        }
         build.saveLocationSettings = { [weak saveSettings] tid in
             (saveSettings?.global ?? SaveGlobalSettings(), saveSettings?.game(tid) ?? SaveGameOverride())
         }
@@ -222,10 +240,38 @@ import NXModel
         }
 
         // The staged update goes in as the app quits, so the next launch is the new version without interrupting anyone.
-        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak updates] _ in
-            MainActor.assumeIsolated { updates?.appWillTerminate() }
+        let switchSyncRef = self.switchSync
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak updates, weak switchSyncRef] _ in
+            MainActor.assumeIsolated {
+                switchSyncRef?.stopLiveMonitoring()
+                updates?.appWillTerminate()
+            }
+        }
+        if defaults === UserDefaults.standard {
+            activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak switchSyncRef] _ in
+                MainActor.assumeIsolated {
+                    switchSyncRef?.handleAppBecameActive()
+                }
+            }
+            appTerminateObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak switchSyncRef] note in
+                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundleURL = app.bundleURL,
+                      let titleID = NSDictionary(contentsOf: bundleURL.appendingPathComponent("Contents/Info.plist"))?["DMTitleID"] as? String,
+                      !titleID.isEmpty else {
+                    return
+                }
+                MainActor.assumeIsolated {
+                    _ = switchSyncRef?.notifyCloudOrLocalSaveChanged(titleID: titleID)
+                }
+            }
         }
         wirePanels()
+    }
+
+    deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        if let appTerminateObserver { NSWorkspace.shared.notificationCenter.removeObserver(appTerminateObserver) }
     }
 
     /// The process groups of the builds are `ProcessGroups` (NXCore). Quitting the app ends them: the notification is AppKit's.

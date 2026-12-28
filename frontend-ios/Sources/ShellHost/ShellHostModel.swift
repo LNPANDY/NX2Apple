@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import ShellControllers
 import ShellUI
+import SwitchSaveSync
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -54,6 +55,12 @@ public struct ShellHostConfig: Sendable {
     public var supportsHotFrameworkLoading: @Sendable () -> Bool
     /// Split-part byte size used by startup `DataParts.joinAll` (defaults to 512 MiB).
     public var joinPartSize: Int64
+    /// Switch LAN/hotspot sync transport (injectable for offline loopback tests).
+    public var switchSyncTransport: any ShellSwitchSyncTransport
+    /// Debounce interval before running automatic bidirectional Switch <-> iCloud relay on foreground return.
+    public var switchForegroundSyncDebounce: TimeInterval
+    /// Debounce interval before running automatic bidirectional Switch <-> iCloud relay after a foreground beacon signals game exit or idle generation bump.
+    public var switchBeaconSyncDebounce: TimeInterval
     var onJoinProgress: (@Sendable (DataParts.Progress) -> Void)?
     var directoryWatchDebounceInterval: TimeInterval = 0.6
     var directoryWatchPartStableWindow: TimeInterval = 1.0
@@ -81,7 +88,10 @@ public struct ShellHostConfig: Sendable {
                 sideloadCertBacking: any SideloadCertBacking = KeychainCertBacking(),
                 hostBundleID: @escaping @Sendable () -> String = { Bundle.main.bundleIdentifier ?? "" },
                 supportsHotFrameworkLoading: @escaping @Sendable () -> Bool = { true },
-                joinPartSize: Int64 = DataParts.partSize) {
+                joinPartSize: Int64 = DataParts.partSize,
+                switchSyncTransport: any ShellSwitchSyncTransport = LiveShellSwitchSyncTransport(),
+                switchForegroundSyncDebounce: TimeInterval = 0.25,
+                switchBeaconSyncDebounce: TimeInterval = 1.0) {
         self.gamesRoot = gamesRoot
         self.hotFrameworksRoot = hotFrameworksRoot
         self.appDataRoot = appDataRoot
@@ -115,6 +125,9 @@ public struct ShellHostConfig: Sendable {
         self.hostBundleID = hostBundleID
         self.supportsHotFrameworkLoading = supportsHotFrameworkLoading
         self.joinPartSize = joinPartSize
+        self.switchSyncTransport = switchSyncTransport
+        self.switchForegroundSyncDebounce = switchForegroundSyncDebounce
+        self.switchBeaconSyncDebounce = switchBeaconSyncDebounce
         self.onJoinProgress = nil
     }
 
@@ -161,7 +174,9 @@ public struct ShellHostConfig: Sendable {
 /// `GameDetail` values, and acts on `ShellActions`. `ShellUI` stays view-only, every file is read here.
 @MainActor @Observable public final class ShellHostModel {
     public static let didReturnToLibraryNotification = Notification.Name("DMShellDidReturnToLibrary")
-    public private(set) var details: [GameDetail] = []
+    public internal(set) var details: [GameDetail] = []
+    public internal(set) var switchDevices: [SwitchDeviceSummary] = []
+    public internal(set) var nearbySwitches: [SwitchNearbySummary] = []
     public private(set) var entries: [CatalogueEntry] = []
     public internal(set) var activityLog: ActivityLogSnapshot = .empty
     public private(set) var controllers: [ControllerInfo] = []
@@ -216,6 +231,73 @@ public struct ShellHostConfig: Sendable {
     @ObservationIgnored var cheatsScanTask: Task<Void, Never>?
     @ObservationIgnored var cheatsScanGeneration: UInt64 = 0
     @ObservationIgnored var pendingSaveImports: [String: PendingSaveImport] = [:]
+    @ObservationIgnored var switchDeviceRecords: [SwitchDeviceRecord] = []
+    @ObservationIgnored var onlineSwitchByID: [String: DiscoveredSwitch] = [:]
+    @ObservationIgnored var activePairingSessions: [String: PairingSessionState] = [:]
+    @ObservationIgnored var switchLastSeenByID: [String: Date] = [:]
+    @ObservationIgnored var switchLastPlayedByID: [String: String] = [:]
+    @ObservationIgnored var switchDiscoveryGeneration: UInt64 = 0
+    @ObservationIgnored var switchRowsByGame: [String: [SwitchGameRowState]] = [:]
+    @ObservationIgnored var switchRefreshGenerationByGame: [String: UInt64] = [:]
+    @ObservationIgnored var switchBusyKeys: Set<String> = []
+    /// CR-11: Per-path mutex shared across Switch devices, cloud sync, import/export, and game launches.
+    @ObservationIgnored var activeSavePathLocks: Set<String> = []
+    /// B14: Game ID currently waiting on the save lock to auto-launch (exposed to UI with cancel support).
+    public internal(set) var waitingForSaveLockTitleID: String?
+    @ObservationIgnored var playLockWaitGeneration: UInt64 = 0
+    @ObservationIgnored var playLockWaitTask: Task<Void, Never>?
+    @ObservationIgnored var saveLockWaitPollInterval: TimeInterval = 0.15
+    @ObservationIgnored var saveLockWaitTimeout: TimeInterval = 30.0
+    /// B16: Last successfully launched game ID and post-game retry set (isolated by device and title).
+    @ObservationIgnored var lastLaunchedTitleID: String?
+    @ObservationIgnored var pendingPostGameRetryTitles: Set<String> = []
+    @ObservationIgnored var pendingPostGameRetryByDevice: [String: Set<String>] = [:]
+    @ObservationIgnored var lastPostGameScheduleAtByTitle: [String: Date] = [:]
+    @ObservationIgnored var lastPostGameSyncAtByDeviceTitle: [String: Date] = [:]
+    /// B14: Titles with known unresolved Switch conflicts so lock release does not blindly auto-launch.
+    @ObservationIgnored var switchConflictTitles: Set<String> = []
+    /// B03 (iOS): 45s wake sweep cooldown, endpoint flap dedupe, connection circuit breaker, and bounded retry (matching Mac).
+    @ObservationIgnored var switchWakeSweepCooldownSeconds: TimeInterval = 45.0
+    @ObservationIgnored var switchLastWakeSweepAtByDevice: [String: Date] = [:]
+    @ObservationIgnored var switchLastWakeSweepGenByDevice: [String: UInt64] = [:]
+    @ObservationIgnored var switchLastWakeSweepEndpointByDevice: [String: String] = [:]
+    @ObservationIgnored var switchLastWakeSweepAttemptByEndpoint: [String: Date] = [:]
+    @ObservationIgnored var switchWakeSweepAbortReasonByDevice: [String: String] = [:]
+    @ObservationIgnored var switchDeferredWakeSweepNeededByDevice: Set<String> = []
+    @ObservationIgnored var switchDeferredWakeRetryTaskByDevice: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var switchDeferredWakeRetryCountByDevice: [String: Int] = [:]
+    @ObservationIgnored var switchMaxDeferredWakeRetries: Int = 2
+    /// r12: Bounded backoff retries and same-gen heartbeat recovery for transient iOS transport errors.
+    @ObservationIgnored var switchAutoSyncTransientRetryDelays: [TimeInterval] = [1.0, 2.0]
+    @ObservationIgnored var switchPendingTransientRecoveryTitles: [String: Set<String>] = [:]
+    @ObservationIgnored var switchLastTransientRecoveryAttemptAt: [String: Date] = [:]
+    @ObservationIgnored var switchTransientRecoveryCooldownSeconds: TimeInterval = 5.0
+    @ObservationIgnored var switchTransientRecoveryCountByDeviceTitle: [String: Int] = [:]
+    @ObservationIgnored var switchMaxTransientRecoveryRetries: Int = 2
+    /// B15: True cloud save timestamps and last sync results per game (separate from latest local backup).
+    @ObservationIgnored var lastCloudSyncNoteByTitle: [String: String] = [:]
+    @ObservationIgnored var cloudArchiveSavedAtByTitle: [String: Date] = [:]
+    @ObservationIgnored var cloudArchiveStateLoadedTitles: Set<String> = []
+    @ObservationIgnored var cloudArchiveScanTaskByTitle: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var switchDiscoveryTask: Task<Void, Never>?
+    @ObservationIgnored var switchForegroundAutoSyncTask: Task<Void, Never>?
+    @ObservationIgnored var switchBeaconAutoSyncTask: Task<Void, Never>?
+    @ObservationIgnored var switchPendingBeaconSyncTitles: [String: Set<String>] = [:]
+    @ObservationIgnored var switchPendingBeaconFullSyncDevices: Set<String> = []
+    /// CODE-08 + R2-05: Foreground auto-sync generation and thread-safe invalidation token checked at `SyncCoordinator` write points.
+    @ObservationIgnored var switchForegroundAutoSyncGeneration: UInt64 = 0
+    @ObservationIgnored var switchIsInForeground: Bool = true
+    @ObservationIgnored let switchLifecycleBox = SwitchForegroundLifecycleBox()
+    /// CODE-08 + CODE-09: Per-device auth generation and error/auth state retention.
+    @ObservationIgnored var switchAuthGenerationByDevice: [String: UInt64] = [:]
+    @ObservationIgnored public internal(set) var switchAuthFailureByDevice: [String: String] = [:]
+    @ObservationIgnored public internal(set) var switchLastErrorByDevice: [String: String] = [:]
+    @ObservationIgnored nonisolated(unsafe) var switchBeaconListener: LanBeaconListener?
+    @ObservationIgnored nonisolated(unsafe) var switchPresenceTimer: Timer?
+    @ObservationIgnored let switchDeviceManifestRetry = SwitchDeviceManifestRetry()
+    @ObservationIgnored var switchDeviceSyncTask: Task<Void, Never>?
+    @ObservationIgnored var switchDeviceSyncPendingFollowUp = false
+    @ObservationIgnored var switchDeviceSyncFollowUpTriggerDiscovery = false
     @ObservationIgnored var saveOpGeneration: [String: UInt64] = [:]
     @ObservationIgnored var localSaveSummaries: [String: SaveArchiveService.LocalSummary] = [:]
     @ObservationIgnored private var certificateGeneration: UInt64 = 0
@@ -230,8 +312,11 @@ public struct ShellHostConfig: Sendable {
     @ObservationIgnored public let shellSettings: ShellSettingsStore
     /// Persistent per-title play history stored outside per-game data directories (#1161).
     @ObservationIgnored public let playHistory: PlayHistoryStore
+    /// Redacted, bounded, rotating local diagnostic log (playability verdicts, sync decisions, pairing/errors).
+    @ObservationIgnored public let diagLog: SyncDiagnosticLog
+    @ObservationIgnored private var lastPlayabilityDiagByTitle: [String: String] = [:]
     @ObservationIgnored private let shellData: BookmarkStore
-    @ObservationIgnored private let shellCloud: BookmarkStore
+    @ObservationIgnored let shellCloud: BookmarkStore
     @ObservationIgnored private var shellChoices: [String]
     /// The shell data folder the games were matched in by identity, each game's matched folder by title ID, and the scan in flight.
     @ObservationIgnored private var scannedShellFolder: String?
@@ -250,6 +335,15 @@ public struct ShellHostConfig: Sendable {
     @ObservationIgnored private var pickedDataNotes: [String: String] = [:]
     @ObservationIgnored private var cloudCheckGeneration: UInt64 = 0
     @ObservationIgnored private var pendingCloudLaunch: PendingCloudLaunch?
+    private struct PendingLocalCloudPublishPrune: Sendable {
+        let titleID: String
+        let appFolder: URL
+        let slot: Int
+        let cloudFileURL: URL
+        let preLaunchCloudHash: String
+        let protectedBackupName: String
+    }
+    @ObservationIgnored private var pendingLocalCloudPublishPrune: PendingLocalCloudPublishPrune?
     @ObservationIgnored private var backupScanGeneration: UInt64 = 0
     @ObservationIgnored var backupScanTask: Task<Void, Never>?
     @ObservationIgnored private var latestBackups: [String: String] = [:]
@@ -267,6 +361,7 @@ public struct ShellHostConfig: Sendable {
     @ObservationIgnored private var deepLinkCloudPending = false
     @ObservationIgnored nonisolated(unsafe) private var defaultsObserver: (any NSObjectProtocol)?
     @ObservationIgnored nonisolated(unsafe) private var foregroundObserver: (any NSObjectProtocol)?
+    @ObservationIgnored nonisolated(unsafe) private var backgroundObserver: (any NSObjectProtocol)?
     @ObservationIgnored nonisolated(unsafe) private var returnObserver: (any NSObjectProtocol)?
 
     public init(config: ShellHostConfig, launcher: any GameLauncher = StubGameLauncher(), picker: any FolderPicker = NoFolderPicker(),
@@ -283,6 +378,10 @@ public struct ShellHostConfig: Sendable {
         self.sideloadCertificateStore = SideloadCertificateStore(backing: config.sideloadCertBacking, now: config.now)
         self.shellSettings = shellSettings
         self.playHistory = playHistory ?? PlayHistoryStore(fileURL: PlayHistoryStore.defaultFileURL(appDataRoot: config.appDataRoot))
+        self.diagLog = SyncDiagnosticLog(
+            logFileURL: config.appDataRoot.deletingLastPathComponent().appendingPathComponent("diagnostics/nx2apple-diag.log", isDirectory: false),
+            now: config.now
+        )
         self.playHistory.recoverStaleSessionIfNeeded()
         shellData = BookmarkStore(defaults: shellSettings.defaults, key: ShellSettingsStore.dataFolderKey)
         shellCloud = BookmarkStore(defaults: shellSettings.defaults, key: ShellSettingsStore.cloudSavesKey)
@@ -337,21 +436,42 @@ public struct ShellHostConfig: Sendable {
         foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.switchIsInForeground = true
                 self.stopHomeScreenFloatingGuide()
                 guard !self.isBusyWithGame else { return }
                 self.reload()
+                self.restartSwitchLiveMonitoringIfNeeded()
+                self.handleWillEnterForegroundForSwitchSync()
+            }
+        }
+        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleDidEnterBackgroundForSwitchSync()
             }
         }
         #endif
+        reloadSwitchDevicesFromDisk()
+        Task { [weak self] in
+            await self?.syncSwitchDevicesNow(triggerDiscoveryOnImport: true)
+        }
         returnObserver = NotificationCenter.default.addObserver(forName: Self.didReturnToLibraryNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleReturnToLibrary() }
         }
     }
 
     deinit {
+        switchDiscoveryTask?.cancel()
+        switchDeviceSyncTask?.cancel()
+        switchBeaconAutoSyncTask?.cancel()
+        switchForegroundAutoSyncTask?.cancel()
+        for task in switchDeferredWakeRetryTaskByDevice.values { task.cancel() }
+        switchDeferredWakeRetryTaskByDevice.removeAll()
+        switchBeaconListener?.stop()
+        switchPresenceTimer?.invalidate()
         directoryWatcher?.stop()
         defaultsObserver.map(NotificationCenter.default.removeObserver)
         foregroundObserver.map(NotificationCenter.default.removeObserver)
+        backgroundObserver.map(NotificationCenter.default.removeObserver)
         returnObserver.map(NotificationCenter.default.removeObserver)
     }
 
@@ -425,6 +545,10 @@ public struct ShellHostConfig: Sendable {
 
     private func handleBusyStateChanged() {
         let busy = isBusyWithGame
+        if busy {
+            invalidateSwitchAutoSync()
+        }
+        syncSwitchLifecycleToken()
         directoryWatcher?.setPaused(busy)
         drainDeferredWorkIfIdle()
     }
@@ -700,6 +824,7 @@ public struct ShellHostConfig: Sendable {
     }
 
     private func defaultsDidChange() {
+        syncSwitchAutoSyncToggleFromSettings()
         if Self.choices(of: shellSettings) != shellChoices { refreshAll() }
     }
 
@@ -844,6 +969,30 @@ public struct ShellHostConfig: Sendable {
         return s
     }
 
+    /// Resolves deduplicated cloud save folders used for paired Switch manifest sync (global folder first, then per-game folders).
+    func resolvedCloudFoldersForDeviceSync() -> [URL] {
+        var urls: [URL] = []
+        var seen: Set<String> = []
+        if case .url(let globalURL) = shellCloud.resolve() {
+            let key = globalURL.standardizedFileURL.path
+            if seen.insert(key).inserted {
+                urls.append(globalURL)
+            }
+        }
+        if urls.isEmpty {
+            for entry in entries {
+                if config.defaults(entry.id).bool(forKey: GameDefaults.cloudSavesOffKey) { continue }
+                if case .url(let ownURL) = cloudStore(entry.id).resolve() {
+                    let key = ownURL.standardizedFileURL.path
+                    if seen.insert(key).inserted {
+                        urls.append(ownURL)
+                    }
+                }
+            }
+        }
+        return urls
+    }
+
     enum CloudSaves { case off, own(URL), stale, shell(URL), none }
 
     /// Where the game's cloud saves go: off when the player turned them off for the game, then the game's own folder,
@@ -941,7 +1090,7 @@ public struct ShellHostConfig: Sendable {
         return a
     }
 
-    private func detail(for entry: CatalogueEntry) -> GameDetail {
+    func detail(for entry: CatalogueEntry) -> GameDetail {
         let data = data(for: entry)
         if data.source == .picked {
             pickedDataNotes.removeValue(forKey: entry.id)
@@ -957,6 +1106,27 @@ public struct ShellHostConfig: Sendable {
             case .missing:
                 state = .needsDataUpdate(staleChain: false)
             }
+        }
+        let diagSignature: String = {
+            switch readiness {
+            case .ready(let kind): return "ready:\(kind):\(state)"
+            case .staleTrailer(let img, let exp): return "staleTrailer:\(img)->\(exp):\(state)"
+            case .missing(let unjoined): return "missing:unjoined=\(unjoined):\(state)"
+            }
+        }()
+        if lastPlayabilityDiagByTitle[entry.id] != diagSignature {
+            lastPlayabilityDiagByTitle[entry.id] = diagSignature
+            var fields: [String: String] = [
+                "titleID": entry.id,
+                "dataFound": String(data.found),
+                "state": String(describing: state),
+                "expectedChain": entry.manifest?.chain ?? ""
+            ]
+            if case .staleTrailer(let img, let exp) = readiness {
+                fields["imageChain"] = img
+                fields["expectedChain"] = exp
+            }
+            diagLog.record(component: "ios.playability", event: "game_readiness_verdict", trigger: "detail_eval", fields: fields)
         }
         if Self.isMissingOrNeedsUpdate(state), let progress = joiningProgress[entry.id], progress.totalBytes > 0 {
             let clampedDone = min(max(0, progress.doneBytes), progress.totalBytes)
@@ -998,15 +1168,31 @@ public struct ShellHostConfig: Sendable {
         var cloud: String?
         var cloudNote = ""
         var cloudFromShell = false
-        switch cloudSaves(entry.id) {
-        case .own(let url): cloud = url.lastPathComponent
-        case .stale: cloudNote = hostText("The folder you chose before is no longer readable. Please choose it again.")
-        case .shell(let url): cloud = hostText("\(url.lastPathComponent) (from Settings)"); cloudFromShell = true
-        case .off, .none: break
+        switch (cloudSaves(entry.id)) {
+        case .own(let url):
+            cloud = url.lastPathComponent
+            scheduleCloudArchiveMetadataReadIfNeeded(for: entry.id, cloudFolder: url)
+        case .stale:
+            cloudNote = hostText("The folder you chose before is no longer readable. Please choose it again.")
+        case .shell(let url):
+            cloud = hostText("\(url.lastPathComponent) (from Settings)")
+            cloudFromShell = true
+            scheduleCloudArchiveMetadataReadIfNeeded(for: entry.id, cloudFolder: url)
+        case .off, .none:
+            break
         }
         let latestBackup = latestBackups[entry.id]
-        if let latestBackup, cloudNote.isEmpty {
-            cloudNote = hostText("Latest local backup: \(latestBackup)")
+        if cloudNote.isEmpty && cloud != nil {
+            var cloudParts: [String] = []
+            if let cloudSaved = cloudArchiveSavedAtByTitle[entry.id], cloudSaved.timeIntervalSince1970 > 0 {
+                cloudParts.append(hostText("Current cloud save: \(Self.formatSaveDate(cloudSaved))"))
+            }
+            if let lastSync = lastCloudSyncNoteByTitle[entry.id], !lastSync.isEmpty {
+                cloudParts.append(lastSync)
+            }
+            if !cloudParts.isEmpty {
+                cloudNote = cloudParts.joined(separator: " · ")
+            }
         }
         var shellFolder = false
         if case .url = shellCloud.resolve() { shellFolder = true }
@@ -1021,7 +1207,8 @@ public struct ShellHostConfig: Sendable {
             cloudCanUseShell: shellFolder && !cloudFromShell,
             latestSaveBackup: latestBackup, playSummary: playSummary, cheatsSummary: cheatsSummary,
             hasLocalSave: saveSummary?.hasEntries == true,
-            localSaveSummary: formattedLocalSaveSummary(saveSummary))
+            localSaveSummary: formattedLocalSaveSummary(saveSummary),
+            switchSaves: switchRows(for: entry.id))
     }
 
     private func dataSource(_ data: DataResolution) -> String {
@@ -1247,6 +1434,81 @@ public struct ShellHostConfig: Sendable {
             onExportSave: { [weak self] id in
                 guard let self else { return .cancelled }
                 return await self.exportSaveNow(for: id)
+            },
+            onDiscoverSwitches: { [weak self] in
+                await self?.discoverSwitchesNow()
+            },
+            onSaveSwitchDevice: { [weak self] deviceID, name, host, key in
+                guard let self else { return nil }
+                return await self.saveSwitchDeviceNow(deviceID: deviceID, name: name, host: host, linkKeyHex: key)
+            },
+            onRemoveSwitchDevice: { [weak self] deviceID in
+                await self?.removeSwitchDeviceNow(deviceID: deviceID)
+            },
+            onRefreshSwitchSaves: { [weak self] id in
+                await self?.refreshSwitchSavesNow(for: id)
+            },
+            onPullSwitchToLocal: { [weak self] id, deviceID in
+                guard let self else { return .failed("") }
+                return await self.pullSwitchToLocalNow(for: id, deviceID: deviceID)
+            },
+            onPushLocalToSwitch: { [weak self] id, deviceID in
+                guard let self else { return .failed("") }
+                return await self.pushLocalToSwitchNow(for: id, deviceID: deviceID)
+            },
+            onRelaySyncSwitchWithCloud: { [weak self] id, deviceID, preferSwitch, expectedCloudHash, expectedSwitchHash in
+                guard let self else { return .failed("") }
+                let expected = SwitchSyncExpectedSnapshots(cloudHash: expectedCloudHash, switchHash: expectedSwitchHash)
+                return await self.relaySyncSwitchWithCloudNow(
+                    for: id,
+                    deviceID: deviceID,
+                    preferSwitch: preferSwitch,
+                    expectedSnapshots: expected
+                )
+            },
+            onExecuteSwitchManualAction: { [weak self] id, request in
+                guard let self else { return .failed("") }
+                return await self.executeSwitchManualActionNow(for: id, request: request)
+            },
+            onAutoSyncSwitchChanged: { [weak self] on in
+                self?.setAutoSyncSwitchOnForeground(on)
+            },
+            onSyncSwitchDevices: { [weak self] in
+                await self?.syncSwitchDevicesNow(triggerDiscoveryOnImport: true)
+            },
+            onCopySwitchLinkKey: { [weak self] keyHex in
+                self?.config.copyToPasteboard(keyHex)
+            },
+            onRenameSwitchDevice: { [weak self] deviceID, newName in
+                guard let self else { return nil }
+                return await self.renameSwitchDeviceNow(deviceID: deviceID, newName: newName)
+            },
+            onStartSwitchPairing: { [weak self] target, requestID in
+                guard let self else { return .failed("") }
+                return await self.startSwitchPairingNow(target: target, requestID: requestID)
+            },
+            onPollSwitchPairing: { [weak self] target, requestID in
+                guard let self else { return .expired }
+                return await self.pollSwitchPairingNow(target: target, requestID: requestID)
+            },
+            onCancelSwitchPairing: { [weak self] target, requestID in
+                await self?.cancelSwitchPairingNow(target: target, requestID: requestID)
+            },
+            onPreviewPullCloudToSwitch: { [weak self] deviceID in
+                guard let self else { return .failed("") }
+                return await self.previewPullCloudSavesToSwitch(deviceID: deviceID)
+            },
+            onExecutePullCloudToSwitch: { [weak self] plan, onProgress in
+                guard let self else {
+                    return SwitchCloudPullExecutionResult(
+                        updatedTitles: [],
+                        alreadyUpToDateCount: 0,
+                        skippedBusyTitles: [],
+                        failedItems: [],
+                        summaryMessage: ""
+                    )
+                }
+                return await self.executePullCloudSavesToSwitch(plan: plan, onProgress: onProgress)
             })
     }
 
@@ -1537,9 +1799,12 @@ public struct ShellHostConfig: Sendable {
 
     func pickCloudSavesNow(_ id: String) async {
         guard let url = await pickedFolder() else { return }
-        if cloudStore(id).store(url) { config.defaults(id).removeObject(forKey: GameDefaults.cloudSavesOffKey) }
-        else { notice = hostText("That folder could not be remembered. Try a different one.") }
+        if cloudStore(id).store(url) {
+            invalidateSwitchAutoSync()
+            config.defaults(id).removeObject(forKey: GameDefaults.cloudSavesOffKey)
+        } else { notice = hostText("That folder could not be remembered. Try a different one.") }
         refresh(id)
+        await syncSwitchDevicesNow(triggerDiscoveryOnImport: true)
     }
 
     private enum ShellDataFolderCheck: Sendable {
@@ -1608,20 +1873,26 @@ public struct ShellHostConfig: Sendable {
     func pickShellCloudNow() async {
         guard let url = await pickedFolder() else { return }
         guard shellCloud.store(url) else { notice = hostText("That folder could not be remembered. Try a different one."); return }
+        invalidateSwitchAutoSync()
         shellSettings.storeCloudSavesFolderName(url.lastPathComponent)
         refreshAll()
+        await syncSwitchDevicesNow(triggerDiscoveryOnImport: true)
     }
 
     public func disableCloudSaves(_ id: String) {
+        invalidateSwitchAutoSync()
         cloudStore(id).clear()
         config.defaults(id).set(true, forKey: GameDefaults.cloudSavesOffKey)
+        switchDeviceManifestRetry.updateFolders(resolvedCloudFoldersForDeviceSync())
         refresh(id)
     }
 
     /// The game follows the shell settings' cloud-saves folder again.
     public func useShellCloudSaves(_ id: String) {
+        invalidateSwitchAutoSync()
         cloudStore(id).clear()
         config.defaults(id).removeObject(forKey: GameDefaults.cloudSavesOffKey)
+        switchDeviceManifestRetry.updateFolders(resolvedCloudFoldersForDeviceSync())
         refresh(id)
     }
 
@@ -1633,8 +1904,10 @@ public struct ShellHostConfig: Sendable {
     }
 
     func clearShellCloud() {
+        invalidateSwitchAutoSync()
         shellCloud.clear()
         shellSettings.clearCloudSavesFolderName()
+        switchDeviceManifestRetry.updateFolders(resolvedCloudFoldersForDeviceSync())
         refreshAll()
     }
 
@@ -1691,6 +1964,7 @@ public struct ShellHostConfig: Sendable {
             }
         }
         dataStore(id).clear()
+        invalidateSwitchAutoSync()
         cloudStore(id).clear()
         dataStores.removeValue(forKey: id)
         cloudStores.removeValue(forKey: id)
@@ -1912,7 +2186,31 @@ public struct ShellHostConfig: Sendable {
     @MainActor
     func handleReturnToLibrary() {
         stoppingRunningGame = false
+        let returnedTitleID = lastLaunchedTitleID
+        lastLaunchedTitleID = nil
+        diagLog.record(
+            component: "ios.lifecycle",
+            event: "return_to_library",
+            trigger: "did_return_notification",
+            fields: [
+                "titleID": returnedTitleID ?? "none",
+                "inForeground": String(switchIsInForeground),
+                "lockCount": String(activeSavePathLocks.count),
+                "autoSyncEnabled": String(shellSettings.autoSyncSwitchOnForeground)
+            ]
+        )
         refreshSettingsAfterGameReturn()
+        if let returnedTitleID {
+            invalidateCloudArchiveMetadata(for: returnedTitleID)
+        }
+        let hasQueuedDeepLink = queuedDeepLinkRequest != nil
+        Task { [weak self] in
+            guard let self else { return }
+            await self.reconcilePendingCloudPublishPruneNow()
+            if !hasQueuedDeepLink, let returnedTitleID {
+                self.schedulePostGameReturnSwitchSync(titleID: returnedTitleID)
+            }
+        }
         startBackupScan()
         startCheatsSummaryScan()
         if let queued = queuedDeepLinkRequest {
@@ -1975,7 +2273,7 @@ public struct ShellHostConfig: Sendable {
         }
     }
 
-    private func clearDeepLinkStateForManualPlay() {
+    private func clearDeepLinkStateForManualPlay(preservingLockWaitFor id: String? = nil) {
         deepLinkGeneration &+= 1
         activeDeepLinkTask?.cancel()
         activeDeepLinkTask = nil
@@ -1985,16 +2283,60 @@ public struct ShellHostConfig: Sendable {
         stoppingRunningGame = false
         deepLinkCloudPending = false
         isDeepLinkLaunching = false
+        if let waiting = waitingForSaveLockTitleID, waiting != id {
+            cancelPendingPlayWait(reason: "switched_game")
+        }
+    }
+
+    public func cancelPendingPlayWait(reason: String = "user_cancelled") {
+        let waiting = waitingForSaveLockTitleID
+        playLockWaitGeneration &+= 1
+        playLockWaitTask?.cancel()
+        playLockWaitTask = nil
+        waitingForSaveLockTitleID = nil
+        if let waiting {
+            diagLog.record(
+                component: "ios.play",
+                event: "lock_wait_cancelled",
+                trigger: reason,
+                fields: ["titleID": waiting]
+            )
+            if notice == hostText("Finishing save sync… Game will start automatically.") {
+                notice = nil
+            }
+        }
     }
 
     public func play(_ id: String) {
-        clearDeepLinkStateForManualPlay()
+        clearDeepLinkStateForManualPlay(preservingLockWaitFor: id)
         Task { await playNow(id) }
     }
 
     func playNow(_ id: String) async {
-        clearDeepLinkStateForManualPlay()
+        clearDeepLinkStateForManualPlay(preservingLockWaitFor: id)
         _ = await playInternal(id, suppressErrorNotice: false)
+    }
+
+    func saveLockKey(for saveURL: URL) -> String {
+        saveURL.standardizedFileURL.path
+    }
+
+    func acquireSavePathLock(for saveURL: URL) -> String? {
+        let key = saveLockKey(for: saveURL)
+        return activeSavePathLocks.insert(key).inserted ? key : nil
+    }
+
+    func releaseSavePathLock(_ key: String) {
+        activeSavePathLocks.remove(key)
+    }
+
+    func isSavePathLocked(for gameID: String, slot: Int? = nil) -> Bool {
+        let folder = appFolder(for: gameID).standardizedFileURL.path
+        if let slot {
+            let key = saveLockKey(for: CloudSaveSyncCheck.saveURL(in: appFolder(for: gameID), slot: slot))
+            return activeSavePathLocks.contains(key)
+        }
+        return activeSavePathLocks.contains { $0 == folder || $0.hasPrefix(folder + "/") }
     }
 
     private func playInternal(_ id: String, suppressErrorNotice: Bool) async -> LaunchOutcome {
@@ -2002,6 +2344,102 @@ public struct ShellHostConfig: Sendable {
               let entry = entry(id), let manifest = entry.manifest, let framework = entry.frameworkURL,
               details.first(where: { $0.id == id })?.game.state == .playable else {
             return .failed(nil)
+        }
+        // CR-11 + B14: Block launching while Switch save transfer or local replacement holds the lock;
+        // show visible waiting state and auto-continue on release (handling duplicate taps, cancel, timeout, and conflicts).
+        if isSavePathLocked(for: id) {
+            if waitingForSaveLockTitleID == id, let existingWait = playLockWaitTask {
+                diagLog.record(
+                    component: "ios.play",
+                    event: "lock_wait_deduped",
+                    trigger: "repeat_tap",
+                    fields: ["titleID": id]
+                )
+                await existingWait.value
+                return .failed(nil)
+            }
+            cancelPendingPlayWait(reason: "replaced_by_new_wait")
+            playLockWaitGeneration &+= 1
+            let waitGen = playLockWaitGeneration
+            waitingForSaveLockTitleID = id
+            let waitNotice = hostText("Finishing save sync… Game will start automatically.")
+            if !suppressErrorNotice { notice = waitNotice }
+            let waitStart = config.now()
+            diagLog.record(
+                component: "ios.play",
+                event: "lock_wait_started",
+                trigger: "play_internal",
+                fields: ["titleID": id, "lockCount": String(activeSavePathLocks.count)]
+            )
+            let pollNs = UInt64(max(0.02, saveLockWaitPollInterval) * 1_000_000_000)
+            let timeoutSec = max(0.2, saveLockWaitTimeout)
+            var finalOutcome: LaunchOutcome = .failed(nil)
+            let waitTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                while !Task.isCancelled, self.playLockWaitGeneration == waitGen {
+                    if !self.isSavePathLocked(for: id) {
+                        let waitedMs = Int((self.config.now().timeIntervalSince(waitStart) * 1000).rounded())
+                        self.waitingForSaveLockTitleID = nil
+                        self.playLockWaitTask = nil
+                        if self.notice == waitNotice { self.notice = nil }
+                        guard self.cloudConflict == nil else {
+                            self.diagLog.record(
+                                level: "warning",
+                                component: "ios.play",
+                                event: "lock_wait_conflict",
+                                trigger: "post_wait_check",
+                                durationMs: waitedMs,
+                                fields: ["titleID": id]
+                            )
+                            return
+                        }
+                        if self.switchConflictTitles.contains(id.uppercased()) {
+                            let conflictMsg = hostText("Last sync: conflict waiting for choice")
+                            if !suppressErrorNotice { self.notice = conflictMsg }
+                            self.diagLog.record(
+                                level: "warning",
+                                component: "ios.play",
+                                event: "lock_wait_switch_conflict",
+                                trigger: "post_wait_check",
+                                durationMs: waitedMs,
+                                fields: ["titleID": id]
+                            )
+                            finalOutcome = .failed(conflictMsg)
+                            return
+                        }
+                        self.diagLog.record(
+                            component: "ios.play",
+                            event: "lock_wait_released",
+                            trigger: "auto_resume",
+                            durationMs: waitedMs,
+                            fields: ["titleID": id]
+                        )
+                        finalOutcome = await self.playInternal(id, suppressErrorNotice: suppressErrorNotice)
+                        return
+                    }
+                    if self.config.now().timeIntervalSince(waitStart) >= timeoutSec {
+                        let waitedMs = Int((self.config.now().timeIntervalSince(waitStart) * 1000).rounded())
+                        self.waitingForSaveLockTitleID = nil
+                        self.playLockWaitTask = nil
+                        let timeoutMsg = hostText("Save sync took too long. Please try again in a moment.")
+                        if !suppressErrorNotice { self.notice = timeoutMsg }
+                        self.diagLog.record(
+                            level: "warning",
+                            component: "ios.play",
+                            event: "lock_wait_timeout",
+                            trigger: "timeout",
+                            durationMs: waitedMs,
+                            fields: ["titleID": id, "lockCount": String(self.activeSavePathLocks.count)]
+                        )
+                        finalOutcome = .failed(timeoutMsg)
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: pollNs)
+                }
+            }
+            playLockWaitTask = waitTask
+            await waitTask.value
+            return finalOutcome
         }
         stopHomeScreenFloatingGuide()
         cloudCheckGeneration &+= 1
@@ -2141,8 +2579,14 @@ public struct ShellHostConfig: Sendable {
         let report = pending.report
         let folder = pending.game.appFolder
         let slot = pending.playerSlot
-        let choiceResult = await Task.detached(priority: .userInitiated) { () -> Result<[String: String], Error> in
-            Result { try CloudSaveSyncCheck.applyChoice(syncChoice, report: report, appFolder: folder, slot: slot, now: now) }
+        let saveURL = CloudSaveSyncCheck.saveURL(in: folder, slot: slot)
+        guard let pathLock = acquireSavePathLock(for: saveURL) else {
+            notice = hostText("Another save operation is already in progress.")
+            return
+        }
+        defer { releaseSavePathLock(pathLock) }
+        let choiceResult = await Task.detached(priority: .userInitiated) { () -> Result<(env: [String: String], createdCloudBackupName: String?), Error> in
+            Result { try CloudSaveSyncCheck.applyChoiceCapturingBackup(syncChoice, report: report, appFolder: folder, slot: slot, now: now) }
         }.value
 
         guard cloudCheckGeneration == pending.generation,
@@ -2165,9 +2609,21 @@ public struct ShellHostConfig: Sendable {
             } else {
                 notice = error.localizedDescription
             }
-        case .success(let env):
+        case .success(let applied):
+            if syncChoice == .local,
+               let backupName = applied.createdCloudBackupName,
+               let preHash = report.cloud?.hash, !preHash.isEmpty {
+                pendingLocalCloudPublishPrune = PendingLocalCloudPublishPrune(
+                    titleID: pending.game.titleID,
+                    appFolder: folder,
+                    slot: slot,
+                    cloudFileURL: report.cloudFileURL,
+                    preLaunchCloudHash: preHash,
+                    protectedBackupName: backupName
+                )
+            }
             var game = pending.game
-            for (k, v) in env {
+            for (k, v) in applied.env {
                 game.environment[k] = v
             }
             startBackupScan()
@@ -2175,13 +2631,63 @@ public struct ShellHostConfig: Sendable {
             let wasDeepLink = deepLinkCloudPending
             let errorURL = pendingDeepLinkErrorURL
             deepLinkCloudPending = false
-            if case .failed(let failure) = await finishLaunch(game, expectedGeneration: pending.generation, suppressNotice: wasDeepLink && errorURL != nil), wasDeepLink {
-                pendingDeepLinkSuccessURL = nil
-                pendingDeepLinkErrorURL = nil
-                if let errorURL {
-                    config.openURL(DeepLinkRouter.errorCallbackURL(base: errorURL, message: failure))
+            let launchOutcome = await finishLaunch(game, expectedGeneration: pending.generation, suppressNotice: wasDeepLink && errorURL != nil)
+            if case .failed(let failure) = launchOutcome {
+                // Keep all excess historical backups on launch failure without pruning (R2-07 / R3-05).
+                if pendingLocalCloudPublishPrune?.titleID == pending.game.titleID {
+                    pendingLocalCloudPublishPrune = nil
+                }
+                if wasDeepLink {
+                    pendingDeepLinkSuccessURL = nil
+                    pendingDeepLinkErrorURL = nil
+                    if let errorURL {
+                        config.openURL(DeepLinkRouter.errorCallbackURL(base: errorURL, message: failure))
+                    }
+                }
+            } else if case .cancelled = launchOutcome {
+                if pendingLocalCloudPublishPrune?.titleID == pending.game.titleID {
+                    pendingLocalCloudPublishPrune = nil
                 }
             }
+        }
+    }
+
+    /// R3-05: Verifies after returning from a game whether the engine actually published the local conflict choice to the cloud.
+    /// Prunes historical `cloud` backups to 10 only when the cloud archive is valid, differs from the pre-conflict hash, and matches `save.sync`.
+    /// Otherwise retains excess copies for the next check.
+    @MainActor
+    public func reconcilePendingCloudPublishPruneNow() async {
+        guard let pending = pendingLocalCloudPublishPrune else { return }
+        let saveURL = CloudSaveSyncCheck.saveURL(in: pending.appFolder, slot: pending.slot)
+        guard let lockKey = acquireSavePathLock(for: saveURL) else { return }
+        defer { releaseSavePathLock(lockKey) }
+
+        let cloudFolder = pending.cloudFileURL.deletingLastPathComponent().deletingLastPathComponent()
+        let didPrune = await Task.detached(priority: .utility) { () -> Bool in
+            let scoped = cloudFolder.startAccessingSecurityScopedResource()
+            defer { if scoped { cloudFolder.stopAccessingSecurityScopedResource() } }
+            guard let published = CloudSaveSyncCheck.readArchive(at: pending.cloudFileURL, into: nil),
+                  let publishedHash = published.hash,
+                  !publishedHash.isEmpty,
+                  publishedHash != pending.preLaunchCloudHash else {
+                return false
+            }
+            let currentBase = CloudSaveSyncCheck.base(save: saveURL)
+            guard currentBase == publishedHash else {
+                return false
+            }
+            CloudSaveSyncCheck.pruneCloudBackupsAfterPublish(
+                in: pending.appFolder,
+                slot: pending.slot,
+                protectedNames: [pending.protectedBackupName]
+            )
+            return true
+        }.value
+
+        if didPrune {
+            pendingLocalCloudPublishPrune = nil
+            startBackupScan()
+            await awaitBackupScan()
         }
     }
 
@@ -2273,6 +2779,7 @@ public struct ShellHostConfig: Sendable {
 
             do {
                 try await launcher.launch(game)
+                lastLaunchedTitleID = game.titleID
                 recordSessionDidStart(for: game)
                 return .launched
             } catch let launchError {
@@ -2307,6 +2814,7 @@ public struct ShellHostConfig: Sendable {
                 }
                 do {
                     try await launcher.launch(game)
+                    lastLaunchedTitleID = game.titleID
                     recordSessionDidStart(for: game)
                     return .launched
                 } catch {

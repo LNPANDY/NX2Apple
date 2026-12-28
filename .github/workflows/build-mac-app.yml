@@ -381,9 +381,18 @@ jobs:
           # the bundled engine (own_compilers.py exit code 1). sign_engine_tree.sh signs only a Mach-O file without any signature and checks the rest.
           ditto "$RUNNER_TEMP/engine-tree" "$APP/Contents/Resources/engine"
           tools/sign_engine_tree.sh "$APP/Contents/Resources/engine" "$RUNNER_TEMP/engine-tree"
-          # The iPhone shell's Swift package: build_shell.sh links it by DM_SHELL_PACKAGE and the launcher passes this folder (the engine has
-          # none since #214). The step runs in frontend/, the package is one level up. No .build or .swiftpm.
+          # The iPhone shell's Swift package and its local SwitchSaveSync dependency: build_shell.sh links frontend-ios by DM_SHELL_PACKAGE
+          # and frontend-ios/Package.swift references ../SwitchSaveSync. The step runs in frontend/, both packages are one level up.
           rsync -a --exclude .build --exclude .swiftpm ../frontend-ios/ "$APP/Contents/Resources/frontend-ios/"
+          rsync -a --exclude .build --exclude .swiftpm ../SwitchSaveSync/ "$APP/Contents/Resources/SwitchSaveSync/"
+          if [ -f ../switch-sync/sysmodule/exefs.nsp ] && [ -f ../switch-sync/sysmodule/toolbox.json ]; then
+            mkdir -p "$APP/Contents/Resources/switch-sync/sysmodule"
+            cp ../switch-sync/sysmodule/exefs.nsp ../switch-sync/sysmodule/toolbox.json "$APP/Contents/Resources/switch-sync/sysmodule/"
+            if [ -f ../switch-sync/overlay/nxsync.ovl ]; then
+              mkdir -p "$APP/Contents/Resources/switch-sync/overlay"
+              cp ../switch-sync/overlay/nxsync.ovl "$APP/Contents/Resources/switch-sync/overlay/"
+            fi
+          fi
           # The launcher's texts, one JSON file per language (#388): L10n reads Contents/Resources/l10n, not SwiftPM resources (this step builds the bundle by hand).
           rsync -a l10n/ "$APP/Contents/Resources/l10n/"
           V="${{ steps.ver.outputs.version }}"
@@ -429,8 +438,16 @@ jobs:
           cmp "$E/.engine-id" "$RUNNER_TEMP/engine-tree/.engine-id"
           cmp "$E/.upstream-ref" ../.upstream-ref
           test -f "$E/scripts/build_ipa_from_nsp.py" && test -f "$E/dm/tools/romfs_image.py" && test -f "$E/dm/fork_patches.txt"
-          # The iPhone shell's package (DM_SHELL_PACKAGE): the project template links it and its AppIcon.icon.
+          # The iPhone shell's package (DM_SHELL_PACKAGE) and its sibling SwitchSaveSync dependency: verify resolution outside the repo checkout.
           test -f "NX2Apple.app/Contents/Resources/frontend-ios/Package.swift" && test -d "NX2Apple.app/Contents/Resources/frontend-ios/AppIcon.icon"
+          test -f "NX2Apple.app/Contents/Resources/SwitchSaveSync/Package.swift"
+          ISO_SHELL="$RUNNER_TEMP/isolated-shell-check"
+          rm -rf "$ISO_SHELL" && mkdir -p "$ISO_SHELL"
+          cp -R "NX2Apple.app/Contents/Resources/frontend-ios" "$ISO_SHELL/frontend-ios"
+          cp -R "NX2Apple.app/Contents/Resources/SwitchSaveSync" "$ISO_SHELL/SwitchSaveSync"
+          swift package --package-path "$ISO_SHELL/frontend-ios" describe --type json > "$ISO_SHELL/describe.json"
+          python3 -c "import json, sys; d = json.load(open(sys.argv[1])); assert any(t['name'] == 'ShellHost' for t in d['targets'])" "$ISO_SHELL/describe.json"
+          rm -rf "$ISO_SHELL"
           # The language files: every one is there and identical to the checkout's (check_bundle.sh also reads them as JSON).
           diff -r l10n NX2Apple.app/Contents/Resources/l10n
           test ! -e "$E/.git"

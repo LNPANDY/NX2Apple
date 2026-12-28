@@ -156,8 +156,7 @@ final class SaveUnificationTests: IsolatedDefaultsTestCase {
             "saves.import",
             "saves.export",
             "saves.exportZip",
-            "saves.toDevice",
-            "saves.toMac",
+            "saves.apple.00008150-AAAA",
             "saves.refresh",
             "cloud.choose",
         ]

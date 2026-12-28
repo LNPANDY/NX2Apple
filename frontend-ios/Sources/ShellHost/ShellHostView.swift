@@ -68,7 +68,9 @@ public struct ShellHostView: View {
                             onDismissNotice: { model.notice = nil },
                             onModalPresentedChange: { libraryModalPresented = $0 },
                             activityLog: model.activityLog,
-                            initialActivityLogOpen: initialActivityLogOpen)
+                            initialActivityLogOpen: initialActivityLogOpen,
+                            switchDevices: model.switchDevices,
+                            nearbySwitches: model.nearbySwitches)
                     .disabled(model.launchingGame)
                     .overlay {
                         if model.launchingGame {
@@ -128,7 +130,10 @@ public struct ShellHostView: View {
             ) {
                 Button(hostText("OK")) { model.notice = nil }
             } message: { Text(model.notice ?? "") }
-            .onAppear { model.startControllers() }
+            .onAppear {
+                model.startControllers()
+                model.triggerSwitchDiscoveryIfNeeded()
+            }
             .onDisappear { model.stopControllers() }
     }
 }

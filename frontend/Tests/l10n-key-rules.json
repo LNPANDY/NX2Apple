@@ -52,7 +52,8 @@
     {"prefix": "launch.cat.", "suffix": "", "why": "the four parts of the options sheet, LaunchCategory.labelKey in LaunchCategory.swift"},
     {"prefix": "settings.cat.", "suffix": "", "why": "the four parts of Settings, SettingsCategory.labelKey in SettingsCategory.swift"},
     {"prefix": "settings.note.", "suffix": "", "why": "the subtitle of each part of Settings, SettingsPage.swift"},
-    {"prefix": "sort.", "suffix": "", "why": "the library order choices, LibrarySort.labelKey in LauncherPage.swift"}
+    {"prefix": "sort.", "suffix": "", "why": "the library order choices, LibrarySort.labelKey in LauncherPage.swift"},
+    {"prefix": "switchSync.consistency.", "suffix": "", "why": "the per-Switch save consistency badge, SwitchSyncBridge.swift"}
   ],
   "catalogKeys": [
     {"prefix": "ios.ui.", "why": "ShellUI, frontend-ios/Sources/ShellUI/Resources/Localizable.xcstrings"},
