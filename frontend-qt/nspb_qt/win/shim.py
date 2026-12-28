@@ -917,7 +917,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 py_exe = os.environ.get('NSPB_PYTHON') or sys.executable
                 try:
                     r = _run([py_exe, str(chain_py), '--xlate-source-sha'],
-                             capture_output=True, text=True,
+                             capture_output=True, text=True, errors='replace',
                              env={**os.environ, 'NSPB_SHIM_OFF': '1'},
                              check=False, **tc.no_window())
                     out = (r.stdout or '').strip() if r.returncode == 0 else ''
@@ -1351,7 +1351,8 @@ def verify_shim(env: dict[str, str]) -> tuple[bool, str]:
     try:
         r = subprocess.run([env.get('NSPB_PYTHON') or sys.executable, '-c',
                             'import sys; sys.exit(0 if "sitecustomize" in sys.modules else 3)'],
-                           capture_output=True, text=True, env=env, timeout=60, **tc.no_window())
+                           capture_output=True, text=True, errors='replace',
+                           env=env, timeout=60, **tc.no_window())
     except (OSError, subprocess.SubprocessError) as e:
         return False, f'cannot run a probe interpreter: {e}'
     if r.returncode == 0:

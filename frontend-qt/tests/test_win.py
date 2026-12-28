@@ -1994,6 +1994,79 @@ class DotnetTest(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             self.assertTrue(first)
 
+    def test_csc_probe_handles_non_utf8_gbk_output(self) -> None:
+        """Simplified Chinese Windows (CP936/GBK) under PYTHONUTF8=1: `csc.exe -?` writes GBK
+        bytes (`Microsoft(R) Visual C# 编译器...`, 0xb1 at offset 23), which crashed `csc_tool_args`
+        with `UnicodeDecodeError` when `subprocess.run(..., text=True)` omitted `errors='replace'`."""
+        real_run = subprocess.run
+
+        def run_emitting(payload: bytes, rc: int = 0, stderr_payload: bytes = b''):
+            seen_kwargs: list[dict] = []
+
+            def _fake_run(cmd, *a, **kw):
+                seen_kwargs.append(dict(kw))
+                code = (
+                    'import sys;'
+                    f'sys.stdout.buffer.write({payload!r});'
+                    f'sys.stderr.buffer.write({stderr_payload!r});'
+                    f'sys.exit({rc})'
+                )
+                return real_run([sys.executable, '-c', code], *a, **kw)
+
+            return _fake_run, seen_kwargs
+
+        with tempfile.TemporaryDirectory() as td:
+            root, _ = self._fake_sdk(td)
+            gbk_banner = b'Microsoft(R) Visual C# \xb1\xe0\xd2\xeb\xc6\xf7\n'
+            runner, seen = run_emitting(gbk_banner, rc=0)
+            with mock.patch.object(tc, 'dotnet_dir', return_value=root), \
+                    mock.patch.object(tc, 'dotnet_sdks', return_value=['10.0.403']), \
+                    mock.patch.object(tc, 'tools_dir', return_value=Path(td) / 'tools'), \
+                    mock.patch.object(tc.subprocess, 'run', side_effect=runner):
+                self.assertEqual(tc.csc_tool_args(), [])
+            self.assertEqual(seen[0].get('errors'), 'replace')
+
+        with tempfile.TemporaryDirectory() as td:
+            root, _ = self._fake_sdk(td)
+            gbk_cet = b'\xb1\xe0\xd2\xeb: Your Windows doesn\'t fully support CET.\n'
+            runner, seen = run_emitting(b'', rc=1, stderr_payload=gbk_cet)
+            with mock.patch.object(tc, 'dotnet_dir', return_value=root), \
+                    mock.patch.object(tc, 'dotnet_sdks', return_value=['10.0.403']), \
+                    mock.patch.object(tc, 'tools_dir', return_value=Path(td) / 'tools'), \
+                    mock.patch.object(tc.subprocess, 'run', side_effect=runner):
+                args = tc.csc_tool_args()
+            self.assertIn('-p:CscToolExe=csc.cmd', args)
+            self.assertEqual(seen[0].get('errors'), 'replace')
+
+    def test_dotnet_sdks_and_metal_version_handle_non_utf8_output(self) -> None:
+        """Non-UTF-8 bytes in `dotnet --list-sdks` or `metal --version` (localized messages or
+        codepage-encoded install paths) must decode with replacement instead of raising."""
+        real_run = subprocess.run
+
+        def run_emitting(payload: bytes):
+            seen_kwargs: list[dict] = []
+
+            def _fake_run(cmd, *a, **kw):
+                seen_kwargs.append(dict(kw))
+                code = f'import sys; sys.stdout.buffer.write({payload!r})'
+                return real_run([sys.executable, '-c', code], *a, **kw)
+
+            return _fake_run, seen_kwargs
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            runner, seen = run_emitting(b'10.0.403 [C:\\\xd6\xd0\xce\xc4\\dotnet\\sdk]\n')
+            with mock.patch.object(tc.subprocess, 'run', side_effect=runner):
+                self.assertEqual(tc.dotnet_sdks(root), ['10.0.403'])
+            self.assertEqual(seen[0].get('errors'), 'replace')
+
+            metal_runner, metal_seen = run_emitting(b'Apple metal version 32023 \xb1\xe0\xd2\xeb\n')
+            with mock.patch.object(tc, 'metal_tool', return_value=root / 'metal.exe'), \
+                    mock.patch.object(tc.subprocess, 'run', side_effect=metal_runner):
+                ver = tc.metal_version()
+            self.assertTrue(ver.startswith('Apple metal version 32023'))
+            self.assertEqual(metal_seen[0].get('errors'), 'replace')
+
 
 class ConsoleWindowTest(unittest.TestCase):
     """No child of this app may open its own console window on Windows.
