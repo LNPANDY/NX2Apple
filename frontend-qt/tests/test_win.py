@@ -2753,6 +2753,112 @@ class WindowsBuildFixesTest(unittest.TestCase):
             self.assertEqual(_dmsh_xlate_dll(str(xlate_bin), 'dotnet', tc), str(bundled_dll))
             self.assertEqual(publish_cmds, [])
 
+    def test_dotnet_tool_builds_disable_background_build_servers(self) -> None:
+        """`dotnet build` / `dotnet publish` inside `_WinProcGroup`'s Win32 Job Object must not
+        leave persistent MSBuild / VBCSCompiler worker nodes alive past the 5 s drain (#2017)."""
+        import ast
+        from nspb_qt.win import driver
+        repo = QT.parent / 'engine'
+        if not (repo / 'scripts/build_ipa_from_nsp.py').is_file():
+            self.skipTest('engine/ is missing')
+        mod = driver.load_upstream(repo)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src_repo = root / 'engine'
+            proj = src_repo / 'dm/tools/nx_extract'
+            proj.mkdir(parents=True)
+            (proj / 'nx_extract.csproj').write_text('<Project/>', encoding='utf-8')
+            (proj / 'Program.cs').write_text('// stub', encoding='utf-8')
+            expected_sha = mod.nx_extract_source_sha(src_repo)
+            tools_root = root / 'tools_cache'
+
+            seen: list[tuple[list[str], dict]] = []
+
+            def fake_mod_run(cmd, log, env=None):
+                s_cmd = [str(c) for c in cmd]
+                seen.append((s_cmd, dict(env or {})))
+                out_dir = Path(s_cmd[s_cmd.index('-o') + 1])
+                (out_dir / 'nx_extract.exe').write_bytes(b'MZ')
+
+            def fake_verify_run(cmd, *a, **kw):
+                return subprocess.CompletedProcess(cmd, 0, stdout=expected_sha + '\n', stderr='')
+
+            for idx, csc_args in enumerate((
+                [],
+                ['-p:UseSharedCompilation=false', '-p:CscToolExe=csc.cmd', '-p:CscToolPath=C:/wrap'],
+            )):
+                seen.clear()
+                work = root / f'work_{idx}'
+                logs = work / 'logs'
+                logs.mkdir(parents=True)
+                case_tools = tools_root / f'case_{idx}'
+                with mock.patch.object(driver, '_UPSTREAM_RUN', None), \
+                     mock.patch.object(tc, 'tools_dir', return_value=case_tools), \
+                     mock.patch.object(tc, 'dotnet_dir', return_value=Path('C:/dotnet')), \
+                     mock.patch.object(tc, 'csc_tool_args', return_value=csc_args), \
+                     mock.patch.object(subprocess, 'run', side_effect=fake_verify_run):
+                    driver.patch(mod, src_repo)
+                    with mock.patch.object(mod, 'run', side_effect=fake_mod_run):
+                        mod.build_nx_extract(src_repo, work, logs, {})
+                        mod.find_nx_extract(src_repo, {})
+
+                self.assertEqual(len(seen), 2)
+                for cmd, env in seen:
+                    self.assertIn('--disable-build-servers', cmd)
+                    self.assertIn('-nodeReuse:false', cmd)
+                    self.assertEqual(cmd.count('-p:UseSharedCompilation=false'), 1)
+                    self.assertEqual(env.get('MSBUILDDISABLENODEREUSE'), '1')
+                    self.assertEqual(env.get('DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER'), '1')
+                    if csc_args:
+                        self.assertIn('-p:CscToolExe=csc.cmd', cmd)
+
+            # Check `_dmsh_xlate_dll` publish in sitecustomize as well.
+            tree = ast.parse(shim._SITECUSTOMIZE_SRC)
+            fn_node = next(
+                n for n in ast.walk(tree)
+                if isinstance(n, ast.FunctionDef) and n.name == '_dmsh_xlate_dll'
+            )
+            mod_ast = ast.Module(body=[fn_node], type_ignores=[])
+            pub_seen: list[tuple[list[str], dict]] = []
+
+            def fake_publish(cmd, **kw):
+                s_cmd = [str(c) for c in cmd]
+                pub_seen.append((s_cmd, dict(kw.get('env') or {})))
+                out_dir = Path(s_cmd[s_cmd.index('-o') + 1])
+                (out_dir / 'dmsh_xlate.dll').write_bytes(b'DLL')
+
+            ns = {'os': os, 'sys': sys, 'shutil': shutil, 'subprocess': subprocess, '_run': fake_publish}
+            exec(compile(mod_ast, '<shim>', 'exec'), ns)
+            _dmsh_xlate_dll = ns['_dmsh_xlate_dll']
+
+            xlate_bin = src_repo / 'dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate'
+            xlate_bin.parent.mkdir(parents=True)
+            xlate_bin.write_bytes(b'\xcf\xfa\xed\xfe')
+            xlate_proj = src_repo / 'dm/gfx/tools/dmsh_xlate'
+            xlate_proj.mkdir(parents=True)
+            (xlate_proj / 'dmsh_xlate.csproj').write_text('<Project/>', encoding='utf-8')
+            (xlate_proj / 'Program.cs').write_text('// xlate', encoding='utf-8')
+
+            with mock.patch.object(tc, 'tools_dir', return_value=tools_root / 'xlate'), \
+                 mock.patch.object(tc, 'csc_tool_args', return_value=['-p:UseSharedCompilation=false', '-p:CscToolExe=csc.cmd']):
+                _dmsh_xlate_dll(str(xlate_bin), 'dotnet', tc)
+
+            self.assertEqual(len(pub_seen), 1)
+            pub_cmd, pub_env = pub_seen[0]
+            self.assertIn('--disable-build-servers', pub_cmd)
+            self.assertIn('-nodeReuse:false', pub_cmd)
+            self.assertEqual(pub_cmd.count('-p:UseSharedCompilation=false'), 1)
+            self.assertIn('-p:CscToolExe=csc.cmd', pub_cmd)
+            self.assertEqual(pub_env.get('MSBUILDDISABLENODEREUSE'), '1')
+            self.assertEqual(pub_env.get('DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER'), '1')
+
+            # `shim.build_env()` also sets both env defaults for any nested dotnet call.
+            with mock.patch.object(shim, 'shim_dir', return_value=root / 'shim'):
+                env = shim.build_env(base={}, python_exe=sys.executable)
+            self.assertEqual(env.get('MSBUILDDISABLENODEREUSE'), '1')
+            self.assertEqual(env.get('DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER'), '1')
+
     def test_dmsh_xlate_dll_passes_xlate_source_sha_tracks_ryujinx_and_falls_back_to_lock(self) -> None:
         import ast
         real_chain_py = QT.parent / 'engine' / 'dm' / 'gfx' / 'tools' / 'dmsh_chain.py'

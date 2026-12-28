@@ -956,9 +956,12 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                         '-p:PublishAot=false', '-p:SatelliteResourceLanguages=en']
             if xlate_sha:
                 pub_args.append(f'-p:XlateSourceSha={xlate_sha}')
-            pub_args.extend([*tc.csc_tool_args(),   # the SDK's csc.exe apphost cannot start on every Windows
+            csc_extra = [a for a in tc.csc_tool_args() if a != '-p:UseSharedCompilation=false']
+            pub_args.extend(['--disable-build-servers', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                             *csc_extra,   # the SDK's csc.exe apphost cannot start on every Windows
                              '--artifacts-path', art, '-o', td, '-v', 'quiet', '-nologo'])
-            _run(pub_args, check=True, **tc.no_window())
+            pub_env = {**os.environ, 'MSBUILDDISABLENODEREUSE': '1', 'DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER': '1'}
+            _run(pub_args, check=True, env=pub_env, **tc.no_window())
             shutil.rmtree(cache_dir, ignore_errors=True)
             try:
                 shutil.copytree(td, cache_dir)
@@ -1314,6 +1317,9 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
         dict.fromkeys([str(sd), pkg_root] + existing_pypath))
     env.setdefault('PYTHONUTF8', '1')     # the pipeline reads and writes UTF-8 without naming it
     env.setdefault('PYTHONIOENCODING', 'utf-8')
+    # Prevent MSBuild / Roslyn worker nodes from outliving dotnet.exe inside `_WinProcGroup`'s Job Object (#2017).
+    env.setdefault('MSBUILDDISABLENODEREUSE', '1')
+    env.setdefault('DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER', '1')
 
     sdk = tc.ios_sdk()
     if sdk:

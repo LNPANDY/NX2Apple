@@ -627,6 +627,18 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
             raise BuildError(f'nx_extract was not built from the in-repo source '
                              f'(embedded {got} / in repo {want})')
 
+    def _dotnet_build_args() -> list[str]:
+        # Keep MSBuild / Roslyn from leaving persistent worker nodes (MSBuild.exe, VBCSCompiler.exe)
+        # alive inside `_WinProcGroup`'s Win32 Job Object after `dotnet.exe` exits (#2017).
+        extra = [a for a in tc.csc_tool_args() if a != '-p:UseSharedCompilation=false']
+        return ['--disable-build-servers', '-nodeReuse:false', '-p:UseSharedCompilation=false', *extra]
+
+    def _dotnet_build_env(base_env) -> dict[str, str]:
+        merged = dict(base_env if base_env is not None else os.environ)
+        merged['MSBUILDDISABLENODEREUSE'] = '1'
+        merged['DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER'] = '1'
+        return merged
+
     def build_nx_extract(repo_: Path, work: Path, logs: Path, env, *a, **kw):
         """Use the executable shipped with this engine, or build it for a source checkout."""
         repo_p = Path(repo_)
@@ -655,9 +667,9 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix='nx_extract_') as td, \
                 tempfile.TemporaryDirectory(prefix='nx_extract_art_') as art:
             mod.run([dotnet, 'build', proj, '-c', 'Release',
-                     '-p:PublishAot=false', *tc.csc_tool_args(), '--artifacts-path', art,
+                     '-p:PublishAot=false', *_dotnet_build_args(), '--artifacts-path', art,
                      '-o', td, '-v', 'quiet', '-nologo'],
-                    Path(logs) / 'nx_extract_build.log', env=env)
+                    Path(logs) / 'nx_extract_build.log', env=_dotnet_build_env(env))
             exe = Path(td) / 'nx_extract.exe'
             if not exe.exists():
                 raise BuildError(f'nx_extract built without nx_extract.exe (see '
@@ -695,9 +707,9 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix='nx_extract_') as td, \
                 tempfile.TemporaryDirectory(prefix='nx_extract_art_') as art:
             mod.run([dotnet, 'build', proj, '-c', 'Release', '-p:PublishAot=false',
-                     *tc.csc_tool_args(), '--artifacts-path', art, '-o', td, '-v', 'quiet',
+                     *_dotnet_build_args(), '--artifacts-path', art, '-o', td, '-v', 'quiet',
                      '-nologo'],
-                    log, env=env if env is not None else os.environ)
+                    log, env=_dotnet_build_env(env))
             exe = Path(td) / 'nx_extract.exe'
             if not exe.exists():
                 raise BuildError(f'nx_extract built without nx_extract.exe (see {log})')
