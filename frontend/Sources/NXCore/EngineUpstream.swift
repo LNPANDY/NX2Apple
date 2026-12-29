@@ -46,6 +46,11 @@ package enum EngineUpstreamKind: String, Codable, CaseIterable, Equatable, Senda
         }
     }
 
+    /// True when this upstream engine is retired and no longer offered for new builds or downloads.
+    package var isRetired: Bool {
+        self == .kidWithSword
+    }
+
     /// True when this engine is an external specialized `nxnative` fork driven by `scripts/build_ipa_from_nsp.py`.
     package var isNxnativeVariant: Bool {
         self == .kidWithSword || self == .noLagKart
@@ -238,7 +243,7 @@ package enum EngineUpstreamKind: String, Codable, CaseIterable, Equatable, Senda
         case .s2arm:
             return "jhaizhou-ops/S2Arm"
         case .kidWithSword:
-            return "cheemu21/kid-with-sword-remake"
+            return nil
         case .noLagKart:
             return "kingbumi31/no-lag-kart"
         case .nxnative, .nxkit:
@@ -317,7 +322,6 @@ package enum EngineUpstream {
         if macNativeGamesEnabled {
             result.append(.macNativeGames)
         }
-        result.append(.kidWithSword)
         result.append(.noLagKart)
         return result
     }
@@ -329,9 +333,6 @@ package enum EngineUpstream {
     ) -> [EngineUpstreamKind] {
         guard let tid = MacNativeGamesBuilder.normalizedHex16(raw) else { return [] }
         var result: [EngineUpstreamKind] = []
-        if EngineUpstreamKind.kidWithSword.supportsTitleID(tid) {
-            result.append(.kidWithSword)
-        }
         if EngineUpstreamKind.noLagKart.supportsTitleID(tid) {
             result.append(.noLagKart)
         }

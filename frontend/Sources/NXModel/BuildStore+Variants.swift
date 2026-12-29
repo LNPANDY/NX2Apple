@@ -42,6 +42,7 @@ extension BuildStore {
 
     /// True when a queue entry is eligible for `upstream` (target compatibility + enforced title ID and input allowlist).
     package static func canQueueEntryUseUpstream(_ entry: QueueEntry, upstream: EngineUpstreamKind, mngTree: String = "") -> Bool {
+        if upstream.isRetired { return false }
         if upstream == .macNativeGames {
             return canQueueEntryUseMNG(entry, tree: mngTree)
         }
@@ -68,6 +69,7 @@ extension BuildStore {
     /// Default-Deny allowlist gate for specialized engines (`MacNativeGames`, `Kid with Sword`, `No Lag Kart`).
     /// Only pure empty state or a recognized title ID inside the engine's allowlist permits selecting it.
     package func isUpstreamBlockedByCurrentGame(_ kind: EngineUpstreamKind) -> Bool {
+        if kind.isRetired { return true }
         if kind == .macNativeGames {
             return isMNGBlockedByCurrentGame
         }
@@ -160,6 +162,9 @@ extension BuildStore {
     /// Returns nil when valid, or a localized failure reason when blocked.
     func validateNxnativeVariantBeforeBuild(engineRoot: String) -> String? {
         guard buildUpstream.isNxnativeVariant else { return nil }
+        if buildUpstream.isRetired {
+            return String(format: t("upstream.variantInvalid"), buildUpstream.displayName)
+        }
         guard !engineRoot.isEmpty, UpstreamEngineStore.isUsableTree(engineRoot, kind: buildUpstream) else {
             return String(format: t("upstream.variantInvalid"), buildUpstream.displayName)
         }

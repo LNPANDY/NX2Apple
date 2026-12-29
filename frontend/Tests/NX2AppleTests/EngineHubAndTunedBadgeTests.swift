@@ -36,13 +36,14 @@ import XCTest
         )
         XCTAssertEqual(tunedOnly.map(\.titleID), ["0400486024DEC000", "0400C3F00006E000", "01007EF00011E000"])
 
-        XCTAssertEqual(SupportedGamesSheet.tunedEngines(for: games[0]), [.kidWithSword, .macNativeGames])
+        XCTAssertEqual(SupportedGamesSheet.tunedEngines(for: games[0]), [.macNativeGames])
         XCTAssertEqual(SupportedGamesSheet.tunedEngines(for: games[1]), [.noLagKart])
         XCTAssertEqual(SupportedGamesSheet.tunedEngines(for: games[2]), [.macNativeGames])
         XCTAssertEqual(SupportedGamesSheet.tunedEngines(for: games[3]), [])
 
-        // Search by "tuned", "特调", and fork display names.
-        XCTAssertTrue(SupportedGamesSheet.matchesSearch(games[0], needle: "Kid with Sword", ownedName: ""))
+        // Search by "tuned", "特调", and active fork display names (retired Kid with Sword no longer matches).
+        XCTAssertFalse(SupportedGamesSheet.matchesSearch(games[0], needle: "Kid with Sword", ownedName: ""))
+        XCTAssertTrue(SupportedGamesSheet.matchesSearch(games[0], needle: "MacNativeGames", ownedName: ""))
         XCTAssertTrue(SupportedGamesSheet.matchesSearch(games[1], needle: "No Lag Kart", ownedName: ""))
         XCTAssertTrue(SupportedGamesSheet.matchesSearch(games[1], needle: "tuned", ownedName: ""))
         XCTAssertTrue(SupportedGamesSheet.matchesSearch(games[1], needle: "特调", ownedName: ""))
@@ -52,7 +53,7 @@ import XCTest
     func testBuildSelectedSheetRowTagsAndTunedHints() {
         XCTAssertEqual(
             BuildSelectedSheet.rowEngineTag(for: "0400486024DEC000", selectedTarget: BuildTarget.ios, activeUpstream: .kidWithSword),
-            .kidWithSword
+            .nxnative
         )
         XCTAssertEqual(
             BuildSelectedSheet.rowEngineTag(for: "0400C3F00006E000", selectedTarget: BuildTarget.mac, activeUpstream: .noLagKart),
@@ -67,7 +68,7 @@ import XCTest
         )
         XCTAssertEqual(
             BuildSelectedSheet.rowAvailableTunedEngines(for: "0400486024DEC000", activeUpstream: .nxnative),
-            [.kidWithSword, .macNativeGames]
+            [.macNativeGames]
         )
         XCTAssertEqual(
             BuildSelectedSheet.rowAvailableTunedEngines(for: "0400C3F00006E000", activeUpstream: .nxnative),
@@ -97,7 +98,7 @@ import XCTest
         )
         XCTAssertEqual(
             BuildSelectedSheet.rowAvailableTunedEngines(for: "0400486024DEC000", activeUpstream: .nxnative, isNUP: true, supportsGenericNUP: false),
-            [.kidWithSword, .macNativeGames]
+            [.macNativeGames]
         )
     }
 

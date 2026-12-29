@@ -155,7 +155,7 @@ final class KidWithSwordCompatTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: outside, encoding: .utf8), Self.sampleLauncherHomeSwift)
     }
 
-    func testUpstreamEngineStoreInstallAppliesMacCompatGuardForKidWithSword() throws {
+    func testUpstreamEngineStoreRejectsRetiredKidWithSwordInstall() throws {
         let stage = tmpDir.appendingPathComponent("zip-stage/kid-with-sword-remake-L", isDirectory: true)
         let tree = try makeKWSTree(name: "zip-src")
         try fm.createDirectory(at: stage.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -171,8 +171,9 @@ final class KidWithSwordCompatTests: XCTestCase {
 
         let storeRoot = tmpDir.appendingPathComponent("upstreams", isDirectory: true)
         let store = UpstreamEngineStore(root: storeRoot)
-        let installed = try store.install(zip: zipURL, kind: .kidWithSword)
-        let installedHome = try String(contentsOf: installed.appendingPathComponent(KidWithSwordCompat.launcherHomeRelativePath), encoding: .utf8)
-        XCTAssertTrue(installedHome.contains("#if os(iOS)\n            .sheet(isPresented: $testingMic) { MicTesterView(m: m) }\n            #endif"))
+        XCTAssertThrowsError(try store.install(zip: zipURL, kind: .kidWithSword)) { err in
+            XCTAssertEqual(err as? UpstreamEngineStore.Failure, .unsupportedKind)
+        }
+        XCTAssertNil(store.usableDirectory(for: .kidWithSword))
     }
 }
