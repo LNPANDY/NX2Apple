@@ -7,7 +7,6 @@ Subject: [PATCH] build-seed: verify packed_romfs defaults overlays and prefer
 Upstream-Status: fork-only
 Reason: Accept packed_romfs defaults overlays against seed romfs_identity and prefer RomFS.defaults.img during fallback scanning
 Issue: LNPANDY/NX2Apple#1977
-
 ---
  dm/tools/build_seed.py                        |  16 ++
  dm/tools/build_seed_hooks.py                  |  33 +++-

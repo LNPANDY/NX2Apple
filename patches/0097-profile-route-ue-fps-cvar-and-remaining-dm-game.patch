@@ -7,7 +7,6 @@ Subject: [PATCH] profile: route ue_fps_cvar and remaining DM_GAME_* reads
 Upstream-Status: fork-only
 Reason: Complete runtime profile wiring for ue_fps_cvar, front_mac.m and lan_discovery.m
 Issue: LNPANDY/NX2Apple#2041
-
 ---
  dm/games/game.py                  |  2 +-
  dm/host/front_mac.m               |  4 ++--
@@ -15,8 +14,9 @@ Issue: LNPANDY/NX2Apple#2041
  dm/host/hle_profile.c             |  7 ++++++-
  dm/host/hle_profile.h             |  1 +
  dm/host/lan_discovery.m           |  4 ++--
+ dm/host/tests/Makefile            |  4 ++--
  dm/host/tests/t_profile_runtime.c | 16 ++++++++++------
- 7 files changed, 24 insertions(+), 14 deletions(-)
+ 8 files changed, 26 insertions(+), 16 deletions(-)
 
 diff --git a/dm/games/game.py b/dm/games/game.py
 index aa5e4eb..4d0ba1d 100644
@@ -142,6 +142,21 @@ index af452a9..8e68aa6 100644
  #endif
      lcid_set(ids, LAN_LCID_MAX);
      if (strlen(g_title) != 16 || strspn(g_title, "0123456789abcdefABCDEF") != 16) g_title[0] = 0;
+diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
+index 9afa00e..ed519c4 100644
+--- a/dm/host/tests/Makefile
++++ b/dm/host/tests/Makefile
+@@ -390,8 +390,8 @@ $(B)/t_ssl: t_ssl.m ../hle_ssl.c ../hle_ssl_apple.m ../ssl_backend.h test_ssl_tr
+ 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_ssl.m ../hle_net_backend.c ../hle_net_resolve.c ../hle_ssl_apple.m -framework Foundation -framework Security
+ # HTTP discovery's TXT rule for DM_NETWORK=lan: the same title, or a LocalCommunicationId both games' control data list
+ run: $(B)/t_lan_discovery
+-$(B)/t_lan_discovery: t_lan_discovery.m ../lan_discovery.m ../dm_lan_peers.h ../net_socket.h ../hle.h ../dm.h $(GAME_H) | $(B)
+-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_lan_discovery.m -framework Foundation -framework Network
++$(B)/t_lan_discovery: t_lan_discovery.m ../lan_discovery.m ../dm_lan_peers.h ../net_socket.h ../hle.h ../dm.h $(GAME_H) ../hle_profile.c ../hle_profile.h | $(B)
++	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_lan_discovery.m ../hle_profile.c -framework Foundation -framework Network
+ run: $(B)/t_ldn
+ $(B)/t_ldn: t_ldn.c ../hle_ldn.c ../net_socket.h ../hle.h ../dm.h $(GAME_H) | $(B)
+ 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_ldn.c
 diff --git a/dm/host/tests/t_profile_runtime.c b/dm/host/tests/t_profile_runtime.c
 index bf63cb3..84f1898 100644
 --- a/dm/host/tests/t_profile_runtime.c

@@ -7,7 +7,6 @@ Subject: [PATCH] ios/menu: align GameMenu.swift launch-key locking,
 Upstream-Status: fork-only
 Reason: Honor DM_ENV_LAUNCH_KEYS, DM_SAVED_CHOICES=0 and floating-point range default comparison in shared-shell in-game menu
 Issue: LNPANDY/NX2Apple#2041
-
 ---
  dm/ios/Sources/GameMenu.swift | 19 ++++++++++++++-----
  1 file changed, 14 insertions(+), 5 deletions(-)
