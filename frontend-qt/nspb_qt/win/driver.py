@@ -1405,6 +1405,30 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
 
         mod.split_shaders = split_shaders
 
+    # Allow the Windows Oodle emulator during Trinity ROMFS overlay generation.
+    if hasattr(mod, 'packed_romfs'):
+        _orig_packed_romfs = mod.packed_romfs
+
+        def packed_romfs(*args, **kwargs):
+            callback = kwargs.get('trinity_overlay')
+
+            if callback is not None:
+                def windows_trinity_overlay(source, overlay):
+                    nonlocal _in_oodle_host_lookup
+                    previous = _in_oodle_host_lookup
+                    _in_oodle_host_lookup = True
+
+                    try:
+                        return callback(source, overlay)
+                    finally:
+                        _in_oodle_host_lookup = previous
+
+                kwargs['trinity_overlay'] = windows_trinity_overlay
+
+            return _orig_packed_romfs(*args, **kwargs)
+
+        mod.packed_romfs = packed_romfs
+  
     # ---------------------------------------------------------------- Windows shader diagnostics
     if not hasattr(mod, '_nspb_orig_build_shaders') and hasattr(mod, 'build_shaders'):
         mod._nspb_orig_build_shaders = mod.build_shaders
