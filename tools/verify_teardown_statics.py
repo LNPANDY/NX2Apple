@@ -71,6 +71,7 @@ DEFAULT_TARGETS: tuple[TargetSpec, ...] = (
     TargetSpec('dm/host/hle_audren.c', (), ('dm_audren_stop_all', 'dm_audren_teardown_post')),
     TargetSpec('dm/host/hle_svc.c', ('dm/host/hle_svc_teardown.inc',), ('dm_guest_memory_release',)),
     TargetSpec('dm/host/hle_thread.c', ('dm/host/hle_thread_teardown.inc',), ('dm_threads_park_all',)),
+    TargetSpec('dm/host/hle_oe.c', (), ('dm_oe_teardown', 'oe_teardown_extra')),
     TargetSpec('dm/host/loader.c', ('dm/host/loader_teardown.inc',), ('dm_modules_teardown',)),
 )
 

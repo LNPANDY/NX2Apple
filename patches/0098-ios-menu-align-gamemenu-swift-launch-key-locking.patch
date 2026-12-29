@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 29 Dec 2026 19:52:37 +0800
+Subject: [PATCH] ios/menu: align GameMenu.swift launch-key locking,
+ DM_SAVED_CHOICES=0 and range defaults
+
+Upstream-Status: fork-only
+Reason: Honor DM_ENV_LAUNCH_KEYS, DM_SAVED_CHOICES=0 and floating-point range default comparison in shared-shell in-game menu
+Issue: LNPANDY/NX2Apple#2041
+---
+ dm/ios/Sources/GameMenu.swift | 19 ++++++++++++++-----
+ 1 file changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index f2953fa..11d97a8 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -106,6 +106,13 @@ private struct ShellMenuItem: Decodable {
+         return n
+     }
+ 
++    func isDefault(_ v: String) -> Bool {
++        if kind == "range", let a = Double(v), let b = Double(effectiveDefault), a.isFinite, b.isFinite {
++            return abs(a - b) < 1e-6
++        }
++        return v == effectiveDefault
++    }
++
+     func accepts(_ v: String) -> Bool {
+         switch kind {
+         case "choice": return options?.contains { $0.count >= 2 && $0[0] == v } ?? false
+@@ -152,7 +159,8 @@ func gameMenuItems() -> [UIMenuElement] {
+             if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
+         }
+     } else if let shell = currentShellMenu() {
+-        let fixed = Set((getenv("DM_ENV_FILE_KEYS").map { String(cString: $0) } ?? "").split(separator: " ").map(String.init))
++        let fromLaunch = Set((getenv("DM_ENV_LAUNCH_KEYS").map { String(cString: $0) } ?? "").split(separator: " ").map(String.init))
++        let fixed = fromLaunch.union((getenv("DM_ENV_FILE_KEYS").map { String(cString: $0) } ?? "").split(separator: " ").map(String.init))
+         var resolvedValues: [String: String] = [:]
+         for item in shell.items {
+             let envValue = getenv(item.env).map { String(cString: $0) }
+@@ -483,17 +491,18 @@ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+ private func shellMenuPick(_ shell: ShellMenuPayload, _ item: ShellMenuItem, _ v: String) {
+     setenv(item.env, v, 1)
+     _ = dm_setting_live(item.env, v)
+-    if !shell.suiteName.isEmpty, let defaults = UserDefaults(suiteName: shell.suiteName) {
++    let ignoreSaved = getenv("DM_SAVED_CHOICES").map { String(cString: $0) == "0" } ?? false
++    if !ignoreSaved, !shell.suiteName.isEmpty, let defaults = UserDefaults(suiteName: shell.suiteName) {
+         let key = "launcher." + item.env
+-        if v == item.effectiveDefault { defaults.removeObject(forKey: key) } else { defaults.set(v, forKey: key) }
++        if item.isDefault(v) { defaults.removeObject(forKey: key) } else { defaults.set(v, forKey: key) }
+         if item.env == "DM_PICTURE_FIT", v == "stretch",
+            let custom = shell.items.first(where: { $0.env == "DM_VIEWPORT_CUSTOM" }) {
+             let off = custom.resolvedOffValue
+-            if off == custom.effectiveDefault { defaults.removeObject(forKey: "launcher.DM_VIEWPORT_CUSTOM") }
++            if custom.isDefault(off) { defaults.removeObject(forKey: "launcher.DM_VIEWPORT_CUSTOM") }
+             else { defaults.set(off, forKey: "launcher.DM_VIEWPORT_CUSTOM") }
+         } else if item.env == "DM_VIEWPORT_CUSTOM", v == item.resolvedOnValue,
+                   let picture = shell.items.first(where: { $0.env == "DM_PICTURE_FIT" }) {
+-            if "fit" == picture.effectiveDefault { defaults.removeObject(forKey: "launcher.DM_PICTURE_FIT") }
++            if picture.isDefault("fit") { defaults.removeObject(forKey: "launcher.DM_PICTURE_FIT") }
+             else { defaults.set("fit", forKey: "launcher.DM_PICTURE_FIT") }
+         }
+     }

@@ -348,7 +348,7 @@ struct PadMappingCard: View {
                     ScrollView { content }
                         .scrollIndicators(.hidden)
                         .onChange(of: focus.id) { _, id in
-                            guard let id, id.hasPrefix("map."), id != "map.close", id != "map.back", id != "map.reset" else { return }
+                            guard focus.visible, let id, id.hasPrefix("map."), id != "map.close", id != "map.back", id != "map.reset" else { return }
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
                         }
                 }

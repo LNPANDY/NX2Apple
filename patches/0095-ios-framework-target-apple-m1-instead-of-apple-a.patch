@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 29 Dec 2026 19:52:36 +0800
+Subject: [PATCH] ios/framework: target apple-m1 instead of apple-a18 in
+ project-framework.yml
+
+Upstream-Status: fork-only
+Reason: Build game frameworks for apple-m1 so M1 iPads do not hit SIGILL on I8MM
+Issue: LNPANDY/NX2Apple#1847
+
+---
+ dm/ios/project-framework.yml | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
+index 7e9f477..1b5ffc7 100644
+--- a/dm/ios/project-framework.yml
++++ b/dm/ios/project-framework.yml
+@@ -91,7 +91,7 @@ targets:
+       GCC_C_LANGUAGE_STANDARD: gnu11
+       CLANG_CXX_LANGUAGE_STANDARD: c++17
+       CLANG_CXX_LIBRARY: libc++
+-      OTHER_CFLAGS: $(inherited) -mcpu=apple-a18 -DDM_FRAMEWORK_BUILD=1   # The host assembly contains LSE atomic instructions, which the default baseline does not accept; the framework build compiles main.m's dlopen path
++      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1 -DDM_FRAMEWORK_BUILD=1   # The host assembly contains LSE atomic instructions, which the default baseline does not accept; the framework build compiles main.m's dlopen path
+       LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks   # where the embedded DmGame.framework is
+       CLANG_ENABLE_OBJC_ARC: YES
+       SWIFT_VERSION: "5.0"                         # Launcher.swift (SwiftUI)
+@@ -138,7 +138,7 @@ targets:
+       GCC_C_LANGUAGE_STANDARD: gnu11
+       CLANG_CXX_LANGUAGE_STANDARD: c++17
+       CLANG_CXX_LIBRARY: libc++
+-      OTHER_CFLAGS: $(inherited) -mcpu=apple-a18
++      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1
+       CLANG_ENABLE_OBJC_ARC: YES
+       DEBUG_INFORMATION_FORMAT: dwarf
+       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+@@ -204,7 +204,7 @@ targets:
+       CLANG_CXX_LIBRARY: libc++
+       SWIFT_VERSION: "5.0"
+       OTHER_SWIFT_FLAGS: $(inherited) -Xcc -include -Xcc "$(SRCROOT)/Gen/framework/objc_namespace.h" -import-objc-header "$(SRCROOT)/Sources/DmGameMenu.h"
+-      OTHER_CFLAGS: $(inherited) -mcpu=apple-a18 -include "$(SRCROOT)/Gen/framework/objc_namespace.h"
++      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1 -include "$(SRCROOT)/Gen/framework/objc_namespace.h"
+       OTHER_LDFLAGS: $(inherited) -framework UIKit -framework UserNotifications -framework Photos -Wl,-exported_symbols_list,"$(SRCROOT)/Gen/framework/exported_symbols.txt"
+       CLANG_ENABLE_OBJC_ARC: YES
+       DEBUG_INFORMATION_FORMAT: dwarf

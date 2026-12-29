@@ -40,3 +40,8 @@
 0092-nvn-textures-compute-nvn-zcull-storage-size-with.patch
 0093-tools-patches-avoid-python-3-14-memoryview-index.patch
 0094-ios-front-honor-oe-exit-lock-and-shared-shell-re.patch
+0095-ios-framework-target-apple-m1-instead-of-apple-a.patch
+0096-ios-front-oe-keep-g-quit-gen-across-framework-re.patch
+0097-profile-route-ue-fps-cvar-and-remaining-dm-game.patch
+0098-ios-menu-align-gamemenu-swift-launch-key-locking.patch
+0099-build-seed-verify-packed-romfs-defaults-overlays.patch
