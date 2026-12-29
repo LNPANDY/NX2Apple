@@ -164,6 +164,9 @@ package enum EngineUpstreamKind: String, Codable, CaseIterable, Equatable, Senda
 
     /// Returns true when `raw` is allowed by this engine (always true for general engines).
     package func supportsTitleID(_ raw: String) -> Bool {
+        if self == .macNativeGames {
+            return MacNativeGamesBuilder.supportsTitleID(raw)
+        }
         guard let allowlist = enforcedTitleIDs else { return true }
         guard let normalized = MacNativeGamesBuilder.normalizedHex16(raw) else { return false }
         return allowlist.contains(normalized)
@@ -395,7 +398,10 @@ package enum EngineUpstream {
     package static let macNativeGamesBundleTitleIDs: [String: String] = [
         "org.macnativegames.totk": "0100F2C0115B6000",
         "org.macnativegames.totk-native": "0100F2C0115B6000",
+        "org.macnativegames.totk2": "0400F2C0115B6000",
         "org.macnativegames.botw": "01007EF00011E000",
+        "org.macnativegames.botw2": "04007EF00011E000",
+        "org.macnativegames.splatoonraiders": "0400380020056000",
         "org.macnativegames.pokopia": "0400A3A01EE4C000",
         "org.macnativegames.pkp": "0400A3A01EE4C000",
         "org.macnativegames.bananza": "040074A01BF12000",

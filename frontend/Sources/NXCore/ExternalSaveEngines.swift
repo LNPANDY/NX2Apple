@@ -32,7 +32,12 @@ package struct MacNativeGamesSaveEngine: SaveEngine {
     /// `GAME_FOLDER` directories under `~/Library/Application Support/MacNativeGames/` for the 10 custom-runtime ports.
     private static let profileFolders: [String: [String]] = [
         "0100F2C0115B6000": ["TOTK"],                     // Tears of the Kingdom
+        "0400F2C0115B6000": ["TOTK2"],                    // Tears of the Kingdom (Switch 2 Edition)
+        "0400F2C0115B6001": ["TOTK2"],                    // Tears of the Kingdom (Switch 2 Edition program ID)
         "01007EF00011E000": ["BotW"],                     // Breath of the Wild
+        "04007EF00011E000": ["BotW2"],                    // Breath of the Wild (Switch 2 Edition)
+        "04007EF00011E001": ["BotW2"],                    // Breath of the Wild (Switch 2 Edition program ID)
+        "0400380020056000": ["SplatoonRaiders"],          // Splatoon Raiders (Switch 2)
         "0400486024DEC000": ["OcarinaOfTime"],            // Ocarina of Time (Switch 2)
         "040074A01BF12000": ["Bananza"],                  // Donkey Kong Bananza (Switch 2)
         "0400A3A01EE4C000": ["Pokopia"],                  // Pokémon Pokopia (Switch 2)
