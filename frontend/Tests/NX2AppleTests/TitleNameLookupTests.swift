@@ -171,4 +171,142 @@ import XCTest
         flushTitleNameLookups()
         XCTAssertEqual(library2.games.first?.displayName(.zh), "旷野之息")
     }
+
+    /// Update packages override conflicting titles, add missing languages, fall back to base when unreadable, and upgrade library entries.
+    func testUpdateControlOverridesBaseWhilePreservingBaseFallbacksAndUpgradingLibrary() throws {
+        typealias F = ControlPackageFixture
+        let botwID = "01007EF00011E000"
+        let id = UInt64(botwID, radix: 16)!
+        let keys = try write(Data(F.keysFile().utf8), "keys/prod.keys")
+
+        let baseNSP = try write(
+            Data(F.partition([("base.nca", F.controlNCA(programID: id, nacp: F.nacp([0: "Breath of the Wild (v1.0)", 2: "ゼルダの伝説 ブレス オブ ザ ワイルド"]), rightsID: nil))])),
+            "botw/Base [01007EF00011E000][v0].nsp"
+        )
+        let updV1 = try write(
+            Data(F.partition([("u1.nca", F.controlNCA(programID: id | 0x800, nacp: F.nacp([0: "The Legend of Zelda: Breath of the Wild", 14: "塞尔达传说 旷野之息 (旧译)"]), rightsID: nil))])),
+            "botw/Update [01007EF00011E800][v65536].nsp"
+        )
+        let updV2 = try write(
+            Data(F.partition([("u2.nca", F.controlNCA(programID: id | 0x800, nacp: F.nacp([14: "塞尔达传说 旷野之息", 13: "薩爾達傳說 曠野之息"]), rightsID: nil))])),
+            "botw/Update [01007EF00011E800][v131072].nsp"
+        )
+        let brokenUpdV3 = try write(Data("unreadable-newer-update".utf8), "botw/Update [01007EF00011E800][v196608].nsp")
+
+        // Start with base only in library, then add updates later: base-only titleNames get upgraded automatically.
+        var g = LibraryGame(titleID: botwID, name: "Breath of the Wild")
+        g.inputs = ["base": [baseNSP.path]]
+        let lib = GameLibrary(file: temporary.appendingPathComponent("library-botw-upd.json"))
+        lib.keysFile = { keys.path }
+        lib.upsert(g)
+        lib.fillMissingTitleNames()
+        flushTitleNameLookups()
+        XCTAssertEqual(lib.games.first?.titleNames, ["en-US": "Breath of the Wild (v1.0)", "ja": "ゼルダの伝説 ブレス オブ ザ ワイルド"])
+
+        var updated = try XCTUnwrap(lib.games.first)
+        updated.inputs["update"] = [updV1.path, updV2.path, brokenUpdV3.path]
+        lib.upsert(updated)
+        lib.fillMissingTitleNames()
+        flushTitleNameLookups()
+
+        XCTAssertEqual(lib.games.first?.titleNames, [
+            "en-US": "The Legend of Zelda: Breath of the Wild",
+            "ja": "ゼルダの伝説 ブレス オブ ザ ワイルド",
+            "zh-Hans": "塞尔达传说 旷野之息",
+            "zh-Hant": "薩爾達傳說 曠野之息",
+        ])
+
+        // Real merged (1G+1U) XCI: both Base and Update Control NCAs share the base ProgramId in their NCA headers, distinguished by displayVersion.
+        var baseNACP = F.nacp([0: "Breath of the Wild (v1.0)", 2: "ゼルダの伝説"])
+        baseNACP.replaceSubrange(0x3060..<0x3065, with: Array("1.0.0".utf8))
+        var updNACP = F.nacp([0: "The Legend of Zelda: Breath of the Wild", 14: "塞尔达传说 旷野之息"])
+        updNACP.replaceSubrange(0x3060..<0x3065, with: Array("1.6.0".utf8))
+        let mergedXCI = try write(Data(F.xci([
+            ("c_base.nca", F.controlNCA(programID: id, nacp: baseNACP, rightsID: nil)),
+            ("c_upd.nca", F.controlNCA(programID: id, nacp: updNACP, rightsID: nil)),
+        ])), "botw/Merged (1G+1U).xci")
+        var mergedGame = LibraryGame(titleID: botwID, name: "Breath of the Wild")
+        mergedGame.inputs = ["base": [mergedXCI.path]]
+        XCTAssertEqual(TitleNameLookup.names(for: mergedGame, fallbackKeys: keys.path), [
+            "en-US": "The Legend of Zelda: Breath of the Wild",
+            "ja": "ゼルダの伝説",
+            "zh-Hans": "塞尔达传说 旷野之息",
+        ])
+        XCTAssertEqual(TitleNameLookup.sourceVersion(for: mergedGame, fallbackKeys: keys.path), "1.6.0")
+    }
+
+    /// NUP SPEC §5.1 `type=9` localized titles (including PR #20 shifted meta blocks and base-only metadata) resolve and merge cleanly.
+    func testNupLocalizedTitlesAndShiftedMetaAndUpdatePrecedence() throws {
+        func le16(_ v: UInt16) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8)] }
+        func le32(_ v: UInt32) -> [UInt8] { (0..<4).map { UInt8((v >> (8 * $0)) & 0xFF) } }
+        func le64(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8((v >> (8 * UInt64($0))) & 0xFF) } }
+        func pad16(_ b: [UInt8]) -> [UInt8] { b + [UInt8](repeating: 0, count: (16 - b.count % 16) % 16) }
+        func tlv(_ t: UInt16, _ payload: [UInt8]) -> [UInt8] { le16(t) + le16(0) + le32(UInt32(payload.count)) + payload }
+        func locNames(_ pairs: [(String, String)]) -> [UInt8] {
+            var out: [UInt8] = []
+            for (tag, text) in pairs {
+                let tb = Array(tag.utf8), vb = Array(text.utf8)
+                out += [UInt8(tb.count)] + tb + le32(UInt32(vb.count)) + vb
+            }
+            return out
+        }
+        func makeNup(_ metas: [(kind: UInt8, version: UInt32, rawMeta: [UInt8])]) -> Data {
+            let npkg = UInt32(metas.count)
+            let rawTocLen = 0x30 + Int(npkg) * 0x40 + 0x18
+            let blobOffset = UInt64(0x80 + ((rawTocLen + 15) & ~15))
+            var blob: [UInt8] = []
+            var pkgRecords: [UInt8] = []
+            for m in metas {
+                let metaOff = blobOffset + UInt64(blob.count)
+                blob += pad16(m.rawMeta)
+                var rec: [UInt8] = []
+                rec += le64(0x040074A01BF12000)
+                rec += le32(0) + le32(0xFFFF_FFFF) + le32(0xFFFF_FFFF)
+                rec += le32(m.version) + [m.kind, 0] + le16(0) + le32(0)
+                rec += le64(metaOff) + le32(UInt32(m.rawMeta.count)) + [UInt8](repeating: 0, count: 20)
+                pkgRecords += rec
+            }
+            let toc = [0x54, 0x4F, 0x43, 0x01] + le32(npkg) + le64(1) + le64(0) + le64(UInt64(rawTocLen)) + le64(0) + le64(0)
+                + pkgRecords + [UInt8](repeating: 0, count: 0x18)
+            let tocPadded = pad16(toc)
+            let totalSize = blobOffset + UInt64(blob.count)
+            let sb = [0x4E, 0x55, 0x50, 0x01] + le16(0x80) + le16(0) + le64(0x80) + le64(UInt64(toc.count))
+                + [UInt8](repeating: 0, count: 32) + le64(blobOffset) + le64(totalSize) + le32(npkg) + le32(0) + [UInt8](repeating: 0, count: 48)
+            return Data(sb + tocPadded + blob)
+        }
+
+        // 1. Donkey Kong Bananza layout: base has SPEC §5.1 type=9 localized titles; update v3.2.0 only carries display version (type=4).
+        let baseMeta = tlv(9, locNames([
+            ("en-us", "Donkey Kong Bananza"),
+            ("ja", "ドンキーコング バナンザ"),
+            ("zh-hans", "咚奇刚 蕉力全开"),
+            ("zh-hant", "咚奇剛 蕉力全開"),
+        ]))
+        let updMeta = tlv(4, Array("3.2.0".utf8))
+        let dkbURL = try write(makeNup([(0, 0, baseMeta), (1, 458752, updMeta)]), "nup/DKB.nup")
+        var dkb = LibraryGame(titleID: "040074A01BF12000", name: "Donkey Kong Bananza")
+        dkb.inputs = ["base": [dkbURL.path]]
+        XCTAssertEqual(TitleNameLookup.names(for: dkb), [
+            "en-US": "Donkey Kong Bananza",
+            "ja": "ドンキーコング バナンザ",
+            "zh-Hans": "咚奇刚 蕉力全开",
+            "zh-Hant": "咚奇剛 蕉力全開",
+        ])
+
+        // 2. Shifted meta block (nup PR #20: type=0 marker + type=8 localized titles -> shifted +1 to type=9), with update overriding zh-Hans.
+        var fakeNpdm = [UInt8](repeating: 0, count: 0x98)
+        fakeNpdm.replaceSubrange(0..<4, with: Array("META".utf8))
+        fakeNpdm.replaceSubrange(0x70..<0x78, with: le32(0x80) + le32(0x18))
+        fakeNpdm.replaceSubrange(0x80..<0x84, with: Array("ACI0".utf8))
+        let shiftedBase = tlv(0, fakeNpdm) + tlv(8, locNames([("en-us", "Base Title"), ("zh-hans", "旧译名"), ("ko", "한국어 제목")]))
+        let shiftedUpd = tlv(0, fakeNpdm) + tlv(8, locNames([("zh-hans", "新译名")]))
+        let shiftedURL = try write(makeNup([(0, 0, shiftedBase), (1, 65536, shiftedUpd)]), "nup/Shifted.nup")
+        var shiftedGame = LibraryGame(titleID: "040074A01BF12000", name: "Base Title")
+        shiftedGame.inputs = ["base": [shiftedURL.path]]
+        XCTAssertEqual(TitleNameLookup.names(for: shiftedGame), [
+            "en-US": "Base Title",
+            "zh-Hans": "新译名",
+            "ko": "한국어 제목",
+        ])
+    }
 }
