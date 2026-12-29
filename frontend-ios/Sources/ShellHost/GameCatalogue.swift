@@ -503,7 +503,7 @@ public enum GameCatalogue {
         return image(named: "AppIcon", in: fw, fm) ?? image(named: "icon", in: fw, fm)
     }
 
-    private static func isSafeSingleFileComponent(_ name: String) -> Bool {
+    fileprivate static func isSafeSingleFileComponent(_ name: String) -> Bool {
         guard !name.isEmpty, name != ".", name != ".." else { return false }
         if name.contains("/") || name.contains("\\") || name.contains(":") || name.contains("..") {
             return false
@@ -588,7 +588,8 @@ public enum DataLocator {
         var result = DataResolution.missing
         let expectedIdentity = RomfsIdentity.parse(manifest.romfsIdentity)
         func select(_ url: URL, source: DataSource, allowFile: Bool? = nil) -> Bool {
-            guard let candidate = romfs(in: url, manifest: manifest, fm, allowPickedFile: allowFile ?? (source == .picked), acceptsImage: { image in
+            guard let candidate = romfs(in: url, manifest: manifest, fm, allowPickedFile: allowFile ?? (source == .picked),
+                                        probeUnlisted: source != .app && expectedIdentity != nil, acceptsImage: { image in
                 guard source != .app, let expectedIdentity else { return true }
                 return matchesIdentity(image, expectedIdentity)
             }) else { return false }
@@ -637,7 +638,7 @@ public enum DataLocator {
 
     /// The exact image or tree and its data folder, where add-on content lives.
     static func romfs(in url: URL, manifest: GameManifest, _ fm: FileManager, allowPickedFile: Bool = false,
-                      acceptsImage: (URL) -> Bool = { _ in true }) -> (folder: URL, romfs: URL)? {
+                      probeUnlisted: Bool = false, acceptsImage: (URL) -> Bool = { _ in true }) -> (folder: URL, romfs: URL)? {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return nil }
         if !isDir.boolValue {
@@ -646,7 +647,8 @@ public enum DataLocator {
             return (url.deletingLastPathComponent(), url)
         }
         var orderedCandidates: [URL] = [url.appendingPathComponent("romfs.img")]
-        let entries = ((try? fm.contentsOfDirectory(atPath: url.path)) ?? []).sorted()
+        let listing = try? fm.contentsOfDirectory(atPath: url.path)
+        let entries = (listing ?? []).sorted()
         for name in entries where name != "romfs.img" && name.lowercased() == "romfs.img" {
             orderedCandidates.append(url.appendingPathComponent(name))
         }
@@ -684,6 +686,29 @@ public enum DataLocator {
         }
         for tree in [url.appendingPathComponent("romfs", isDirectory: true), url]
         where fm.fileExists(atPath: tree.appendingPathComponent(manifest.romfsMarker).path) { return (url, tree) }
+
+        // Some SMB providers return an empty listing even when opening an exported image by name works.
+        // Only probe known layouts for an external folder with an identity to verify. Never follow links.
+        guard probeUnlisted, listing?.isEmpty == true else { return nil }
+        let named = GameCatalogue.isSafeSingleFileComponent(manifest.name) ? [manifest.name + ".img"] : []
+        func find(in folder: URL, names: [String]) -> URL? {
+            for name in names where RomfsImageName.isNonPartImage(name) {
+                let image = folder.appendingPathComponent(name, isDirectory: false)
+                guard let attrs = try? fm.attributesOfItem(atPath: image.path),
+                      attrs[.type] as? FileAttributeType == .typeRegular,
+                      isComplete(image, manifest: manifest, fm), acceptsImage(image) else { continue }
+                return image
+            }
+            return nil
+        }
+        // The selected folder's romfs.img was already checked above.
+        if let image = find(in: url, names: named) { return (url, image) }
+        for child in [manifest.titleID, manifest.name] where GameCatalogue.isSafeSingleFileComponent(child) {
+            let folder = url.appendingPathComponent(child, isDirectory: true)
+            guard let attrs = try? fm.attributesOfItem(atPath: folder.path),
+                  attrs[.type] as? FileAttributeType == .typeDirectory else { continue }
+            if let image = find(in: folder, names: named + ["romfs.img"]) { return (folder, image) }
+        }
         return nil
     }
 
