@@ -38,6 +38,68 @@ import Testing
         #expect(another.plan().environment["DM_SHOW_FPS"] == nil)
     }
 
+    @Test func codeVariantRequiresItsSettingsAndDataBeforeOtherOverrides() throws {
+        let rig = try Rig(environment: ["DM_FPS_TARGET": "30", "DM_FRAMEGEN": "1", "DM_ROMFS_OVERLAY": "/extra"])
+        let variant = rig.fw.appendingPathComponent("dm/variant")
+        try rig.box.write("DM_FPS_TARGET=0\nDM_PRESENT_INTERVAL=display\nDM_PRESENT_HZ=60\nDM_FRAMEGEN=0\n",
+                          to: variant.appendingPathComponent("env.txt"))
+        try rig.box.write("data", to: variant.appendingPathComponent("romfs/Pack/fixture"))
+        try rig.box.write("DM_LANG=zh-Hans\nDM_PRESENT_INTERVAL=game\n", to: rig.gdir.appendingPathComponent("env.txt"))
+        let plan = rig.plan(envFile: "DM_PRESENT_HZ=30\n")
+        try plan.createFolders()
+        let env = plan.environment
+        #expect(env["DM_LANG"] == "zh-Hans")
+        #expect(env["DM_FPS_TARGET"] == "0")
+        #expect(env["DM_FRAMEGEN"] == "0")
+        #expect(env["DM_PRESENT_INTERVAL"] == "display")
+        #expect(env["DM_PRESENT_HZ"] == "60")
+        #expect(env["DM_ROMFS_OVERLAY"] == variant.path + "/romfs:/extra")
+        let locked = (env["DM_ENV_FILE_KEYS"] ?? "").split(separator: " ").map(String.init)
+        for key in ["DM_FPS_TARGET", "DM_PRESENT_INTERVAL", "DM_PRESENT_HZ", "DM_FRAMEGEN"] {
+            #expect(locked.filter { $0 == key }.count == 1)
+        }
+    }
+
+    @Test func codeVariantPrecedesDiscoveredModsAndStaysLocalToItsFramework() throws {
+        let rig = try Rig()
+        let variant = rig.fw.appendingPathComponent("dm/variant")
+        try rig.box.write("DM_PRESENT_INTERVAL=display\nDM_SAVE=/other-save\nDM_PROFILE=/other-profile\n",
+                          to: variant.appendingPathComponent("env.txt"))
+        try rig.box.write("data", to: variant.appendingPathComponent("romfs/fixture"))
+        let env = rig.plan().environment
+        #expect(env["DM_SAVE"] == rig.gdir.path + "/save")
+        #expect(env["DM_PROFILE"] == rig.fw.path + "/profile.tsv")
+        #expect(env["DM_ROMFS_OVERLAY"] == variant.path + "/romfs")
+        let mod = rig.gdir.appendingPathComponent("mods/Extra/romfs")
+        try rig.box.write("data", to: mod.appendingPathComponent("other"))
+        #expect(rig.plan().environment["DM_ROMFS_OVERLAY"] == variant.path + "/romfs:" + mod.path)
+        let stock = try Rig()
+        #expect(stock.plan().environment["DM_ROMFS_OVERLAY"] == nil)
+        #expect(stock.plan().environment["DM_PRESENT_INTERVAL"] == nil)
+    }
+
+    @Test(arguments: ["no-env", "no-data", "empty-env", "paths-only", "file-as-directory"])
+    func incompleteCodeVariantStopsBeforeCreatingSaveFolders(_ fault: String) throws {
+        let rig = try Rig()
+        let variant = rig.fw.appendingPathComponent("dm/variant")
+        if fault != "no-env" {
+            let settings = switch fault {
+            case "empty-env": "# none\n"
+            case "paths-only": "DM_SAVE=/other-save\n"
+            default: "DM_PRESENT_INTERVAL=display\n"
+            }
+            try rig.box.write(settings, to: variant.appendingPathComponent("env.txt"))
+        }
+        if fault == "file-as-directory" {
+            try rig.box.write("bad", to: variant.appendingPathComponent("romfs"))
+        } else if fault != "no-data" {
+            try rig.box.makeFolder(variant.appendingPathComponent("romfs"))
+        }
+        let plan = rig.plan()
+        #expect(throws: GameProblem.self) { try plan.createFolders() }
+        #expect(!FileManager.default.fileExists(atPath: rig.gdir.appendingPathComponent("save").path))
+    }
+
     @Test func defaultsPointIntoTheFramework() throws {
         let rig = try Rig()
         let env = rig.plan().environment

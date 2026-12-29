@@ -27,6 +27,7 @@ public struct EngineLaunchPlan: Equatable, Sendable {
     public var titleID: String
     /// Embedded or hot-pushed `DmGame*.framework` URL used for bundled cheat seeding.
     public var frameworkURL: URL?
+    private var incompleteVariant = false
 
     public init(environment: [String: String], arguments: [String], frameworkExecutable: URL, imageMarker: String,
                 logURL: URL, workingDirectory: URL, foldersToCreate: [URL],
@@ -49,7 +50,8 @@ public struct EngineLaunchPlan: Equatable, Sendable {
     /// (#557), read from `game.appFolder` when it is nil. The precedence order is: explicit UI settings (and launch paths),
     /// per-game `env.txt`, shell defaults, game `mods/` folder, shared `Documents/env.txt`, framework `dm/env.txt`, and finally
     /// untouched built-in profile defaults. The framework file carries build-time defaults such as CPU BC decoding for older
-    /// GPUs (#719). Automatic `DM_PSO_BUNDLE` discovery is a fallback after all env files, so an explicit archive path or `off`
+    /// GPUs (#719). A code variant requires its own settings and first RomFS layer ahead of all these choices.
+    /// Automatic `DM_PSO_BUNDLE` discovery is a fallback after all env files, so an explicit archive path or `off`
     /// can override it.
     public static func make(game: LaunchableGame, appResources: URL, documents: URL, envFileText: String?, gameEnvFileText: String? = nil,
                             fileManager fm: FileManager = .default) -> EngineLaunchPlan {
@@ -158,6 +160,7 @@ public struct EngineLaunchPlan: Equatable, Sendable {
         if let cloud = game.cloudSavesURL { env["DM_SAVE_SYNC"] = cloud.path }
         // The shell already showed its own settings, the per-game launcher screen stays out of the way.
         env["DM_LAUNCHER"] = "0"
+        let shellOwnedKeys = env.keys
         let deferredKeys = game.shellFallbackKeys.union(game.builtInDefaultKeys)
         for (key, value) in game.environment where !deferredKeys.contains(key) { env[key] = value }
 
@@ -198,6 +201,25 @@ public struct EngineLaunchPlan: Equatable, Sendable {
         if env["DM_MSL_DIR"] == nil, let resolvedMSL {
             env["DM_MSL_DIR"] = resolvedMSL.path
         }
+        // Match boot_switches in the single-game app. Variant code depends on both its settings and its data.
+        let variant = fw.appendingPathComponent("dm/variant")
+        var incompleteVariant = false
+        if fm.fileExists(atPath: variant.path) {
+            let settings = fm.contents(atPath: variant.appendingPathComponent("env.txt").path)
+            let entries = parseEnvFile(settings.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+                .filter { !shellOwnedKeys.contains($0.key) }
+            let rom = variant.appendingPathComponent("romfs")
+            if entries.isEmpty || !isDirectory(rom) {
+                incompleteVariant = true
+            } else {
+                for (key, value) in entries {
+                    env[key] = value
+                    if !fromFile.contains(key) { fromFile.append(key) }
+                }
+                let other = env["DM_ROMFS_OVERLAY"] ?? ""
+                env["DM_ROMFS_OVERLAY"] = other.isEmpty ? rom.path : rom.path + ":" + other
+            }
+        }
         env["DM_ENV_FILE_KEYS"] = fromFile.joined(separator: " ")
         if env["DM_PSO_BUNDLE"] == nil {
             if isDirectory(ownPSO) { env["DM_PSO_BUNDLE"] = ownPSO.path } else if isDirectory(fwPSO) { env["DM_PSO_BUNDLE"] = fwPSO.path }
@@ -214,7 +236,7 @@ public struct EngineLaunchPlan: Equatable, Sendable {
             }
         }
 
-        return EngineLaunchPlan(
+        var plan = EngineLaunchPlan(
             environment: env,
             arguments: ["dmhost", fw.appendingPathComponent("dm", isDirectory: true).path] + manifest.modules,
             frameworkExecutable: fw.appendingPathComponent(manifest.frameworkExecutable),
@@ -226,6 +248,8 @@ public struct EngineLaunchPlan: Equatable, Sendable {
             gameTitle: game.name,
             titleID: game.titleID,
             frameworkURL: fw)
+        plan.incompleteVariant = incompleteVariant
+        return plan
     }
 
     /// Readable per-game `env.txt` template with every setting commented out by default so in-app settings remain unlocked.
@@ -280,6 +304,8 @@ public struct EngineLaunchPlan: Equatable, Sendable {
     /// Creates the save and temp folders (and their parents) when they are missing, and seeds a commented per-game `env.txt`
     /// only if one does not already exist. The temp folder is kept out of the backup, the save folder stays in it (`BackupExclusion`, #618).
     public func createFolders(fileManager fm: FileManager = .default) throws {
+        // The launcher calls this before starting the engine. Never run variant code with stock data.
+        if incompleteVariant { throw GameProblem(reason: ProblemCause.filesDamaged.message) }
         for url in foldersToCreate {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
             if !GameDeletion.isSave(url.lastPathComponent) { BackupExclusion.exclude(url) }
