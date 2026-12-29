@@ -131,7 +131,7 @@ extension LauncherView {
             .anchorPreference(key: ManageAnchorKey.self, value: .bounds) { $0 }
     }
 
-    func heroEngineMenuLabel(title: String, symbol: String) -> some View {
+    func heroEngineMenuLabel(title: String, symbol: String, open: Bool = false) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.system(size: 13.5, weight: .semibold))
@@ -146,7 +146,9 @@ extension LauncherView {
         .padding(.horizontal, 16)
         .frame(height: LauncherHeroAction.height)
         .contentShape(Capsule())
-        .launcherGlass(in: DSPill())
+        .launcherGlass(in: DSPill(), fallback: open ? LauncherPalette.secondaryPressed : nil,
+                       border: open ? LauncherPalette.dropdownOpenBorder : nil)
+        .overlay { if open && LauncherGlass.live { DSPill().strokeBorder(LauncherPalette.dropdownOpenBorder) } }
     }
 
     func heroUtilityButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
@@ -270,8 +272,22 @@ extension LauncherView {
         }
     }
 
+    /// Refreshes `game` from `library.games` (picking up latest options/mods) while preserving a targeted per-engine `appPath`
+    /// from `LibraryGame.targetingMacBuild(_:)` so "Launch with <engine>" launches the requested bundle without altering the default.
+    static func resolvedLaunchGame(_ game: LibraryGame, in games: [LibraryGame]) -> LibraryGame {
+        var current = games.first(where: { $0.id == game.id }) ?? game
+        if !game.appPath.isEmpty {
+            current.appPath = game.appPath
+        }
+        return current
+    }
+
+    func resolvedLaunchGame(_ game: LibraryGame) -> LibraryGame {
+        Self.resolvedLaunchGame(game, in: library.games)
+    }
+
     private func macEnvironment(_ game: LibraryGame) -> [String: String] {
-        let currentGame = library.games.first(where: { $0.id == game.id }) ?? game
+        let currentGame = resolvedLaunchGame(game)
         return GameStart.environment(
             for: currentGame,
             library: library,
@@ -287,7 +303,7 @@ extension LauncherView {
     }
 
     private func startMacGame(_ game: LibraryGame, environment: [String: String], cloudChoice: [String: String]) {
-        let currentGame = library.games.first(where: { $0.id == game.id }) ?? game
+        let currentGame = resolvedLaunchGame(game)
         let configuration = NSWorkspace.OpenConfiguration()
         let withRecording = environment
             .merging(FrameTimes.recordingEnvironment(for: currentGame, library: library.folder)) { $1 }

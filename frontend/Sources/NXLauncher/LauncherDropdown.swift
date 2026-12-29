@@ -19,6 +19,7 @@ package enum LauncherDropdownKind {
 package enum LauncherDropdownLayout {
     package static let rowHeight: CGFloat = 34
     package static let rowSpacing: CGFloat = 2
+    package static let dividerHeight: CGFloat = 9
     package static let padding: CGFloat = 6
     package static let gap: CGFloat = 6        // between the button and its list
     package static let margin: CGFloat = 8     // kept free at the edges of the window
@@ -26,21 +27,22 @@ package enum LauncherDropdownLayout {
     package static let minWidth: CGFloat = 180
     package static let maxWidth: CGFloat = 360
 
-    package static func contentHeight(rows: Int) -> CGFloat {
-        CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * rowSpacing + padding * 2
+    package static func contentHeight(rows: Int, dividers: Int = 0) -> CGFloat {
+        CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * rowSpacing + CGFloat(dividers) * dividerHeight + padding * 2
     }
 
-    /// As wide as the longest label needs (plus room for the checkmark), never narrower than the button.
-    package static func width(labels: [String], button: CGFloat) -> CGFloat {
+    /// As wide as the longest label needs (plus room for an optional leading symbol and the checkmark), never narrower than the button.
+    package static func width(labels: [String], button: CGFloat, hasSymbols: Bool = false) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         let widest = labels.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width * 1.1) }.max() ?? 0
-        return min(max(widest + 12 * 2 + 16 + 12 + padding * 2, button, minWidth), maxWidth)
+        let symbolRoom: CGFloat = hasSymbols ? 26 : 0
+        return min(max(widest + symbolRoom + 12 * 2 + 16 + 12 + padding * 2, button, minWidth), maxWidth)
     }
 
     /// The list opens below the button, above it when there is no room below, and takes the bigger side when it fits on
     /// neither (then it scrolls). A button in the right half of the window gets its list aligned to its right edge.
-    package static func place(button: CGRect, container: CGSize, rows: Int, width: CGFloat) -> (origin: CGPoint, size: CGSize) {
-        let wanted = min(contentHeight(rows: rows), maxHeight)
+    package static func place(button: CGRect, container: CGSize, rows: Int, dividers: Int = 0, width: CGFloat) -> (origin: CGPoint, size: CGSize) {
+        let wanted = min(contentHeight(rows: rows, dividers: dividers), maxHeight)
         let below = container.height - margin - (button.maxY + gap)
         let above = button.minY - gap - margin
         let opensBelow = below >= wanted || below >= above
@@ -78,13 +80,17 @@ package enum LauncherDropdownLayout {
 
 /// One dropdown being open: what its list shows and what a pick does.
 package struct LauncherDropdownRequest {
-    package init(id: UUID, options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], choose: @escaping (String) -> Void) {
+    package init(id: UUID, options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], symbols: [String: String] = [:], dividersBefore: Set<String> = [], choose: @escaping (String) -> Void) {
         self.id = id; self.options = options; self.selection = selection; self.label = label; self.choose = choose
         self.destructiveValues = destructiveValues
         self.disabledValues = disabledValues
+        self.symbols = symbols
+        self.dividersBefore = dividersBefore
     }
     package let destructiveValues: Set<String>
     package let disabledValues: Set<String>
+    package let symbols: [String: String]
+    package let dividersBefore: Set<String>
     package let id: UUID
     package let options: [(value: String, label: String)]
     package let selection: String
@@ -270,14 +276,15 @@ private struct LauncherDropdownLayer: View {
         GeometryReader { g in
             if let request, let anchor = anchors[request.id] {
                 let button = g[anchor]
-                let width = LauncherDropdownLayout.width(labels: request.options.map(\.label), button: button.width)
-                let spot = LauncherDropdownLayout.place(button: button, container: g.size, rows: request.options.count, width: width)
+                let dividerCount = request.options.filter { request.dividersBefore.contains($0.value) }.count
+                let width = LauncherDropdownLayout.width(labels: request.options.map(\.label), button: button.width, hasSymbols: !request.symbols.isEmpty)
+                let spot = LauncherDropdownLayout.place(button: button, container: g.size, rows: request.options.count, dividers: dividerCount, width: width)
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(0.001).contentShape(Rectangle())
                         .onTapGesture { state.close() }
                         .accessibilityHidden(true)
                     LauncherDropdownList(options: request.options, selection: request.selection, label: request.label, destructiveValues: request.destructiveValues,
-                                         disabledValues: request.disabledValues,
+                                         disabledValues: request.disabledValues, symbols: request.symbols, dividersBefore: request.dividersBefore,
                                          choose: { value in request.choose(value); state.close() }, close: { state.close() }, pad: pad)
                         .frame(width: spot.size.width, height: spot.size.height)
                         .launcherDropdownSurface()
@@ -316,14 +323,18 @@ private struct LauncherDropdownLayer: View {
 /// The rows of an open dropdown: the chosen one with a checkmark, the one under the pointer or the arrow keys lit.
 /// Arrow keys move, Return or Space pick, Esc closes (a local key monitor while it is open, as in the Manage menu).
 package struct LauncherDropdownList: View {
-    package init(options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], choose: @escaping (String) -> Void, close: @escaping () -> Void, pad: PadFocus? = nil) {
+    package init(options: [(value: String, label: String)], selection: String, label: String, destructiveValues: Set<String> = [], disabledValues: Set<String> = [], symbols: [String: String] = [:], dividersBefore: Set<String> = [], choose: @escaping (String) -> Void, close: @escaping () -> Void, pad: PadFocus? = nil) {
         self.options = options; self.selection = selection; self.label = label; self.choose = choose; self.close = close
         self.pad = pad
         self.destructiveValues = destructiveValues
         self.disabledValues = disabledValues
+        self.symbols = symbols
+        self.dividersBefore = dividersBefore
     }
     package let destructiveValues: Set<String>
     package let disabledValues: Set<String>
+    package let symbols: [String: String]
+    package let dividersBefore: Set<String>
     package let options: [(value: String, label: String)]
     package let selection: String
     package let label: String
@@ -348,7 +359,12 @@ package struct LauncherDropdownList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: LauncherDropdownLayout.rowSpacing) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in row(option, index: index).id(index) }
+                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                        if dividersBefore.contains(option.value) {
+                            Divider().opacity(0.4).padding(.vertical, 3).padding(.horizontal, 6)
+                        }
+                        row(option, index: index).id(index)
+                    }
                 }
                 .padding(LauncherDropdownLayout.padding)
             }
@@ -375,6 +391,11 @@ package struct LauncherDropdownList: View {
             if !disabled { choose(option.value) }
         } label: {
             HStack(spacing: 10) {
+                if let symbol = symbols[option.value], !symbol.isEmpty {
+                    Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(disabled ? DS.Color.textTertiary : DS.Color.symbolDefault)
+                        .frame(width: 16).accessibilityHidden(true)
+                }
                 Text(option.label).font(.manrope(13, selected ? .bold : .medium)).lineLimit(1)
                 Spacer(minLength: 16)
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(LauncherPalette.accent)
@@ -431,17 +452,21 @@ package struct LauncherDropdownList: View {
 package struct LauncherDropdown: View {
     package init(options: [(value: String, label: String)], selection: String, label: String = "", style: LauncherDropdownStyle = .button,
                   kind: LauncherDropdownKind = .popUp, fill: Bool = false, leading: Bool = false, disabledValues: Set<String> = [],
+                  symbols: [String: String] = [:], dividersBefore: Set<String> = [],
                   choose: @escaping (String) -> Void) {
         self.options = options; self.selection = selection; self.label = label; self.style = style; self.fill = fill; self.leading = leading
-        self.kind = kind; self.disabledValues = disabledValues; self.choose = choose; self.customFace = nil
+        self.kind = kind; self.disabledValues = disabledValues; self.symbols = symbols; self.dividersBefore = dividersBefore
+        self.choose = choose; self.customFace = nil
     }
     /// A dropdown with a custom trigger face (for example the top bar's glass PlayerPicker pill) that shares the same
     /// host overlay, popover fallback, keyboard/gamepad navigation and selection checkmark list.
     package init<Face: View>(options: [(value: String, label: String)], selection: String, label: String = "",
                               kind: LauncherDropdownKind = .popUp, disabledValues: Set<String> = [],
+                              symbols: [String: String] = [:], dividersBefore: Set<String> = [],
                               choose: @escaping (String) -> Void, @ViewBuilder face: @escaping (_ open: Bool) -> Face) {
         self.options = options; self.selection = selection; self.label = label; self.kind = kind
-        self.disabledValues = disabledValues; self.choose = choose; self.customFace = { AnyView(face($0)) }
+        self.disabledValues = disabledValues; self.symbols = symbols; self.dividersBefore = dividersBefore
+        self.choose = choose; self.customFace = { AnyView(face($0)) }
     }
     package let options: [(value: String, label: String)]
     package let selection: String
@@ -453,6 +478,8 @@ package struct LauncherDropdown: View {
     /// With `fill`: the choice starts at the left, like the text of a field (the export's device, LNPANDY/NX2Apple#416).
     package var leading = false
     package var disabledValues: Set<String> = []
+    package var symbols: [String: String] = [:]
+    package var dividersBefore: Set<String> = []
     package let choose: (String) -> Void
     private let customFace: ((Bool) -> AnyView)?
     @Environment(\.launcherDropdownHost) private var host
@@ -526,7 +553,9 @@ package struct LauncherDropdown: View {
             dropdown.accessible(
                 Button {
                     host.request = open ? nil : LauncherDropdownRequest(id: dropdown.id, options: dropdown.options, selection: dropdown.selection,
-                                                                        label: dropdown.label, disabledValues: dropdown.disabledValues, choose: dropdown.choose)
+                                                                        label: dropdown.label, disabledValues: dropdown.disabledValues,
+                                                                        symbols: dropdown.symbols, dividersBefore: dropdown.dividersBefore,
+                                                                        choose: dropdown.choose)
                 } label: { dropdown.triggerFace(open: open, rowWidth: rowWidth) }
                 .buttonStyle(.plain)
                 .opacity(enabled ? 1 : 0.55)
@@ -543,16 +572,17 @@ package struct LauncherDropdown: View {
         @Environment(\.isEnabled) private var enabled
         @Environment(\.launcherControlWidth) private var rowWidth
         var body: some View {
+            let dividerCount = dropdown.options.filter { dropdown.dividersBefore.contains($0.value) }.count
             dropdown.accessible(
                 Button { open.toggle() } label: { dropdown.triggerFace(open: open, rowWidth: rowWidth) }
                     .buttonStyle(.plain)
                     .opacity(enabled ? 1 : 0.55)
                     .popover(isPresented: $open, arrowEdge: .bottom) {
                         LauncherDropdownList(options: dropdown.options, selection: dropdown.selection, label: dropdown.label,
-                                             disabledValues: dropdown.disabledValues,
+                                             disabledValues: dropdown.disabledValues, symbols: dropdown.symbols, dividersBefore: dropdown.dividersBefore,
                                              choose: { dropdown.choose($0); open = false }, close: { open = false })
-                            .frame(width: LauncherDropdownLayout.width(labels: dropdown.options.map(\.label), button: 0),
-                                   height: min(LauncherDropdownLayout.contentHeight(rows: dropdown.options.count), LauncherDropdownLayout.maxHeight))
+                            .frame(width: LauncherDropdownLayout.width(labels: dropdown.options.map(\.label), button: 0, hasSymbols: !dropdown.symbols.isEmpty),
+                                   height: min(LauncherDropdownLayout.contentHeight(rows: dropdown.options.count, dividers: dividerCount), LauncherDropdownLayout.maxHeight))
                             .launcherAppearance()
                     }
             )
