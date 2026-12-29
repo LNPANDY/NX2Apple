@@ -168,9 +168,18 @@ enum TitleNameLookup {
         let blob = nupU64(sb, 56), fsize = nupU64(sb, 64), npkg = nupU32(sb, 72), flags = nupU32(sb, 76)
         guard npkg > 0, npkg <= 4096 else { return nil }
         let needToc = 0x30 + Int(npkg) * 0x40
-        guard hsize >= 0x80, tocOff == UInt64(hsize), flags == 0, fsize == actualSize,
-              tocSize >= UInt64(needToc), !tocOff.addingReportingOverflow(tocSize).overflow,
-              tocOff + tocSize <= blob, blob <= actualSize else { return nil }
+        guard hsize >= 0x80, tocOff >= UInt64(hsize), flags == 0,
+              tocSize >= UInt64(needToc) else { return nil }
+        let (tocEnd, tocOverflow) = tocOff.addingReportingOverflow(tocSize)
+        guard !tocOverflow else { return nil }
+        let dataLimit: UInt64
+        if tocOff == UInt64(hsize) {
+            guard fsize == actualSize, tocEnd <= blob, blob <= actualSize else { return nil }
+            dataLimit = actualSize
+        } else {
+            guard tocEnd == actualSize else { return nil }
+            dataLimit = tocOff
+        }
 
         // Read only the TOC header + package table (<= ~256 KB), skipping the multi-megabyte file entry pool.
         try? handle.seek(toOffset: tocOff)
@@ -185,7 +194,7 @@ enum TitleNameLookup {
             let metaOff = nupU64(toc, base + 32), metaSize = nupU32(toc, base + 40)
             guard (kind == 0 || kind == 1), metaSize >= 8, metaSize <= 4 << 20,
                   !metaOff.addingReportingOverflow(UInt64(metaSize)).overflow,
-                  metaOff + UInt64(metaSize) <= actualSize else { continue }
+                  metaOff + UInt64(metaSize) <= dataLimit else { continue }
             metas.append(NupMetaRef(kind: kind, version: version, off: metaOff, size: metaSize))
         }
         metas.sort { a, b in

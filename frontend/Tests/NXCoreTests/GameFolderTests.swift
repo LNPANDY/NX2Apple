@@ -310,6 +310,57 @@ extension GameFolderTests {
         XCTAssertEqual(c.basePath, root + "/updates/131072")
         XCTAssertEqual(c.updates.map(\.version), [131072])
     }
+
+    func testTOCAtEndNUPIsAcceptedAndTruncatedIsRejected() throws {
+        func put(_ d: inout [UInt8], _ o: Int, _ v: UInt64, _ n: Int) {
+            for i in 0..<n { d[o + i] = UInt8((v >> (8 * UInt64(i))) & 0xFF) }
+        }
+        let dataSize = 0x100
+        let tocOff = 0x80 + dataSize
+        let tocSize = 0x30 + 0x40
+        let total = tocOff + tocSize
+        var d = [UInt8](repeating: 0, count: total)
+        d.replaceSubrange(0..<4, with: [0x4E, 0x55, 0x50, 0x01])
+        put(&d, 0x04, 0x80, 2)
+        put(&d, 0x08, UInt64(tocOff), 8)
+        put(&d, 0x10, UInt64(tocSize), 8)
+        // TOC-at-end producers may store non-file-size values at 0x38/0x40 (e.g. sum of file sizes).
+        put(&d, 0x38, 0xDEAD_BEEF, 8)
+        put(&d, 0x40, 0x1234_5678, 8)
+        put(&d, 0x48, 1, 4)
+        d.replaceSubrange(tocOff..<(tocOff + 4), with: [0x54, 0x4F, 0x43, 0x01])
+        put(&d, tocOff + 4, 1, 4)
+        let pkgOff = tocOff + 0x30
+        put(&d, pkgOff, 0x040074A01BF12000, 8)
+        d[pkgOff + 24] = 0
+        let sha = Array(SHA256.hash(data: Data(d[tocOff..<total])))
+        d.replaceSubrange(0x18..<0x38, with: sha)
+
+        write("WitcherTOCAtEnd.nup", Data(d))
+        let parsed = try GameFolder.readNUP(root + "/WitcherTOCAtEnd.nup").get()
+        XCTAssertEqual(parsed.titleIDHex, "040074A01BF12000")
+
+        // Truncating 1 byte must be rejected as partial.
+        write("WitcherTruncated.nup", Data(d.dropLast()))
+        XCTAssertEqual(GameFolder.readNUP(root + "/WitcherTruncated.nup").failureValue, .nupPartial("WitcherTruncated.nup"))
+
+        // Overflowing toc + tocSize must be rejected as partial without trapping.
+        var overflowed = d
+        put(&overflowed, 0x10, UInt64.max, 8)
+        write("WitcherOverflow.nup", Data(overflowed))
+        XCTAssertEqual(GameFolder.readNUP(root + "/WitcherOverflow.nup").failureValue, .nupPartial("WitcherOverflow.nup"))
+    }
+
+    func testProfileIsSwitch2AndSupportedGamesRecognizeSwitch2Editions() {
+        let engine = root + "/engine-s2"
+        write("engine-s2/dm/games/04007EF00011E000/game.tsv",
+              Data("# The Legend of Zelda: Breath of the Wild – Nintendo Switch 2 Edition\ntitle_id\t04007EF00011E000\n".utf8))
+        XCTAssertTrue(GameFolder.profileIsSwitch2("04007EF00011E000", engineRoot: engine))
+        XCTAssertEqual(GameEdition.parse(headerLine: "# The Legend of Zelda: Breath of the Wild – nintendo switch 2 edition"), .switch2)
+        XCTAssertTrue(SupportedGames.isKnownSwitch2Title("0400F2C0115B6000", engineRoot: ""))
+        XCTAssertTrue(SupportedGames.isKnownSwitch2Title("0400F2C0115B6001", engineRoot: ""))
+        XCTAssertFalse(SupportedGames.isKnownSwitch2Title("0100F2C0115B6000", engineRoot: ""))
+    }
 }
 
 extension Result {

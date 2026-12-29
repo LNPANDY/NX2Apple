@@ -183,4 +183,38 @@ import GameController
         let report = Diagnostics.report(inputs)
         XCTAssertTrue(report.contains("HID fallback active: 0"))
     }
+
+    func testThirdPartySwitchProStickCalibrationAndGameControllerYield() {
+        func makeReport(lx: Int, ly: Int) -> [UInt8] {
+            var r = [UInt8](repeating: 0, count: 64)
+            r[0] = 0x30
+            r[6] = UInt8(lx & 0xFF)
+            r[7] = UInt8(((lx >> 8) & 0x0F) | ((ly & 0x0F) << 4))
+            r[8] = UInt8((ly >> 4) & 0xFF)
+            r[9] = 0x00; r[10] = 0x08; r[11] = 0x80
+            return r
+        }
+
+        // Simulate a third-party Pro controller whose rest center sits at (2320, 1780) and whose left/up travel is smaller.
+        let rest = makeReport(lx: 2320, ly: 1780)
+        let pushLeft = makeReport(lx: 1400, ly: 1780)
+        let pushUp = makeReport(lx: 2320, ly: 2680)
+
+        // Control: fixed 2048/1500 decoding misses the -0.5 left threshold for this pad.
+        let fixedLeft = HIDGamepads.proState(fromReport: pushLeft, length: pushLeft.count)!
+        XCTAssertGreaterThan(fixedLeft.lx, -0.5)
+
+        var cal = HIDGamepads.ProStickSet()
+        let calibratedRest = HIDGamepads.proState(fromReport: rest, length: rest.count, calibration: &cal)!
+        XCTAssertEqual(calibratedRest.lx, 0, accuracy: 0.001)
+        XCTAssertEqual(calibratedRest.ly, 0, accuracy: 0.001)
+
+        let calibratedLeft = HIDGamepads.proState(fromReport: pushLeft, length: pushLeft.count, calibration: &cal)!
+        XCTAssertLessThan(calibratedLeft.lx, -0.5, "calibrated left push must cross the launcher navigation threshold")
+        let calibratedUp = HIDGamepads.proState(fromReport: pushUp, length: pushUp.count, calibration: &cal)!
+        XCTAssertGreaterThan(calibratedUp.ly, 0.5, "calibrated up push must cross the launcher navigation threshold")
+
+        let source = HIDGamepads(observeSystem: false)
+        XCTAssertTrue(source.yieldProControllerIfActive(named: "Pro Controller"))
+    }
 }

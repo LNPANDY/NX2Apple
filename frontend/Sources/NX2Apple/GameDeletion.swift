@@ -22,6 +22,8 @@ struct GameDeletion: Equatable {
     /// The shared app's folder when the game is in it: the game leaves its list (shell.json), so the next install of the
     /// shared app leaves it out.
     var shellRoot: String?
+    /// The engine scope this plan was generated for (`nil` means all builds of the game).
+    var upstream: EngineUpstreamKind? = nil
 
     /// The plan for one game (all builds when `upstream == nil`, or a single engine's build when `upstream` is given).
     /// Reads only, measures the sizes when `measure` (off the main thread: a build folder can hold tens of GB).
@@ -83,7 +85,7 @@ struct GameDeletion: Equatable {
                 saves += engine.deletionPaths(titleID: game.titleID, support: support)
             }
             saves = Array(Set(saves)).sorted().filter(exists)
-            var plan = GameDeletion(titleID: game.titleID, items: items, saves: saves.isEmpty ? nil : Item(kind: .saves, paths: saves), shellRoot: nil)
+            var plan = GameDeletion(titleID: game.titleID, items: items, saves: saves.isEmpty ? nil : Item(kind: .saves, paths: saves), shellRoot: nil, upstream: upstream)
             if measure {
                 for i in plan.items.indices { plan.items[i].bytes = plan.items[i].paths.reduce(0) { $0 + BuildFolder.size($1) } }
                 plan.saves?.bytes = saves.reduce(0) { $0 + BuildFolder.size($1) }
@@ -169,7 +171,7 @@ struct GameDeletion: Equatable {
         }
         for build in builds { saves.append(build + "/run") }
         saves = Array(Set(saves)).sorted().filter(exists)
-        var plan = GameDeletion(titleID: game.titleID, items: items, saves: saves.isEmpty ? nil : Item(kind: .saves, paths: saves), shellRoot: root)
+        var plan = GameDeletion(titleID: game.titleID, items: items, saves: saves.isEmpty ? nil : Item(kind: .saves, paths: saves), shellRoot: root, upstream: nil)
         if measure {
             for i in plan.items.indices { plan.items[i].bytes = plan.items[i].paths.reduce(0) { $0 + BuildFolder.size($1) } }
             plan.saves?.bytes = saves.reduce(0) { $0 + BuildFolder.size($1) }

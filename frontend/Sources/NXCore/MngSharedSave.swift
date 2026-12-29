@@ -46,7 +46,7 @@ package enum MngSharedSave {
 
         let normalizedTID: String?
         if let titleID, !titleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard let parsed = MacNativeGamesBuilder.normalizedHex16(titleID),
+            guard let parsed = MacNativeGamesBuilder.canonicalTitleID(titleID),
                   supportedTitleIDs.contains(parsed) else {
                 return false
             }

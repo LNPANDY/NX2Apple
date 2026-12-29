@@ -269,8 +269,16 @@ package enum GameFolder {
         let head = [UInt8](h.readData(ofLength: 0x80))
         guard head.count == 0x80, head[0..<3].elementsEqual("NUP".utf8), head[3] == 1 else { return .failure(.notNUP(name)) }
         let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? UInt64 ?? 0
-        if u(head, 0x40, 8) != size { return .failure(.nupPartial(name)) }
+        let rawHsize = u(head, 0x04, 2)
+        let hsize = rawHsize == 0 ? 0x80 : rawHsize
         let toc = u(head, 0x08, 8), tocSize = u(head, 0x10, 8), count = Int(u(head, 0x48, 4))
+        guard hsize >= 0x80, toc >= hsize else { return .failure(.notNUP(name)) }
+        if toc == hsize {
+            if u(head, 0x40, 8) != size { return .failure(.nupPartial(name)) }
+        } else {
+            let (tocEnd, overflow) = toc.addingReportingOverflow(tocSize)
+            if overflow || tocEnd != size { return .failure(.nupPartial(name)) }
+        }
         let minTable = UInt64(0x30 + max(0, count) * 0x40)
         guard count > 0, count < 100_000, toc <= size, minTable <= size - toc else { return .failure(.notNUP(name)) }
         let tocSHA = Array(head[0x18..<0x38])
@@ -352,7 +360,7 @@ package enum GameFolder {
         defer { try? handle.close() }
         let head = String(decoding: handle.readData(ofLength: 512), as: UTF8.self)
         guard let first = head.split(separator: "\n", maxSplits: 1).first, first.hasPrefix("#") else { return false }
-        return first.contains("(Switch 2")
+        return first.range(of: "Switch 2", options: .caseInsensitive) != nil
     }
 
     private static func isFile(_ path: String) -> Bool {
