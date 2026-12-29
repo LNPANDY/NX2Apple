@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 29 Dec 2026 15:36:12 +0800
+Subject: [PATCH] tools/patches: avoid Python 3.14 memoryview.index in
+ Sword/Shield locator
+
+Upstream-Status: backport seedds/nxnative@a3dc42f1d
+Reason: Fix Pokemon Sword/Shield rewrite failure on Python 3.12 and 3.13 without bumping DMSH_CHAIN
+Issue: LNPANDY/NX2Apple#2031
+
+---
+ dm/tools/engine_patches.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/dm/tools/engine_patches.py b/dm/tools/engine_patches.py
+index ed068b4..a1ecb0f 100644
+--- a/dm/tools/engine_patches.py
++++ b/dm/tools/engine_patches.py
+@@ -344,7 +344,7 @@ def _locate_sword_shield_scheduler(module):
+             continue
+         if not any((w & 0xff007fff) == 0x6d0023e9 for w in fws[:8]):  # stp d9, d8, [sp, ...] (s9 callee-saved)
+             continue
+-        frint_idx = fws.index(0x1e25c109)
++        frint_idx = list(fws).index(0x1e25c109)
+         fcsels = [
+             i for i in range(frint_idx + 1, len(fws))
+             if fws[i] == 0x1e290d00  # fcsel s0, s8, s9, eq
