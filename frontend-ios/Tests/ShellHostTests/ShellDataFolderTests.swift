@@ -141,6 +141,76 @@ import ShellUI
         #expect(found(try ident(Self.indexA), in: shared) == nil)
     }
 
+    // Some SMB shares return an empty listing even though stat and reads by name work.
+    private final class EmptyListing: FileManager {
+        override func contentsOfDirectory(atPath path: String) throws -> [String] { [] }
+        override func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?,
+                                          options mask: FileManager.DirectoryEnumerationOptions = []) throws -> [URL] { [] }
+    }
+
+    @Test func emptyListingFindsTheImageFromEitherFolderPicker() throws {
+        let box = try Sandbox()
+        let fm = EmptyListing()
+        let m = try manifest(title: Fixtures.orbit, size: 61, index: "90b5abb4d1ea10d2")
+        let root = box.root.appendingPathComponent("Drive", isDirectory: true)
+        let app = box.appData.appendingPathComponent(m.titleID)
+        for layout in [m.name + "/" + m.name + ".img", m.name + "/romfs.img", m.titleID + "/romfs.img", m.name + ".img"] {
+            let image = root.appendingPathComponent(layout)
+            try place(Self.dmromfs(Self.indexA), at: image)
+            let index = ShellDataIndex(folder: root, fileManager: fm)
+            #expect(!index.hasAnyImage)
+            let picked = DataLocator.locate(manifest: m, picked: .url(root), appFolder: app, fileManager: fm)
+            let shared = DataLocator.locate(manifest: m, picked: .none, appFolder: app, fileManager: fm, global: .url(root))
+            #expect(picked.source == .picked)
+            #expect(shared.source == .shell)
+            for result in [picked, shared] {
+                #expect(result.romfsURL == image)
+                #expect(result.url == image.deletingLastPathComponent())
+            }
+            try FileManager.default.removeItem(at: image)
+        }
+    }
+
+    @Test func emptyListingFallbackSkipsNormalListingsAndReadErrors() throws {
+        final class DeniedListing: FileManager {
+            override func contentsOfDirectory(atPath path: String) throws -> [String] {
+                throw CocoaError(.fileReadNoPermission)
+            }
+        }
+        let box = try Sandbox()
+        let m = try manifest(title: Fixtures.orbit, size: 61, index: "90b5abb4d1ea10d2")
+        let root = box.root.appendingPathComponent("Drive", isDirectory: true)
+        try place(Self.dmromfs(Self.indexA), at: root.appendingPathComponent(m.name + "/romfs.img"))
+        for fm in [FileManager.default, DeniedListing()] {
+            let result = DataLocator.locate(manifest: m, picked: .url(root), appFolder: box.appData, fileManager: fm)
+            #expect(!result.found)
+        }
+    }
+
+    @Test func emptyListingStillRequiresTheRightImageAndARealDirectory() throws {
+        let box = try Sandbox()
+        let m = try manifest(title: Fixtures.orbit, size: 61, index: "90b5abb4d1ea10d2")
+        let root = box.root.appendingPathComponent("Drive", isDirectory: true)
+        let app = box.appData.appendingPathComponent(m.titleID)
+        func lookup() -> DataResolution {
+            DataLocator.locate(manifest: m, picked: .url(root), appFolder: app, fileManager: EmptyListing())
+        }
+        let image = root.appendingPathComponent(m.name + ".img")
+        try place(Self.dmromfs(Self.indexB), at: image)
+        #expect(!lookup().found)
+        try Data([1, 2]).write(to: image)
+        #expect(!lookup().found)
+        let other = box.root.appendingPathComponent("Other", isDirectory: true)
+        let valid = other.appendingPathComponent("romfs.img")
+        try place(Self.dmromfs(Self.indexA), at: valid)
+        try FileManager.default.removeItem(at: image)
+        try FileManager.default.createSymbolicLink(at: image, withDestinationURL: valid)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent(m.name), withDestinationURL: other)
+        #expect(!lookup().found)
+        try place(Self.dmromfs(Self.indexA), at: app.appendingPathComponent("romfs.img"))
+        #expect(lookup().source == .app)
+    }
+
     @Test func aPickedImageWithTheWrongIdentityFallsBackToTheAppFolder() throws {
         let box = try Sandbox()
         let manifest = try manifest(title: Fixtures.orbit, size: 61, index: "90b5abb4d1ea10d2")
