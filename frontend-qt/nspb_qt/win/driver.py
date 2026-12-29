@@ -1406,26 +1406,29 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
         mod.split_shaders = split_shaders
 
     # Allow the Windows Oodle emulator during Trinity ROMFS overlay generation.
-    if hasattr(mod, 'packed_romfs'):
-        _orig_packed_romfs = mod.packed_romfs
+    if not hasattr(mod, '_nspb_orig_packed_romfs') and hasattr(mod, 'packed_romfs'):
+        mod._nspb_orig_packed_romfs = mod.packed_romfs
 
-        def packed_romfs(*args, **kwargs):
-            callback = kwargs.get('trinity_overlay')
+    if hasattr(mod, '_nspb_orig_packed_romfs'):
+        _orig_packed_romfs = mod._nspb_orig_packed_romfs
+
+        def packed_romfs(*a, **kw):
+            callback = kw.get('trinity_overlay')
 
             if callback is not None:
-                def windows_trinity_overlay(source, overlay):
+                def windows_trinity_overlay(*cb_a, **cb_kw):
                     nonlocal _in_oodle_host_lookup
                     previous = _in_oodle_host_lookup
                     _in_oodle_host_lookup = True
 
                     try:
-                        return callback(source, overlay)
+                        return callback(*cb_a, **cb_kw)
                     finally:
                         _in_oodle_host_lookup = previous
 
-                kwargs['trinity_overlay'] = windows_trinity_overlay
+                kw['trinity_overlay'] = windows_trinity_overlay
 
-            return _orig_packed_romfs(*args, **kwargs)
+            return _orig_packed_romfs(*a, **kw)
 
         mod.packed_romfs = packed_romfs
   
@@ -1547,8 +1550,20 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
     mod.run = run_ipa
 
 
+def _ensure_utf8_stdio() -> None:
+    """Reconfigure stdout and stderr to UTF-8 with replacement on non-UTF-8 consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, 'reconfigure', None)
+        if callable(reconf):
+            try:
+                reconf(encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point: check the CLI, build the environment, patch, and run upstream."""
+    _ensure_utf8_stdio()
     argv = list(sys.argv[1:] if argv is None else argv)
     check_cli(argv)
     repo = repo_dir()

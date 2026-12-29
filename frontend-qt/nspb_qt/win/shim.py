@@ -383,8 +383,11 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
 
     def _lf_open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None,
                  closefd=True, opener=None):
-        if newline is None and 'b' not in mode and any(c in mode for c in 'wax+'):
-            newline = '\n'
+        if 'b' not in mode:
+            if encoding is None:
+                encoding = 'utf-8'
+            if newline is None and any(c in mode for c in 'wax+'):
+                newline = '\n'
         return _open(file, mode, buffering, encoding, errors, newline, closefd, opener)
 
     io.open = builtins.open = _lf_open
@@ -1319,8 +1322,8 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
                        if p and not _has_native_extensions(Path(p))]
     env['PYTHONPATH'] = os.pathsep.join(
         dict.fromkeys([str(sd), pkg_root] + existing_pypath))
-    env.setdefault('PYTHONUTF8', '1')     # the pipeline reads and writes UTF-8 without naming it
-    env.setdefault('PYTHONIOENCODING', 'utf-8:replace')
+    env['PYTHONUTF8'] = '1'     # the pipeline reads and writes UTF-8 without naming it
+    env['PYTHONIOENCODING'] = 'utf-8:replace'
 
     sdk = tc.ios_sdk()
     if sdk:

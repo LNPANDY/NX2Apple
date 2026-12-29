@@ -252,7 +252,7 @@ def merge_settings_doc(root, eng):
         eng_md.write_text(base + '\n', encoding='utf-8')
         return
     merged = f'{base}\n\n{FORK_SETTINGS_BEGIN}\n{extra}\n{FORK_SETTINGS_END}\n'
-    eng_md.write_text(merged, encoding='utf-8')
+    eng_md.write_text(merged, encoding='utf-8', newline='\n')
 
 
 # ---- subcommands ----
@@ -277,7 +277,7 @@ def write_series(root, wt, applied, landed, patches):
     keep = {p.file for p, _ in applied}
     lines = [l for l in (pd / 'series').read_text().splitlines()]
     out = [l for l in lines if l.split('#', 1)[0].strip() == '' or l.split('#', 1)[0].strip() in keep]
-    (pd / 'series').write_text('\n'.join(out) + '\n')
+    (pd / 'series').write_text('\n'.join(out) + '\n', encoding='utf-8', newline='\n')
 
 
 def slug(s):

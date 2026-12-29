@@ -4698,7 +4698,12 @@ class Model(QObject):
         elif use_shell_fw:
             if self.ipa_kind == 'shared':
                 from .win import shell_export as se
-                tpl = se.find_shell_template(self.engine_path, root=self.shell_cache_path, log=self.log)
+                tpl = se.find_shell_template(
+                    self.engine_path,
+                    root=self.shell_cache_path,
+                    log=self.log,
+                    allow_build=False,
+                )
                 if tpl is None or not (tpl / se.SCHEME).is_file():
                     self._fast_refresh_external_img = ''
                     self.finished.emit(False, self.t('shell.exportFailed', f'missing {se.APP_NAME} template'))

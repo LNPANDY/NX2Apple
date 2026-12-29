@@ -155,6 +155,7 @@ class BuildIpaToBuildAppParityContractTests(unittest.TestCase):
         'romfs_programs',
         'DMTitleID',
         'DM_ENTITLEMENTS',
+        'DM_IOS_ROMFS_OVERLAY',
         'pso-gpus',
     )
 
@@ -1163,6 +1164,154 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
             'Every text-mode subprocess call under nspb_qt/ must specify errors="replace" '
             'to avoid GBK UnicodeDecodeError on Chinese Windows (#2017): ' + ', '.join(offenders),
         )
+
+    def test_daily_health_workflow_avoids_sigpipe_and_logs_host_steps(self) -> None:
+        wf = (ROOT / '.github' / 'workflows' / 'daily-health.yml').read_text(encoding='utf-8')
+        self.assertNotIn("ls engine/dm/games | grep '^0100' | head -1", wf)
+        self.assertIn("os.listdir(\"engine/dm/games\")", wf)
+        self.assertIn("} 2>&1 | tee -a check.log", wf)
+        games_dir = ENGINE / 'dm' / 'games'
+        if games_dir.is_dir():
+            picked = sorted(d for d in os.listdir(games_dir) if d.startswith('0100'))[0]
+            self.assertTrue(picked.startswith('0100'))
+
+    def test_build_app_romfs_overlay_windows_drives_order_and_validation(self) -> None:
+        from nspb_qt.win import build_app
+
+        self.assertIn('Payload/DmIOS.app/mods', build_app.PACK_SKIPS)
+        self.assertEqual(
+            build_app._split_romfs_overlays(r'C:\mods\a:D:\mods\b'),
+            [r'C:\mods\a', r'D:\mods\b'],
+        )
+        self.assertEqual(
+            build_app._split_romfs_overlays(r'C:/mods/a' + chr(59) + r'D:/mods/b'),
+            [r'C:/mods/a', r'D:/mods/b'],
+        )
+        self.assertEqual(
+            build_app._split_romfs_overlays(':/tmp/first::/tmp/second:'),
+            ['/tmp/first', '/tmp/second'],
+        )
+        with self.assertRaises(SystemExit):
+            build_app._split_romfs_overlays('/tmp/bad\npath')
+
+        with tempfile.TemporaryDirectory() as td:
+            m1 = Path(td, 'mod_first')
+            m2 = Path(td, 'mod_second')
+            m1.mkdir()
+            m2.mkdir()
+            maps = build_app.resolve_romfs_overlay_maps(f'{m1}:{m2}')
+            self.assertEqual(maps, [('000', m1.resolve()), ('001', m2.resolve())])
+            with self.assertRaises(SystemExit):
+                build_app.resolve_romfs_overlay_maps(f'{m1}:{Path(td, "missing_mod")}')
+
+    def test_build_app_dep_newer_reads_utf8_non_ascii_paths(self) -> None:
+        from nspb_qt.win import build_app
+
+        with tempfile.TemporaryDirectory() as td:
+            sub = Path(td, '中文路径_header')
+            sub.mkdir()
+            hdr = sub / 'demo.h'
+            obj = Path(td, 'unit.o')
+            dep = obj.with_suffix('.d')
+            obj.write_bytes(b'\x00')
+            hdr.write_text('// utf8\n', encoding='utf-8')
+            dep.write_text(f'{obj}: {hdr}\n', encoding='utf-8')
+            os.utime(obj, (1000, 1000))
+            os.utime(hdr, (2000, 2000))
+            self.assertTrue(build_app._dep_newer(obj))
+            os.utime(obj, (3000, 3000))
+            self.assertFalse(build_app._dep_newer(obj))
+
+    def test_utf8_encoding_forced_in_platform_util_shim_and_driver(self) -> None:
+        from nspb_qt import platform_util as pu
+        from nspb_qt.win import driver, shim
+
+        with mock.patch.dict(os.environ, {'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp936'}, clear=False):
+            cenv = pu.child_env()
+            self.assertEqual(cenv['PYTHONUTF8'], '1')
+            self.assertEqual(cenv['PYTHONIOENCODING'], 'utf-8:replace')
+
+            senv = shim.build_env()
+            self.assertEqual(senv['PYTHONUTF8'], '1')
+            self.assertEqual(senv['PYTHONIOENCODING'], 'utf-8:replace')
+
+        self.assertIn("if 'b' not in mode:", shim._SITECUSTOMIZE_SRC)
+        self.assertIn("encoding = 'utf-8'", shim._SITECUSTOMIZE_SRC)
+
+        calls: list[tuple[str, str]] = []
+
+        class _ReconfStream:
+            def reconfigure(self, *, encoding: str = '', errors: str = '') -> None:
+                calls.append((encoding, errors))
+
+        class _PlainStream:
+            pass
+
+        with mock.patch.object(sys, 'stdout', _ReconfStream()), \
+                mock.patch.object(sys, 'stderr', _PlainStream()):
+            driver._ensure_utf8_stdio()
+        self.assertEqual(calls, [('utf-8', 'replace')])
+
+    def test_driver_packed_romfs_patch_is_idempotent_and_forwards_trinity_overlay(self) -> None:
+        from nspb_qt.win import driver
+
+        events: list[tuple[str, object]] = []
+
+        def orig_packed_romfs(src, dst, *extra, trinity_overlay=None, **kw):
+            events.append(('orig', (src, dst, extra, kw)))
+            if trinity_overlay is not None:
+                return trinity_overlay('src_val', 'ov_val')
+            return 'plain'
+
+        mod = types.SimpleNamespace(
+            say=lambda *a, **kw: None,
+            run=lambda *a, **kw: None,
+            rmtree=lambda p: None,
+            BuildError=RuntimeError,
+            packed_romfs=orig_packed_romfs,
+        )
+        with mock.patch.object(driver, '_UPSTREAM_RUN', None):
+            driver.patch(mod, ENGINE)
+            first_wrapped = mod.packed_romfs
+            driver.patch(mod, ENGINE)
+
+        self.assertIs(mod._nspb_orig_packed_romfs, orig_packed_romfs)
+        self.assertIsNot(first_wrapped, orig_packed_romfs)
+        self.assertEqual(mod.packed_romfs('a', 'b', 'c', flag=True), 'plain')
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0], ('orig', ('a', 'b', ('c',), {'flag': True})))
+
+        cb_seen: list[tuple[str, str]] = []
+
+        def my_cb(s, o):
+            cb_seen.append((s, o))
+            return 'trinity_ok'
+
+        self.assertEqual(mod.packed_romfs('a', 'b', trinity_overlay=my_cb), 'trinity_ok')
+        self.assertEqual(cb_seen, [('src_val', 'ov_val')])
+        self.assertEqual(len(events), 2)
+
+    def test_model_start_build_calls_find_shell_template_with_allow_build_false(self) -> None:
+        model_src = (ROOT / 'frontend-qt' / 'nspb_qt' / 'model.py').read_text(encoding='utf-8')
+        tree = ast.parse(model_src, filename='model.py')
+        calls: list[tuple[int, bool | None]] = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else '')
+            if name != 'find_shell_template':
+                continue
+            allow_kw = next((k.value for k in node.keywords if k.arg == 'allow_build'), None)
+            val = allow_kw.value if isinstance(allow_kw, ast.Constant) else None
+            calls.append((node.lineno, val))
+        self.assertGreaterEqual(len(calls), 2)
+        for lineno, val in calls:
+            self.assertIs(
+                val,
+                False,
+                f'model.py:{lineno} calls find_shell_template without allow_build=False on UI thread',
+            )
 
 
 if __name__ == '__main__':

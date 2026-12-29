@@ -1,5 +1,6 @@
 """Bound Windows Metal shader jobs without changing the engine's other subprocesses."""
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -11,15 +12,23 @@ _TIMEOUT = {'metal': 120, 'metallib': 30}
 _ATTEMPTS = 4
 
 
+def _taskkill_exe() -> str:
+    found = shutil.which('taskkill')
+    if found:
+        return found
+    sysroot = os.environ.get('SystemRoot') or os.environ.get('WINDIR') or r'C:\Windows'
+    return os.path.join(sysroot, 'System32', 'taskkill.exe')
+
+
 def _kill_tree(proc):
     # The SDK bin wrapper waits for a versioned executable. Killing only the wrapper
     # can leave that child holding the output file and redirected pipes across retries.
     if proc.poll() is None:
         try:
-            subprocess.run([os.path.join(os.environ['SystemRoot'], 'System32', 'taskkill.exe'),
-                            '/PID', str(proc.pid), '/T', '/F'], check=True, timeout=10,
+            subprocess.run([_taskkill_exe(), '/PID', str(proc.pid), '/T', '/F'],
+                           check=True, timeout=10,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.SubprocessError):
             if proc.poll() is None:
                 proc.kill()

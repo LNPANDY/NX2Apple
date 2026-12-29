@@ -572,6 +572,29 @@ class ClaudeGuard(unittest.TestCase):
         self.assertEqual(pre['matcher'], 'Bash')
         self.assertIn('tools/claude_guard.py', pre['hooks'][0]['command'])
 
+    def test_run_skips_frontend_and_frontend_ios_when_swift_missing(self):
+        todo = H.checks_for(['frontend/Package.swift', 'frontend-ios/Package.swift'])
+        self.assertEqual([c.cwd for c in todo], ['frontend', 'frontend-ios'])
+        ran: list[tuple[str, Path]] = []
+        buf = io.StringIO()
+        with mock.patch.object(H.shutil, 'which', return_value=None), \
+                mock.patch.object(H, 'sh', side_effect=lambda cmd, cwd: ran.append((cmd, cwd)) or 0), \
+                contextlib.redirect_stdout(buf):
+            rc = H.run('pre-push', todo)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ran, [(H.SYNC, H.ROOT)])
+        out = buf.getvalue()
+        self.assertIn('Mac launcher (slow) skipped, swift is not installed', out)
+        self.assertIn('iOS shell (slow) skipped, swift is not installed', out)
+
+    def test_patches_and_engine_write_text_uses_explicit_lf_newline(self):
+        for rel in ('tools/patches.py', 'tools/engine.py'):
+            src = (TOOLS.parent / rel).read_text(encoding='utf-8')
+            self.assertNotIn("write_text(series)", src)
+            self.assertNotIn("write_text(sha + '\\n')", src)
+            self.assertNotIn("write_text('\\n'.join(out) + '\\n')", src)
+            self.assertIn("newline='\\n'", src)
+
 
 if __name__ == '__main__':
     unittest.main()

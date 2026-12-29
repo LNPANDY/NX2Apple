@@ -1,12 +1,15 @@
 """Tests for game-tuned upstream variants in `upstream_store` (no PySide6 required)."""
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
 from nspb_qt import upstream_store as us
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class UpstreamVariantTests(unittest.TestCase):
@@ -69,6 +72,43 @@ class UpstreamVariantTests(unittest.TestCase):
             assert receipt is not None
             self.assertEqual(receipt.commit, commit)
             self.assertEqual(receipt.version, commit[:7])
+
+    def test_retired_kidwithsword_tree_is_rejected_while_display_name_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / 'kidwithsword'
+            (tree / 'dm' / 'tools' / 'nx_extract').mkdir(parents=True)
+            (tree / 'scripts').mkdir(parents=True)
+            (tree / 'dm' / 'tools' / 'nx_extract' / 'Program.cs').write_text('// cs\n', encoding='utf-8')
+            (tree / 'scripts' / 'build_ipa_from_nsp.py').write_text('# build\n', encoding='utf-8')
+
+            self.assertEqual(us.upstream_display_name('kidwithsword'), 'Kid with Sword')
+            self.assertFalse(us.is_usable_upstream(str(tree), 'kidwithsword'))
+            self.assertIsNone(us.read_local_receipt('kidwithsword', str(tree)))
+
+    def test_tuned_title_allowlists_match_mac_swift_sources(self) -> None:
+        mng_swift = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'MacNativeGamesBuilder.swift').read_text(encoding='utf-8')
+        up_swift = (ROOT / 'frontend' / 'Sources' / 'NXCore' / 'EngineUpstream.swift').read_text(encoding='utf-8')
+
+        unified_block = re.search(r'static let unifiedTitleIDs\s*:\s*Set<String>\s*=\s*\[(.*?)\]', mng_swift, re.S)
+        per_game_block = re.search(r'static let perGameTitleIDs\s*:\s*\[String:\s*PerGamePort\]\s*=\s*\[(.*?)\]', mng_swift, re.S)
+        mkw_match = re.search(r'static let mkwSwitch2TitleID\s*=\s*"([0-9A-Fa-f]{16})"', up_swift)
+
+        self.assertIsNotNone(unified_block)
+        self.assertIsNotNone(per_game_block)
+        self.assertIsNotNone(mkw_match)
+        assert unified_block is not None and per_game_block is not None and mkw_match is not None
+
+        mac_mng_ids = frozenset(
+            tid.upper()
+            for tid in (
+                re.findall(r'"([0-9A-Fa-f]{16})"', unified_block.group(1))
+                + re.findall(r'"([0-9A-Fa-f]{16})"\s*:', per_game_block.group(1))
+            )
+        )
+        self.assertEqual(us.TUNED_TITLE_ALLOWLISTS['macnativegames'], mac_mng_ids)
+        for ns2_tid in ('0400F2C0115B6000', '04007EF00011E000', '0400380020056000'):
+            self.assertEqual(us.tuned_engines_for_title_id(ns2_tid), ('macnativegames',))
+        self.assertEqual(us.TUNED_TITLE_ALLOWLISTS['nolagkart'], frozenset({mkw_match.group(1).upper()}))
 
 
 if __name__ == '__main__':

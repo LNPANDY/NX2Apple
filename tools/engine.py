@@ -510,7 +510,7 @@ def cmd_export(a):
                     if up_rows.get(k) != l and kept.get(k) != l:
                         kept[k] = l; changed = True
                 if changed:
-                    fork_tsv.write_text('name\tclass\tmeaning\n' + ''.join(kept[k] + '\n' for k in sorted(kept)), encoding='utf-8')
+                    fork_tsv.write_text('name\tclass\tmeaning\n' + ''.join(kept[k] + '\n' for k in sorted(kept)), encoding='utf-8', newline='\n')
                     say(f'updated {P.FORK_ENV_SWITCHES}')
         text = git('format-patch', '--binary', '--zero-commit', '--no-signature', '--no-numbered', '--stdout', f'{c}^..{c}', '--', '.',
                    *(f':(exclude){o}' for o in sorted(skip)), cwd=eng, binary=True).stdout.decode(errors='surrogateescape')
@@ -531,7 +531,7 @@ def cmd_export(a):
         name = f'{n:04d}-{P.slug(subj)}.patch'
         (pd / name).write_bytes(text.encode(errors='surrogateescape'))
         series += name + '\n'; made.append(name)
-    (pd / 'series').write_text(series)
+    (pd / 'series').write_text(series, encoding='utf-8', newline='\n')
     for m in made: say('wrote patches/' + m)
     if made:
         # engine/ already holds these changes: record that, so the next sync rebuilds it from the series instead of refusing
@@ -665,7 +665,7 @@ def cmd_bump(a):
             return 1
         if a.dry: say('\n' + C.report(root, old, sha, eng)); return 0
         P.write_series(root, s.dir, applied, landed, patches)
-        (root / '.upstream-ref').write_text(sha + '\n')
+        (root / '.upstream-ref').write_text(sha + '\n', encoding='utf-8', newline='\n')
         s.close()
         pages = relink(root)
         say('wrote patches/ and .upstream-ref' + (f', and moved the links into seedds/nxnative to the new pin in {", ".join(p.name for p in pages)}' if pages else '') +
@@ -700,7 +700,7 @@ def cmd_refresh(a):
     landed = [p for p in old if p.file not in used]
     say('landed upstream, dropped: ' + (', '.join(p.name for p in landed) or 'none'))
     P.write_series(root, wt, applied, landed, old)
-    (root / '.upstream-ref').write_text(sha + '\n')
+    (root / '.upstream-ref').write_text(sha + '\n', encoding='utf-8', newline='\n')
     relink(root)
     say('wrote patches/ and .upstream-ref; `python3 tools/engine.py sync` builds engine/ on the new pin')
     return 0
