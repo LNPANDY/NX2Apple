@@ -82,7 +82,8 @@ _IMPORT = re.compile(r'^\s*#\s*(?:import|include)\s*<(\w+)/', re.M)
 PACK_SKIPS = ('Payload/DmIOS.app/msl', 'Payload/DmIOS.app/aoc',
               'Payload/DmIOS.app/romfs', 'Payload/DmIOS.app/romfs.img',
               'Payload/DmIOS.app/romfs.id', 'Payload/DmIOS.app/html',
-              'Payload/DmIOS.app/jit', 'Payload/DmIOS.app/romfs_programs')
+              'Payload/DmIOS.app/jit', 'Payload/DmIOS.app/romfs_programs',
+              'Payload/DmIOS.app/mods')
 
 
 def _shader_lib_module(repo: Path):
@@ -354,7 +355,7 @@ def _dep_newer(obj: Path) -> bool:
         return True
     try:
         mt = obj.stat().st_mtime
-        text = d.read_text(errors='replace').replace('\\\n', ' ')
+        text = d.read_text(encoding='utf-8', errors='replace').replace('\\\n', ' ')
     except OSError:
         return True
     for dep in re.split(r'(?<!\\)\s+', text.split(':', 1)[-1]):
@@ -1231,6 +1232,43 @@ def _patch_game_module_extra_dirs(gm) -> None:
         gm.parse_games_dir = lambda value: [_Path(p) for p in _split_games_dir(value)]
 
 
+def _split_romfs_overlays(raw: str) -> list[str]:
+    """Split `DM_IOS_ROMFS_OVERLAY` preserving Windows drive letters like `C:\\mods\\a`."""
+    s = str(raw or '')
+    if not s:
+        return []
+    if any(ch in s for ch in ('\x00', '\r', '\n')):
+        die(f'invalid mod folder in DM_IOS_ROMFS_OVERLAY: {s!r}')
+    if os.path.isdir(s):
+        return [s]
+    out: list[str] = []
+    for semi in s.split(chr(59)):
+        parts = semi.split(':')
+        i = 0
+        while i < len(parts):
+            cur = parts[i]
+            if len(cur) == 1 and cur.isalpha() and i + 1 < len(parts) and parts[i + 1][:1] in ('\\', '/'):
+                out.append(cur + ':' + parts[i + 1])
+                i += 2
+            else:
+                if cur:
+                    out.append(cur)
+                i += 1
+    return out
+
+
+def resolve_romfs_overlay_maps(raw: str) -> list[tuple[str, Path]]:
+    """Validate `DM_IOS_ROMFS_OVERLAY` entries and return ordered `(<NNN>, Path)` pairs."""
+    dirs = _split_romfs_overlays(raw)
+    resolved: list[tuple[str, Path]] = []
+    for idx, item in enumerate(dirs):
+        p = Path(item)
+        if not p.is_dir():
+            die(f'no mod folder {item} (DM_IOS_ROMFS_OVERLAY)')
+        resolved.append((f'{idx:03d}', p.resolve()))
+    return resolved
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv: list[str] | None = None) -> int:
@@ -1279,6 +1317,7 @@ def main(argv: list[str] | None = None) -> int:
         die('multi-program games (PROGRAMS_TSV) are not supported by the Windows iOS packager yet '
             '(build on macOS)')
     validate_rewritten_modules(patched, mods)
+    overlay_maps = resolve_romfs_overlay_maps(env.get('DM_IOS_ROMFS_OVERLAY') or '')
     romfs_identity = (env.get('DM_ROMFS_IDENTITY') or '').strip()
     allow_missing_romfs = (
         (env.get('DM_COPY_ROMFS', '').upper() == 'NO' or bool(env.get('DM_FRAMEWORK_ONLY')))
@@ -1749,6 +1788,9 @@ def main(argv: list[str] | None = None) -> int:
         maps.append(f'Payload/DmIOS.app/romfs_programs={romfs_programs}')
         imgs = sorted(p.name for p in romfs_programs.iterdir() if p.name.endswith('.img'))
         t(f'other programs\' RomFS: {" ".join(imgs)}')
+    for idx_str, mod_dir in overlay_maps:
+        maps.append(f'Payload/DmIOS.app/mods/{idx_str}={mod_dir}')
+        t(f'mod folder: mods/{idx_str}={mod_dir}')
     full = bool(env.get('DM_FULL_ROMFS'))
     if aoc and aoc.is_dir() and any(aoc.iterdir()):
         if full:

@@ -70,16 +70,21 @@ jobs:
       - name: Host build and unit tests
         run: |
           set -o pipefail
-          echo "=== host toolchain ===" | tee -a check.log
-          xcodebuild -version 2>&1 | tee -a check.log
-          xcrun --sdk macosx --show-sdk-version 2>&1 | tee -a check.log
-          echo "=== engine (tools/engine.py sync, issue #214) ===" | tee -a check.log
-          python3 tools/engine.py sync 2>&1 | tail -5 | tee -a check.log
-          GAME=$(ls engine/dm/games | grep '^0100' | head -1)
-          echo "=== host build ($GAME) ===" | tee -a check.log
-          make -C engine/dm/host GAME=$GAME dmhost -j4 2>&1 | tail -20 | tee -a check.log
-          echo "=== host unit tests ===" | tee -a check.log
-          make -C engine/dm/host/tests GAME=$GAME run -j4 2>&1 | tail -30 | tee -a check.log
+          {
+            echo "=== host toolchain ==="
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-version
+            echo "=== engine (tools/engine.py sync, issue #214) ==="
+            python3 tools/engine.py sync 2>&1 | tail -5
+            GAME=$(python3 -c '
+          import os
+          print(sorted(d for d in os.listdir("engine/dm/games") if d.startswith("0100"))[0])
+          ')
+            echo "=== host build ($GAME) ==="
+            make -C engine/dm/host GAME=$GAME dmhost -j4 2>&1 | tail -20
+            echo "=== host unit tests ==="
+            make -C engine/dm/host/tests GAME=$GAME run -j4 2>&1 | tail -30
+          } 2>&1 | tee -a check.log
 
       - name: Report a problem
         if: failure()

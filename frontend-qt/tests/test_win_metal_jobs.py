@@ -162,3 +162,21 @@ class MetalJobsTests(unittest.TestCase):
             result = self.run(self.cmd, capture_output=True, text=True, check=True)
         self.assertIn('timed out', log.getvalue())
         self.assertEqual(result.stdout.strip(), 'recovered')
+
+    def test_kill_tree_survives_missing_systemroot_and_falls_back_to_proc_kill(self):
+        proc = Mock(pid=999)
+        proc.poll.return_value = None
+        clean_env = {k: v for k, v in os.environ.items() if k.lower() not in ('systemroot', 'windir')}
+        with patch.dict(os.environ, clean_env, clear=True), \
+                patch.object(metal_jobs.shutil, 'which', return_value=None), \
+                patch.object(subprocess, 'run', side_effect=FileNotFoundError('missing taskkill')) as mock_run:
+            self.assertEqual(
+                metal_jobs._taskkill_exe(),
+                os.path.join(r'C:\Windows', 'System32', 'taskkill.exe'),
+            )
+            with self.assertRaises(FileNotFoundError):
+                metal_jobs._kill_tree(proc)
+        mock_run.assert_called_once()
+        self.assertEqual(mock_run.call_args.args[0][0], os.path.join(r'C:\Windows', 'System32', 'taskkill.exe'))
+        proc.kill.assert_called_once_with()
+        proc.wait.assert_called_once_with(timeout=5)

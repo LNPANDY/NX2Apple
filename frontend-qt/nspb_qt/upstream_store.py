@@ -51,9 +51,10 @@ TUNED_TITLE_ALLOWLISTS: dict[str, frozenset[str]] = {
         '0400486024DEC000',
         '040074A01BF12000',
         '0400A3A01EE4C000',
+        '0400F2C0115B6000',
+        '04007EF00011E000',
+        '0400380020056000',
         '010093801237C000',
-        '01002DA013484000',
-        '010048900CF64000',
         '0100FE701475A000',
         '01006F8002326000',
         '01008CF01BAAC000',
@@ -254,7 +255,7 @@ def read_local_receipt(
         return receipt
     if kind == 'macnativegames':
         entry = Path(tree_path, 'build_app.py')
-    elif kind in ('kidwithsword', 'nolagkart'):
+    elif kind == 'nolagkart':
         entry = Path(tree_path, 'scripts', 'build_ipa_from_nsp.py')
     else:
         entry = Path(tree_path, 'pack', 'jobs', 'main.py')
@@ -519,7 +520,7 @@ def is_usable_upstream(path: str, kind: str, *, is_windows: bool | None = None) 
         return s2arm_builder.is_usable_tree(path, is_windows=is_windows)
     if kind == 'macnativegames':
         return engine.is_upstream_tree(path, 'macnativegames')
-    if kind in ('kidwithsword', 'nolagkart'):
+    if kind == 'nolagkart':
         base = Path(path)
         return (base / 'dm' / 'tools' / 'nx_extract' / 'Program.cs').is_file() and (
             base / 'scripts' / 'build_ipa_from_nsp.py'
