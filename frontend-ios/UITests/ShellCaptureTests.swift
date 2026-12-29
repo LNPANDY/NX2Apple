@@ -60,16 +60,21 @@ import XCTest
     func testCapturePadMapping() {
         XCUIDevice.shared.orientation = .portrait
         func reveal(_ element: XCUIElement) {
-            XCTAssertTrue(element.waitForExistence(timeout: 5))
-            for _ in 0..<5 where !element.isHittable { app.scrollViews.element(boundBy: app.scrollViews.count - 1).swipeUp() }
-            XCTAssertTrue(element.isHittable)
+            // The native settings list creates off-screen rows as they scroll into view.
+            let settings = app.descendants(matching: .any).matching(identifier: "settings.scroll").firstMatch
+            for _ in 0..<10 {
+                if element.exists && element.isHittable { return }
+                if settings.exists { settings.swipeUp() }
+                else { app.swipeUp() }
+            }
+            XCTAssertTrue(element.exists && element.isHittable)
         }
         launch(["--screen", "controllers"])
         let open = app.descendants(matching: .any).matching(identifier: "padMapping.open").firstMatch
         reveal(open)
         shot("controllers-button-mapping")
         open.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "padMapping.card").firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "padMapping.page").firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         shot("controllers-button-mapping-card")
         app.buttons["padMapping.row.A"].tap()
@@ -84,7 +89,7 @@ import XCTest
         reveal(game)
         shot("game-controller-mapping")
         game.tap()
-        XCTAssertTrue(app.buttons["padMapping.row.pad.swapAB"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["padMapping.row.pad.A"].waitForExistence(timeout: 5))
         sleep(1)
         shot("game-controller-mapping-card")
     }

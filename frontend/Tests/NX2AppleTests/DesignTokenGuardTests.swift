@@ -20,7 +20,6 @@ final class DesignTokenGuardTests: XCTestCase {
         "ConsoleGlyphs.swift": 2,
         "ConsoleHomeView.swift": 5,
         "ConsoleLibraryPages.swift": 7,
-        "ConsolePadDiagram.swift": 8,
         "ConsolePadMappingView.swift": 28,
         "ConsolePages.swift": 9,
         "ConsoleSupportedGamesPage.swift": 11,

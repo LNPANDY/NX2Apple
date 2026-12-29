@@ -789,6 +789,7 @@ def _read_engine_commit(engine_path: str) -> str:
             ['git', '-C', engine_path, 'rev-parse', '--short=12', 'HEAD'],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=3,
             **pu.no_window_kwargs(),
         )
@@ -798,6 +799,7 @@ def _read_engine_commit(engine_path: str) -> str:
                 ['git', '-C', engine_path, 'status', '--porcelain', '--untracked-files=no'],
                 capture_output=True,
                 text=True,
+                errors='replace',
                 timeout=3,
                 **pu.no_window_kwargs(),
             )
@@ -827,6 +829,7 @@ def check_git_specific_changed(
             ['git', '-C', engine_path, 'cat-file', '-e', f'{clean_commit}^{{commit}}'],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=3,
             **pu.no_window_kwargs(),
         )
@@ -836,6 +839,7 @@ def check_git_specific_changed(
             ['git', '-C', engine_path, 'diff', '--quiet', clean_commit, 'HEAD', '--', rel_dir],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=3,
             **pu.no_window_kwargs(),
         )
@@ -1643,6 +1647,7 @@ def list_connected_ios_devices(xcrun_path: str = '/usr/bin/xcrun') -> list[Conne
             [xcrun_path, 'devicectl', 'list', 'devices', '--json-output', tmp_json],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=10,
         )
         if res.returncode != 0 or not os.path.isfile(tmp_json):
@@ -1761,6 +1766,7 @@ def pull_img_from_ios_device(
             ],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=20,
         )
         if r.returncode == 0 and os.path.isfile(list_json):

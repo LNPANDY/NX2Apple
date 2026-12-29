@@ -368,16 +368,17 @@ public struct CheatsSheetView: View {
     private var triageGuidanceCard: some View {
         let needsBake = snapshot.codeNeedsBakeCount
         let unsafeCount = snapshot.unsafeCodeCount
+        let unbakedCount = snapshot.unbakedCodeCount
         let readyCount = snapshot.readyOnIOSCount
-        let accentColor: Color = unsafeCount > 0 ? DeleteStyle.red : (needsBake > 0 ? Color.orange : ShellPalette.ready)
+        let accentColor: Color = unsafeCount > 0 ? DeleteStyle.red : ((needsBake > 0 || unbakedCount > 0) ? Color.orange : ShellPalette.ready)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: (needsBake > 0 || unsafeCount > 0) ? "wand.and.stars" : "checkmark.seal.fill")
+                Image(systemName: (needsBake > 0 || unsafeCount > 0 || unbakedCount > 0) ? "wand.and.stars" : "checkmark.seal.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(accentColor)
                     .accessibilityHidden(true)
-                Text((needsBake > 0 || unsafeCount > 0) ? ShellStrings.text("iOS compatibility summary") : ShellStrings.text("All cheats ready on iPhone"))
+                Text((needsBake > 0 || unsafeCount > 0 || unbakedCount > 0) ? ShellStrings.text("iOS compatibility summary") : ShellStrings.text("All cheats ready on iPhone"))
                     .shellType(ShellType.cardTitle)
                     .foregroundStyle(.white)
             }
@@ -409,6 +410,13 @@ public struct CheatsSheetView: View {
                         color: DeleteStyle.red,
                         symbol: "shield.slash.fill",
                         label: ShellStrings.text("\(snapshot.unsafeCodeCount) safety blocked")
+                    )
+                }
+                if snapshot.unbakedCodeCount > 0 {
+                    capabilityStatChip(
+                        color: ShellPalette.attention,
+                        symbol: "bolt.slash.fill",
+                        label: ShellStrings.text("\(snapshot.unbakedCodeCount) not bakeable")
                     )
                 }
                 if snapshot.fixedAddressCount > 0 {
@@ -444,6 +452,12 @@ public struct CheatsSheetView: View {
                     .foregroundStyle(.white.opacity(0.84))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cheats.triageUnsafeText")
+            } else if unbakedCount > 0 {
+                Text(ShellStrings.text("\(unbakedCount) code cheats could not be baked offline for iPhone and stay disabled."))
+                    .shellType(ShellType.note)
+                    .foregroundStyle(.white.opacity(0.84))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("cheats.triageUnbakedText")
             } else {
                 Text(ShellStrings.text("Every cheat in this file can be toggled directly on iPhone and applies the next time you launch the game."))
                     .shellType(ShellType.note)
@@ -585,6 +599,28 @@ public struct CheatsSheetView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("cheats.unsafe.\(entry.key)")
+                } else if entry.isUnbakedCode {
+                    Button {
+                        let reason = entry.unbakedCodeReason ?? ""
+                        let msg = reason.isEmpty
+                            ? ShellStrings.text("This code cheat could not be baked offline for iPhone.")
+                            : reason
+                        statusMessage = (msg, true)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bolt.slash.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(ShellStrings.text("Not bakeable"))
+                                .shellText(11.5, .semibold, relativeTo: .caption)
+                        }
+                        .foregroundStyle(ShellPalette.attention)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(ShellPalette.attention.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(ShellPalette.attention.opacity(0.42), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("cheats.unbaked.\(entry.key)")
                 } else if entry.capability == .codeNeedsBake {
                     Button {
                         statusMessage = (ShellStrings.text("Share this .txt file to your computer and run fast bake once to unlock code cheats on iPhone."), true)
@@ -617,7 +653,7 @@ public struct CheatsSheetView: View {
                 }
             }
             .padding(.vertical, 4)
-            .opacity((entry.capability == .codeNeedsBake || entry.isUnsafeCode) ? 0.78 : 1.0)
+            .opacity((entry.capability == .codeNeedsBake || entry.isUnsafeCode || entry.isUnbakedCode) ? 0.78 : 1.0)
         }
     }
 
@@ -632,7 +668,7 @@ public struct CheatsSheetView: View {
 
     private func entryTitleColumn(_ entry: GameCheatEntry) -> some View {
         let showFixedAddress = !entry.isBroken && !entry.isOnce && (entry.hasFixedAddress || entry.capability == .fixedHeapWarning)
-        let showCapability = !entry.isBroken && !entry.isOnce && !entry.isUnsafeCode && !(entry.capability == .fixedHeapWarning && showFixedAddress)
+        let showCapability = !entry.isBroken && !entry.isOnce && !entry.isUnsafeCode && !entry.isUnbakedCode && !(entry.capability == .fixedHeapWarning && showFixedAddress)
         let triggerCombo = entry.isBroken ? nil : entry.triggerCombo
         return VStack(alignment: .leading, spacing: 5) {
             Text(entry.name)
@@ -640,7 +676,7 @@ public struct CheatsSheetView: View {
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if showCapability || entry.isUnsafeCode || showFixedAddress || triggerCombo != nil {
+            if showCapability || entry.isUnsafeCode || entry.isUnbakedCode || showFixedAddress || triggerCombo != nil {
                 CheatsTagFlowLayout(spacing: 6) {
                     if entry.isUnsafeCode {
                         HStack(spacing: 4) {
@@ -656,6 +692,20 @@ public struct CheatsSheetView: View {
                         .padding(.vertical, 3)
                         .background(DeleteStyle.red.opacity(0.14), in: Capsule())
                         .overlay(Capsule().strokeBorder(DeleteStyle.red.opacity(0.42), lineWidth: 1))
+                    } else if entry.isUnbakedCode {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bolt.slash.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(ShellPalette.attention)
+                                .accessibilityHidden(true)
+                            Text(ShellStrings.text("Not bakeable on iPhone"))
+                                .shellText(11.5, .semibold, relativeTo: .caption)
+                                .foregroundStyle(ShellPalette.attention)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(ShellPalette.attention.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(ShellPalette.attention.opacity(0.42), lineWidth: 1))
                     } else if showCapability {
                         rowCapabilityBadge(entry.capability)
                     }
@@ -701,6 +751,12 @@ public struct CheatsSheetView: View {
                     .foregroundStyle(DeleteStyle.red.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cheats.unsafeReason.\(entry.key)")
+            } else if let reason = entry.unbakedCodeReason {
+                Text(reason.isEmpty ? ShellStrings.text("Skipped during offline code baking for iPhone.") : reason)
+                    .shellText(11.5, .regular, relativeTo: .caption)
+                    .foregroundStyle(ShellPalette.attention.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("cheats.unbakedReason.\(entry.key)")
             }
 
             if showFixedAddress {

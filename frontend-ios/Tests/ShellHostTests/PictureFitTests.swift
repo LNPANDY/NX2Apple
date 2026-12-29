@@ -183,6 +183,36 @@ import ShellUI
         #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "fit")
     }
 
+    @Test func stretchAndCustomViewportAreMutuallyExclusive() async throws {
+        let box = try Sandbox()
+        try box.giveAppData()
+        let url = box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var settings = try #require(json["settings"] as? [[String: Any]])
+        settings.append([
+            "env": "DM_VIEWPORT_CUSTOM", "kind": "toggle", "section": "Game",
+            "label": "Custom viewport", "note": "", "default": "0", "on": "1", "off": "0",
+        ])
+        json["settings"] = settings
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher)
+        model.shellSettings.storeViewportCustom(true)
+
+        // Enabling Stretch overrides even a shell-level Custom viewport default to off so Stretch is not silently blocked.
+        model.change(Fixtures.orbit, setting: "DM_PICTURE_FIT", value: "stretch")
+        await model.playNow(Fixtures.orbit)
+        #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "stretch")
+        #expect(launcher.launched.last?.environment["DM_VIEWPORT_CUSTOM"] == "0")
+
+        // Re-enabling Custom viewport resets Picture back to Fit.
+        model.change(Fixtures.orbit, setting: "DM_VIEWPORT_CUSTOM", value: "1")
+        await model.playNow(Fixtures.orbit)
+        #expect(launcher.launched.last?.environment["DM_VIEWPORT_CUSTOM"] == "1")
+        #expect(launcher.launched.last?.environment["DM_PICTURE_FIT"] == "fit")
+    }
+
     @Test func perGamePadLayoutPreventsShellPortraitPadLayoutFromLeaking() async throws {
         let box = try box()
         let url = box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")

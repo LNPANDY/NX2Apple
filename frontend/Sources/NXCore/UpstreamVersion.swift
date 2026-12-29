@@ -59,14 +59,12 @@ package enum UpstreamVersion {
 
     package static func infoRefsURL(for kind: EngineUpstreamKind) -> URL? {
         switch kind {
-        case .nxnative, .nxkit:
+        case .nxnative, .nxkit, .kidWithSword:
             return nil
         case .s2arm:
             return URL(string: "https://github.com/jhaizhou-ops/S2Arm/info/refs?service=git-upload-pack")
         case .macNativeGames:
             return URL(string: "https://github.com/ly05010419/MacNativeGames/info/refs?service=git-upload-pack")
-        case .kidWithSword:
-            return URL(string: "https://github.com/cheemu21/kid-with-sword-remake/info/refs?service=git-upload-pack")
         case .noLagKart:
             return URL(string: "https://github.com/kingbumi31/no-lag-kart/info/refs?service=git-upload-pack")
         }
@@ -292,7 +290,7 @@ package enum UpstreamVersion {
         data: Data,
         now: Date = Date()
     ) -> UpstreamRemoteInfo? {
-        guard kind != .nxnative,
+        guard kind != .nxnative, !kind.isRetired,
               let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
             return nil
         }
@@ -362,9 +360,9 @@ package enum UpstreamVersion {
         case .macNativeGames:
             let (version, dateStr) = resolveMNGVersion(mainSHA: mainSHA, tagCommits: tagCommits, now: now)
             return UpstreamRemoteInfo(kind: kind, commit: mainSHA, version: version, date: dateStr)
-        case .kidWithSword, .noLagKart:
+        case .noLagKart:
             return UpstreamRemoteInfo(kind: kind, commit: mainSHA, version: shortSHA, date: "")
-        case .nxnative, .nxkit:
+        case .nxnative, .nxkit, .kidWithSword:
             return nil
         }
     }

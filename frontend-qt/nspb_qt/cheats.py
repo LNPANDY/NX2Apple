@@ -65,6 +65,7 @@ CAP_CODE_BAKED = 'codeBaked'
 CAP_CODE_NEEDS_BAKE = 'codeNeedsBake'
 CAP_FIXED_HEAP = 'fixedHeapWarning'
 CAP_UNSAFE_CODE = 'unsafeCode'
+CAP_UNBAKED_CODE = 'unbakedCode'
 CAP_MALFORMED = 'malformed'
 
 BAKE_MODE_ALL = 'all'
@@ -353,6 +354,7 @@ class CheatCapabilitySummary:
     code_needs_bake: int = 0
     fixed_heap: int = 0
     unsafe_code: int = 0
+    unbaked_code: int = 0
     malformed: int = 0
 
     @classmethod
@@ -374,6 +376,8 @@ class CheatCapabilitySummary:
                 s.data_ready += 1
             elif a.capability == CAP_UNSAFE_CODE:
                 s.unsafe_code += 1
+            elif a.capability == CAP_UNBAKED_CODE:
+                s.unbaked_code += 1
         return s
 
 
@@ -460,10 +464,17 @@ def analyze_cheat_entry(
 
     tramp_rec = trampolines.lookup(item) if trampolines is not None else None
     if tramp_rec is not None:
-        if tramp_rec.kind in ('unsafe_code', 'unbaked_code'):
+        if tramp_rec.kind == 'unsafe_code':
             return CheatEntryAnalysis(
                 item=item,
                 capability=CAP_UNSAFE_CODE,
+                key_mask=tramp_rec.key_mask,
+                unsafe_detail=tramp_rec.detail,
+            )
+        if tramp_rec.kind == 'unbaked_code':
+            return CheatEntryAnalysis(
+                item=item,
+                capability=CAP_UNBAKED_CODE,
                 key_mask=tramp_rec.key_mask,
                 unsafe_detail=tramp_rec.detail,
             )

@@ -3,26 +3,29 @@ import Foundation
 /// Physical controller buttons in the engine's input_map.h order. Sticks and shell navigation are unaffected.
 public struct PadMap: Equatable, Sendable {
     public static let buttons = ["A", "B", "X", "Y", "LS", "RS", "L", "R", "ZL", "ZR", "Plus", "Minus", "Left", "Up", "Right", "Down"]
+    public static let rear = ["GL", "GR"]
+    public static let sources = buttons + rear
+    static func defaultOutput(_ button: String) -> String { rear.contains(button) ? "none" : button }
     public private(set) var entries: [String: String]
 
     public init(_ entries: [String: String] = [:]) {
-        self.entries = Self.validated(entries).filter { $0.key != $0.value }
+        self.entries = Self.validated(entries).filter { Self.defaultOutput($0.key) != $0.value }
     }
 
     /// Game overrides keep identities, since A=A must be able to override a global A=B.
     public static func validated(_ entries: [String: String]) -> [String: String] {
-        entries.filter { buttons.contains($0.key) && (buttons.contains($0.value) || $0.value == "none") }
+        entries.filter { sources.contains($0.key) && (buttons.contains($0.value) || $0.value == "none") }
     }
 
-    public func output(for button: String) -> String { entries[button] ?? button }
+    public func output(for button: String) -> String { entries[button] ?? Self.defaultOutput(button) }
     public var swapAB: Bool { output(for: "A") == "B" && output(for: "B") == "A" }
     public var envValue: String? {
-        let pairs = Self.buttons.compactMap { key in entries[key].map { "\(key)=\($0)" } }
+        let pairs = Self.sources.compactMap { key in entries[key].map { "\(key)=\($0)" } }
         return pairs.isEmpty ? nil : pairs.joined(separator: ",")
     }
     public mutating func set(_ button: String, to output: String) {
         guard Self.validated([button: output])[button] != nil else { return }
-        entries[button] = output == button ? nil : output
+        entries[button] = output == Self.defaultOutput(button) ? nil : output
     }
     public mutating func setSwapAB(_ on: Bool) {
         set("A", to: on ? "B" : "A")
@@ -53,25 +56,7 @@ public struct PadMap: Equatable, Sendable {
     /// right face button (Xbox's B) is A, the bottom one B, the top one X, the left one Y, View is − and Menu is +.
     /// Nil for the Xbox button, which no game sees.
     static func button(at element: PadElement) -> String? {
-        switch element {
-        case .b: "A"
-        case .a: "B"
-        case .y: "X"
-        case .x: "Y"
-        case .leftBumper: "L"
-        case .rightBumper: "R"
-        case .leftTrigger: "ZL"
-        case .rightTrigger: "ZR"
-        case .leftStick: "LS"
-        case .rightStick: "RS"
-        case .menu: "Plus"
-        case .view: "Minus"
-        case .up: "Up"
-        case .down: "Down"
-        case .left: "Left"
-        case .right: "Right"
-        case .home: nil
-        }
+        element.switchName
     }
     /// The element a Switch button sits at on the drawing.
     static func element(of button: String) -> PadElement? { PadElement.allCases.first { self.button(at: $0) == button } }
@@ -86,8 +71,14 @@ public struct PadMap: Equatable, Sendable {
 
     /// Where a button sits on the controller, next to its glyph. The names are a Switch controller's, by position, as the
     /// engine maps every controller: A is the right face button, B the bottom one.
+    static var inputGroups: [(title: String, buttons: [String])] {
+        groups + [(ShellStrings.text("Switch 2 back buttons"), rear)]
+    }
+
     static func place(_ button: String) -> String {
         switch button {
+        case "GL": ShellStrings.text("Left back button")
+        case "GR": ShellStrings.text("Right back button")
         case "A": ShellStrings.text("Right button")
         case "B": ShellStrings.text("Bottom button")
         case "X": ShellStrings.text("Top button")

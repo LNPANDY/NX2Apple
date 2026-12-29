@@ -1466,8 +1466,8 @@ class Model(QObject):
                 try:
                     r = subprocess.run([git, '-C', self.repo_path, 'rev-list', '--count',
                                         'HEAD..origin/main'],
-                                       capture_output=True, text=True, env=pu.child_env(),
-                                       **pu.no_window_kwargs())
+                                       capture_output=True, text=True, errors='replace',
+                                       env=pu.child_env(), **pu.no_window_kwargs())
                     behind = int(r.stdout.strip() or 0) if r.returncode == 0 else -1
                 except (OSError, ValueError):
                     behind = -1

@@ -579,6 +579,10 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 return _orig_tf.mkdtemp(suffix=suffix, prefix=prefix, dir=dir)
 
         mod.tempfile = _PchTempfile()
+        if hasattr(mod, 'spawn_run'):
+            from nspb_qt.win.metal_jobs import wrap_spawn, wrap_unlink
+            mod.spawn_run = wrap_spawn(mod.spawn_run, getattr(mod, '_spawn_lock', None))
+            os.unlink = wrap_unlink(os.unlink)
 
     def _patch_dmsh_mtlcache_module(mod):
         if getattr(mod, '_nspb_patched', False) or not hasattr(mod, 'Cache'):
@@ -857,6 +861,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             return _LibSystem()
         return _CDLL(name, *a, **k)
 
+    _cdll._nspb_none_safe = True
     ctypes.CDLL = _cdll
 
     # ---- the command map
@@ -916,7 +921,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
                 py_exe = os.environ.get('NSPB_PYTHON') or sys.executable
                 try:
                     r = _run([py_exe, str(chain_py), '--xlate-source-sha'],
-                             capture_output=True, text=True,
+                             capture_output=True, text=True, encoding='utf-8', errors='replace',
                              env={**os.environ, 'NSPB_SHIM_OFF': '1'},
                              check=False, **tc.no_window())
                     out = (r.stdout or '').strip() if r.returncode == 0 else ''
@@ -952,12 +957,15 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         with tempfile.TemporaryDirectory(prefix='dmsh_xlate_') as td, \
                 tempfile.TemporaryDirectory(prefix='dmsh_xlate_art_') as art:
             pub_args = [dotnet, 'publish', str(proj), '-c', 'Release', '--self-contained', 'false',
-                        '-p:PublishAot=false', '-p:SatelliteResourceLanguages=en']
+                        '-p:PublishAot=false', '-nodeReuse:false', '-p:UseSharedCompilation=false',
+                        '-p:SatelliteResourceLanguages=en']
             if xlate_sha:
                 pub_args.append(f'-p:XlateSourceSha={xlate_sha}')
             pub_args.extend([*tc.csc_tool_args(),   # the SDK's csc.exe apphost cannot start on every Windows
                              '--artifacts-path', art, '-o', td, '-v', 'quiet', '-nologo'])
-            _run(pub_args, check=True, **tc.no_window())
+            pub_env = {**os.environ, 'MSBUILDDISABLENODEREUSE': '1',
+                       'DOTNET_CLI_UI_LANGUAGE': 'en', 'DOTNET_CLI_TELEMETRY_OPTOUT': '1'}
+            _run(pub_args, check=True, env=pub_env, **tc.no_window())
             shutil.rmtree(cache_dir, ignore_errors=True)
             try:
                 shutil.copytree(td, cache_dir)
@@ -1312,7 +1320,7 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
     env['PYTHONPATH'] = os.pathsep.join(
         dict.fromkeys([str(sd), pkg_root] + existing_pypath))
     env.setdefault('PYTHONUTF8', '1')     # the pipeline reads and writes UTF-8 without naming it
-    env.setdefault('PYTHONIOENCODING', 'utf-8')
+    env.setdefault('PYTHONIOENCODING', 'utf-8:replace')
 
     sdk = tc.ios_sdk()
     if sdk:
@@ -1327,10 +1335,16 @@ def build_env(base: dict[str, str] | None = None, python_exe: str | None = None)
     if with_lib:
         env['METALLIB_EXE'] = str(with_lib)
 
-    # the shader build spawns one metal.exe per shader and each start costs ~0.1 s on Windows,
-    # so keep every core busy rather than the upstream default of 8 (capped at 61, CPython's
-    # ProcessPoolExecutor _MAX_WINDOWS_WORKERS limit for WaitForMultipleObjects)
-    env.setdefault('J', str(min(61, max(8, 2 * (os.cpu_count() or 4)))))
+    # Keep the existing Windows pool limit except on Windows on Arm, where each
+    # emulated Apple tool can launch a second process. An explicit J always wins.
+    if 'J' not in env:
+        limit = 61
+        if _IS_WINDOWS:
+            import platform
+            # PROCESSOR_ARCHITECTURE can describe the emulated x64 process instead.
+            if platform.machine().upper() in ('ARM64', 'AARCH64'):
+                limit = 12
+        env['J'] = str(min(limit, max(8, 2 * (os.cpu_count() or 4))))
     # dmsh_build.py spawns worker processes with multiprocessing.get_context('fork') when
     # DMSH_PROCS != 0, which raises ValueError on Windows. 0 keeps its in-process thread pool.
     env.setdefault('DMSH_PROCS', '0')
@@ -1350,7 +1364,7 @@ def verify_shim(env: dict[str, str]) -> tuple[bool, str]:
     try:
         r = subprocess.run([env.get('NSPB_PYTHON') or sys.executable, '-c',
                             'import sys; sys.exit(0 if "sitecustomize" in sys.modules else 3)'],
-                           capture_output=True, text=True, env=env, timeout=60, **tc.no_window())
+                           capture_output=True, text=True, errors='replace', env=env, timeout=60, **tc.no_window())
     except (OSError, subprocess.SubprocessError) as e:
         return False, f'cannot run a probe interpreter: {e}'
     if r.returncode == 0:

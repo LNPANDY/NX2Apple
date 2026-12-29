@@ -59,13 +59,13 @@ package struct UpstreamBuilderRow: View {
 
     /// The external engines this Mac may use that are not there yet and not being fetched.
     package static func downloadable(_ build: BuildStore) -> [EngineUpstreamKind] {
-        [EngineUpstreamKind.macNativeGames, .kidWithSword, .noLagKart, .s2arm].filter { kind in
+        [EngineUpstreamKind.macNativeGames, .noLagKart, .s2arm].filter { kind in
             let enabled: Bool
             switch kind {
             case .macNativeGames: enabled = MacNativeGamesBuilder.featureEnabled
             case .s2arm: enabled = S2ArmBuilder.featureEnabled
-            case .kidWithSword, .noLagKart: enabled = true
-            case .nxnative, .nxkit: enabled = false
+            case .noLagKart: enabled = true
+            case .nxnative, .nxkit, .kidWithSword: enabled = false
             }
             return enabled && build.availableUpstreams.contains(kind) && !build.isUpstreamInstalled(kind) && build.buildUpstream != kind
                 && !build.upstreamState(kind).isBusy
@@ -86,9 +86,6 @@ package struct UpstreamBuilderRow: View {
         if MacNativeGamesBuilder.featureEnabled && (build.macNativeGamesInstalled || build.buildUpstream == .macNativeGames) {
             opts.append((EngineUpstreamKind.macNativeGames.rawValue, EngineUpstreamKind.macNativeGames.displayName))
         }
-        if build.kidWithSwordInstalled || build.buildUpstream == .kidWithSword {
-            opts.append((EngineUpstreamKind.kidWithSword.rawValue, EngineUpstreamKind.kidWithSword.displayName))
-        }
         if build.noLagKartInstalled || build.buildUpstream == .noLagKart {
             opts.append((EngineUpstreamKind.noLagKart.rawValue, EngineUpstreamKind.noLagKart.displayName))
         }
@@ -101,7 +98,7 @@ package struct UpstreamBuilderRow: View {
     /// The engines the pop-up shows but this game or staged queue cannot take.
     package static func disabledValues(_ build: BuildStore) -> Set<String> {
         var disabled: Set<String> = []
-        for kind in [EngineUpstreamKind.macNativeGames, .kidWithSword, .noLagKart] {
+        for kind in [EngineUpstreamKind.macNativeGames, .noLagKart] {
             if build.isUpstreamBlockedByCurrentGame(kind) {
                 disabled.insert(kind.rawValue)
             }
@@ -153,11 +150,6 @@ package struct UpstreamBuilderRow: View {
             CardDivider()
             folderRow(.macNativeGames, title: loc.t("upstream.mngFolder"), path: build.macNativeGamesPath, usable: build.macNativeGamesInstalled,
                       invalidKey: "upstream.mngInvalid", padID: "set.upstream.mngFolder", pick: pickMNG)
-        }
-        if build.kidWithSwordInstalled || build.buildUpstream == .kidWithSword || Self.fetching(build, .kidWithSword) {
-            CardDivider()
-            folderRow(.kidWithSword, title: loc.t("upstream.kwsFolder"), path: build.kidWithSwordPath, usable: build.kidWithSwordInstalled,
-                      invalidKey: "upstream.kwsInvalid", padID: "set.upstream.kwsFolder", pick: pickKWS)
         }
         if build.noLagKartInstalled || build.buildUpstream == .noLagKart || Self.fetching(build, .noLagKart) {
             CardDivider()
@@ -244,17 +236,6 @@ package struct UpstreamBuilderRow: View {
         p.message = loc.t("upstream.s2armPickMessage")
         if p.runModal() == .OK, let u = p.url {
             build.s2armPath = u.path
-        }
-    }
-
-    private func pickKWS() {
-        let p = NSOpenPanel()
-        p.canChooseFiles = false
-        p.canChooseDirectories = true
-        p.allowsMultipleSelection = false
-        p.message = loc.t("upstream.kwsPickMessage")
-        if p.runModal() == .OK, let u = p.url {
-            build.kidWithSwordPath = u.path
         }
     }
 

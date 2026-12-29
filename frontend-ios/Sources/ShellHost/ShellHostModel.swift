@@ -1416,6 +1416,21 @@ public struct ShellHostConfig: Sendable {
             let store = makeSettingsStore(for: id, profile: profile)
             if store.set(setting, to: value) {
                 GameEnvFileSync.syncKey(setting, value: store.savedValue(for: setting), in: gameEnvURL(for: id))
+                // Stretch and Custom viewport are mutually exclusive in landscape: enabling one clears the other so
+                // a forgotten Custom viewport toggle never silently disables Stretch.
+                if setting == "DM_PICTURE_FIT", value == "stretch",
+                   let custom = profile.settings.first(where: { $0.env == "DM_VIEWPORT_CUSTOM" }),
+                   store.value(of: custom) == custom.onValue,
+                   store.set("DM_VIEWPORT_CUSTOM", to: custom.offValue) {
+                    GameEnvFileSync.syncKey("DM_VIEWPORT_CUSTOM", value: store.savedValue(for: "DM_VIEWPORT_CUSTOM"), in: gameEnvURL(for: id))
+                } else if setting == "DM_VIEWPORT_CUSTOM",
+                          let custom = profile.settings.first(where: { $0.env == "DM_VIEWPORT_CUSTOM" }),
+                          value == custom.onValue,
+                          let picture = profile.settings.first(where: { $0.env == "DM_PICTURE_FIT" }),
+                          store.value(of: picture) == "stretch",
+                          store.set("DM_PICTURE_FIT", to: "fit") {
+                    GameEnvFileSync.syncKey("DM_PICTURE_FIT", value: store.savedValue(for: "DM_PICTURE_FIT"), in: gameEnvURL(for: id))
+                }
             }
         }
         refreshSettings(id, profile: profile)
@@ -2528,7 +2543,7 @@ public struct ShellHostConfig: Sendable {
     }
 
     static func info(for c: ConnectedController) -> ControllerInfo {
-        ControllerInfo(id: c.id, name: c.name, player: hostText("Player \(c.player)"), batteryPercent: c.batteryPercent, charging: c.charging)
+        ControllerInfo(id: c.id, name: c.name, player: hostText("Player \(c.player)"), batteryPercent: c.batteryPercent, charging: c.charging, features: c.features)
     }
 }
 

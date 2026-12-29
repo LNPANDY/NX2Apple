@@ -46,12 +46,15 @@ final class MacNativeGamesBuilderTests: XCTestCase {
         XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: nil, in: tree))
         XCTAssertNil(MacNativeGamesBuilder.route(forTitleID: "", in: tree))
 
-        let unifiedFive = [
+        let unifiedEight = [
             "0100F2C0115B6000",
             "01007EF00011E000",
             "0400486024DEC000",
             "040074A01BF12000",
             "0400A3A01EE4C000",
+            "0400F2C0115B6000",
+            "04007EF00011E000",
+            "0400380020056000",
         ]
         let perGameFive: [(String, MacNativeGamesBuilder.PerGamePort)] = [
             ("010093801237C000", .dread),
@@ -60,17 +63,23 @@ final class MacNativeGamesBuilderTests: XCTestCase {
             ("01008CF01BAAC000", .eow),
             ("0100000000010000", .odyssey),
         ]
-        let allTen = Set(unifiedFive + perGameFive.map(\.0))
-        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs.count, 10)
-        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs, allTen)
+        let allThirteen = Set(unifiedEight + perGameFive.map(\.0))
+        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs.count, 13)
+        XCTAssertEqual(MacNativeGamesBuilder.supportedTitleIDs, allThirteen)
 
-        for tid in unifiedFive {
+        for tid in unifiedEight {
             XCTAssertTrue(MacNativeGamesBuilder.supportsTitleID(tid.lowercased()), "\(tid) lowercase should be supported")
             XCTAssertEqual(
                 MacNativeGamesBuilder.route(forTitleID: tid, in: tree),
                 .unifiedBuildApp,
                 "\(tid) should route to unifiedBuildApp"
             )
+        }
+        // Switch 2 Edition .nup program IDs map to their canonical application IDs.
+        for alias in ["0400F2C0115B6001", "04007EF00011E001"] {
+            XCTAssertTrue(MacNativeGamesBuilder.supportsTitleID(alias), "\(alias) alias should be supported")
+            XCTAssertEqual(MacNativeGamesBuilder.route(forTitleID: alias, in: tree), .unifiedBuildApp)
+            XCTAssertTrue(EngineUpstreamKind.macNativeGames.supportsTitleID(alias))
         }
         for (tid, port) in perGameFive {
             XCTAssertTrue(MacNativeGamesBuilder.supportsTitleID(tid.lowercased()), "\(tid) lowercase should be supported")
@@ -640,14 +649,18 @@ final class MacNativeGamesBuilderTests: XCTestCase {
         XCTAssertTrue(MacNativeGamesBuilder.isNUPInputPath(wrapperDir.path))
         XCTAssertFalse(MacNativeGamesBuilder.supportsInput(titleID: "0400A3A01EE4C000", gameFolder: wrapperDir.path, tree: oldTree))
 
-        // Once MNG ships tools/nup_input.py (upstream PR #2339), Pokopia and Bananza .nup inputs unlock automatically,
-        // while titles outside the 12-game allowlist stay blocked.
+        // Once MNG ships tools/nup_title.py (current upstream) or tools/nup_input.py, Switch 2 .nup inputs unlock automatically,
+        // while titles outside the allowlist stay blocked.
         let toolsDir = URL(fileURLWithPath: oldTree).appendingPathComponent("tools")
         try FileManager.default.createDirectory(at: toolsDir, withIntermediateDirectories: true)
-        try Data("# nup_input\n".utf8).write(to: toolsDir.appendingPathComponent("nup_input.py"))
+        try Data("# nup_title\n".utf8).write(to: toolsDir.appendingPathComponent("nup_title.py"))
         XCTAssertTrue(MacNativeGamesBuilder.supportsGenericNUP(in: oldTree))
         XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "0400A3A01EE4C000", isNUP: true, tree: oldTree))
         XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "040074A01BF12000", isNUP: true, tree: oldTree))
+        XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "0400F2C0115B6000", isNUP: true, tree: oldTree))
+        XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "0400F2C0115B6001", isNUP: true, tree: oldTree))
+        XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "04007EF00011E001", isNUP: true, tree: oldTree))
+        XCTAssertTrue(MacNativeGamesBuilder.supportsInput(titleID: "0400380020056000", isNUP: true, tree: oldTree))
         XCTAssertFalse(MacNativeGamesBuilder.supportsInput(titleID: "0400C3F00006E000", isNUP: true, tree: oldTree))
     }
 

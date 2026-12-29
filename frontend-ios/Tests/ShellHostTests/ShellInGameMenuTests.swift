@@ -36,6 +36,7 @@ import ShellUI
         #expect(payload.suiteName == GameDefaults.suitePrefix + Fixtures.orbit)
         #expect(payload.items.map(\.env) == [
             "DM_OPMODE",
+            "DM_PICTURE_FIT",
             "DM_VIEWPORT_CUSTOM", "DM_VIEWPORT_SCALE", "DM_VIEWPORT_X", "DM_VIEWPORT_Y",
             "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_AUDIO_MUTE", "DM_METAL_HUD",
         ])
@@ -122,7 +123,9 @@ import ShellUI
             #expect(fps.label == entry.fps)
             #expect(fps.label != "Frame-rate counter")
 
-            #expect(payload.items.first { $0.env == "DM_PICTURE_FIT" } == nil)
+            let picture = try #require(payload.items.first { $0.env == "DM_PICTURE_FIT" })
+            #expect(picture.label != "Picture")
+            #expect(picture.options?.first { $0[0] == "stretch" }?[1] != "Stretch")
 
             let audioMix = try #require(payload.items.first { $0.env == "DM_AUDIO_MIX" })
             #expect(audioMix.label != "Mix with other audio")

@@ -1,0 +1,281 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 29 Dec 2026 15:36:13 +0800
+Subject: [PATCH] ios/front: honor OE exit lock and shared-shell return on
+ in-game quit
+
+Upstream-Status: fork-only
+Reason: Unify shared-shell quit_now and front_ios_quit to wait for ExitRequestHandlingSection save flush, park cooperatively via dm_teardown_park_self, and reset OE exit state on shell teardown
+Issue: LNPANDY/NX2Apple#2030
+
+---
+ dm/host/hle_lifecycle.c    |   2 +
+ dm/host/hle_oe.c           |   9 +++
+ dm/host/tests/t_oe.c       |  11 +++
+ dm/ios/Sources/front_ios.m | 144 +++++++++++++++++++++++--------------
+ 4 files changed, 111 insertions(+), 55 deletions(-)
+
+diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
+index 4371aa1..53bc3c6 100644
+--- a/dm/host/hle_lifecycle.c
++++ b/dm/host/hle_lifecycle.c
+@@ -124,6 +124,7 @@ __attribute__((weak)) void dm_stack_alloc_teardown(void) {}
+ __attribute__((weak)) void dm_thread_sig_teardown(void) {}
+ __attribute__((weak)) void dm_crash_teardown(void) {}
+ __attribute__((weak)) void dm_session_events_teardown(void) {}
++__attribute__((weak)) void dm_oe_teardown(void) {}
+ void dm_host_teardown_for_shell(void) {
+     if (g_term_src) { dispatch_source_cancel(g_term_src); g_term_src = NULL; }
+     if (g_prev_term_valid) { sigaction(SIGTERM, &g_prev_term_sa, NULL); g_prev_term_valid = 0; }
+@@ -140,6 +141,7 @@ void dm_host_teardown_for_shell(void) {
+     dm_gfx_quit_begin();
+     dm_gfx_suspend(1);
+     dm_threads_park_all();
++    dm_oe_teardown();
+     dm_bigstack_teardown();
+     dm_audio_stop_all();
+     dm_haptics_apple_teardown();
+diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
+index 51234b6..c496b76 100644
+--- a/dm/host/hle_oe.c
++++ b/dm/host/hle_oe.c
+@@ -135,6 +135,15 @@ int dm_oe_request_exit(void (*done)(void)) {
+     }
+     return 1;
+ }
++void dm_oe_teardown(void) {
++    pthread_mutex_lock(&g_exit_lock);
++    g_exit_depth = 0;
++    g_exit_asked = 0;
++    g_exit_done = NULL;
++    g_exit_t0 = 0;
++    g_exit_logs = 0;
++    pthread_mutex_unlock(&g_exit_lock);
++}
+ void dm_set_opmode(int m) {   // called by the front end (overheat downgrade etc.): change the state and push 30 / 31 according to the switches the game has turned on
+     int old = dm_opmode(); if (old == m) return;
+     g_opmode = m;
+diff --git a/dm/host/tests/t_oe.c b/dm/host/tests/t_oe.c
+index d8d353a..a859c26 100644
+--- a/dm/host/tests/t_oe.c
++++ b/dm/host/tests/t_oe.c
+@@ -249,6 +249,17 @@ static void exit_request_checks(void) {
+         if (deferred ? calls != 1 : calls != 0) race_ok = 0;
+     }
+     CHECK(race_ok, "concurrent LeaveExitRequestHandlingSection vs dm_oe_request_exit is race-free");
++
++    // Shared-shell teardown must clear leftover exit-lock depth and asked state for the next launch.
++    reset(); atomic_store(&exit_done_calls, 0);
++    h_oe_EnterExit();
++    CHECK(dm_oe_request_exit(exit_done_cb) == 1, "teardown check: exit lock active before teardown");
++    dm_oe_teardown();
++    CHECK(dm_oe_request_exit(exit_done_cb) == 0, "dm_oe_teardown clears exit lock depth so next game starts unlocked");
++    h_oe_EnterExit();
++    CHECK(dm_oe_request_exit(exit_done_cb) == 1, "dm_oe_teardown clears asked flag so next game can defer exit again");
++    h_oe_LeaveExit();
++    CHECK(atomic_load(&exit_done_calls) == 1, "next game after dm_oe_teardown invokes exit callback once on leave");
+ }
+ int main(void) {
+     unsetenv("DM_OE_SCRIPT"); reset();
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 8a72d3c..685cd27 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -954,55 +954,62 @@ void front_screenshot_take(void) {
+     });
+ }
+ 
+-// Clean in-game quit (GameMenu.swift): when a game holds Horizon's exit lock (nn::oe::EnterExitRequestHandlingSection),
+-// deliver AppletMessage 4 (ExitRequest) and wait up to Horizon's 15 s timeout for LeaveExitRequestHandlingSection so
+-// buffered saves are written and committed (The Wolf Among Us Remastered, GitHub issue #4317; KINGDOM HEARTS II FINAL MIX, #4008).
+-// Then flush any newly committed cloud saves and run dm_host_shutdown() for a clean pipeline archive, session event and exit.
++// Clean in-game quit (GameMenu.swift, dm_quit_menu, and Home hold): when a game holds Horizon's exit lock
++// (nn::oe::EnterExitRequestHandlingSection), deliver AppletMessage 4 (ExitRequest) and wait up to Horizon's
++// 15 s timeout for LeaveExitRequestHandlingSection so buffered saves are written and committed (The Wolf Among Us
++// Remastered, GitHub issue #4317, LNPANDY/NX2Apple#2030, KINGDOM HEARTS II FINAL MIX, #4008).
++// Then flush any newly committed cloud saves and either tear down back to the shared shell library or shut down.
++static _Atomic int g_quitting;
+ static _Atomic int g_quit_started;
+ static _Atomic int g_quit_finishing;
+ static _Atomic uint64_t g_quit_gen;
+ static _Atomic uint64_t g_quit_timeout_ns = 15ull * NSEC_PER_SEC;
++__attribute__((weak)) void dm_teardown_park_self(void);
++static void ios_shell_quit_prepare_main(void);
++static void ios_shell_quit_complete_main(dm_shell_return_fn shell_return);
++static void ios_quit_begin(int allow_exit_lock);
+ static void ios_quit_finish(uint64_t gen) {
+     if (atomic_load(&g_quit_gen) != gen || atomic_exchange(&g_quit_finishing, 1)) return;
++    dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
++    if (shell_return) {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            if (atomic_load(&g_quit_gen) != gen) return;
++            ios_shell_quit_prepare_main();
++            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++                if (!save_sync_flush(8000))
++                    LOG("front end: the save did not reach the cloud before quitting, it goes at the next start");
++                dm_host_teardown_for_shell();
++                dispatch_async(dispatch_get_main_queue(), ^{
++                    ios_shell_quit_complete_main(shell_return);
++                });
++            });
++        });
++        return;
++    }
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+         if (!save_sync_flush(5000))
+-            LOG("front end: the save did not reach the cloud before quitting; it goes at the next start");
++            LOG("front end: the save did not reach the cloud before quitting, it goes at the next start");
+         dm_host_shutdown("in-game quit");
+     });
+ }
+ // Called on the guest thread from LeaveExitRequestHandlingSection once depth returns to 0 after message 4.
+ // Never returns to the guest: matches front_mac.m quit_after_unlock so the guest cannot start a second teardown
+-// while the background queue flushes cloud saves and shuts the host down.
++// while the background queue flushes cloud saves and shuts the host down. In the shared shell, park cooperatively
++// via dm_teardown_park_self() so dm_threads_park_all() exits this guest thread cleanly instead of spinning in pause().
+ static _Noreturn void ios_quit_after_unlock(void) {
+     ios_quit_finish(atomic_load(&g_quit_gen));
++    if (dm_teardown_park_self) dm_teardown_park_self();
+     for (;;) pause();
+ }
+ void front_ios_quit_reset_for_test(uint64_t timeout_ns) {
+     atomic_fetch_add(&g_quit_gen, 1);
++    atomic_store(&g_quitting, 0);
+     atomic_store(&g_quit_started, 0);
+     atomic_store(&g_quit_finishing, 0);
+     atomic_store(&g_quit_timeout_ns, timeout_ns ? timeout_ns : 15ull * NSEC_PER_SEC);
+ }
+ void front_ios_quit(void) {
+-    if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ front_ios_quit(); }); return; }
+-    if (!g_layer) return;
+-    if (atomic_exchange(&g_quit_started, 1)) return;
+-    uint64_t gen = atomic_load(&g_quit_gen);
+-    dm_gamepad_reset();
+-    if (!dm_oe_request_exit(ios_quit_after_unlock)) {
+-        status_toast(@"Quitting…", @"rectangle.portrait.and.arrow.right", 0, 0);
+-        ios_quit_finish(gen);
+-        return;
+-    }
+-    status_toast(@"Saving and quitting…", @"rectangle.portrait.and.arrow.right", 0, 0);
+-    uint64_t wait_ns = atomic_load(&g_quit_timeout_ns);
+-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)wait_ns),
+-                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+-        if (atomic_load(&g_quit_gen) != gen || atomic_load(&g_quit_finishing)) return;
+-        LOG("[RED] oe: the game did not leave the exit request handling section within %.1f s of message 4: quitting anyway, as Horizon ends it",
+-            wait_ns / 1e9);
+-        ios_quit_finish(gen);
+-    });
++    ios_quit_begin(1);
+ }
+ 
+ // Save write failed (most likely the phone's storage is full): show a notice on the main thread without blocking the game. hle_fs.c calls this when a save transaction is refused or a mount has to fall back to read-only;
+@@ -1125,7 +1132,6 @@ static void save_sync_background(void) {
+     });
+ }
+ 
+-static _Atomic int g_quitting;
+ static _Atomic uint64_t g_quit_epoch __attribute__((section("__DATA,__dm_keep")));
+ static void quit_now(void);
+ void front_ios_focus_event(int ev) {
+@@ -1299,44 +1305,72 @@ static void front_ios_teardown(void) {
+ }
+ // The prompt's quit: the cloud saves go out (as when the app goes to the background), then in the shell the host tears down its threads, GPU resources and 5 GB address space and returns the window to the library, or in a single-game app the host ends as on a SIGTERM. Off the main queue: both wait
+ 
++static void ios_shell_quit_prepare_main(void) {
++    dm_cheat_scanner_teardown();
++    dm_amiibo_picker_teardown();
++    UIApplication.sharedApplication.idleTimerDisabled = NO;
++    quit_hide_hold();
++    quit_hide_prompt();
++    [g_fps_timer invalidate]; g_fps_timer = nil;
++    g_root.pad.userInteractionEnabled = NO;
++    dm_gamepad_teardown();
++}
++
++static void ios_shell_quit_complete_main(dm_shell_return_fn shell_return) {
++    hq_cancel(&g_hq);
++    front_ios_teardown();
++    shell_return();
++}
++
++static void ios_quit_begin(int allow_exit_lock) {
++    if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ ios_quit_begin(allow_exit_lock); }); return; }
++    if (!g_layer) return;
++    if (atomic_exchange(&g_quit_started, 1)) return;
++    atomic_store(&g_quitting, 1);
++    uint64_t gen = atomic_load(&g_quit_gen);
++    dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
++    LOG("front end: quit requested (%s, exit_lock=%d)", shell_return ? "returning to the shell library" : "the app closes", allow_exit_lock);
++    int had_prompt = g_hq_view != nil;
++    if (g_hq_view) {
++        g_hq_view.userInteractionEnabled = NO;
++        quit_hide_prompt();
++    }
++    quit_hide_hold();
++    dm_gamepad_reset();
++    if (allow_exit_lock && had_prompt) dm_focus_set(1);   // resume games paused by HQ_PROMPT OutOfFocus so they process MSG_EXIT
++    if (!allow_exit_lock || !dm_oe_request_exit(ios_quit_after_unlock)) {
++        status_toast(@"Quitting…", @"rectangle.portrait.and.arrow.right", 0, 0);
++        ios_quit_finish(gen);
++        return;
++    }
++    status_toast(@"Saving and quitting…", @"rectangle.portrait.and.arrow.right", 0, 0);
++    uint64_t wait_ns = atomic_load(&g_quit_timeout_ns);
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)wait_ns),
++                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        if (atomic_load(&g_quit_gen) != gen || atomic_load(&g_quit_finishing)) return;
++        LOG("[RED] oe: the game did not leave the exit request handling section within %.1f s of message 4: quitting anyway, as Horizon ends it",
++            wait_ns / 1e9);
++        ios_quit_finish(gen);
++    });
++}
++
+ // Return to the shell cleanly when a hosted game exits on its own (dm_main return, svcExitProcess, svcBreak).
+ void dm_shell_quit_from_guest(const char *why) {
+-    if (atomic_load(&g_quitting) || !g_layer) return;
++    if (!g_layer) return;
++    if (atomic_load(&g_quit_started)) {
++        // If a player-initiated quit was waiting on the exit lock and the guest exited directly, finish now.
++        if (!atomic_load(&g_quit_finishing)) ios_quit_finish(atomic_load(&g_quit_gen));
++        return;
++    }
+     uint64_t epoch = atomic_load(&g_quit_epoch);
+     LOG("front end: guest exit triggers shell return (%s)", why ? why : "unknown");
+     dispatch_async(dispatch_get_main_queue(), ^{
+-        if (atomic_load(&g_quit_epoch) == epoch && g_layer) quit_now();
++        if (atomic_load(&g_quit_epoch) == epoch && g_layer) ios_quit_begin(0);
+     });
+ }
+ 
+ static void quit_now(void) {
+-    if (atomic_exchange(&g_quitting, 1)) return;
+-    dm_cheat_scanner_teardown();
+-    dm_amiibo_picker_teardown();
+-    dm_shell_return_fn shell_return = (dm_shell_return_fn)dlsym(RTLD_DEFAULT, "dm_shell_return_to_library");
+-    LOG("front end: quit from the quit prompt, %s", shell_return ? "returning to the shell library" : "the app closes (one game per process)");
+-    g_hq_view.userInteractionEnabled = NO;
+-    [CATransaction begin]; [CATransaction setAnimationDuration:0.2]; g_hq_view.actions.opacity = 0.4; [CATransaction commit];
+-    UIApplication.sharedApplication.idleTimerDisabled = NO;
+-    if (shell_return) {
+-        quit_hide_hold();
+-        [g_fps_timer invalidate]; g_fps_timer = nil;
+-        g_root.pad.userInteractionEnabled = NO;
+-        dm_gamepad_teardown();
+-    }
+-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+-        if (!save_sync_flush(8000)) LOG("front end: the save did not reach the cloud before quitting, it goes at the next start");
+-        if (shell_return) {
+-            dm_host_teardown_for_shell();
+-            dispatch_async(dispatch_get_main_queue(), ^{
+-                hq_cancel(&g_hq);
+-                front_ios_teardown();
+-                shell_return();
+-            });
+-            return;
+-        }
+-        dm_host_shutdown("the quit prompt");
+-    });
++    ios_quit_begin(1);
+ }
+ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+     if (was == HQ_HOLDING) quit_hide_hold();

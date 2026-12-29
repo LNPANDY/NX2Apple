@@ -246,6 +246,14 @@ class ShellMainProvidesWhatFrontIosTakes(unittest.TestCase):
         self.assertIn('parent && parent != root && parent.superview == root', shell_main)
         self.assertIn('dm_shell_picture_stretch_scale(', shell_main)
         self.assertIn('dm_shell_stretch_needs_relayout(', shell_main)
+        self.assertIn('dm_shell_refresh_picture_stretch(void)', shell_main)
+        self.assertIn('CGAffineTransformMake((CGFloat)sc.sx, 0, 0, (CGFloat)sc.sy, tx, ty)', shell_main)
+        front_ios = ENGINE / 'dm/ios/Sources/front_ios.m'
+        if front_ios.is_file():
+            front_src = front_ios.read_text()
+            self.assertIn('self.gameClip.bounds = CGRectMake(0, 0, layout.gameClip.size.width, layout.gameClip.size.height);', front_src)
+            self.assertIn('self.gameClip.center = CGPointMake(CGRectGetMidX(layout.gameClip), CGRectGetMidY(layout.gameClip));', front_src)
+            self.assertNotIn('self.gameClip.frame = layout.gameClip;', front_src)
         c_src = '\n'.join([
             '#include <assert.h>',
             '#include <math.h>',

@@ -508,7 +508,7 @@ def install_python(dest: Path | None = None,
             f'Install it by hand from python.org, or point "python_dir" in toolchain.json at an '
             f'existing interpreter.')
     ver = subprocess.run([str(target / 'python.exe'), '--version'], capture_output=True,
-                         text=True, timeout=60, env=tc._clean_python_env(), **tc.no_window())
+                         text=True, errors='replace', timeout=60, env=tc._clean_python_env(), **tc.no_window())
     log(f'Python installed: {(ver.stdout or ver.stderr or "").strip()} at {target}')
     return target
 

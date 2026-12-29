@@ -170,6 +170,7 @@ def _python_has_zstd(python_exe: str, env: Mapping[str, str] | None = None) -> b
             [python_exe, '-c', probe],
             capture_output=True,
             text=True,
+            errors='replace',
             timeout=10,
             env=dict(env) if env is not None else pu.child_env(),
             **pu.no_window_kwargs(),

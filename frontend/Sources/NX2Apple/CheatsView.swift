@@ -91,18 +91,36 @@ struct CheatsView: View {
             && buildID.flatMap({ CheatFetcher.normalizedHex16($0, allow32: true) }) != nil
     }
     private var capabilitySummary: CheatsCapabilitySummary { CheatsCapabilitySummary(cheats: cheats) }
-    private var showsIOSGuidance: Bool { game?.cheatsNeedIOSNote ?? false }
+    private var showsIOSGuidance: Bool {
+        guard let game else { return false }
+        return game.cheatsNeedIOSNote || game.hasIOSBuild(shellRoot: m.shellRoot)
+    }
+    private var hasBakeableCodeCheats: Bool {
+        capabilitySummary.codeNeedsBake > 0 || capabilitySummary.codeBaked > 0
+    }
     private var canFastBake: Bool {
-        guard !busy, !m.running, showsIOSGuidance, current != nil, capabilitySummary.codeNeedsBake > 0 else { return false }
+        guard !busy, !m.running, showsIOSGuidance, current != nil, hasBakeableCodeCheats else { return false }
         return hasUsableSeed && supportsFastBakeTools
     }
     private var fastBakeDisabledReason: String? {
-        guard showsIOSGuidance, current != nil, capabilitySummary.codeNeedsBake > 0 else { return nil }
+        guard showsIOSGuidance, current != nil, hasBakeableCodeCheats else { return nil }
         if m.running { return loc.t("cheats.fastBakeBusy") }
         if !supportsFastBakeTools {
             return loc.t("cheats.fastBakeToolsOld")
         }
         if !hasUsableSeed { return loc.t("cheats.fastBakeNoSeed") }
+        return nil
+    }
+    private var fastBakeDeliveryHint: String? {
+        guard showsIOSGuidance, current != nil, hasBakeableCodeCheats else { return nil }
+        if m.devices.exportIPA {
+            if m.devices.exportOneGame { return loc.t("cheats.fastBakeWinHint.oneGame") }
+            if m.devices.exportFramework { return loc.t("cheats.fastBakeWinHint.framework") }
+            return loc.t("cheats.fastBakeWinHint.shared")
+        }
+        if m.devices.installDevice.isEmpty || m.devices.signingTeam.isEmpty {
+            return loc.t("shell.needsDevice")
+        }
         return nil
     }
     var shown: [CheatFiles.Cheat] {
@@ -136,6 +154,7 @@ struct CheatsView: View {
                                 showsIOSGuidance: showsIOSGuidance,
                                 canFastBake: canFastBake,
                                 fastBakeDisabledReason: fastBakeDisabledReason,
+                                fastBakeDeliveryHint: fastBakeDeliveryHint,
                                 onFastBake: startFastBakeCheats
                             )
                         } else if showsIOSGuidance {
@@ -410,6 +429,7 @@ struct CheatsView: View {
         let titleID = game.titleID
         let appPath = game.appPath
         let iosAppPath = game.iosAppPath
+        let ipaPath = game.ipaPath
         let shellRoot = m.shellRoot
         let seedRoot = m.seedCacheRoot
         let repoPath = m.repo.path
@@ -430,12 +450,14 @@ struct CheatsView: View {
             let fixups = CheatFiles.mainFixupsMetadata(
                 appPath: appPath,
                 iosAppPath: iosAppPath,
+                ipaPath: ipaPath,
                 titleID: titleID,
                 shellRoot: shellRoot
             )
             let trampolines = CheatFiles.trampolinesMetadata(
                 appPath: appPath,
                 iosAppPath: iosAppPath,
+                ipaPath: ipaPath,
                 titleID: titleID,
                 shellRoot: shellRoot
             )

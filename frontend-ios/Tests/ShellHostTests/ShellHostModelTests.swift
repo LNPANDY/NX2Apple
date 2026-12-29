@@ -234,6 +234,21 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         #expect(store.entries.isEmpty && store.swapValue == "follow")
     }
 
+    @Test func rearButtonsFollowTheShellAndCanBeUnassignedForOneGame() async throws {
+        let box = try Sandbox()
+        let shell = shellSettings()
+        let model = ShellHostModel(config: box.config(), shellSettings: shell)
+        model.actions.onGlobalPadMapChange("GL", "A")
+        let store = GamePadMapStore(defaults: box.defaults(Fixtures.orbit))
+        model.change(Fixtures.orbit, setting: "pad.GL", value: "none")
+        model.change(Fixtures.orbit, setting: "pad.GR", value: "Y")
+        model.change(Fixtures.orbit, setting: "pad.A", value: "GL")
+        #expect(store.entries == ["GL": "none", "GR": "Y"])
+        #expect(PadMap.merged(global: model.globalPadMap, game: store.entries).envValue == "GR=Y")
+        model.change(Fixtures.orbit, setting: "pad.GL", value: "follow")
+        #expect(PadMap.merged(global: model.globalPadMap, game: store.entries).envValue == "GL=A,GR=Y")
+    }
+
     @Test func profilePadMapRowWinsShellMapping() throws {
         let box = try Sandbox()
         let file = box.games.appendingPathComponent(Fixtures.orbit).appendingPathComponent("launcher.json")

@@ -82,7 +82,8 @@ import NXModel
         targets: Set<String>? = nil,
         externalMacImgPath: String? = nil,
         forceFullRebuildTargets: Set<String> = [],
-        allowTargetsWithoutExistingBuild: Bool = false
+        allowTargetsWithoutExistingBuild: Bool = false,
+        forceSeedRefresh: Bool = false
     ) -> [QueueEntry] {
         let batch = UUID()
         var entries: [QueueEntry] = []
@@ -97,8 +98,12 @@ import NXModel
 
         if wantsMac {
             let forceFullMac = normalizedForceFull.contains(BuildTarget.mac)
-            let useMacExternalImg = hasMac ? nil : externalMacImgPath
-            let useSeedMac = !forceFullMac && (assessment?.canSeedRefreshMac == true || (useMacExternalImg != nil && assessment?.hasUsableSeed == true))
+            let useMacExternalImg = (hasMac && !forceSeedRefresh) ? nil : externalMacImgPath
+            let useSeedMac = !forceFullMac && (
+                forceSeedRefresh
+                || assessment?.canSeedRefreshMac == true
+                || (useMacExternalImg != nil && assessment?.hasUsableSeed == true)
+            )
             let rebuildMac = useSeedMac && (assessment?.needsShaderRebuildMac == true || !hasMac)
             if useSeedMac || assessment?.missingOriginalPackage != true {
                 entries.append(makeEntry(
@@ -116,7 +121,11 @@ import NXModel
 
         if wantsIOS {
             let forceFullIOS = normalizedForceFull.contains(BuildTarget.ios)
-            let useSeedIOS = !forceFullIOS && ((assessment?.canSeedRefreshIOS == true) || externalIOSImgPath != nil)
+            let useSeedIOS = !forceFullIOS && (
+                forceSeedRefresh
+                || (assessment?.canSeedRefreshIOS == true)
+                || externalIOSImgPath != nil
+            )
             let rebuildIOS = useSeedIOS && ((assessment?.needsShaderRebuildIOS == true) || (externalIOSImgPath != nil && assessment?.canFastRefreshIOS != true))
             if useSeedIOS || assessment?.missingOriginalPackage != true {
                 entries.append(makeEntry(

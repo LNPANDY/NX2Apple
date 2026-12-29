@@ -1254,6 +1254,7 @@ public struct GameCheatsStore: Sendable {
                     entries[idx].entry.capability = .dataReady
                     entries[idx].entry.hasFixedAddress = false
                     entries[idx].entry.unsafeCodeReason = nil
+                    entries[idx].entry.unbakedCodeReason = nil
                     entries[idx].entry.triggerKeys = []
                     entries[idx].entry.enabled = false
                     continue
@@ -1262,9 +1263,10 @@ public struct GameCheatsStore: Sendable {
                 let tRec = activeTrampolines?.record(forKey: raw.entry.key)
                 if let tm = tRec?.keyMask, tm != 0 { keyMask |= tm }
 
-                let unsafeReason: String? = (tRec?.kind == "unsafe_code" || tRec?.kind == "unbaked_code") ? (tRec?.detail ?? "") : nil
+                let unsafeReason: String? = (tRec?.kind == "unsafe_code") ? (tRec?.detail ?? "") : nil
+                let unbakedReason: String? = (tRec?.kind == "unbaked_code") ? (tRec?.detail ?? "") : nil
                 let cap: CheatCapability
-                if unsafeReason != nil {
+                if unsafeReason != nil || unbakedReason != nil {
                     cap = .codeNeedsBake
                 } else if let activeTrampolines, activeTrampolines.isBaked(key: raw.entry.key) {
                     cap = .codeBaked
@@ -1279,6 +1281,7 @@ public struct GameCheatsStore: Sendable {
                 entries[idx].entry.capability = cap
                 entries[idx].entry.hasFixedAddress = hasFixedAddress
                 entries[idx].entry.unsafeCodeReason = unsafeReason
+                entries[idx].entry.unbakedCodeReason = unbakedReason
                 entries[idx].entry.triggerKeys = buttonNames(for: keyMask)
                 entries[idx].entry.enabled = entries[idx].entry.switchableOnIOS && enabled.contains(raw.entry.key)
             }

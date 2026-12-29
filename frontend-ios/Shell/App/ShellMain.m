@@ -636,7 +636,10 @@ static CGAffineTransform shell_picture_stretch_transform(CGSize targetBounds, CG
         customViewport ? true : false
     );
     if (fabs(sc.sx - 1.0) < 0.005 && fabs(sc.sy - 1.0) < 0.005) return CGAffineTransformIdentity;
-    return CGAffineTransformMakeScale((CGFloat)sc.sx, (CGFloat)sc.sy);
+    // Align the scaled view to the exact container center so floor() in dm_aspect_fit never leaves a 1 pt edge gap.
+    CGFloat tx = containerSize.width * 0.5 - targetCenter.x;
+    CGFloat ty = containerSize.height * 0.5 - targetCenter.y;
+    return CGAffineTransformMake((CGFloat)sc.sx, 0, 0, (CGFloat)sc.sy, tx, ty);
 }
 static NSTimer *g_stretch_timer;
 static __weak UIView *g_stretch_target;
@@ -712,6 +715,17 @@ static void shell_arm_picture_stretch(UIWindow *window) {
         shell_apply_picture_stretch(w);
     }];
     shell_apply_picture_stretch(window);
+}
+
+__attribute__((used, visibility("default")))
+void dm_shell_refresh_picture_stretch(void) {
+    dispatch_block_t work = ^{
+        if (!g_boot_ok) return;
+        UIWindow *window = shell_key_window();
+        if (window) shell_apply_picture_stretch(window);
+    };
+    if ([NSThread isMainThread]) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
 }
 
 void dm_shell_present_game(void) {

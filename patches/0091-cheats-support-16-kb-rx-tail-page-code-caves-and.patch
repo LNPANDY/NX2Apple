@@ -1,0 +1,297 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Sun, 27 Dec 2026 23:01:08 +0800
+Subject: [PATCH] cheats: support 16 KB RX tail-page code caves and shared
+ multi-variant slots
+
+Upstream-Status: fork-only
+Reason: Bake 16 KB RX tail-page Code Caves and shared multi-variant cave slots while protecting non-zero rodata
+Issue: none
+
+---
+ dm/tools/cheat_bake.py            | 87 ++++++++++++++++++++++++++-----
+ dm/tools/patch_nso.py             | 10 ++--
+ dm/tools/tests/test_cheat_bake.py | 80 ++++++++++++++++++++++++++++
+ 3 files changed, 159 insertions(+), 18 deletions(-)
+
+diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
+index d79affd..71c57c3 100644
+--- a/dm/tools/cheat_bake.py
++++ b/dm/tools/cheat_bake.py
+@@ -1271,6 +1271,53 @@ def check_dataflow_bypass(
+     return ''
+ 
+ 
++def _trace_multi_cave_code(
++    zero_writes: dict[int, set[int]],
++    entry_points: set[int],
++    md: Cs,
++) -> set[int]:
++    """Trace reachable instructions inside a Code Cave even when multiple entries share a slot."""
++    code: set[int] = set()
++    todo = [a for a in entry_points if a in zero_writes]
++    while todo:
++        pc = todo.pop()
++        if pc in code or pc not in zero_writes:
++            continue
++        vals = zero_writes[pc]
++        if not vals:
++            continue
++        decoded: list[tuple[int, object]] = []
++        all_valid = True
++        for w in vals:
++            insns = list(md.disasm(struct.pack('<I', w), pc))
++            if len(insns) != 1 or insns[0].mnemonic == 'udf':
++                all_valid = False
++                break
++            decoded.append((w, insns[0]))
++        if not all_valid:
++            continue
++        code.add(pc)
++        for w, ins in decoded:
++            m = ins.mnemonic
++            tgt = _branch_target(w, pc)
++            if m == 'b':
++                if tgt is not None and tgt in zero_writes:
++                    todo.append(tgt)
++            elif m in ('ret', 'br'):
++                pass
++            elif m == 'bl':
++                if tgt is not None and tgt in zero_writes:
++                    todo.append(tgt)
++                if pc + 4 in zero_writes:
++                    todo.append(pc + 4)
++            else:
++                if tgt is not None and tgt in zero_writes:
++                    todo.append(tgt)
++                if pc + 4 in zero_writes:
++                    todo.append(pc + 4)
++    return code
++
++
+ def _trace_cave_code(
+     cave_words: dict[int, int],
+     entry_points: set[int],
+@@ -1653,13 +1700,15 @@ def build_plan(
+                 zero_writers.setdefault(off, []).append(ent.cheat_key)
+             else:
+                 tgt = _branch_target(word, off)
+-                if tgt is not None and 0 <= tgt < text_end - 3:
++                if tgt is not None and 0 <= tgt < len(orig_text) - 3:
+                     if _is_cave_padding_word(struct.unpack_from('<I', orig_text, tgt)[0]):
+                         branch_into_zero.add(tgt)
+ 
+-    # Identify Code Cave code vs. Code Cave switch/data words.
++    # Identify Code Cave code (single-value static cave + shared multi-variant cave) vs. switch/data words.
++    all_cave_code_addrs = _trace_multi_cave_code(zero_writes, branch_into_zero, md)
+     single_zero_words = {off: next(iter(vals)) for off, vals in zero_writes.items() if len(vals) == 1}
+-    cave_code_addrs = _trace_cave_code(single_zero_words, branch_into_zero, md)
++    cave_code_addrs = {off for off in all_cave_code_addrs if off in single_zero_words}
++    multi_cave_code_addrs = all_cave_code_addrs - cave_code_addrs
+ 
+     # Also treat contiguous decodable non-zero instruction blocks starting at a branch target
+     # or referenced only once with a valid instruction when there is a branch into the cave.
+@@ -1667,12 +1716,12 @@ def build_plan(
+     if branch_into_zero:
+         # Any zero-padding word written with multiple values, or not reachable as code while
+         # sitting near cave_code_addrs (within 64 KB), is a candidate switch/data word.
+-        cave_min = min(cave_code_addrs) if cave_code_addrs else 0
+-        cave_max = max(cave_code_addrs) if cave_code_addrs else 0
++        cave_min = min(all_cave_code_addrs) if all_cave_code_addrs else 0
++        cave_max = max(all_cave_code_addrs) if all_cave_code_addrs else 0
+         for off, vals in sorted(zero_writes.items()):
+-            if off in cave_code_addrs:
++            if off in all_cave_code_addrs:
+                 continue
+-            if len(vals) > 1 or (cave_code_addrs and cave_min - 0x10000 <= off <= cave_max + 0x10000):
++            if len(vals) > 1 or (all_cave_code_addrs and cave_min - 0x10000 <= off <= cave_max + 0x10000):
+                 cave_data_addrs.add(off)
+ 
+     # Pack contiguous cave_data_addrs into MirrorBlocks in the 12 KB mirror area.
+@@ -1735,10 +1784,14 @@ def build_plan(
+                 # Restoring original word (e.g. an "- off" or standalone restore cheat): no variant needed.
+                 ent_noop_sites.append((off, orig_w))
+                 continue
+-            ok_orig, why_orig = is_relocatable_insn(orig_w, off, md)
+-            if not ok_orig:
+-                bad_reason = f'original insn at 0x{off:x} not relocatable: {why_orig}'
++            if off >= text_end and off not in multi_cave_code_addrs:
++                bad_reason = f'read-only data at 0x{off:x} cannot be patched as code'
+                 break
++            if not (off in multi_cave_code_addrs and _is_cave_padding_word(orig_w)):
++                ok_orig, why_orig = is_relocatable_insn(orig_w, off, md)
++                if not ok_orig:
++                    bad_reason = f'original insn at 0x{off:x} not relocatable: {why_orig}'
++                    break
+             ok_new, why_new = is_relocatable_insn(word, off, md)
+             if not ok_new:
+                 bad_reason = f'patched insn at 0x{off:x} not relocatable: {why_new}'
+@@ -1872,14 +1925,21 @@ def emit_trampolines(
+         else:
+             emit_fn(LDRW_UIMM(16, 16, base_slot >> 2))
+ 
++        def _emit_orig_path(word_: int, pc_: int) -> None:
++            if _is_cave_padding_word(word_):
++                emit_fn(NOP)
++                emit_fn(bx_fn(here_fn(), pc_ + 4))
++                return
++            ok_, why_ = relocate_insn(word_, pc_, here_fn, emit_fn, bx_fn, md)
++            assert ok_, f'unexpected orig relocation failure at 0x{pc_:x}: {why_}'
++
+         pbuf, pbase = patch_buf_getter()
+         if len(variants) == 1:
+             # Fast single-variant path: cbnz w16, patch_0
+             branch_idx = len(pbuf)
+             emit_fn(NOP)  # placeholder for CBNZW
+             emit_fn(LDR_X_POST(16, 31, 16))
+-            ok, why = relocate_insn(orig_w, off, here_fn, emit_fn, bx_fn, md)
+-            assert ok, f'unexpected orig relocation failure at 0x{off:x}: {why}'
++            _emit_orig_path(orig_w, off)
+             patch0_pc = here_fn()
+             struct.pack_into('<I', pbuf, branch_idx, CBNZW(16, pbase + branch_idx, patch0_pc))
+             emit_fn(LDR_X_POST(16, 31, 16))
+@@ -1902,8 +1962,7 @@ def emit_trampolines(
+             orig_pc_tramp = here_fn()
+             struct.pack_into('<I', pbuf, cbz_idx, CBZW(16, pbase + cbz_idx, orig_pc_tramp))
+             emit_fn(LDR_X_POST(16, 31, 16))
+-            ok, why = relocate_insn(orig_w, off, here_fn, emit_fn, bx_fn, md)
+-            assert ok, f'unexpected orig relocation failure at 0x{off:x}: {why}'
++            _emit_orig_path(orig_w, off)
+             for bit, vword in enumerate(variants):
+                 v_pc = here_fn()
+                 tidx = tbnz_idxs[bit]
+diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
+index 5578901..b71630e 100644
+--- a/dm/tools/patch_nso.py
++++ b/dm/tools/patch_nso.py
+@@ -74,9 +74,11 @@ if _relayout_D:
+ bss = MOD.bss
+ DATA_END = len(MOD.image) + bss
+ CHEAT_PATH = cheat_bake.resolve_cheat_file(MOD.build_id[:0x10].hex(), CHEAT_FILE_ARG, CHEAT_DIR_ARG) if NAME == 'main' and (CHEAT_FILE_ARG or CHEAT_DIR_ARG) else None
++CHEAT_RX_END = (MOD.text_end + 0x3FFF) & ~0x3FFF
++CHEAT_ORIG_RX = bytes(MOD.image[:min(len(MOD.image), CHEAT_RX_END)])
+ CHEAT_PRE_PLAN = None
+ if CHEAT_PATH is not None:
+-    CHEAT_PRE_PLAN = cheat_bake.build_plan(cheat_bake.parse_cheat_file(CHEAT_PATH), bytes(MOD.image[:MOD.text_end]), MOD.build_id[:0x10].hex(), MOD.text_end)
++    CHEAT_PRE_PLAN = cheat_bake.build_plan(cheat_bake.parse_cheat_file(CHEAT_PATH), CHEAT_ORIG_RX, MOD.build_id[:0x10].hex(), MOD.text_end)
+ HAS_CHEAT_BAKE = bool(CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.needs_state_page)
+ # Every jump between the patch area and the code is a B (±128 MB). A patch area appended after the image (with bss) cannot reach the code when it would start beyond 112 MB (leaving 16 MB for the patch area): Metroid Dread's main has about 1.8 GB of bss (the engine's static heap); Engage's main starts its patch area at about 103 MB and keeps it after the image.
+ # The patch area then sits FRONT bytes before the module base (PATCH_OFF is negative), and the output file holds only text + ro + data (FILE_IMAGE_LEN) followed by the patch area; the loader supplies zero pages for bss and the key page (IMAGE_SIZE is the whole image).
+@@ -309,7 +311,7 @@ if HAS_CHEAT_BAKE and NAME == 'main':
+ CHEAT_CAVE_ADDRS = set()
+ if CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.cave_code:
+     for _coff, _cword in sorted(CHEAT_PRE_PLAN.cave_code.items()):
+-        if _coff + 4 <= TEXT_END and cheat_bake._is_cave_padding_word(struct.unpack_from('<I', IMG, _coff)[0]):
++        if _coff + 4 <= len(CHEAT_ORIG_RX) and cheat_bake._is_cave_padding_word(struct.unpack_from('<I', IMG, _coff)[0]):
+             struct.pack_into('<I', IMG, _coff, _cword)
+             CHEAT_CAVE_ADDRS.add(_coff)
+ 
+@@ -2495,7 +2497,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+             if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', ORIG_TEXT, _o)[0] | 0x8000):
+                 _protected.add(_o)
+     _cheat_entries = cheat_bake.parse_cheat_file(CHEAT_PATH)
+-    CHEAT_PLAN = cheat_bake.build_plan(_cheat_entries, ORIG_TEXT, BUILD_ID, TEXT_END, protected_offsets=_protected)
++    CHEAT_PLAN = cheat_bake.build_plan(_cheat_entries, CHEAT_ORIG_RX, BUILD_ID, TEXT_END, protected_offsets=_protected)
+     if CHEAT_PLAN.needs_state_page:
+         assert CHEAT_STATE_OFF != 0 and (FAR or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= PATCH_OFF), 'cheat state page not reserved'
+         assert not TWO or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= BACK_OFF, 'cheat state page overlaps back patch area'
+@@ -2508,7 +2510,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+                 if _coff in CHEAT_CAVE_ADDRS and _coff not in kinds and _coff not in done:
+                     struct.pack_into('<I', IMG, _coff, _cword)
+         cheat_bake.emit_trampolines(
+-            CHEAT_PLAN, IMG, ORIG_TEXT, CHEAT_STATE_OFF,
++            CHEAT_PLAN, IMG, CHEAT_ORIG_RX, CHEAT_STATE_OFF,
+             use_area, here, emit, BX, put_branch, lambda: (patch, PATCH_BASE),
+         )
+         stat('cheat_trampolines')
+diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
+index 878fb1d..b131c5d 100644
+--- a/dm/tools/tests/test_cheat_bake.py
++++ b/dm/tools/tests/test_cheat_bake.py
+@@ -737,6 +737,86 @@ class CheatBakeTests(unittest.TestCase):
+         self.assertEqual(entries[0].cheat_key, expected)
+         self.assertEqual(entries[1].cheat_key, f'{expected} #2')
+ 
++    def test_tail_rx_page_code_cave_single_and_shared_multi_variant_and_rodata_guard(self):
++        # Simulate a 4 KB text_end (0x1000) inside a 16 KB RX page (rx_end = 0x4000):
++        # - 0x0100: normal .text instruction hooked to jump to 0x1400 (tail-page zero cave)
++        # - 0x0120: normal .text instruction hooked to jump to 0x1480 (single-entry tail-page zero cave)
++        # - 0x1400..0x1408: zero padding shared by two cheats writing different values at 0x1400
++        # - 0x1480..0x1484: zero padding written by one cheat
++        # - 0x1600: non-zero .rodata float constant (1.0f = 0x3f800000) that must NOT be patched as code
++        text_end = 0x1000
++        rx_end = 0x4000
++        orig = bytearray(rx_end)
++        # Fill .text with harmless NOPs except hook sites
++        for off in range(0, text_end, 4):
++            struct.pack_into('<I', orig, off, NOP)
++        struct.pack_into('<I', orig, 0x0100, 0x91000400)  # add x0, x0, #1
++        struct.pack_into('<I', orig, 0x0120, 0x91000800)  # add x0, x0, #2
++        # Non-zero .rodata constant in [text_end, rx_end)
++        struct.pack_into('<I', orig, 0x1600, 0x3F800000)
++
++        b_to_1400 = B(0x0100, 0x1400)
++        b_back_0104 = B(0x1404, 0x0104)
++        b_to_1480 = B(0x0120, 0x1480)
++        b_back_0124 = B(0x1484, 0x0124)
++        mov_w0_200 = 0x52801900   # mov w0, #200
++        mov_w0_999 = 0x52807CE0   # mov w0, #999
++        mov_w1_500 = 0x52803E81   # mov w1, #500
++
++        cheat_txt = (
++            '[HP & Mana 200]\n'
++            '80000100\n'
++            f'04000000 00001400 {mov_w0_200:08X}\n'
++            f'04000000 00001404 {b_back_0104:08X}\n'
++            f'04000000 00000100 {b_to_1400:08X}\n'
++            '20000000\n'
++            '[HP 999]\n'
++            '80000100\n'
++            f'04000000 00001400 {mov_w0_999:08X}\n'
++            f'04000000 00001404 {b_back_0104:08X}\n'
++            f'04000000 00000100 {b_to_1400:08X}\n'
++            '20000000\n'
++            '[Spell Charge]\n'
++            f'04000000 00001480 {mov_w1_500:08X}\n'
++            f'04000000 00001484 {b_back_0124:08X}\n'
++            f'04000000 00000120 {b_to_1480:08X}\n'
++            '[Rodata Const]\n'
++            '04000000 00001600 40000000\n'
++        )
++        entries = cb.parse_cheat_text(cheat_txt)
++        plan = cb.build_plan(entries, bytes(orig), '1111111111111111', text_end)
++        by_key = {e.cheat_key: e for e in plan.entries}
++
++        self.assertEqual(by_key['HP & Mana 200'].kind, 'baked_conditional')
++        self.assertEqual(by_key['HP 999'].kind, 'baked_conditional')
++        self.assertEqual(by_key['Spell Charge'].kind, 'baked_static')
++        self.assertEqual(by_key['Rodata Const'].kind, 'unbaked_code')
++        self.assertIn('read-only data at 0x1600', by_key['Rodata Const'].detail)
++        # Single-value tail cave words go directly into cave_code
++        self.assertEqual(plan.cave_code.get(0x1404), b_back_0104)
++        self.assertEqual(plan.cave_code.get(0x1480), mov_w1_500)
++        self.assertEqual(plan.cave_code.get(0x1484), b_back_0124)
++        # Shared multi-variant tail cave entry point 0x1400 becomes a 2-variant trampoline site (NOT a data mirror)
++        self.assertEqual(set(plan.patch_sites.get(0x1400, ())), {mov_w0_200, mov_w0_999})
++        self.assertEqual(plan.mirrors, [])
++
++        # Verify emit_trampolines succeeds cleanly on the multi-variant zero cave site and patches IMG
++        img = bytearray(orig)
++        for coff, cword in plan.cave_code.items():
++            struct.pack_into('<I', img, coff, cword)
++        patch = bytearray()
++        patch_base = 0x20000
++        def use_area(_pc): pass
++        def here(): return patch_base + len(patch)
++        def emit(w): patch.extend(struct.pack('<I', w))
++        def bx(a, to): return B(a, to)
++        def put_branch(at, to): struct.pack_into('<I', img, at, B(at, to))
++
++        cb.emit_trampolines(plan, img, bytes(orig), 0x10000, use_area, here, emit, bx, put_branch, lambda: (patch, patch_base))
++        # 0x1400 now branches into patch area; 0x1600 (.rodata) remains untouched
++        self.assertEqual(struct.unpack_from('<I', img, 0x1600)[0], 0x3F800000)
++        self.assertEqual(struct.unpack_from('<I', img, 0x1400)[0] & 0xFC000000, 0x14000000)
++
+ 
+ if __name__ == '__main__':
+     unittest.main()

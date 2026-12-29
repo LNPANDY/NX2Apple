@@ -7,6 +7,7 @@ import ShellUI
 public enum ShellInGameMenu {
     public static let allowedEnvs: [String] = [
         "DM_OPMODE",
+        "DM_PICTURE_FIT",
         "DM_VIEWPORT_CUSTOM",
         "DM_VIEWPORT_SCALE",
         "DM_VIEWPORT_X",

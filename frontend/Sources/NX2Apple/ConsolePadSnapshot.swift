@@ -1,3 +1,4 @@
+import PadDiagram
 import Foundation
 
 /// A controller as GameController reports it, reduced to what the console mode shows. Tests build these instead of hardware.
@@ -20,6 +21,7 @@ struct ConsolePadSnapshot: Equatable {
     var battery: Double?
     var charging = false
     var canIdentify = true
+    var features: PadFeatures?
     var kindOverride: ConsoleController.Kind? = nil
 
     /// The level to show, or nil when the controller has not really reported one. GameController gives 0 with an unknown state for a
@@ -54,6 +56,7 @@ struct ConsolePadSnapshot: Equatable {
         else if family == .nintendo { kind = .fullSize }
         else if family == .xbox { kind = .xbox }
         else { kind = .gamepad }
-        return ConsoleController(id: id, name: name, player: playerIndex, kind: kind, battery: battery, charging: charging, canIdentify: canIdentify)
+        return ConsoleController(id: id, name: name, player: playerIndex, kind: kind, battery: battery, charging: charging, canIdentify: canIdentify,
+                                 features: features ?? PadFeatures(.match(name: name, category: category)))
     }
 }

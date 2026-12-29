@@ -162,7 +162,8 @@ def find_dotnet_for_s2arm(
 
     def _default_run(cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env, **pu.no_window_kwargs())
+            r = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
+                               timeout=30, env=env, **pu.no_window_kwargs())
             return r.returncode, r.stdout or ''
         except Exception:
             return 1, ''
@@ -235,6 +236,7 @@ def missing_python_packages(
                 [python_exe, '-c', probe],
                 capture_output=True,
                 text=True,
+                errors='replace',
                 timeout=30,
                 env=pu.child_env(),
                 **pu.no_window_kwargs(),

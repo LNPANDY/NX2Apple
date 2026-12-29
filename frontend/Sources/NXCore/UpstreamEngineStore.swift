@@ -37,7 +37,7 @@ package struct UpstreamEngineStore: Sendable {
         case .s2arm:
             return URL(string: "https://codeload.github.com/jhaizhou-ops/S2Arm/zip/refs/heads/main")
         case .kidWithSword:
-            return URL(string: "https://codeload.github.com/cheemu21/kid-with-sword-remake/zip/refs/heads/L")
+            return nil
         case .noLagKart:
             return URL(string: "https://codeload.github.com/kingbumi31/no-lag-kart/zip/refs/heads/main")
         case .nxkit:
@@ -62,9 +62,9 @@ package struct UpstreamEngineStore: Sendable {
 
     package func directory(for kind: EngineUpstreamKind) -> URL? {
         switch kind {
-        case .nxnative, .nxkit:
+        case .nxnative, .nxkit, .kidWithSword:
             return nil
-        case .macNativeGames, .s2arm, .kidWithSword, .noLagKart:
+        case .macNativeGames, .s2arm, .noLagKart:
             return root.appendingPathComponent(kind.rawValue, isDirectory: true)
         }
     }

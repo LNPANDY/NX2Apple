@@ -33,7 +33,7 @@ import NXLauncher
     private var inset: CGFloat { embedded ? 40 : (compact ? 24 : 64) }
     private func t(_ key: String) -> String { L10n.string(key, lang) }
     /// A button's name as the Controls page writes it ("A", "Left stick press", "None").
-    private func name(_ button: String) -> String { button == "none" ? t("controls.none") : t("controls.fn." + button) }
+    private func name(_ button: String) -> String { ConsolePadLayout.rear.contains(button) ? button : button == "none" ? t("controls.none") : t("controls.fn." + button) }
     private func place(_ button: String) -> String { t("console.mapping.place." + button) }
     /// A and B swapped in games: the right button sends B and the bottom one A.
     private var swapped: Bool { layout.output("A") == "B" && layout.output("B") == "A" }
@@ -75,9 +75,9 @@ import NXLauncher
 
     /// The controller, and under it the button the focus is on: where it sits and what it sends, or how to use the drawing.
     private var drawing: some View {
-        let marked = Set(ConsolePadLayout.buttons.filter(layout.changed))
+        let marked = Set(ConsolePadLayout.sources.filter(layout.changed))
         return VStack(spacing: compact ? 10 : 28) {
-            ConsolePadDiagram(marked: marked, highlighted: highlighted, tap: { driver.openMappingRow($0) })
+            ConsolePadDiagram(controllers: driver.state.controllers, lang: lang, marked: marked, highlighted: highlighted, tap: { driver.openMappingRow($0) })
                 .frame(maxWidth: 720)
             if !compact {
                 Group {
@@ -152,7 +152,7 @@ import NXLauncher
                     driver.setPadSends(button: "B", to: on ? "A" : "B")
                 }
             }
-            ForEach(ConsolePadLayout.groups, id: \.key) { group in
+            ForEach(ConsolePadLayout.groups + [("console.mapping.group.rear", ConsolePadLayout.rear)], id: \.key) { group in
                 VStack(alignment: .leading, spacing: 10) {
                     ConsoleSectionHeading(title: t(group.key), compact: compact)
                     VStack(spacing: 0) {
@@ -361,7 +361,7 @@ import NXLauncher
     /// A game's button back to what it does in all games: shown first in its choices, chosen while the button follows them.
     private func follow(_ button: String) -> some View {
         let chosen = !layout.changed(button)
-        let to = layout.baseline[button] ?? button
+        let to = layout.baseline[button] ?? ConsolePadLayout.defaultOutput(button)
         return Button { pick(button, to) } label: {
             HStack(spacing: 12) {
                 Text(t("console.mapping.sameAsAll")).font(.manrope(compact ? 16 : 19, chosen ? .bold : .medium))

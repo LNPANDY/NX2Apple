@@ -217,6 +217,9 @@ final class LauncherGamepad: ObservableObject {
         let pads = GCController.controllers()
         connected = !pads.isEmpty || !(steam?.snapshots.isEmpty ?? true) || !(hid?.snapshots.isEmpty ?? true)
         for pad in pads {
+            // A Switch Pro Controller that the raw-HID reader already decodes (macOS 27.3 GameController sends
+            // no input for it) is not attached again through its GameController profile.
+            if hid?.covers(pad) == true { continue }
             let id = String(UInt(bitPattern: ObjectIdentifier(pad).hashValue), radix: 16)
             let isJC = Self.isJoyCon(category: pad.productCategory, vendorName: pad.vendorName)
             Self.attach(pad, id: id, isJoyCon: isJC)

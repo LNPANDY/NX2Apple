@@ -168,7 +168,7 @@ class MachOSegSnapTests(unittest.TestCase):
                                capture_output=True, text=True)
         self.assertEqual(r_lib.returncode, 0, r_lib.stderr)
 
-        r_host = subprocess.run(['clang', '-O1', '-Wall', '-Werror', f'-I{SHELL_APP_DIR}', str(host_c), '-o', str(host)],
+        r_host = subprocess.run(['clang', '-O1', '-Wall', '-Werror', f'-I{SHELL_APP_DIR}', str(host_c), '-lobjc', '-o', str(host)],
                                 capture_output=True, text=True)
         self.assertEqual(r_host.returncode, 0, r_host.stderr)
 
@@ -236,11 +236,106 @@ class MachOSegSnapTests(unittest.TestCase):
                                capture_output=True, text=True)
         self.assertEqual(r_lib.returncode, 0, r_lib.stderr)
 
-        r_host = subprocess.run(['clang', '-O1', '-Wall', '-Werror', f'-I{SHELL_APP_DIR}', str(host_c), '-o', str(host)],
+        r_host = subprocess.run(['clang', '-O1', '-Wall', '-Werror', f'-I{SHELL_APP_DIR}', str(host_c), '-lobjc', '-o', str(host)],
                                 capture_output=True, text=True)
         self.assertEqual(r_host.returncode, 0, r_host.stderr)
 
         r_run = subprocess.run([str(host), str(dylib)], capture_output=True, text=True)
+        self.assertEqual(r_run.returncode, 0, r_run.stderr)
+
+
+@unittest.skipUnless(sys.platform == 'darwin' and shutil.which('clang') and shutil.which('swiftc'), 'needs macOS swiftc')
+class SwiftClassSegSnapTests(unittest.TestCase):
+    """Return to the library from a dylib with Swift classes, then use the runtime the way the next game does."""
+
+    DYLIB_SWIFT = """\
+    import ObjectiveC
+
+    // Swift puts both class objects of Session into __DATA,__data.
+    final class Session {
+        static let shared = Session()
+        var runs: Int32 = 0
+    }
+
+    // Only the metaclass of an NSObject subclass is in __DATA,__data.
+    final class Panel: NSObject {}
+
+    @_cdecl("game_run") public func gameRun() -> Int32 {
+        _ = Panel()
+        Session.shared.runs += 1
+        return Session.shared.runs
+    }
+    """
+
+    HOST_C = """\
+    #include "SegSnap.h"
+    #include <dlfcn.h>
+    #include <stdio.h>
+
+    static int in_data(const DmSegSnap *s, const void *p) {
+        return (const uint8_t *)p >= s->data_ptr && (const uint8_t *)p < s->data_ptr + s->data_sz;
+    }
+
+    int main(int argc, char **argv) {
+        if (argc != 2) return 1;
+        void *h = dlopen(argv[1], RTLD_LAZY | RTLD_LOCAL);
+        if (!h) {
+            fprintf(stderr, "dlopen: %s\\n", dlerror());
+            return 2;
+        }
+        int (*run)(void) = (int (*)(void))dlsym(h, "game_run");
+        Dl_info info;
+        if (!run || !dladdr((const void *)run, &info) || !info.dli_fbase) return 3;
+
+        DmSegSnap seg;
+        dm_seg_snap_save((const struct mach_header_64 *)info.dli_fbase, "__DATA", &seg);
+
+        Class session = objc_getClass("_TtC4Game7Session");
+        Class panel = objc_getClass("_TtC4Game5Panel");
+        if (!in_data(&seg, session) || !in_data(&seg, object_getClass((id)session))) return 4;
+        if (in_data(&seg, panel) || !in_data(&seg, object_getClass((id)panel))) return 5;
+
+        Class bases[2] = { session, panel };
+        Method m = class_getInstanceMethod(objc_getClass("NSObject"), sel_registerName("description"));
+        for (int round = 0; round < 3; round++) {
+            if (run() != 1 || run() != 2) return 6; // the game's own statics start afresh each time
+            dm_seg_snap_restore(&seg);
+            free(objc_copyClassList(NULL)); // sets up every class that looks unused
+            method_setImplementation(m, method_getImplementation(m)); // walks the class tree, as Metal does
+            for (int i = 0; i < 2; i++) { // a subclass joins the class and the metaclass, as key-value observing does
+                char name[32];
+                snprintf(name, sizeof name, "Sub%d_%d", round, i);
+                Class sub = objc_allocateClassPair(bases[i], name, 0);
+                if (!sub) return 7;
+                objc_registerClassPair(sub);
+            }
+        }
+        dm_seg_snap_free(&seg);
+        return 0;
+    }
+    """
+
+    def test_restore_keeps_class_objects_of_the_runtime(self):
+        root = Path(tempfile.mkdtemp(prefix='test_swift_segsnap_')).resolve()
+        self.addCleanup(shutil.rmtree, root)
+
+        game_swift = root / 'game.swift'
+        dylib = root / 'libgame.dylib'
+        host_c = root / 'host.c'
+        host = root / 'host'
+
+        game_swift.write_text(textwrap.dedent(self.DYLIB_SWIFT), encoding='utf-8')
+        host_c.write_text(textwrap.dedent(self.HOST_C), encoding='utf-8')
+
+        r_lib = subprocess.run(['swiftc', '-Onone', '-emit-library', '-module-name', 'Game', str(game_swift), '-o', str(dylib)],
+                               capture_output=True, text=True, cwd=root)
+        self.assertEqual(r_lib.returncode, 0, r_lib.stderr)
+
+        r_host = subprocess.run(['clang', '-O1', '-Wall', '-Werror', f'-I{SHELL_APP_DIR}', str(host_c), '-lobjc', '-o', str(host)],
+                                capture_output=True, text=True)
+        self.assertEqual(r_host.returncode, 0, r_host.stderr)
+
+        r_run = subprocess.run([str(host), str(dylib)], capture_output=True, text=True, timeout=60)
         self.assertEqual(r_run.returncode, 0, r_run.stderr)
 
 

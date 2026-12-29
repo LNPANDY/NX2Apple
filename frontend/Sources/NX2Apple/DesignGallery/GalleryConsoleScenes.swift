@@ -145,12 +145,19 @@ extension GalleryFixtures {
             switch scene {
             case .mappingByLabel: driver.setPadMode(.byLabel)
             case .mappingAuto: driver.setPadMode(.auto)
-            case .mappingCustom: driver.setPadSends(button: "A", to: "B"); driver.setPadSends(button: "B", to: "A")
+            case .mappingCustom:
+                driver.state.controllers = [.init(id: "pad.1", name: "DualSense", player: 1)]
+                driver.setPadSends(button: "A", to: "B")
+                driver.setPadSends(button: "B", to: "A")
             case .mappingButton: driver.openMappingRow("ZL")
             case .confirmMapping: driver.setPadSends(button: "X", to: "Y"); driver.state.push(.confirmMapping)
             default: break
             }
-        case .mappingGame: driver.openOptions(played); driver.openGamePad(played); driver.openGameMapping(played)
+        case .mappingGame:
+            driver.state.controllers = [.init(id: "pad.1", name: "Joy-Con (L/R)", player: 1)]
+            driver.openOptions(played)
+            driver.openGamePad(played)
+            driver.openGameMapping(played)
         case .gamePad: driver.openOptions(played); driver.openGamePad(played)
         case .advanced: driver.openOptions(played); driver.openAdvanced(played)
         case .confirmReset:

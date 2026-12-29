@@ -36,9 +36,11 @@ private struct OfflineUpstreamTransport: EngineTransport {
         pad.show(default: "set.build.engine"); pad.activate()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertEqual(pad.scope, "engineDropdown")
-        for id in ["nxnative", "download.macnativegames", "download.s2arm", "download.kidwithsword", "download.nolagkart"] {
+        for id in ["nxnative", "download.macnativegames", "download.s2arm", "download.nolagkart"] {
             XCTAssertNotNil(pad.frame(of: "set.build.engine." + id))
         }
+        XCTAssertNil(pad.frame(of: "set.build.engine.download.kidwithsword"))
+        XCTAssertNil(pad.frame(of: "set.build.engine.kidwithsword"))
         let current = try XCTUnwrap(pad.frame(of: "set.build.engine.nxnative"))
         let expectedNextAfterNxnative = build.nxkitSelectable ? "set.build.engine.nxkit" : "set.build.engine.download.s2arm"
         let s2Download = try XCTUnwrap(pad.frame(of: "set.build.engine.download.s2arm"))
@@ -216,14 +218,14 @@ private struct OfflineUpstreamTransport: EngineTransport {
         XCTAssertTrue(build.isMNGBlockedByCurrentGame)
         XCTAssertEqual(build.detectedGameTitleID16, "0100152000022000")
 
-        // 3. SupportedGamesSheet search matches "MacNativeGames" and "MNG" for all 10 titles.
+        // 3. SupportedGamesSheet search matches "MacNativeGames" and "MNG" for all 13 titles.
         let full = SupportedGames.list(engineRoot: root.path, includeMacNativeGames: true)
             + [SupportedGame(titleID: "0100152000022000", name: "Mario Kart 8 Deluxe", edition: .switch1, version: "3.0.3", notes: "")]
         let mngHits = full.filter { SupportedGamesSheet.matchesSearch($0, needle: "MacNativeGames", ownedName: "") }
         let shortHits = full.filter { SupportedGamesSheet.matchesSearch($0, needle: "mng", ownedName: "") }
         XCTAssertEqual(Set(mngHits.map(\.titleID)), MacNativeGamesBuilder.supportedTitleIDs)
         XCTAssertEqual(Set(shortHits.map(\.titleID)), MacNativeGamesBuilder.supportedTitleIDs)
-        XCTAssertEqual(mngHits.count, 10)
+        XCTAssertEqual(mngHits.count, 13)
 
         // 4. LibraryArtworkState carries MNG upstream flag for built MNG bundles only.
         let mngApp = root.appendingPathComponent("TOTK.app")

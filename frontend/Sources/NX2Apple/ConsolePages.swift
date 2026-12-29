@@ -206,7 +206,7 @@ struct ConsoleQuestion: View {
             ConsoleSectionHeading(title: t("console.gamePad.buttons"), compact: compact)
             Button(action: open) {
                 VStack(alignment: .leading, spacing: compact ? 14 : 18) {
-                    ConsolePadDiagram().frame(maxWidth: .infinity).frame(maxHeight: compact ? 180 : 300)
+                    ConsolePadDiagram(controllers: driver.state.controllers, lang: lang).frame(maxWidth: .infinity).frame(maxHeight: compact ? 180 : 300)
                         .padding(.top, 8)
                     HStack(spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {

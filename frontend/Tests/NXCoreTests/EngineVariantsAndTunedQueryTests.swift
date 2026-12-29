@@ -28,7 +28,10 @@ final class EngineVariantsAndTunedQueryTests: XCTestCase {
         XCTAssertFalse(EngineUpstreamKind.nxnative.isNxnativeVariant)
         XCTAssertFalse(EngineUpstreamKind.macNativeGames.isNxnativeVariant)
 
-        // Kid with Sword supports Mac + iOS standalone IPA (never shared shell).
+        // Kid with Sword is retired from active builds, while keeping metadata for existing bundles.
+        XCTAssertTrue(EngineUpstreamKind.kidWithSword.isRetired)
+        XCTAssertNil(EngineUpstreamKind.kidWithSword.repositorySlug)
+        XCTAssertFalse(EngineUpstreamKind.noLagKart.isRetired)
         XCTAssertFalse(EngineUpstreamKind.kidWithSword.buildsMacOnly)
         XCTAssertTrue(EngineUpstreamKind.kidWithSword.supportsIOS)
         XCTAssertTrue(EngineUpstreamKind.kidWithSword.buildsIOSStandaloneOnly)
@@ -46,17 +49,16 @@ final class EngineVariantsAndTunedQueryTests: XCTestCase {
     }
 
     func testUnifiedTunedEnginesQueryAndRecommendations() {
-        // Ocarina of Time Switch 2 has both Kid with Sword (Mac+iOS) and MacNativeGames (Mac only).
+        // Ocarina of Time Switch 2 offers MacNativeGames (Mac only) after retiring Kid with Sword.
         let ootTuned = EngineUpstream.tunedEngines(forTitleID: "0400486024dec000", macNativeGamesEnabled: true)
-        XCTAssertEqual(ootTuned, [.kidWithSword, .macNativeGames])
+        XCTAssertEqual(ootTuned, [.macNativeGames])
         XCTAssertTrue(EngineUpstream.hasTunedEngine(forTitleID: "0400486024DEC000", macNativeGamesEnabled: true))
         XCTAssertEqual(
             EngineUpstream.recommendedTunedEngine(forTitleID: "0400486024DEC000", target: BuildTarget.mac, macNativeGamesEnabled: true),
-            .kidWithSword
+            .macNativeGames
         )
-        XCTAssertEqual(
-            EngineUpstream.recommendedTunedEngine(forTitleID: "0400486024DEC000", target: BuildTarget.ios, macNativeGamesEnabled: true),
-            .kidWithSword
+        XCTAssertNil(
+            EngineUpstream.recommendedTunedEngine(forTitleID: "0400486024DEC000", target: BuildTarget.ios, macNativeGamesEnabled: true)
         )
 
         // Mario Kart World Switch 2 has No Lag Kart (Mac only).
@@ -79,10 +81,8 @@ final class EngineVariantsAndTunedQueryTests: XCTestCase {
     }
 
     func testUpstreamStoreAndInfoRefsTrackBranchLAndMain() throws {
-        XCTAssertEqual(
-            UpstreamEngineStore.archiveURL(for: .kidWithSword)?.absoluteString,
-            "https://codeload.github.com/cheemu21/kid-with-sword-remake/zip/refs/heads/L"
-        )
+        XCTAssertNil(UpstreamEngineStore.archiveURL(for: .kidWithSword))
+        XCTAssertNil(UpstreamVersion.infoRefsURL(for: .kidWithSword))
         XCTAssertEqual(
             UpstreamEngineStore.archiveURL(for: .noLagKart)?.absoluteString,
             "https://codeload.github.com/kingbumi31/no-lag-kart/zip/refs/heads/main"
@@ -97,9 +97,7 @@ final class EngineVariantsAndTunedQueryTests: XCTestCase {
         003b\(lCommit) refs/heads/L
         0000
         """
-        let kwsInfo = UpstreamVersion.parseInfoRefs(kind: .kidWithSword, data: Data(refsPayload.utf8))
-        XCTAssertEqual(kwsInfo?.commit, lCommit, "kidWithSword must track refs/heads/L rather than refs/heads/main")
-        XCTAssertEqual(kwsInfo?.version, String(lCommit.prefix(7)))
+        XCTAssertNil(UpstreamVersion.parseInfoRefs(kind: .kidWithSword, data: Data(refsPayload.utf8)))
 
         let nlkInfo = UpstreamVersion.parseInfoRefs(kind: .noLagKart, data: Data(refsPayload.utf8))
         XCTAssertEqual(nlkInfo?.commit, mainCommit, "noLagKart must track refs/heads/main")
