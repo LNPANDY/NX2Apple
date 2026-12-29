@@ -12,7 +12,7 @@ final class PadMappingCardControllerTests: XCTestCase {
     private var rows: [SettingRow] {
         let swap = SettingRow(id: "pad.swapAB", label: "Swap A and B",
                               kind: .choice([SettingOption("on", "On"), SettingOption("off", "Off")]), value: "on", fromShell: false)
-        return [swap] + PadMap.buttons.map { button in
+        return [swap] + PadMap.sources.map { button in
             SettingRow(id: "pad.\(button)", label: PadMap.label(button), kind: .choice(PadMap.options),
                        value: button == "ZR" ? "ZL" : button, fromShell: button != "ZR")
         }
@@ -34,7 +34,7 @@ final class PadMappingCardControllerTests: XCTestCase {
         }
     }
 
-    /// The card's focus targets are its close button, the swap, the 16 rows and Reset. The drawing adds none, and the D-pad
+    /// The card's focus targets are its close button, the diagram selector, the swap, the 18 rows and Reset. The drawing adds none, and the D-pad
     /// goes from the close button straight to the swap and from there down the rows.
     func testTheDrawingIsNoFocusTarget() throws {
         var targets: [FocusTarget] = []
@@ -52,9 +52,11 @@ final class PadMappingCardControllerTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
 
-        let expected = Set(["map.close", "map.swap.on", "map.swap.off", "map.reset"] + PadMap.buttons.map { "map.row.pad.\($0)" })
+        let expected = Set(["map.close", "map.diagram", "map.swap.on", "map.swap.off", "map.reset"] + PadMap.sources.map { "map.row.pad.\($0)" })
         XCTAssertEqual(Set(targets.map(\.id)), expected)
         XCTAssertEqual(FocusNavigation.next(from: "map.close", action: .down, targets: targets)?.hasPrefix("map.swap."), true)
+        XCTAssertEqual(FocusNavigation.next(from: "map.row.pad.A", action: .up, targets: targets), "map.diagram")
+        XCTAssertEqual(FocusNavigation.next(from: "map.diagram", action: .down, targets: targets), "map.row.pad.A")
         XCTAssertEqual(FocusNavigation.next(from: "map.swap.on", action: .down, targets: targets), "map.row.pad.A")
     }
 }

@@ -369,6 +369,31 @@ import XCTest
         XCTAssertTrue(app.buttons["padMapping.option.A"].waitForExistence(timeout: 5))
     }
 
+    func testDiagramChoicePreservesPositionsAndMapsSwitch2BackButtons() {
+        extraArguments = ["--samples"]
+        launch("controllers")
+        app.buttons["padMapping.open"].tap()
+        let picker = app.buttons["padMapping.model"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap() // Xbox
+        picker.tap() // DualShock 4
+        let a = app.buttons["padMapping.drawing.A"]
+        XCTAssertTrue(a.isHittable)
+        a.tap()
+        XCTAssertTrue(app.buttons["padMapping.option.A"].waitForExistence(timeout: 5))
+        app.buttons["padMapping.option.A"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        for _ in 0..<6 { picker.tap() } // Switch 2 Pro
+        let flip = app.buttons["padMapping.flip"]
+        XCTAssertTrue(flip.waitForExistence(timeout: 5))
+        flip.tap()
+        app.buttons["padMapping.drawing.GL"].tap()
+        XCTAssertTrue(app.buttons["padMapping.option.Y"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["padMapping.option.GL"].exists)
+        app.buttons["padMapping.option.Y"].tap()
+        XCTAssertTrue(app.buttons["padMapping.reset"].waitForExistence(timeout: 5))
+    }
+
     func testNativeMenuKeepsNestedControllerTools() {
         launch("controllers")
         app.buttons["padMapping.open"].tap()

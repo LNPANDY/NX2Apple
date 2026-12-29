@@ -28,7 +28,7 @@ public struct GamePadMapStore {
         } else {
             guard setting.hasPrefix("pad.") else { return }
             let button = String(setting.dropFirst(4))
-            guard PadMap.buttons.contains(button) else { return }
+            guard PadMap.sources.contains(button) else { return }
             if value == "follow" { map[button] = nil }
             else if PadMap.validated([button: value])[button] != nil { map[button] = value }
             else { return }
@@ -44,7 +44,7 @@ public struct GamePadMapStore {
         let rows = [SettingRow(id: "pad.swapAB", label: hostText("Swap A and B"),
                                kind: .choice([follow, SettingOption("on", hostText("On")), SettingOption("off", hostText("Off"))]),
                                value: swapValue, fromShell: swapValue == "follow")]
-            + PadMap.buttons.map { button in
+            + PadMap.sources.map { button in
                 SettingRow(id: "pad.\(button)", label: PadMap.label(button), kind: .choice([follow] + PadMap.options),
                            value: entries[button] ?? "follow", fromShell: entries[button] == nil)
             }

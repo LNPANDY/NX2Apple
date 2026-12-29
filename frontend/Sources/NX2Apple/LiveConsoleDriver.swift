@@ -1,3 +1,5 @@
+import PadDiagram
+import PadHardware
 import SwiftUI
 import Combine
 import AppKit
@@ -718,7 +720,8 @@ import NXModel
                 Self.hidLog.debug("battery read \(id, privacy: .public) \(c.vendorName ?? c.productCategory, privacy: .public): object \(c.battery != nil), level \(c.battery.map { Double($0.batteryLevel) } ?? -1), state \(c.battery.map { "\($0.batteryState.rawValue)" } ?? "none", privacy: .public)")
                 return ConsolePadSnapshot(id: id, name: c.vendorName ?? c.productCategory, category: c.productCategory,
                                           playerIndex: (0...3).contains(index) ? index + 1 : nil, battery: reading?.level,
-                                          charging: reading?.charging ?? false, canIdentify: !Self.identifyActions(c).isEmpty)
+                                          charging: reading?.charging ?? false, canIdentify: !Self.identifyActions(c).isEmpty,
+                                          features: PadFeatures(controller: c))
             }
         }
         snapshots += steamPads()

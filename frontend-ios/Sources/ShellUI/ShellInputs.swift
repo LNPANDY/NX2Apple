@@ -1,3 +1,4 @@
+import PadDiagram
 import Foundation
 import CoreGraphics
 
@@ -388,13 +389,15 @@ public struct ControllerInfo: Identifiable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var player: String
+    public var features: PadFeatures?
     /// Nil means the controller does not report battery level.
     public var batteryPercent: Int?
     public var charging: Bool
-    public init(id: String, name: String, player: String, batteryPercent: Int? = nil, charging: Bool = false) {
+    public init(id: String, name: String, player: String, batteryPercent: Int? = nil, charging: Bool = false, features: PadFeatures? = nil) {
         self.id = id
         self.name = name
         self.player = player
+        self.features = features
         self.batteryPercent = batteryPercent
         self.charging = charging
     }
@@ -455,30 +458,8 @@ public struct ShellInputLog: Equatable, Sendable {
     public func since(_ sequence: Int) -> [ShellInput] { events.filter { $0.sequence > sequence } }
 }
 
-/// A controller element the button test lights up, named by its place on an Xbox controller (GameController's names).
-public enum PadElement: String, CaseIterable, Sendable {
-    case a, b, x, y, leftBumper, rightBumper, leftTrigger, rightTrigger, leftStick, rightStick, view, menu, home, up, down, left, right
-}
-
-/// A controller's whole state for the button test: what is held, the sticks from -1 to 1 (up is positive) and the
-/// triggers from 0 to 1. The host sends it only while the test is open.
-public struct PadSnapshot: Equatable, Sendable {
-    public var name: String
-    public var pressed: Set<PadElement>
-    public var leftStick: CGPoint
-    public var rightStick: CGPoint
-    public var leftTrigger: Double
-    public var rightTrigger: Double
-    public init(name: String = "", pressed: Set<PadElement> = [], leftStick: CGPoint = .zero, rightStick: CGPoint = .zero,
-                leftTrigger: Double = 0, rightTrigger: Double = 0) {
-        self.name = name
-        self.pressed = pressed
-        self.leftStick = leftStick
-        self.rightStick = rightStick
-        self.leftTrigger = leftTrigger
-        self.rightTrigger = rightTrigger
-    }
-}
+public typealias PadElement = PadDiagram.PadElement
+public typealias PadSnapshot = PadDiagram.PadSnapshot
 
 /// All effects leave the package through these closures. The game ID is always explicit.
 public struct ShellActions {

@@ -59,7 +59,7 @@ final class ControlLayout: ObservableObject {
             keys = saved.keys.filter { k, code in
                 Self.functions.contains { $0.id == k } && code < 128 && (code < 0 || !ControllerMap.isModifierKeyCode(code))
             }.mapValues { $0 < 0 ? nil : $0 }
-            pad = saved.pad.filter { b, to in Self.buttons.contains(b) && (to == "none" || Self.buttons.contains(to)) }
+            pad = saved.pad.filter { b, to in ControllerMap.padSources.contains(b) && (to == "none" || Self.buttons.contains(to)) }
             padMode = saved.mode.flatMap(PadMode.init(rawValue:)) ?? (pad.isEmpty ? .standard : .custom)
         }
     }
@@ -108,12 +108,12 @@ final class ControlLayout: ObservableObject {
     }
 
     /// What a button sends in the layout chosen (for Auto, the one it picks for the controller connected now).
-    func sends(_ button: String) -> String { activePad[button] ?? button }
+    func sends(_ button: String) -> String { activePad[button] ?? ConsolePadLayout.defaultOutput(button) }
 
     /// A button changed by hand makes the layout Custom, starting from what the buttons sent until then.
     func setSends(_ button: String, _ to: String) {
         if padMode != .custom { pad = activePad; padMode = .custom }
-        pad[button] = to == button ? nil : to
+        pad[button] = to == ConsolePadLayout.defaultOutput(button) ? nil : to
         save("DM_PAD_MAP")
     }
 
@@ -145,7 +145,7 @@ final class ControlLayout: ObservableObject {
         let k = Self.functions.compactMap { f in keys[f.id].map { "\(f.id)=\($0.map(String.init) ?? "none")" } }
         if !k.isEmpty { env["DM_KEYMAP"] = k.joined(separator: ",") }
         let active = activePad
-        let p = Self.buttons.compactMap { b in active[b].map { "\(b)=\($0)" } }
+        let p = (Self.buttons + ConsolePadLayout.rear).compactMap { b in active[b].map { "\(b)=\($0)" } }
         if !p.isEmpty { env["DM_PAD_MAP"] = p.joined(separator: ",") }
         return env
     }
