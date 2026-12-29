@@ -8,7 +8,7 @@ package enum GameEdition: Equatable {
 
     package static func parse(headerLine: String) -> GameEdition {
         guard headerLine.hasPrefix("#") else { return .unknown }
-        if headerLine.contains("(Switch 2") { return .switch2 }
+        if headerLine.range(of: "Switch 2", options: .caseInsensitive) != nil { return .switch2 }
         if headerLine.contains("(Switch") { return .switch1 }
         return .unknown
     }
@@ -145,6 +145,19 @@ package enum SupportedGames {
             notes: "Supported by MacNativeGames for macOS native builds."
         ),
     ]
+
+    /// Whether `titleID` is a known Switch 2 title in the shipped engine profile or in MacNativeGames' Switch 2 roster.
+    package static func isKnownSwitch2Title(_ titleID: String, engineRoot: String) -> Bool {
+        if GameFolder.profileIsSwitch2(titleID, engineRoot: engineRoot) { return true }
+        guard let canonical = MacNativeGamesBuilder.canonicalTitleID(titleID) else { return false }
+        if canonical.caseInsensitiveCompare(titleID) != .orderedSame,
+           GameFolder.profileIsSwitch2(canonical, engineRoot: engineRoot) {
+            return true
+        }
+        return macNativeGamesFallbackEntries.contains {
+            $0.edition == .switch2 && $0.titleID.caseInsensitiveCompare(canonical) == .orderedSame
+        }
+    }
 
     /// Ensures all 12 MacNativeGames-supported titles appear in `games` without duplicating existing profiles.
     package static func withMacNativeGames(_ games: [SupportedGame]) -> [SupportedGame] {

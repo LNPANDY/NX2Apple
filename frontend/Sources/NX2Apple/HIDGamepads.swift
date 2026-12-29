@@ -32,12 +32,64 @@ final class HIDGamepads {
     static let proVendor = 0x057E
     static let proProduct = 0x2009
 
+    /// Dynamic per-axis stick calibration for Switch Pro controllers (handles third-party pads whose rest center or travel differs from 2048/1500).
+    struct ProStickCalibration: Equatable {
+        var center: Int = 2048
+        var minSpan: Int = 1100
+        var maxSpan: Int = 1100
+        var initialized = false
+
+        mutating func normalize(_ raw: Int) -> Float {
+            let clamped = max(0, min(4095, raw))
+            if !initialized {
+                if clamped >= 1024 && clamped <= 3072 {
+                    center = clamped
+                }
+                initialized = true
+            }
+            let delta = clamped - center
+            if delta < 0 {
+                let mag = -delta
+                if mag > minSpan { minSpan = min(2048, mag) }
+            } else if delta > 0 {
+                if delta > maxSpan { maxSpan = min(2048, delta) }
+            }
+            let span = Double(delta < 0 ? minSpan : maxSpan)
+            return HIDGamepads.proAxis(clamped, center: center, span: span)
+        }
+    }
+
+    struct ProStickSet: Equatable {
+        var lx = ProStickCalibration()
+        var ly = ProStickCalibration()
+        var rx = ProStickCalibration()
+        var ry = ProStickCalibration()
+    }
+
     /// Decodes a Switch Pro Controller input report 0x30 (USB 64 bytes, Bluetooth 49 bytes, report ID first)
     /// into the launcher's pad state: face buttons by the labels printed on them (A is the right button,
     /// matching how GameController names a Nintendo-layout controller), L/R, +/−, the D-pad hat (0 up,
     /// clockwise, 8 neutral) and both 12-bit sticks (rest 2048, y grows up as the launcher reads it).
     static func proState(fromReport report: UnsafePointer<UInt8>, length: Int) -> HIDPadState? {
         guard length >= 12, report[0] == 0x30 else { return nil }
+        var state = proButtonsAndHat(fromReport: report)
+        let (lx, ly, rx, ry) = proRawSticks(fromReport: report)
+        state.lx = proAxis(lx); state.ly = proAxis(ly)
+        state.rx = proAxis(rx); state.ry = proAxis(ry)
+        return state
+    }
+
+    /// Decodes a Switch Pro Controller input report 0x30 using dynamic per-device stick calibration.
+    static func proState(fromReport report: UnsafePointer<UInt8>, length: Int, calibration: inout ProStickSet) -> HIDPadState? {
+        guard length >= 12, report[0] == 0x30 else { return nil }
+        var state = proButtonsAndHat(fromReport: report)
+        let (lx, ly, rx, ry) = proRawSticks(fromReport: report)
+        state.lx = calibration.lx.normalize(lx); state.ly = calibration.ly.normalize(ly)
+        state.rx = calibration.rx.normalize(rx); state.ry = calibration.ry.normalize(ry)
+        return state
+    }
+
+    private static func proButtonsAndHat(fromReport report: UnsafePointer<UInt8>) -> HIDPadState {
         let b3 = report[3], b4 = report[4], b5 = report[5]
         var state = HIDPadState()
         state.y = b3 & 0x01 != 0   // Y (left)
@@ -60,28 +112,57 @@ final class HIDGamepads {
         case 0x0A: state.hat = 7   // up-left
         default: state.hat = -1    // neutral or opposing directions
         }
+        return state
+    }
+
+    private static func proRawSticks(fromReport report: UnsafePointer<UInt8>) -> (lx: Int, ly: Int, rx: Int, ry: Int) {
         let lx = Int(report[6]) | (Int(report[7]) & 0x0F) << 8
         let ly = Int(report[7]) >> 4 | Int(report[8]) << 4
         let rx = Int(report[9]) | (Int(report[10]) & 0x0F) << 8
         let ry = Int(report[10]) >> 4 | Int(report[11]) << 4
-        state.lx = proAxis(lx); state.ly = proAxis(ly)
-        state.rx = proAxis(rx); state.ry = proAxis(ry)
-        return state
+        return (lx, ly, rx, ry)
     }
 
-    /// A 12-bit Pro Controller stick value (rest 2048) as −1…1, with a 15 % dead zone and the remaining travel rescaled.
-    private static func proAxis(_ raw: Int) -> Float {
-        let n = Float(max(-1, min(1, Double(raw - 2048) / 1500)))
+    /// A 12-bit Pro Controller stick value as −1…1, with a 15 % dead zone and the remaining travel rescaled.
+    static func proAxis(_ raw: Int, center: Int = 2048, span: Double = 1500) -> Float {
+        let safeSpan = max(256, span)
+        let n = Float(max(-1, min(1, Double(raw - center) / safeSpan)))
         let dead: Float = 0.15
         let m = abs(n)
         return m <= dead ? 0 : (n < 0 ? -1 : 1) * (m - dead) / (1 - dead)
     }
 
-    /// Whether GameController's controller is one this reader already drives from raw HID (the Switch Pro
-    /// Controller in NS mode), so its dead GameController profile is not attached a second time.
+    /// Whether GameController's controller is one this reader is already actively driving from raw HID (the Switch Pro
+    /// Controller in NS mode), so its GameController profile does not fire duplicate events.
     func covers(_ pad: GCController) -> Bool {
         guard pad.productCategory == "Switch Pro Controller" else { return false }
-        return devices.values.contains { $0.pro && $0.name == (pad.vendorName ?? "Pro Controller") }
+        let name = pad.vendorName ?? "Pro Controller"
+        return devices.values.contains { $0.pro && $0.values > 0 && $0.name == name }
+    }
+
+    /// Called when GameController receives real input from a Switch Pro Controller: releases any idle raw-HID Pro device
+    /// of the same name so working GameController pads are never blocked, while deferring if raw HID is already active.
+    func yieldProControllerIfActive(named productName: String) -> Bool {
+        let targetName = productName.isEmpty ? "Pro Controller" : productName
+        if devices.values.contains(where: { $0.pro && $0.values > 0 && $0.name == targetName }) {
+            return false
+        }
+        gcActiveProNames.insert(targetName)
+        var removed: [String] = []
+        for (id, device) in devices where device.pro && device.name == targetName {
+            close(device)
+            devices.removeValue(forKey: id)
+            entries = entries.filter { $0.value != id }
+            status[id] = (status[id] ?? device.name) + ": released, GameController delivers input"
+            removed.append(id)
+        }
+        if !removed.isEmpty {
+            for id in removed {
+                NotificationCenter.default.post(name: .hidPadsChanged, object: self, userInfo: ["removed": id])
+            }
+            NotificationCenter.default.post(name: .hidPadsChanged, object: self)
+        }
+        return true
     }
 
     /// Whether a snapshot in the console inventory comes from the raw Switch Pro reader: it stays listed
@@ -97,12 +178,14 @@ final class HIDGamepads {
         /// GameController lists it as "Pro Controller" yet sends no button or stick input to apps.
         var pro = false
         var proBuffer: UnsafeMutablePointer<UInt8>?
+        var proCalibration = ProStickSet()
     }
 
     private var manager: IOHIDManager?
     private var devices: [String: Device] = [:]
     private var status: [String: String] = [:]
     private var waiting: [String: DispatchWorkItem] = [:]
+    private var gcActiveProNames: Set<String> = []
     /// I/O Registry entry of each device seen, mapped to its id: IOHIDManager hands one entry over once per
     /// matching dictionary (a Bluetooth Pro Controller matches both the gamepad usage and its vendor/product).
     private var entries: [UInt64: String] = [:]
@@ -233,6 +316,10 @@ final class HIDGamepads {
         // sends no input to apps, and its Nintendo report descriptor does not describe its report 0x30
         // layout, so read that report directly instead of its elements.
         if vendor == Self.proVendor, product == Self.proProduct {
+            if gcActiveProNames.contains(name.isEmpty ? "Pro Controller" : name) {
+                status[id] = prefix + ": skipped, GameController delivers input"
+                return
+            }
             entries[entry] = id
             claim(hid, id: id, prefix: prefix, pro: true)
             return
@@ -299,13 +386,29 @@ final class HIDGamepads {
             }, Unmanaged.passUnretained(self).toOpaque())
         }
         IOHIDDeviceScheduleWithRunLoop(hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        if pro { enableProStandardInputReport(hid) }
         NotificationCenter.default.post(name: .hidPadsChanged, object: self)
+    }
+
+    /// Best-effort subcommand 0x03 0x30 to switch Pro-compatible controllers into standard full input report mode.
+    private func enableProStandardInputReport(_ hid: IOHIDDevice) {
+        var packet: [UInt8] = [
+            0x01, 0x00,
+            0x00, 0x01, 0x40, 0x40,
+            0x00, 0x01, 0x40, 0x40,
+            0x03, 0x30,
+        ]
+        _ = packet.withUnsafeMutableBufferPointer { buf in
+            IOHIDDeviceSetReport(hid, kIOHIDReportTypeOutput, CFIndex(0x01), buf.baseAddress!, buf.count)
+        }
     }
 
     /// A Switch Pro Controller report 0x30: decode it and publish the new state when anything changed.
     private func readPro(hid: IOHIDDevice, report: UnsafePointer<UInt8>, length: Int) {
         let key = devices.first { $0.value.pro && ($0.value.hid as AnyObject) === (hid as AnyObject) }?.key ?? id(hid)
-        guard var device = devices[key], device.pro, let state = Self.proState(fromReport: report, length: length) else { return }
+        guard var device = devices[key], device.pro,
+              let state = Self.proState(fromReport: report, length: length, calibration: &device.proCalibration) else { return }
+        devices[key] = device
         guard state != device.state else { return }
         device.state = state
         device.values += 1
@@ -346,13 +449,13 @@ final class HIDGamepads {
     }
 
     private func close(_ device: Device) {
+        IOHIDDeviceUnscheduleFromRunLoop(device.hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         if let buffer = device.proBuffer {
             IOHIDDeviceRegisterInputReportCallback(device.hid, buffer, 64, nil, nil)
-            buffer.deallocate()
         }
         IOHIDDeviceRegisterInputValueCallback(device.hid, nil, nil)
-        IOHIDDeviceUnscheduleFromRunLoop(device.hid, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         IOHIDDeviceClose(device.hid, IOOptionBits(kIOHIDOptionsTypeNone))
+        device.proBuffer?.deallocate()
     }
 
     private func removed(_ hid: IOHIDDevice) {

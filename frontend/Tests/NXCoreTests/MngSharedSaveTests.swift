@@ -93,6 +93,9 @@ final class MngSharedSaveTests: XCTestCase {
         XCTAssertFalse(MngSharedSave.checkoutSupportsSharedSave(forTitleID: nil, in: oldTree.path))
         // Other 7 MNG ports never opt into DM_SAVE even on a #2375 checkout.
         XCTAssertFalse(MngSharedSave.checkoutSupportsSharedSave(forTitleID: acnhTID, in: newTree.path))
+        // Switch 2 Edition program ID alias resolves to its canonical MNG title ID (#2008).
+        XCTAssertTrue(MngSharedSave.checkoutSupportsSharedSave(forTitleID: "0400F2C0115B6001", in: newTree.path))
+        XCTAssertFalse(MngSharedSave.checkoutSupportsSharedSave(forTitleID: "0400F2C0115B6001", in: oldTree.path))
 
         // Negative verification: dropping the OoT fs_host feature disables OoT while leaving TOTK intact.
         try write(newTree.appendingPathComponent("games/oot/runtime/fs_host.c"), content: "/* legacy oot fs_host */\n")

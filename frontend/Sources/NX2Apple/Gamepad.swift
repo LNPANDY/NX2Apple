@@ -217,9 +217,6 @@ final class LauncherGamepad: ObservableObject {
         let pads = GCController.controllers()
         connected = !pads.isEmpty || !(steam?.snapshots.isEmpty ?? true) || !(hid?.snapshots.isEmpty ?? true)
         for pad in pads {
-            // A Switch Pro Controller that the raw-HID reader already decodes (macOS 27.3 GameController sends
-            // no input for it) is not attached again through its GameController profile.
-            if hid?.covers(pad) == true { continue }
             let id = String(UInt(bitPattern: ObjectIdentifier(pad).hashValue), radix: 16)
             let isJC = Self.isJoyCon(category: pad.productCategory, vendorName: pad.vendorName)
             Self.attach(pad, id: id, isJoyCon: isJC)
@@ -228,12 +225,18 @@ final class LauncherGamepad: ObservableObject {
 
     // Every GC callback follows the visible view, even when an older root view handles a hotplug notification last.
     static func attach(_ pad: GCController, id: String, isJoyCon: Bool) {
+        let category = pad.productCategory
+        let vendorName = pad.vendorName
         pad.physicalInputProfile.valueDidChangeHandler = { profile, _ in
-            Self.inputOwner?.read(profile, controller: id, isJoyCon: isJoyCon)
+            Self.inputOwner?.read(profile, controller: id, isJoyCon: isJoyCon, productCategory: category, vendorName: vendorName)
         }
     }
 
-    private func read(_ pad: GCPhysicalInputProfile, controller: String, isJoyCon: Bool) {
+    private func read(_ pad: GCPhysicalInputProfile, controller: String, isJoyCon: Bool, productCategory: String? = nil, vendorName: String? = nil) {
+        if productCategory == "Switch Pro Controller",
+           let hid, !hid.yieldProControllerIfActive(named: vendorName ?? "Pro Controller") {
+            return
+        }
         gcControllerIDs.insert(controller)
         func button(_ name: String) -> Bool { pad.buttons[name]?.isPressed ?? false }
         let dpad = pad.dpads[GCInputDirectionPad], lStick = pad.dpads[GCInputLeftThumbstick], rStick = pad.dpads[GCInputRightThumbstick]

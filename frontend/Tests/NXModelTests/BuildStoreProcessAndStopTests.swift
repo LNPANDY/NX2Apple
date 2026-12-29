@@ -457,4 +457,76 @@ import XCTest
         drainMainQueue()
         XCTAssertNil(capturedEnv?["DMSH_CAS"])
     }
+
+    func testStopDuringAsyncSyncEngineAndVerifyShellDevicePreventsStaleCallbackRace() throws {
+        final class DeferredEngine: EngineSyncing {
+            var pendingThen: ((Bool) -> Void)?
+            func syncEngine(then: ((Bool) -> Void)?) -> Task<Void, Never> {
+                pendingThen = then
+                return Task {}
+            }
+        }
+
+        // 1. Stop during async engine.syncEngine (proc == nil) clears running and drops stale callback.
+        let deferredEngine = DeferredEngine()
+        let runner = ChunkedRunner()
+        var startedCount = 0
+        runner.onStartInspect = { _ in startedCount += 1 }
+        let deviceStore = DeviceStore(runner: runner, xcrun: "/usr/bin/true", defaults: defaults, listDevices: { _ in [] }, readTeams: { [] })
+        let staleRepoRoot = temporary.appendingPathComponent("stale-repo")
+        try FileManager.default.createDirectory(at: staleRepoRoot.appendingPathComponent("tools"), withIntermediateDirectories: true)
+        try Data("# engine.py\n".utf8).write(to: staleRepoRoot.appendingPathComponent("tools/engine.py"))
+        try Data("deadbeef\n".utf8).write(to: staleRepoRoot.appendingPathComponent(".upstream-ref"))
+        let staleRepo = FakeRepo(path: staleRepoRoot.path)
+
+        let store = BuildStore(localizer: localizer, runner: runner, repo: staleRepo, deps: deps, engine: deferredEngine, devices: deviceStore, defaults: defaults)
+        store.target = BuildTarget.mac
+        let base = temporary.appendingPathComponent("Game [0100000000001000].nsp")
+        let keys = temporary.appendingPathComponent("prod.keys")
+        try Data([0]).write(to: base)
+        try Data([0]).write(to: keys)
+        store.updateSlot("base") { $0.paths = [base.path] }
+        store.updateSlot("keys") { $0.paths = [keys.path] }
+        store.outDir = temporary.path
+
+        store.startBuild()
+        XCTAssertTrue(store.running)
+        XCTAssertNotNil(deferredEngine.pendingThen)
+        store.stop()
+        XCTAssertFalse(store.running, "stop() must clear running while engine.syncEngine is in flight")
+        XCTAssertEqual(store.doneNote, store.t("msg.stopped"))
+
+        deferredEngine.pendingThen?(true)
+        drainMainQueue()
+        XCTAssertFalse(store.running)
+        XCTAssertEqual(startedCount, 0, "stale engine.syncEngine callback must not restart build")
+
+        // 2. Stop during async verifyShellDevice drops stale callback even after capture completes.
+        let gate = DispatchSemaphore(value: 0)
+        let entered = DispatchSemaphore(value: 0)
+        let slowRunner = ChunkedRunner()
+        slowRunner.captureAnswer = { _ in
+            entered.signal()
+            _ = gate.wait(timeout: .now() + 2)
+            return ProcessResult(status: 0, out: "{\"result\":{\"devices\":[]}}")
+        }
+        let iosDevices = DeviceStore(runner: slowRunner, xcrun: "/usr/bin/true", defaults: defaults, listDevices: { _ in [] }, readTeams: { [] })
+        iosDevices.installDevice = "DEV-UDID"
+        iosDevices.signingTeam = "TEAM123456"
+        let iosStore = BuildStore(localizer: localizer, runner: slowRunner, repo: repo, deps: deps, engine: engine, devices: iosDevices, defaults: defaults)
+        iosStore.target = BuildTarget.ios
+
+        var resumed = false
+        iosStore.verifyShellDevice { resumed = true }
+        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success)
+        XCTAssertTrue(iosStore.running)
+        iosStore.stop()
+        XCTAssertFalse(iosStore.running, "stop() must clear running while verifyShellDevice is in flight")
+        XCTAssertEqual(iosStore.doneNote, iosStore.t("msg.stopped"))
+
+        gate.signal()
+        drainMainQueue(seconds: 0.1)
+        XCTAssertFalse(resumed, "stale verifyShellDevice callback must not invoke resume closure")
+        XCTAssertFalse(iosStore.running)
+    }
 }

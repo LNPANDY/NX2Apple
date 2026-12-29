@@ -265,6 +265,23 @@ package struct MacGameBundle {
         if fm.fileExists(atPath: sibling, isDirectory: &isDir), !isDir.boolValue {
             return sibling
         }
+        // `RomFS.defaults.img` may share its stock sibling's `RomFS.img.id` sidecar in the same directory.
+        let fileName = (imagePath as NSString).lastPathComponent
+        if fileName.caseInsensitiveCompare("RomFS.defaults.img") == .orderedSame {
+            let dir = (imagePath as NSString).deletingLastPathComponent
+            if !dir.isEmpty {
+                let stockSidecar = (dir as NSString).appendingPathComponent("RomFS.img.id")
+                let stockURL = URL(fileURLWithPath: stockSidecar)
+                let isSymlink = (try? stockURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+                if !isSymlink, fm.fileExists(atPath: stockSidecar, isDirectory: &isDir), !isDir.boolValue {
+                    let resolvedDir = URL(fileURLWithPath: dir).resolvingSymlinksInPath().standardizedFileURL.path
+                    let resolvedSidecar = stockURL.resolvingSymlinksInPath().standardizedFileURL.path
+                    if (resolvedSidecar as NSString).deletingLastPathComponent == resolvedDir {
+                        return stockSidecar
+                    }
+                }
+            }
+        }
         let resolvedApp: String?
         if let appPath, !appPath.isEmpty {
             resolvedApp = appPath.hasSuffix("/") ? String(appPath.dropLast()) : appPath

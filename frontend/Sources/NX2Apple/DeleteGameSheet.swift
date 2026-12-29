@@ -18,6 +18,7 @@ struct DeleteGameSheet: View {
     @EnvironmentObject private var focus: PadFocus
     @Environment(\.dismiss) private var dismiss
     @State private var plan: GameDeletion?
+    @State private var measureGeneration: UInt64 = 0
     @State private var saves = false
     @State private var working = false
     @State private var deleteAllBuilds: Bool
@@ -31,8 +32,26 @@ struct DeleteGameSheet: View {
         (hasMultipleBuilds && !deleteAllBuilds) ? selectedUpstream : nil
     }
 
+    static func initialUpstream(
+        for game: LibraryGame,
+        initialScopeUpstream: EngineUpstreamKind? = nil,
+        defaults: UserDefaults? = .standard
+    ) -> EngineUpstreamKind {
+        let builds = game.sortedMacBuilds
+        return initialScopeUpstream ?? game.activeMacUpstream(defaults: defaults) ?? builds.first?.upstream ?? .nxnative
+    }
+
+    static func shouldAcceptMeasuredPlan(
+        generation: UInt64,
+        currentGeneration: UInt64,
+        scope: EngineUpstreamKind?,
+        activeScope: EngineUpstreamKind?
+    ) -> Bool {
+        generation == currentGeneration && scope == activeScope
+    }
+
     init(game: LibraryGame, shellRoot: String, plan: GameDeletion? = nil, saves: Bool = false, measures: Bool = true,
-         initialScopeUpstream: EngineUpstreamKind? = nil,
+         initialScopeUpstream: EngineUpstreamKind? = nil, defaults: UserDefaults? = .standard,
          finished: @escaping ([String]) -> Void = { _ in },
          onComplete: ((EngineUpstreamKind?, [String]) -> Void)? = nil) {
         self.measures = measures
@@ -43,7 +62,7 @@ struct DeleteGameSheet: View {
         _plan = State(initialValue: plan)   // visual QA: a measured plan without files on disk
         _saves = State(initialValue: saves)
         let builds = game.sortedMacBuilds
-        let defaultUp = initialScopeUpstream ?? game.activeMacUpstream(defaults: nil) ?? builds.first?.upstream ?? .nxnative
+        let defaultUp = Self.initialUpstream(for: game, initialScopeUpstream: initialScopeUpstream, defaults: defaults)
         _selectedUpstream = State(initialValue: defaultUp)
         _deleteAllBuilds = State(initialValue: builds.count <= 1)
     }
@@ -180,10 +199,20 @@ struct DeleteGameSheet: View {
     }
 
     private func measure() {
+        measureGeneration &+= 1
+        let generation = measureGeneration
         let game = game, root = shellRoot, scope = activeUpstreamScope
         DispatchQueue.global(qos: .userInitiated).async {
             let result = GameDeletion.plan(for: game, shellRoot: root, upstream: scope)
-            DispatchQueue.main.async { plan = result }
+            DispatchQueue.main.async {
+                guard Self.shouldAcceptMeasuredPlan(
+                    generation: generation,
+                    currentGeneration: measureGeneration,
+                    scope: scope,
+                    activeScope: activeUpstreamScope
+                ) else { return }
+                plan = result
+            }
         }
     }
 
@@ -191,7 +220,7 @@ struct DeleteGameSheet: View {
         guard let plan, !working else { return }
         working = true
         let withSaves = saves
-        let scope = activeUpstreamScope
+        let scope = plan.upstream
         DispatchQueue.global(qos: .userInitiated).async {
             let failed = plan.run(saves: withSaves)
             DispatchQueue.main.async {
@@ -212,7 +241,7 @@ extension View {
     func deleteGameSheet(_ game: Binding<LibraryGame?>, shellRoot: String, library: GameLibrary, loc: Localizer, pad: PadFocus,
                          scope: @escaping () -> String) -> some View {
         sheet(item: game) { game in
-            DeleteGameSheet(game: game, shellRoot: shellRoot, onComplete: { removedUpstream, failed in
+            DeleteGameSheet(game: game, shellRoot: shellRoot, defaults: library.defaults, onComplete: { removedUpstream, failed in
                 if let removedUpstream {
                     library.removeBuildArtifact(upstream: removedUpstream, for: game.id)
                 } else {

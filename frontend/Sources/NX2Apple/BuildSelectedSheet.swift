@@ -207,7 +207,7 @@ struct BuildSelectedSheet: View {
         if activeUpstream == .macNativeGames {
             guard MacNativeGamesBuilder.featureEnabled else { return nil }
             let allowed = MacNativeGamesBuilder.supportsTitleID(titleID)
-                && (!isNUP || supportsGenericNUP || MacNativeGamesBuilder.nupSupportedTitleIDs.contains(MacNativeGamesBuilder.normalizedHex16(titleID) ?? ""))
+                && (!isNUP || supportsGenericNUP || MacNativeGamesBuilder.nupSupportedTitleIDs.contains(MacNativeGamesBuilder.canonicalTitleID(titleID) ?? ""))
             return (buildsMac && allowed) ? .macNativeGames : .nxnative
         }
         if activeUpstream.buildsMacOnly {
@@ -221,7 +221,7 @@ struct BuildSelectedSheet: View {
         guard activeUpstream.group == .general else { return [] }
         return EngineUpstream.tunedEngines(forTitleID: titleID, macNativeGamesEnabled: MacNativeGamesBuilder.featureEnabled).filter { kind in
             guard kind == .macNativeGames, isNUP, !supportsGenericNUP else { return true }
-            return MacNativeGamesBuilder.nupSupportedTitleIDs.contains(MacNativeGamesBuilder.normalizedHex16(titleID) ?? "")
+            return MacNativeGamesBuilder.nupSupportedTitleIDs.contains(MacNativeGamesBuilder.canonicalTitleID(titleID) ?? "")
         }
     }
 

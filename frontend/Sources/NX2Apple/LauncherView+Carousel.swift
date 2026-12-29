@@ -100,7 +100,7 @@ extension LauncherView {
         if !(m.running && activeBuildID == game.id), let note = heroRefreshNote(for: game) {
             items.append(LauncherNoticeItem(id: "hero.refresh", tone: .info, symbol: "arrow.triangle.2.circlepath", title: loc.t("engine.update"), detail: note))
         }
-        if game.switch2EditionContentFound, !GameFolder.profileIsSwitch2(game.titleID, engineRoot: EngineLayout.root(m.repo.path)) {
+        if game.switch2EditionContentFound, !SupportedGames.isKnownSwitch2Title(game.titleID, engineRoot: EngineLayout.root(m.repo.path)) {
             items.append(LauncherNoticeItem(id: "hero.switch2", tone: .info, title: loc.t("library.switch2Content")))   // #1057
         }
         if isLaunchingMacGame(game) && showGatekeeperHint {

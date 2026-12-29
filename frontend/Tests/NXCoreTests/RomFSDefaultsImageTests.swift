@@ -79,4 +79,37 @@ final class RomFSDefaultsImageTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: verDir + "/RomFS.defaults.img.id"))
         XCTAssertFalse(fm.fileExists(atPath: verDir + "/RomFS.defaults.img.formats"))
     }
+
+    func testRomFSDefaultsImageFallsBackToSiblingStockIdentityAndPreservesSidecar() throws {
+        let fm = FileManager.default
+        let tid = "0100DC800A602000"
+        let workDir = root + "/work3"
+        let verDir = workDir + "/extract/v655360"
+        let defaultsPath = verDir + "/RomFS.defaults.img"
+        let stockIDPath = verDir + "/RomFS.img.id"
+        let idLine = try writeMinimalRomFS(
+            at: defaultsPath,
+            indexPayload: Data("defaults-reuse".utf8),
+            dataPayload: Data(repeating: 0x44, count: 64)
+        )
+        try idLine.write(toFile: stockIDPath, atomically: true, encoding: .utf8)
+
+        XCTAssertEqual(MacGameBundle.romfsIdentityPath(forImage: defaultsPath, fm: fm), stockIDPath)
+        let reusable = RomFSArchive.reusableImages(root: root, key: tid, workDir: workDir)
+        XCTAssertTrue(reusable.contains(defaultsPath), "RomFS.defaults.img with sibling RomFS.img.id must stay reusable")
+
+        let dstImg = root + "/games/\(tid)/romfs.img"
+        try fm.createDirectory(atPath: (dstImg as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try "stale".write(toFile: dstImg + ".id", atomically: true, encoding: .utf8)
+        RomFSArchive.copyImageIdentity(of: defaultsPath, to: dstImg)
+        XCTAssertEqual(try String(contentsOfFile: dstImg + ".id", encoding: .utf8), idLine)
+
+        // Negative verification: symlinked RomFS.img.id pointing outside the directory must be rejected.
+        let outsideID = root + "/outside.id"
+        try idLine.write(toFile: outsideID, atomically: true, encoding: .utf8)
+        try fm.removeItem(atPath: stockIDPath)
+        try fm.createSymbolicLink(atPath: stockIDPath, withDestinationPath: outsideID)
+        XCTAssertNil(MacGameBundle.romfsIdentityPath(forImage: defaultsPath, fm: fm))
+        XCTAssertFalse(RomFSArchive.reusableImages(root: root, key: tid, workDir: workDir).contains(defaultsPath))
+    }
 }

@@ -504,8 +504,8 @@ package enum RomFSArchive {
                         }
                         results.append(imgPath)
                     } else if name == "RomFS.defaults.img" {
+                        guard let stockIDPath = MacGameBundle.romfsIdentityPath(forImage: imgPath, fm: fm) else { continue }
                         if isTitleID {
-                            let stockIDPath = joinPath(verDir, "RomFS.img.id")
                             guard let owner = titleIDFromIdentityFile(stockIDPath),
                                   owner.caseInsensitiveCompare(key) == .orderedSame else { continue }
                         }

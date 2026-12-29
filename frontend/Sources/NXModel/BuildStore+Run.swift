@@ -175,7 +175,12 @@ extension BuildStore {
         let py = resolveBuildPython()
         // engine/ is the only engine and is stale or missing (#214): make it, then start again
         if !isVariant && EngineLayout.needsSyncBeforeBuild(repo.path) {
-            _ = self.engine.syncEngine { ok in
+            archiveGeneration &+= 1
+            let gen = archiveGeneration
+            engineSyncPhaseActive = true
+            _ = self.engine.syncEngine { [weak self] ok in
+                guard let self, self.archiveGeneration == gen, !self.stopping else { return }
+                self.engineSyncPhaseActive = false
                 self.running = false
                 if ok && !EngineLayout.needsSyncBeforeBuild(self.repo.path) { self.runBuild() }
                 else { self.fail(String(format: self.t("msg.toolsOld"), "engine/ (python3 tools/engine.py sync, see the log)")) }
@@ -734,6 +739,9 @@ extension BuildStore {
         activeRunRebuiltShaders = false
         stopping = false
         stoppedByPlayer = false
+        archiveGeneration &+= 1
+        let gen = archiveGeneration
+        verifyDevicePhaseActive = true
         installPhaseActive = true
         running = true
         done = false
@@ -743,7 +751,9 @@ extension BuildStore {
         let xcrun = devices.xcrun, device = devices.installDevice, runner = runner
         DispatchQueue.global(qos: .userInitiated).async {
             let link = ShellInstall.connection(of: device, in: DeviceTools.devices(xcrun: xcrun, timeout: 20, runner: runner))
-            hop {
+            hop { [weak self] in
+                guard let self, self.archiveGeneration == gen, !self.stopping else { return }
+                self.verifyDevicePhaseActive = false
                 self.installPhaseActive = false
                 self.running = false
                 if self.stopping {

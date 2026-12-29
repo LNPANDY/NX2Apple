@@ -347,6 +347,8 @@ func hop(_ body: @escaping @MainActor () -> Void) {
     package let shellMoveStop = LockedFlag()   // Stop of the cache move that runs (one at a time, on `running`)
     let installCancel = LockedFlag()
     var installPhaseActive = false
+    var engineSyncPhaseActive = false
+    var verifyDevicePhaseActive = false
     package var fastRefreshActive = false
     package var lastRunWasFastRefresh = false
     package var fastRefreshTitleID: String? = nil {
@@ -619,6 +621,25 @@ func hop(_ body: @escaping @MainActor () -> Void) {
         if running { stoppedByPlayer = true }
         if cacheMoveRuns {
             stopCacheMove()
+            return
+        }
+        if running, !stopping, (engineSyncPhaseActive || verifyDevicePhaseActive), proc?.isRunning != true {
+            archiveGeneration &+= 1
+            engineSyncPhaseActive = false
+            verifyDevicePhaseActive = false
+            installPhaseActive = false
+            stopping = false
+            fastRefreshActive = false
+            fastRefreshTitleID = nil
+            fastRefreshBaseDir = nil
+            fastRefreshGameName = nil
+            fastRefreshExternalImgPath = nil
+            skipStaleCheckForQueuedEntry = false
+            failure = nil
+            clearInstallRecovery(includeFastRefresh: true)
+            running = false
+            resetProgress()
+            doneNote = t("msg.stopped")
             return
         }
         if stopPendingInstallOrCopy() { return }
