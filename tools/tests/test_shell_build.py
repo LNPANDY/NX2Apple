@@ -390,6 +390,12 @@ class ShellCpuTarget(unittest.TestCase):
         app = self.targets((ENGINE / 'dm/ios/project.yml').read_text(encoding='utf-8'))
         self.assertEqual(shell, app)
 
+    @unittest.skipUnless((ENGINE / 'dm/ios/project-framework.yml').is_file(), 'engine/ is not synced (python3 tools/engine.py sync)')
+    def test_the_framework_targets_apple_m1_only(self):
+        text = (ENGINE / 'dm/ios/project-framework.yml').read_text(encoding='utf-8')
+        self.assertEqual(self.targets(text), {'apple-m1'},
+                         'the framework project must build for apple-m1, the oldest chip it runs on')
+
 
 if __name__ == '__main__':
     unittest.main()

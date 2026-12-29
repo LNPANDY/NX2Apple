@@ -324,4 +324,40 @@ import Testing
         let unpackedPath = try msl(launchedB, in: boxAar)
         #expect(try String(contentsOfFile: unpackedPath + "/" + shader, encoding: .utf8) == "fallback-aar")
     }
+
+    @Test func staleChainOverrideDirectoryDoesNotSkipArchiveUnpack() async throws {
+        let box = try Sandbox(), gameFolder = try box.giveAppData()
+        let framework = box.games.appendingPathComponent(Fixtures.orbit + "/DmGame.framework")
+        try? FileManager.default.removeItem(at: framework.appendingPathComponent("msl"))
+        let packed = framework.appendingPathComponent("msl-" + UUID().uuidString + ".aar")
+        try archive("fresh-aar", in: box, at: packed)
+
+        // Stale shaders from an older chain under appFolder/msl must not prevent unpacking the matching .aar.
+        try box.write("stale", to: gameFolder.appendingPathComponent("msl/b-stale0000000/old.metallib"))
+        let launcher = RecordingLauncher(), model = ShellHostModel(config: box.config(), launcher: launcher)
+        await model.playNow(Fixtures.orbit)
+        let launched = try #require(launcher.launched.last)
+        let unpackedURL = try #require(launched.shaderResourcesURL)
+        #expect(try String(contentsOf: unpackedURL.appendingPathComponent(shader), encoding: .utf8) == "fresh-aar")
+
+        // A matching chain under appFolder/msl still skips unpacking.
+        try box.write("override", to: gameFolder.appendingPathComponent("msl/" + shader))
+        await model.playNow(Fixtures.orbit)
+        let launchedOverride = try #require(launcher.launched.last)
+        #expect(launchedOverride.shaderResourcesURL == nil)
+    }
+
+    @Test func emptyOverrideDirectoryStillSkipsArchiveUnpack() async throws {
+        let box = try Sandbox(), gameFolder = try box.giveAppData()
+        let framework = box.games.appendingPathComponent(Fixtures.orbit + "/DmGame.framework")
+        try? FileManager.default.removeItem(at: framework.appendingPathComponent("msl"))
+        let packed = framework.appendingPathComponent("msl-" + UUID().uuidString + ".aar")
+        try archive("fresh-aar", in: box, at: packed)
+        try FileManager.default.createDirectory(at: gameFolder.appendingPathComponent("msl", isDirectory: true), withIntermediateDirectories: true)
+
+        let launcher = RecordingLauncher(), model = ShellHostModel(config: box.config(), launcher: launcher)
+        await model.playNow(Fixtures.orbit)
+        let launched = try #require(launcher.launched.last)
+        #expect(launched.shaderResourcesURL == nil)
+    }
 }

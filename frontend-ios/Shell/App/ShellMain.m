@@ -553,11 +553,13 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         fprintf(stderr, "boot: %s=%s\n", keys[i], values[i]);   // every one: a report then shows which of the game's settings reached the engine
     }
     if (cwd && *cwd) chdir(cwd);
+#define RESTORE_SHELL_LOG() log_to([documents() stringByAppendingPathComponent:@"shell-log.txt"])
 #if TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
     const char *sig_err = register_external_signature(executable);
     if (sig_err) {
         snprintf(err, sizeof err, "%s", sig_err);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
+        RESTORE_SHELL_LOG();
         return err;
     }
 #endif
@@ -567,6 +569,7 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     if (!h) {
         snprintf(err, sizeof err, "The game's code could not be loaded: %s", dlerror() ?: "no reason given");
         fprintf(stderr, "[RED] boot: dlopen %s failed: %s\n", executable, err);
+        RESTORE_SHELL_LOG();
         return err;
     }
     dlerror();
@@ -575,6 +578,7 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     if (!sym || !dladdr(sym, &info) || !info.dli_fbase) {
         snprintf(err, sizeof err, "The game's code is damaged (no %s symbol). Install the game again.", marker);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
+        RESTORE_SHELL_LOG();
         return err;
     }
     const int *ver = dlsym(h, "dm_glue_version");
@@ -585,6 +589,7 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         snprintf(err, sizeof err, "This game's framework was built without its host (glue version %d, expected %d). Rebuild the game in the launcher.",
                  ver ? *ver : 0, DM_GLUE_VERSION);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
+        RESTORE_SHELL_LOG();
         return err;
     }
     fprintf(stderr, "boot: game framework %s (handle %p, image base %p, glue v%d)\n", executable, h, info.dli_fbase, *ver);
@@ -594,8 +599,10 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         snprintf(err, sizeof err, "%s", why);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
         restore_framework_data(info.dli_fbase);
+        RESTORE_SHELL_LOG();
         return err;
     }
+#undef RESTORE_SHELL_LOG
     strlcpy(g_active_exe, executable, sizeof g_active_exe);
     if (game_id) strlcpy(g_active_game_id, game_id, sizeof g_active_game_id);
     else g_active_game_id[0] = '\0';

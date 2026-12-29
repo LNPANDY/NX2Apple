@@ -188,9 +188,25 @@ public actor ShaderResources {
 
         // The launch plan already knows how to use an explicit setting, player/external shaders, or the loose framework tree.
         guard game.environment["DM_MSL_DIR"] == nil else { return nil }
+        let expectedChain = game.manifest.chain
+        let explicitAPI = game.manifest.gfxAPI.flatMap { $0.isEmpty ? nil : $0 }
+        let expectedAPI: String?
+        if let explicitAPI {
+            expectedAPI = explicitAPI
+        } else if expectedChain.hasPrefix("b-") {
+            expectedAPI = "nvn"
+        } else {
+            expectedAPI = nil
+        }
         for folder in [game.appFolder, game.dataURL] {
             let msl = folder.appendingPathComponent("msl", isDirectory: true)
-            if ExternalShaders.isUsableOverride(at: msl, fileManager: fm) { return nil }
+            let scan = ExternalShaders.scanTree(at: msl, fileManager: fm)
+            if scan.exists && !scan.hasIncomplete {
+                if !scan.hasCompleteFile { return nil }
+                if Self.checkMSLDirectory(at: msl, expectedChain: expectedChain, expectedAPI: expectedAPI, explicitAPI: explicitAPI != nil, fileManager: fm).usable {
+                    return nil
+                }
+            }
         }
         let bundledMSL = game.frameworkURL.appendingPathComponent("msl", isDirectory: true)
         var isBundledDir: ObjCBool = false

@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Tue, 29 Dec 2026 19:52:37 +0800
+Subject: [PATCH] ios/front & oe: keep g_quit_gen across framework restore and
+ complete dm_oe_teardown
+
+Upstream-Status: fork-only
+Reason: Prevent stale quit timeout callbacks after shared-shell relaunch and reset all oe state on teardown
+Issue: LNPANDY/NX2Apple#2041
+
+---
+ dm/host/hle_oe.c           | 32 ++++++++++++++++++++++++++++++++
+ dm/host/tests/t_oe.c       | 18 +++++++++++++++++-
+ dm/ios/Sources/front_ios.m |  3 ++-
+ 3 files changed, 51 insertions(+), 2 deletions(-)
+
+diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
+index c496b76..acb8c54 100644
+--- a/dm/host/hle_oe.c
++++ b/dm/host/hle_oe.c
+@@ -135,6 +135,7 @@ int dm_oe_request_exit(void (*done)(void)) {
+     }
+     return 1;
+ }
++static void oe_teardown_extra(void);
+ void dm_oe_teardown(void) {
+     pthread_mutex_lock(&g_exit_lock);
+     g_exit_depth = 0;
+@@ -143,6 +144,22 @@ void dm_oe_teardown(void) {
+     g_exit_t0 = 0;
+     g_exit_logs = 0;
+     pthread_mutex_unlock(&g_exit_lock);
++
++    pthread_mutex_lock(&g_mq_lock);
++    void *ev = g_mq_ev;
++    g_mq_ev = NULL;
++    g_mqh = 0;
++    g_mqn = 0;
++    memset(g_mq, 0, sizeof g_mq);
++    pthread_cond_broadcast(&g_mq_ready);
++    pthread_mutex_unlock(&g_mq_lock);
++    free(ev);
++
++    atomic_store(&g_opmode, -1);
++    atomic_store(&g_ntf_opmode, 0);
++    atomic_store(&g_ntf_perfmode, 0);
++
++    oe_teardown_extra();
+ }
+ void dm_set_opmode(int m) {   // called by the front end (overheat downgrade etc.): change the state and push 30 / 31 according to the switches the game has turned on
+     int old = dm_opmode(); if (old == m) return;
+@@ -674,3 +691,18 @@ HLE_FORCE("_ZN2nn2oe17GetPseudoDeviceIdEPNS_4util4UuidE", "pseudo device ID; a f
+     static const uint8_t k[16] = {0x78, 0x62, 0x6c, 0x00, 0x53, 0x57, 0x4e, 0x41, 0x54, 0x49, 0x56, 0x45, 0x31, 0x30, 0x30, 0x31};
+     memcpy(uuid, k, 16);
+ }
++
++static void oe_teardown_extra(void) {
++    pthread_mutex_lock(&g_seen_lock);
++    g_applets = 0;
++    atomic_store(&g_focus, 1);
++    atomic_store(&g_focus_in_ns, 0);
++    atomic_store(&g_focus_mode, -1);
++    atomic_store(&g_seen, 1);
++    applet_suspend_sync();
++    pthread_mutex_unlock(&g_seen_lock);
++    atomic_store(&g_inactivity_mode, 0);
++    atomic_store(&g_nosleep, 0);
++    g_cpu_oc = 0;
++    (void)g_oe_once;   // DM_OE_SCRIPT debug hook stays process-once across shared-shell launches
++}
+diff --git a/dm/host/tests/t_oe.c b/dm/host/tests/t_oe.c
+index a859c26..3dd19f3 100644
+--- a/dm/host/tests/t_oe.c
++++ b/dm/host/tests/t_oe.c
+@@ -250,11 +250,27 @@ static void exit_request_checks(void) {
+     }
+     CHECK(race_ok, "concurrent LeaveExitRequestHandlingSection vs dm_oe_request_exit is race-free");
+ 
+-    // Shared-shell teardown must clear leftover exit-lock depth and asked state for the next launch.
++    // Shared-shell teardown must clear leftover exit-lock depth, notification queue, focus/applet state, opmode and flags.
+     reset(); atomic_store(&exit_done_calls, 0);
++    h_oe_GetMsgEv();
++    g_ntf_opmode = g_ntf_perfmode = 1;
++    h_oe_SetFocusMode(3);
++    dm_applet_enter("teardown-test");
++    dm_set_opmode(0);
++    h_oe_InactivityExt(1);
++    h_oe_NoSleepBegin();
++    h_oe_SetCpuOc(1);
+     h_oe_EnterExit();
+     CHECK(dm_oe_request_exit(exit_done_cb) == 1, "teardown check: exit lock active before teardown");
++    CHECK(g_mq_ev != NULL && g_mqn > 0 && g_applets == 1 && applet_suspended, "teardown check: oe state dirty before teardown");
+     dm_oe_teardown();
++    CHECK(g_mq_ev == NULL && g_mqh == 0 && g_mqn == 0 && empty(), "dm_oe_teardown clears notification queue and event pointer");
++    CHECK(atomic_load(&g_opmode) == -1 && atomic_load(&g_ntf_opmode) == 0 && atomic_load(&g_ntf_perfmode) == 0,
++          "dm_oe_teardown resets opmode to -1 and clears opmode/perfmode notification flags");
++    CHECK(atomic_load(&g_focus) == 1 && atomic_load(&g_seen) == 1 && atomic_load(&g_focus_mode) == -1 && g_applets == 0 && !applet_suspended,
++          "dm_oe_teardown resets focus state, focus mode, applet nesting, and applet clock freeze");
++    CHECK(h_oe_InactivityMode() == 0 && !h_oe_NoSleepQ() && !h_oe_CpuOc(),
++          "dm_oe_teardown clears inactivity mode, auto-sleep section, and CPU overclock flag");
+     CHECK(dm_oe_request_exit(exit_done_cb) == 0, "dm_oe_teardown clears exit lock depth so next game starts unlocked");
+     h_oe_EnterExit();
+     CHECK(dm_oe_request_exit(exit_done_cb) == 1, "dm_oe_teardown clears asked flag so next game can defer exit again");
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 685cd27..888120a 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -962,7 +962,7 @@ void front_screenshot_take(void) {
+ static _Atomic int g_quitting;
+ static _Atomic int g_quit_started;
+ static _Atomic int g_quit_finishing;
+-static _Atomic uint64_t g_quit_gen;
++static _Atomic uint64_t g_quit_gen __attribute__((section("__DATA,__dm_keep")));
+ static _Atomic uint64_t g_quit_timeout_ns = 15ull * NSEC_PER_SEC;
+ __attribute__((weak)) void dm_teardown_park_self(void);
+ static void ios_shell_quit_prepare_main(void);
+@@ -1300,6 +1300,7 @@ static void front_ios_teardown(void) {
+     g_hdr_mode = 0;
+     g_rotation_was[0] = 0;
+     atomic_fetch_add(&g_quit_epoch, 1);
++    atomic_fetch_add(&g_quit_gen, 1);
+     atomic_store(&g_quitting, 0);
+     front_ios_quit_reset_for_test(0);
+ }
