@@ -219,7 +219,7 @@ func hop(_ body: @escaping @MainActor () -> Void) {
     }
     @Published package var buildUpstream: EngineUpstreamKind {
         didSet {
-            if !running && buildUpstream.enforcedTitleIDs != nil && isUpstreamBlockedByCurrentGame(buildUpstream) {
+            if !running && (buildUpstream.isRetired || (buildUpstream.enforcedTitleIDs != nil && isUpstreamBlockedByCurrentGame(buildUpstream))) {
                 buildUpstream = .nxnative
                 return
             }
@@ -542,8 +542,10 @@ func hop(_ body: @escaping @MainActor () -> Void) {
         if let rawUpstream = defaults.string(forKey: Self.buildUpstreamKey),
            let parsedUpstream = EngineUpstreamKind(rawValue: rawUpstream) {
             switch parsedUpstream {
-            case .nxnative, .kidWithSword, .noLagKart:
+            case .nxnative, .noLagKart:
                 buildUpstream = parsedUpstream
+            case .kidWithSword:
+                buildUpstream = .nxnative
             case .macNativeGames:
                 buildUpstream = MacNativeGamesBuilder.featureEnabled ? .macNativeGames : .nxnative
             case .s2arm:

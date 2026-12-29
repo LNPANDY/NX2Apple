@@ -28,26 +28,22 @@ from . import s2arm_builder
 ARCHIVE_URLS: dict[str, str] = {
     's2arm': 'https://codeload.github.com/jhaizhou-ops/S2Arm/zip/refs/heads/main',
     'macnativegames': 'https://codeload.github.com/ly05010419/MacNativeGames/zip/refs/heads/main',
-    'kidwithsword': 'https://codeload.github.com/cheemu21/kid-with-sword-remake/zip/refs/heads/L',
     'nolagkart': 'https://codeload.github.com/kingbumi31/no-lag-kart/zip/refs/heads/main',
 }
 
 INFO_REFS_URLS: dict[str, str] = {
     's2arm': 'https://github.com/jhaizhou-ops/S2Arm/info/refs?service=git-upload-pack',
     'macnativegames': 'https://github.com/ly05010419/MacNativeGames/info/refs?service=git-upload-pack',
-    'kidwithsword': 'https://github.com/cheemu21/kid-with-sword-remake/info/refs?service=git-upload-pack',
     'nolagkart': 'https://github.com/kingbumi31/no-lag-kart/info/refs?service=git-upload-pack',
 }
 
 BRANCH_NAMES: dict[str, str] = {
     's2arm': 'main',
     'macnativegames': 'main',
-    'kidwithsword': 'L',
     'nolagkart': 'main',
 }
 
 TUNED_TITLE_ALLOWLISTS: dict[str, frozenset[str]] = {
-    'kidwithsword': frozenset({'0400486024DEC000'}),
     'nolagkart': frozenset({'0400C3F00006E000'}),
     'macnativegames': frozenset({
         '0100F2C0115B6000',
@@ -72,7 +68,7 @@ def tuned_engines_for_title_id(title_id: str) -> tuple[str, ...]:
     if len(cleaned) != 16 or not all(c in '0123456789ABCDEF' for c in cleaned):
         return ()
     ordered: list[str] = []
-    for kind in ('kidwithsword', 'nolagkart', 'macnativegames'):
+    for kind in ('nolagkart', 'macnativegames'):
         if cleaned in TUNED_TITLE_ALLOWLISTS[kind]:
             ordered.append(kind)
     return tuple(ordered)
@@ -376,7 +372,7 @@ def parse_info_refs(
     if kind == 'macnativegames':
         ver, date_str = _resolve_mng_version(resolved_main, tag_commits, now=now)
         return UpstreamRemoteInfo(kind=kind, commit=resolved_main, version=ver, date=date_str)
-    if kind in ('kidwithsword', 'nolagkart'):
+    if kind == 'nolagkart':
         return UpstreamRemoteInfo(kind=kind, commit=resolved_main, version=resolved_main[:7], date='')
     return None
 

@@ -58,18 +58,15 @@ extension BuildStore {
         if !s2armInstalled, let dir = store.usableDirectory(for: .s2arm) {
             s2armPath = dir.path
         }
-        if !kidWithSwordInstalled, let dir = store.usableDirectory(for: .kidWithSword) {
-            kidWithSwordPath = dir.path
-        }
         if !noLagKartInstalled, let dir = store.usableDirectory(for: .noLagKart) {
             noLagKartPath = dir.path
         }
         refreshNxkit()
-        if buildUpstream == .macNativeGames && !macNativeGamesInstalled {
+        if buildUpstream.isRetired {
+            buildUpstream = .nxnative
+        } else if buildUpstream == .macNativeGames && !macNativeGamesInstalled {
             buildUpstream = .nxnative
         } else if buildUpstream == .s2arm && !s2armInstalled {
-            buildUpstream = .nxnative
-        } else if buildUpstream == .kidWithSword && !kidWithSwordInstalled {
             buildUpstream = .nxnative
         } else if buildUpstream == .noLagKart && !noLagKartInstalled {
             buildUpstream = .nxnative
@@ -122,9 +119,7 @@ extension BuildStore {
         case .s2arm:
             return S2ArmBuilder.featureEnabled && s2armInstalled && !(upstreamDownloads[.s2arm]?.isBusy ?? false)
         case .kidWithSword:
-            return kidWithSwordInstalled
-                && !(upstreamDownloads[.kidWithSword]?.isBusy ?? false)
-                && !isUpstreamBlockedByCurrentGame(.kidWithSword)
+            return false
         case .noLagKart:
             return noLagKartInstalled
                 && !(upstreamDownloads[.noLagKart]?.isBusy ?? false)
@@ -150,7 +145,7 @@ extension BuildStore {
 
     @discardableResult
     package func downloadUpstream(_ kind: EngineUpstreamKind) -> Task<Void, Never> {
-        guard kind != .nxnative, !running else { return Task {} }
+        guard kind != .nxnative, !kind.isRetired, !running else { return Task {} }
         if kind == .macNativeGames && !MacNativeGamesBuilder.featureEnabled { return Task {} }
         if kind == .s2arm && !S2ArmBuilder.featureEnabled { return Task {} }
         if kind == .nxkit { return Task {} }   // bundled with the app, updated by checkNxkitUpdate (BuildStore+Nxkit.swift)

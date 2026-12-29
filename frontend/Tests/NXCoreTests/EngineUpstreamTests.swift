@@ -106,22 +106,22 @@ final class EngineUpstreamTests: XCTestCase {
 
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: true, s2armEnabled: false),
-            [.nxnative, .nxkit, .macNativeGames, .kidWithSword, .noLagKart]
+            [.nxnative, .nxkit, .macNativeGames, .noLagKart]
         )
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: true, s2armEnabled: false, nxkitEnabled: false),
-            [.nxnative, .macNativeGames, .kidWithSword, .noLagKart]
+            [.nxnative, .macNativeGames, .noLagKart]
         )
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: true, s2armEnabled: true),
-            [.nxnative, .nxkit, .s2arm, .macNativeGames, .kidWithSword, .noLagKart]
+            [.nxnative, .nxkit, .s2arm, .macNativeGames, .noLagKart]
         )
         if ProcessInfo.processInfo.environment["NX2APPLE_ENABLE_S2ARM"] != "1",
            ProcessInfo.processInfo.environment["NX2APPLE_MULTI_UPSTREAM"] != "0" {
             XCTAssertFalse(S2ArmBuilder.featureEnabled)
             XCTAssertEqual(
                 EngineUpstream.availableOnMac(),
-                [.nxnative, .nxkit, .macNativeGames, .kidWithSword, .noLagKart]
+                [.nxnative, .nxkit, .macNativeGames, .noLagKart]
             )
         }
     }

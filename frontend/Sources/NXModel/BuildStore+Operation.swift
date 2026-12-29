@@ -250,9 +250,7 @@ extension BuildStore {
                     )
                 return allowed ? .macNativeGames : .nxnative
             case .kidWithSword:
-                let allowed = kidWithSwordInstalled
-                    && EngineUpstreamKind.kidWithSword.supportsTitleID(resolvedTitleID)
-                return allowed ? .kidWithSword : .nxnative
+                return .nxnative
             case .noLagKart:
                 let allowed = noLagKartInstalled
                     && normalizedTarget == BuildTarget.mac

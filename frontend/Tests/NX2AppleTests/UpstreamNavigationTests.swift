@@ -36,9 +36,11 @@ private struct OfflineUpstreamTransport: EngineTransport {
         pad.show(default: "set.build.engine"); pad.activate()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertEqual(pad.scope, "engineDropdown")
-        for id in ["nxnative", "download.macnativegames", "download.s2arm", "download.kidwithsword", "download.nolagkart"] {
+        for id in ["nxnative", "download.macnativegames", "download.s2arm", "download.nolagkart"] {
             XCTAssertNotNil(pad.frame(of: "set.build.engine." + id))
         }
+        XCTAssertNil(pad.frame(of: "set.build.engine.download.kidwithsword"))
+        XCTAssertNil(pad.frame(of: "set.build.engine.kidwithsword"))
         let current = try XCTUnwrap(pad.frame(of: "set.build.engine.nxnative"))
         let expectedNextAfterNxnative = build.nxkitSelectable ? "set.build.engine.nxkit" : "set.build.engine.download.s2arm"
         let s2Download = try XCTUnwrap(pad.frame(of: "set.build.engine.download.s2arm"))

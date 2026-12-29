@@ -134,7 +134,7 @@ import NXCore
             )
             return (isMac && supported) ? .macNativeGames : .nxnative
         case .kidWithSword:
-            return EngineUpstreamKind.kidWithSword.supportsTitleID(entry.titleID) ? .kidWithSword : .nxnative
+            return .nxnative
         case .noLagKart:
             let isMac = BuildTarget.normalized(entry.target) == BuildTarget.mac
             return (isMac && EngineUpstreamKind.noLagKart.supportsTitleID(entry.titleID)) ? .noLagKart : .nxnative

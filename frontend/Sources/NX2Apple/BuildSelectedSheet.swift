@@ -202,6 +202,7 @@ struct BuildSelectedSheet: View {
     /// Resolves the actual engine tag a row will build with when a specialized game-tuned engine is selected.
     static func rowEngineTag(for titleID: String, selectedTarget: String, activeUpstream: EngineUpstreamKind, isNUP: Bool = false, supportsGenericNUP: Bool = false) -> EngineUpstreamKind? {
         guard activeUpstream.group == .gameTuned else { return nil }
+        if activeUpstream.isRetired { return .nxnative }
         let buildsMac = selectedTarget == BuildTarget.mac || selectedTarget == "both"
         if activeUpstream == .macNativeGames {
             guard MacNativeGamesBuilder.featureEnabled else { return nil }

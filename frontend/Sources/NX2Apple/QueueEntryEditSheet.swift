@@ -93,9 +93,6 @@ struct QueueEntryEditSheet: View {
         if build.noLagKartInstalled && includesMac && !includesIOS && EngineUpstreamKind.noLagKart.supportsTitleID(titleID) {
             list.append(.noLagKart)
         }
-        if build.kidWithSwordInstalled && EngineUpstreamKind.kidWithSword.supportsTitleID(titleID) {
-            list.append(.kidWithSword)
-        }
         if MacNativeGamesBuilder.featureEnabled && build.macNativeGamesInstalled && includesMac && !includesIOS
             && MacNativeGamesBuilder.supportsInput(titleID: titleID, gameFolder: gameFolder, basePath: basePath.isEmpty ? nil : basePath, tree: build.macNativeGamesPath) {
             list.append(.macNativeGames)
@@ -106,7 +103,7 @@ struct QueueEntryEditSheet: View {
         if build.s2armInstalled {
             list.append(.s2arm)
         }
-        if !list.contains(selectedUpstream) {
+        if !selectedUpstream.isRetired && !list.contains(selectedUpstream) {
             list.append(selectedUpstream)
         }
         return list

@@ -87,16 +87,22 @@ final class UpstreamEngineStoreTests: XCTestCase {
 
     func testArchiveURLsAndUnsupportedKind() throws {
         XCTAssertNil(UpstreamEngineStore.archiveURL(for: .nxnative))
+        XCTAssertNil(UpstreamEngineStore.archiveURL(for: .kidWithSword))
         XCTAssertNotNil(UpstreamEngineStore.archiveURL(for: .macNativeGames))
         XCTAssertNotNil(UpstreamEngineStore.archiveURL(for: .s2arm))
 
         let store = UpstreamEngineStore(root: storeRoot)
         XCTAssertNil(store.directory(for: .nxnative))
         XCTAssertNil(store.usableDirectory(for: .nxnative))
+        XCTAssertNil(store.directory(for: .kidWithSword))
+        XCTAssertNil(store.usableDirectory(for: .kidWithSword))
 
         let dummyZip = temporary.appendingPathComponent("dummy.zip")
         try Data("x".utf8).write(to: dummyZip)
         XCTAssertThrowsError(try store.install(zip: dummyZip, kind: .nxnative)) { err in
+            XCTAssertEqual(err as? UpstreamEngineStore.Failure, .unsupportedKind)
+        }
+        XCTAssertThrowsError(try store.install(zip: dummyZip, kind: .kidWithSword)) { err in
             XCTAssertEqual(err as? UpstreamEngineStore.Failure, .unsupportedKind)
         }
     }
@@ -202,15 +208,15 @@ final class UpstreamEngineStoreTests: XCTestCase {
 
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: true, s2armEnabled: true, nxkitEnabled: false),
-            [.nxnative, .s2arm, .macNativeGames, .kidWithSword, .noLagKart]
+            [.nxnative, .s2arm, .macNativeGames, .noLagKart]
         )
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: false, s2armEnabled: true, nxkitEnabled: false),
-            [.nxnative, .s2arm, .kidWithSword, .noLagKart]
+            [.nxnative, .s2arm, .noLagKart]
         )
         XCTAssertEqual(
             EngineUpstream.availableOnMac(macNativeGamesEnabled: false, s2armEnabled: false, nxkitEnabled: false),
-            [.nxnative, .kidWithSword, .noLagKart]
+            [.nxnative, .noLagKart]
         )
     }
 
