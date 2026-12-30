@@ -47,4 +47,41 @@ final class BuildSpaceTests: XCTestCase {
         XCTAssertNil(BuildSpace.available(at: probe, importantCapacity: { _ in nil }, fallbackCapacity: { _, _ in nil }))
         XCTAssertNil(BuildSpace.available(at: ""))
     }
+
+    /// #2051: NUP and dump builds write `RomFS.img.inputs.json` instead of `extract.key`, and unfinished
+    /// extractions leave `RomFS.img.part` behind.
+    func testFinishedExtractionRecognizesNupAndDumpInputsMarkerAndRejectsIncomplete() throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("finished-extract-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: workDir) }
+        let versionDir = workDir.appendingPathComponent("extract/v0")
+        try fm.createDirectory(at: versionDir.appendingPathComponent("ExeFS"), withIntermediateDirectories: true)
+        try Data(count: 64).write(to: versionDir.appendingPathComponent("ExeFS/main"))
+        try Data(count: 4096).write(to: versionDir.appendingPathComponent("RomFS.img"))
+
+        // Neither `extract.key` nor `RomFS.img.inputs.json` present: not counted.
+        XCTAssertEqual(BuildSpace.finishedExtraction(in: workDir.path, fm: fm), 0)
+
+        // NUP / dump completion marker (`RomFS.img.inputs.json`) without `extract.key`: counted.
+        let inputsMarker = versionDir.appendingPathComponent("RomFS.img.inputs.json")
+        try Data("{}".utf8).write(to: inputsMarker)
+        let expected = BuildSpace.size(of: [versionDir.path], fm: fm)
+        XCTAssertGreaterThan(expected, 0)
+        XCTAssertEqual(BuildSpace.finishedExtraction(in: workDir.path, fm: fm), expected)
+
+        // Unfinished `.part` alongside files: not counted.
+        let partFile = versionDir.appendingPathComponent("RomFS.img.part")
+        try Data(count: 128).write(to: partFile)
+        XCTAssertEqual(BuildSpace.finishedExtraction(in: workDir.path, fm: fm), 0)
+
+        // Removing `.part` and switching to `extract.key` still counts.
+        try fm.removeItem(at: partFile)
+        try fm.removeItem(at: inputsMarker)
+        XCTAssertEqual(BuildSpace.finishedExtraction(in: workDir.path, fm: fm), 0)
+        try Data("fingerprint\n".utf8).write(to: versionDir.appendingPathComponent("extract.key"))
+        XCTAssertEqual(
+            BuildSpace.finishedExtraction(in: workDir.path, fm: fm),
+            BuildSpace.size(of: [versionDir.path], fm: fm)
+        )
+    }
 }
