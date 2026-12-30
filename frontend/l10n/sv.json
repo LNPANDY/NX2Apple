@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "Appens signatur går ut om %lld tim",
   "ios.ui.signingExpiringNote": "Förnya appen snart på datorn eller i ditt signeringsverktyg. Dina sparfiler och speldata ligger kvar säkert.",
   "ios.ui.signingExpiringSoon": "Appens signatur går ut om mindre än en timme",
+  "ios.ui.signingExpiryReminder": "Påminnelse om utgående signatur",
+  "ios.ui.signingExpiryReminderNote": "Visar en påminnelse när en 7-dagars sideload-signatur snart går ut.",
   "ios.ui.sound": "Ljud",
   "ios.ui.stickPlacementPresets": "Förval för spakplacering",
   "ios.ui.sticksAndRumble": "Spakar och vibration",

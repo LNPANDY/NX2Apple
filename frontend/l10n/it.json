@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "La firma dell’app scade tra %lld h",
   "ios.ui.signingExpiringNote": "Rinnova presto questa app dal computer o dallo strumento di firma. I salvataggi e i dati di gioco restano al sicuro.",
   "ios.ui.signingExpiringSoon": "La firma dell’app scade tra meno di un’ora",
+  "ios.ui.signingExpiryReminder": "Promemoria scadenza firma",
+  "ios.ui.signingExpiryReminderNote": "Mostra un banner di promemoria quando una firma sideload di 7 giorni sta per scadere.",
   "ios.ui.sound": "Audio",
   "ios.ui.stickPlacementPresets": "Preimpostazioni posizione stick",
   "ios.ui.sticksAndRumble": "Stick e vibrazione",

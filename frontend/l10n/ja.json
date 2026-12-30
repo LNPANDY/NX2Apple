@@ -2042,6 +2042,8 @@
   "ios.ui.signingExpiringHours": "アプリの署名はあと %lld 時間で期限切れになります",
   "ios.ui.signingExpiringNote": "早めにパソコンや署名ツールでこのアプリを再署名してください。セーブデータとゲームデータはそのまま保持されます。",
   "ios.ui.signingExpiringSoon": "アプリの署名は 1 時間以内に期限切れになります",
+  "ios.ui.signingExpiryReminder": "署名の期限切れリマインダー",
+  "ios.ui.signingExpiryReminderNote": "7日間のサイドロード署名の期限が近づいたときに通知バナーを表示します。",
   "ios.ui.sound": "サウンド",
   "ios.ui.stickPlacementPresets": "スティック配置のプリセット",
   "ios.ui.sticksAndRumble": "スティックと振動",

@@ -41,6 +41,8 @@ public final class ShellSettingsStore: @unchecked Sendable {
     public static let touchOrientationMigratedKey = "touchOrientationMigrated"
     public static let touchLayoutKey = "touchLayout"             // the player's arrangement: DM_TOUCH_LAYOUT for every game
     public static let landscapeLibraryModeKey = "landscapeLibraryMode"
+    public static let signingExpiryReminderKey = "signingExpiryReminderEnabled"
+    public static let dismissedSigningExpiryEpochKey = "dismissedSigningExpiryEpoch"
 
     public enum LandscapeLibraryMode: String, Equatable, Sendable {
         case coverFlow
@@ -451,6 +453,36 @@ public final class ShellSettingsStore: @unchecked Sendable {
             defaults.removeObject(forKey: Self.landscapeLibraryModeKey)
         } else {
             defaults.set(mode.rawValue, forKey: Self.landscapeLibraryModeKey)
+        }
+    }
+
+    /// Whether to show the signing expiry reminder banner in the library (default true).
+    public var signingExpiryReminderEnabled: Bool {
+        guard let stored = defaults.object(forKey: Self.signingExpiryReminderKey) as? Bool else {
+            return true
+        }
+        return stored
+    }
+    public func storeSigningExpiryReminderEnabled(_ on: Bool) {
+        if on {
+            defaults.removeObject(forKey: Self.signingExpiryReminderKey)
+        } else {
+            defaults.set(false, forKey: Self.signingExpiryReminderKey)
+        }
+    }
+
+    /// Unix timestamp (seconds) of the provisioning profile `ExpirationDate` dismissed by the player, or 0 when none.
+    public var dismissedSigningExpiryEpoch: Int64 {
+        guard let number = defaults.object(forKey: Self.dismissedSigningExpiryEpochKey) as? NSNumber else {
+            return 0
+        }
+        return number.int64Value
+    }
+    public func storeDismissedSigningExpiryEpoch(_ epoch: Int64) {
+        if epoch <= 0 {
+            defaults.removeObject(forKey: Self.dismissedSigningExpiryEpochKey)
+        } else {
+            defaults.set(NSNumber(value: epoch), forKey: Self.dismissedSigningExpiryEpochKey)
         }
     }
 

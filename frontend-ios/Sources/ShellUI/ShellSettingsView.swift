@@ -7,6 +7,7 @@ enum ShellSettingsRows {
     static let hud = "shell.hud"
     static let showFPS = "shell.showFPS"
     static let audioMix = "shell.audioMix"
+    static let signingExpiryReminder = "shell.signingExpiryReminder"
     static let touchSize = "shell.touchSize"
     static let touchStick = "shell.touchStick"
     static let targetPrefix = "shs.row."
@@ -52,6 +53,7 @@ enum ShellSettingsRows {
         case hud: store.storePerformanceHUD(value == "1")
         case showFPS: store.storeShowFPS(value == "1")
         case audioMix: store.storeAudioMix(value == "1")
+        case signingExpiryReminder: store.storeSigningExpiryReminderEnabled(value == "1")
         case touchSize: store.storeTouchSize(value)
         case touchStick: store.storeTouchStick(value)
         default: break
@@ -66,6 +68,7 @@ struct ShellSettingsView: View {
     var actions: ShellActions
     var players: [ShellPlayerProfile] = [ShellPlayerProfile(id: ShellPlayerProfile.defaultID, slot: 1, name: "")]
     var activePlayerSlot: Int = 1
+    var signingExpiryReminderEnabled: Bool? = nil
     var sideloadCertificate: SideloadCertificateSummary? = nil
     var bundleIDMismatch: BundleIDMismatchWarning? = nil
     var onOpenActivityLog: (() -> Void)? = nil
@@ -344,6 +347,22 @@ struct ShellSettingsView: View {
                     Text(ShellStrings.text("Interface"))
                 } footer: {
                     Text(ShellStrings.text("Used by games that have no choice of their own."))
+                }
+
+                Section {
+                    Toggle(isOn: Binding(get: { effectiveSigningExpiryReminderEnabled }, set: { on in
+                        updateSigningExpiryReminderEnabled(on)
+                    })) {
+                        Label(ShellStrings.text("Signing expiry reminder"), systemImage: "clock.badge.exclamationmark")
+                            .labelStyle(SettingsRowLabelStyle())
+                    }
+                    .toggleStyle(NativeCreamToggleStyle())
+                    .accessibilityIdentifier("setting.shell.signingExpiryReminder")
+                    .shellTarget("shs.row.\(ShellSettingsRows.signingExpiryReminder)") {
+                        updateSigningExpiryReminderEnabled(!effectiveSigningExpiryReminderEnabled)
+                    }
+                } footer: {
+                    Text(ShellStrings.text("Show a reminder banner when a 7-day sideloaded app signature is about to expire."))
                 }
             }
             .formStyle(.grouped)
@@ -671,6 +690,19 @@ struct ShellSettingsView: View {
         pendingCertFileName = nil
         certPromptPresented = false
         actions.onCancelSideloadCertificateImport?()
+    }
+
+    private var effectiveSigningExpiryReminderEnabled: Bool {
+        signingExpiryReminderEnabled ?? store.signingExpiryReminderEnabled
+    }
+
+    private func updateSigningExpiryReminderEnabled(_ on: Bool) {
+        if let onChange = actions.onSigningExpiryReminderChange {
+            onChange(on)
+        } else {
+            store.storeSigningExpiryReminderEnabled(on)
+        }
+        revision += 1
     }
 
     private var activePlayerName: String {

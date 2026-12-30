@@ -2044,6 +2044,8 @@
   "ios.ui.signingExpiringHours": "App-Signatur läuft in %lld Std. ab",
   "ios.ui.signingExpiringNote": "Erneuere die Signatur dieser App bald am Computer oder mit deinem Signier-Tool. Deine Spielstände und Spieldaten bleiben erhalten.",
   "ios.ui.signingExpiringSoon": "App-Signatur läuft in weniger als einer Stunde ab",
+  "ios.ui.signingExpiryReminder": "Erinnerung an Signaturablauf",
+  "ios.ui.signingExpiryReminderNote": "Zeigt ein Hinweisbanner an, wenn eine 7-Tage-Sideload-Signatur bald abläuft.",
   "ios.ui.sound": "Ton",
   "ios.ui.stickPlacementPresets": "Voreinstellungen für die Stickposition",
   "ios.ui.sticksAndRumble": "Sticks und Vibration",

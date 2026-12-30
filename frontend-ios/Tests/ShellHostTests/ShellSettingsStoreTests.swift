@@ -209,4 +209,29 @@ import ShellUI
         #expect(store.gameDefaults["DM_VIEWPORT_CUSTOM"] == nil)
         #expect(store.gameDefaults["DM_VIEWPORT_SCALE"] == nil)
     }
+
+    @Test func signingExpiryReminderAndDismissedEpochPersistAndClearDefaults() {
+        let store = shell()
+        #expect(store.signingExpiryReminderEnabled)
+        #expect(store.dismissedSigningExpiryEpoch == 0)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.signingExpiryReminderKey) == nil)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.dismissedSigningExpiryEpochKey) == nil)
+
+        store.storeSigningExpiryReminderEnabled(false)
+        #expect(!store.signingExpiryReminderEnabled)
+        #expect(!ShellSettingsStore(defaults: store.defaults).signingExpiryReminderEnabled)
+
+        store.storeSigningExpiryReminderEnabled(true)
+        #expect(store.signingExpiryReminderEnabled)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.signingExpiryReminderKey) == nil)
+
+        let epoch: Int64 = 1_800_064_800
+        store.storeDismissedSigningExpiryEpoch(epoch)
+        #expect(store.dismissedSigningExpiryEpoch == epoch)
+        #expect(ShellSettingsStore(defaults: store.defaults).dismissedSigningExpiryEpoch == epoch)
+
+        store.storeDismissedSigningExpiryEpoch(0)
+        #expect(store.dismissedSigningExpiryEpoch == 0)
+        #expect(store.defaults.object(forKey: ShellSettingsStore.dismissedSigningExpiryEpochKey) == nil)
+    }
 }

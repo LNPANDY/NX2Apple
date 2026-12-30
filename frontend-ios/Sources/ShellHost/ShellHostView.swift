@@ -59,6 +59,7 @@ public struct ShellHostView: View {
                             padMerge: model.padMerge, padSnapshot: model.padSnapshot,
                             signingWarning: model.signingWarning,
                             onDismissSigningWarning: { model.dismissSigningWarning() },
+                            signingExpiryReminderEnabled: model.signingExpiryReminderEnabled,
                             bundleIDMismatch: model.bundleIDMismatch,
                             sideloadCertificate: model.sideloadCertificate,
                             canOpenHomeButtonSettings: model.canOpenHomeButtonSettings,

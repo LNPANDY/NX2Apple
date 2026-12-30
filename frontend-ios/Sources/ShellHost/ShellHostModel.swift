@@ -182,6 +182,8 @@ public struct ShellHostConfig: Sendable {
     public var cloudConflict: CloudSavePrompt?
     /// Mild heads-up when the app's provisioning profile expires within 48 hours.
     public private(set) var signingWarning: SigningWarning?
+    /// Whether the player wants the signing expiry heads-up banner enabled in Settings.
+    public private(set) var signingExpiryReminderEnabled = true
     /// Warning when `Bundle.main.bundleIdentifier` disagrees with the embedded provisioning profile's App ID.
     public private(set) var bundleIDMismatch: BundleIDMismatchWarning?
     /// Summary of the imported sideload `.p12` certificate stored in Keychain, if any.
@@ -257,6 +259,7 @@ public struct ShellHostConfig: Sendable {
     @ObservationIgnored private var bannerFetchTask: Task<Void, Never>?
     @ObservationIgnored private var attemptedBannerFetches: Set<String> = []
     @ObservationIgnored private var signingCheckTask: Task<Void, Never>?
+    @ObservationIgnored private var signingExpiration: Date?
     @ObservationIgnored private var signingWarningDismissed = false
     @ObservationIgnored private var deepLinkGeneration: UInt64 = 0
     @ObservationIgnored private var pendingDeepLinkSuccessURL: URL?
@@ -290,6 +293,7 @@ public struct ShellHostConfig: Sendable {
         globalPadMap = shellSettings.padMap
         globalKeyMap = shellSettings.keyMap
         padMerge = shellSettings.padMerge
+        signingExpiryReminderEnabled = shellSettings.signingExpiryReminderEnabled
         players = shellSettings.players
         activePlayerSlot = shellSettings.activePlayerSlot
         reload(afterClaim: true)
@@ -312,16 +316,18 @@ public struct ShellHostConfig: Sendable {
         watcher.start()
         let expirationReader = config.provisioningExpiration
         let mismatchReader = config.bundleIDMismatch
-        let clock = config.now
         signingCheckTask = Task { [weak self] in
             let (expiration, mismatch) = await Task.detached(priority: .utility) {
                 (expirationReader(), mismatchReader())
             }.value
             guard let self else { return }
             self.bundleIDMismatch = mismatch
-            if !self.signingWarningDismissed {
-                self.signingWarning = ProvisioningProfile.warning(expiration: expiration, now: clock())
+            self.signingExpiration = expiration
+            if self.signingWarningDismissed, let expiration {
+                self.shellSettings.storeDismissedSigningExpiryEpoch(Self.signingEpoch(for: expiration))
+                self.shellChoices = Self.choices(of: self.shellSettings)
             }
+            self.refreshSigningWarning()
         }
         let certStore = sideloadCertificateStore
         let certGen = certificateGeneration
@@ -363,6 +369,8 @@ public struct ShellHostConfig: Sendable {
             settings.keyMap.envValue ?? "",
             String(settings.activePlayerSlot),
             settings.players.map { "\($0.slot):\($0.name)" }.joined(separator: "|"),
+            settings.signingExpiryReminderEnabled ? "1" : "0",
+            String(settings.dismissedSigningExpiryEpoch),
         ]
     }
 
@@ -372,9 +380,11 @@ public struct ShellHostConfig: Sendable {
         globalPadMap = shellSettings.padMap
         globalKeyMap = shellSettings.keyMap
         padMerge = shellSettings.padMerge
+        signingExpiryReminderEnabled = shellSettings.signingExpiryReminderEnabled
         players = shellSettings.players
         activePlayerSlot = shellSettings.activePlayerSlot
         shellChoices = Self.choices(of: shellSettings)
+        refreshSigningWarning()
         startShellScan()
         if previousSlot != activePlayerSlot {
             startBackupScan()
@@ -412,9 +422,44 @@ public struct ShellHostConfig: Sendable {
         refreshAll()
     }
 
+    public func refreshSigningWarning() {
+        guard shellSettings.signingExpiryReminderEnabled, let expiration = signingExpiration else {
+            signingWarning = nil
+            return
+        }
+        let epoch = Self.signingEpoch(for: expiration)
+        if signingWarningDismissed || shellSettings.dismissedSigningExpiryEpoch == epoch {
+            signingWarning = nil
+            return
+        }
+        // A real expired 7-day Apple signature is blocked by iOS before launch, so an already-expired
+        // embedded profile observed after cold start indicates a stale leftover (e.g. TrollStore or re-signer).
+        guard let warning = ProvisioningProfile.warning(expiration: expiration, now: config.now()),
+              warning != .expired else {
+            signingWarning = nil
+            return
+        }
+        signingWarning = warning
+    }
+
+    public func setSigningExpiryReminderEnabled(_ on: Bool) {
+        shellSettings.storeSigningExpiryReminderEnabled(on)
+        signingExpiryReminderEnabled = on
+        shellChoices = Self.choices(of: shellSettings)
+        refreshSigningWarning()
+    }
+
     public func dismissSigningWarning() {
         signingWarningDismissed = true
+        if let expiration = signingExpiration {
+            shellSettings.storeDismissedSigningExpiryEpoch(Self.signingEpoch(for: expiration))
+            shellChoices = Self.choices(of: shellSettings)
+        }
         signingWarning = nil
+    }
+
+    private static func signingEpoch(for expiration: Date) -> Int64 {
+        Int64(expiration.timeIntervalSince1970)
     }
 
     var isBusyWithGame: Bool {
@@ -1134,6 +1179,7 @@ public struct ShellHostConfig: Sendable {
             onRemovePlayer: { [weak self] slot in self?.removePlayer(slot: slot) },
             onButtonTest: { [weak self] open in self?.buttonTest(open) },
             onPadMergeChange: { [weak self] on in self?.setPadMerge(on) },
+            onSigningExpiryReminderChange: { [weak self] on in self?.setSigningExpiryReminderEnabled(on) },
             onRestoreSaveBackup: { [weak self] id in self?.restoreLatestSaveBackup(id) },
             onDeleteGame: { [weak self] id, saves in self?.deleteGame(id, saves: saves) },
             onOpenHomeButtonSettings: { [weak self] in self?.openHomeButtonSettings() },

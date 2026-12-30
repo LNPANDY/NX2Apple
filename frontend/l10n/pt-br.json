@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "A assinatura do app expira em %lld h",
   "ios.ui.signingExpiringNote": "Renove este app em breve no computador ou na ferramenta de assinatura. Seus dados salvos e dados do jogo continuam seguros.",
   "ios.ui.signingExpiringSoon": "A assinatura do app expira em menos de uma hora",
+  "ios.ui.signingExpiryReminder": "Lembrete de vencimento da assinatura",
+  "ios.ui.signingExpiryReminderNote": "Mostra um banner de lembrete quando uma assinatura sideload de 7 dias estiver prestes a vencer.",
   "ios.ui.sound": "Som",
   "ios.ui.stickPlacementPresets": "Posições predefinidas dos analógicos",
   "ios.ui.sticksAndRumble": "Analógicos e vibração",
