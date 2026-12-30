@@ -43,14 +43,22 @@ package struct BuildSpace: Equatable, Sendable {
         return total
     }
 
-    /// The bytes of the finished extractions in a build folder's `extract/` (each `v<version>` with its `extract.key`,
-    /// `ExeFS/main` and `RomFS.img`). A new build in the same folder reuses or replaces them, so they need no new space (#1243).
+    /// The bytes of the finished extractions in a build folder's `extract/` (each `v<version>` with `ExeFS/main`,
+    /// `RomFS.img`, no unfinished `RomFS.img.part`, and a completion marker `extract.key` or `RomFS.img.inputs.json`).
+    /// A new build in the same folder reuses or replaces them, so they need no new space (#1243, #2051).
     package static func finishedExtraction(in workDir: String, fm: FileManager = .default) -> Int64 {
         let extract = workDir + "/extract"
+        let isFile: (String) -> Bool = { filePath in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: filePath, isDirectory: &isDir) && !isDir.boolValue
+        }
         let finished = ((try? fm.contentsOfDirectory(atPath: extract)) ?? []).filter { version in
             guard version.first == "v", version.count > 1, version.dropFirst().allSatisfy(\.isASCII), version.dropFirst().allSatisfy(\.isNumber) else { return false }
             let path = extract + "/" + version
-            return ["extract.key", "ExeFS/main", "RomFS.img"].allSatisfy { fm.fileExists(atPath: path + "/" + $0) }
+            guard isFile(path + "/ExeFS/main"),
+                  isFile(path + "/RomFS.img"),
+                  !fm.fileExists(atPath: path + "/RomFS.img.part") else { return false }
+            return isFile(path + "/extract.key") || isFile(path + "/RomFS.img.inputs.json")
         }
         return size(of: finished.map { extract + "/" + $0 }, fm: fm)
     }

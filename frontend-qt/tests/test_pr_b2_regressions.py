@@ -673,6 +673,41 @@ class LibraryInputsAndModelTests(unittest.TestCase):
         finally:
             restore()
 
+    def test_finished_extraction_recognizes_nup_dump_marker_and_rejects_incomplete(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            work_dir = Path(folder) / '0100000000010000_build'
+            version = work_dir / 'extract' / 'v0'
+            (version / 'ExeFS').mkdir(parents=True)
+            (version / 'ExeFS' / 'main').write_bytes(b'm' * 64)
+            (version / 'RomFS.img').write_bytes(b'r' * 4096)
+
+            # Neither extract.key nor RomFS.img.inputs.json present: not counted
+            self.assertEqual(lib.BuildFolder.finished_extraction(str(work_dir)), 0)
+
+            # NUP / dump completion marker (RomFS.img.inputs.json) without extract.key: counted
+            inputs_marker = version / 'RomFS.img.inputs.json'
+            inputs_marker.write_text('{}', encoding='utf-8')
+            expected = lib.BuildFolder.size(str(version))
+            self.assertGreater(expected, 0)
+            self.assertEqual(lib.BuildFolder.finished_extraction(str(work_dir)), expected)
+
+            # Unfinished RomFS.img.part alongside files: not counted
+            part_file = version / 'RomFS.img.part'
+            part_file.write_bytes(b'p' * 128)
+            self.assertEqual(lib.BuildFolder.finished_extraction(str(work_dir)), 0)
+
+            # Removing .part and inputs.json leaves no completion marker: not counted
+            part_file.unlink()
+            inputs_marker.unlink()
+            self.assertEqual(lib.BuildFolder.finished_extraction(str(work_dir)), 0)
+
+            # Classic extract.key still counts
+            (version / 'extract.key').write_text('fingerprint\n', encoding='utf-8')
+            self.assertEqual(
+                lib.BuildFolder.finished_extraction(str(work_dir)),
+                lib.BuildFolder.size(str(version)),
+            )
+
     def test_library_save_is_atomic_and_artwork_store_deduplicates_concurrent_index_fetch(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             state_dir = Path(td) / 'state'

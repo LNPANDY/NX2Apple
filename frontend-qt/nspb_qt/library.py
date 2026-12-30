@@ -1784,8 +1784,9 @@ class BuildFolder:
 
     @staticmethod
     def finished_extraction(work_dir: str) -> int:
-        """Bytes of the finished extractions in <work_dir>/extract (each v<version> with its extract.key, ExeFS/main and
-        RomFS.img). A new build in the same folder reuses or replaces them, so they need no new space (#1243)."""
+        """Bytes of the finished extractions in <work_dir>/extract (each v<version> with ExeFS/main, RomFS.img, no
+        unfinished RomFS.img.part, and a completion marker extract.key or RomFS.img.inputs.json). A new build in the
+        same folder reuses or replaces them, so they need no new space (#1243, #2051)."""
         extract = Path(work_dir, 'extract')
         try:
             versions = list(extract.iterdir())
@@ -1794,7 +1795,10 @@ class BuildFolder:
         total = 0
         for v in versions:
             if (v.name[:1] == 'v' and v.name[1:].isascii() and v.name[1:].isdigit()
-                    and all((v / part).is_file() for part in ('extract.key', 'ExeFS/main', 'RomFS.img'))):
+                    and (v / 'ExeFS' / 'main').is_file()
+                    and (v / 'RomFS.img').is_file()
+                    and not (v / 'RomFS.img.part').exists()
+                    and ((v / 'extract.key').is_file() or (v / 'RomFS.img.inputs.json').is_file())):
                 total += BuildFolder.size(str(v))
         return total
 
