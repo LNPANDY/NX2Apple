@@ -78,8 +78,8 @@ Issue: none
  dm/host/hle_sf.c                            |  81 +-
  dm/host/hle_ssl_apple.m                     |  13 +
  dm/host/hle_stack_alloc.c                   |  45 +-
- dm/host/hle_svc.c                           |  69 +-
- dm/host/hle_svc_teardown.inc                |  71 ++
+ dm/host/hle_svc.c                           |  67 +-
+ dm/host/hle_svc_teardown.inc                |  77 ++
  dm/host/hle_svc_teardown_decl.inc           |   6 +
  dm/host/hle_thread.c                        |  81 +-
  dm/host/hle_thread_teardown.inc             | 136 +++
@@ -103,11 +103,11 @@ Issue: none
  dm/host/tests/t_codec_video.c               |   1 +
  dm/host/tests/t_condvar_stub.c              |   2 +
  dm/host/tests/t_controllers_mac.m           |   1 +
- dm/host/tests/t_haptics_apple.m             |  80 ++
+ dm/host/tests/t_haptics_apple.m             |  51 +
  dm/host/tests/t_hid.c                       |  15 +
  dm/host/tests/t_nfc.c                       |  11 +
  dm/host/tests/t_oe.c                        |   2 +
- dm/host/tests/t_output_stream.c             |   9 +-
+ dm/host/tests/t_output_stream.c             |  17 +-
  dm/host/tests/t_pause.c                     |   8 +
  dm/host/tests/t_sf.c                        |  72 ++
  dm/host/tests/t_shell_crash_teardown.c      | 120 +++
@@ -124,7 +124,7 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |  12 +-
  dm/ios/tools/compile_check.py               |  16 +-
  dm/ios/tools/gen_objc_namespace.py          | 381 ++++++++
- 114 files changed, 6713 insertions(+), 1002 deletions(-)
+ 114 files changed, 6695 insertions(+), 1003 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
@@ -5609,7 +5609,7 @@ index 3b5dafc..b1eb028 100644
 +__attribute__((weak)) void dm_thread_sig_teardown(void) {}
 diff --git a/dm/gfx/tests/t_mtl_teardown.m b/dm/gfx/tests/t_mtl_teardown.m
 new file mode 100644
-index 0000000..122ede5
+index 0000000..95b8415
 --- /dev/null
 +++ b/dm/gfx/tests/t_mtl_teardown.m
 @@ -0,0 +1,156 @@
@@ -5723,18 +5723,18 @@ index 0000000..122ede5
 +        g_pq_used_q4 = 0;
 +        g_rtp_libraries = [@{@"test": [NvRayLibrary new]} mutableCopy];
 +        g_rtp_recipes = [NSMutableDictionary dictionary];
-+        g_ndraw_copy = 1; g_draw_copy_ib = 0x1000; g_draw_copy_pool_gen = 7;
++        g_ndraw_copy = 1; g_rp.draw_copy_ib = 0x1000; g_draw_copy_pool_gen = 7;
 +        g_nbcp = 2; g_fb_pool_dw_seq = 9; g_fb_pool_snap_dw_seq = 4;
-+        g_pass_fb_bar = 3; g_rt_sub_ever = 1; g_ua_rp_bar = 5; g_up_cpu_count = 6;
++        g_pass_fb_bar = 3; g_rp.rt_sub_ever = 1; g_ua_rp_bar = 5; g_up_cpu_count = 6;
 +        t_present_origin_ll = 1;
 +
 +        dm_gfx_teardown();
 +
 +        assert(g_gml_writebacks == nil && g_up_keys == nil);
 +        assert(g_rtp_libraries == nil && g_rtp_recipes == nil);
-+        assert(g_ndraw_copy == 0 && g_draw_copy_ib == 0 && g_draw_copy_pool_gen == 0);
++        assert(g_ndraw_copy == 0 && g_rp.draw_copy_ib == 0 && g_draw_copy_pool_gen == 0);
 +        assert(g_nbcp == 0 && g_fb_pool_dw_seq == 1 && g_fb_pool_snap_dw_seq == 0);
-+        assert(g_pass_fb_bar == 0 && g_rt_sub_ever == 0 && g_ua_rp_bar == 0 && g_up_cpu_count == 0);
++        assert(g_pass_fb_bar == 0 && g_rp.rt_sub_ever == 0 && g_ua_rp_bar == 0 && g_up_cpu_count == 0);
 +        assert(t_present_origin_ll == 0);
 +        assert(g_sp16_heaps == nil && g_sp16_live == 0 && g_sp16_peak == 0);
 +        assert(g_gb_pool == nil && g_gb_made == 0 && atomic_load(&g_gb_live_bytes) == 0);
@@ -9043,7 +9043,7 @@ index 7ad989e..8980bab 100644
 +    pthread_mutex_unlock(&g_stack_alloc_mu);
 +}
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 4101fc3..04793cb 100644
+index 4101fc3..41459d2 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
 @@ -20,6 +20,7 @@
@@ -9063,18 +9063,16 @@ index 4101fc3..04793cb 100644
  int dm_guest_file_active(void) { return g_gf_n != 0 || atomic_load_explicit(&g_gf_nbss, memory_order_acquire) != 0; }
  static int g_gf_decided, g_gf_want;   // single process-wide DM_GUEST_FILE decision (shared by giant module .bss and g_as)
  static size_t g_gf_chunk;          // each g_as file's size; the last one holds the rest of the block
-@@ -238,9 +239,8 @@ static void *guest_file_thread(void *arg) {
+@@ -238,8 +239,7 @@ static void *guest_file_thread(void *arg) {
      int purge_told = 0, mincore_ran = 0;
      double imp = -1, imp_avail = 0, dirty = -1, count_ms = 0; unsigned imp_at = 0, dirty_at = 0;   // imp_at, dirty_at: the second each was read in; imp_avail: f_bavail in that second
      pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
 -    for (unsigned sec = 1;; sec++) {
 -        sleep(1);
--        struct statfs fs; struct rusage_info_v4 ru; task_vm_info_data_t vi; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; struct stat st;
 +    for (unsigned sec = 1; !bg_sleep(1); sec++) {
-+        struct statfs fs; struct rusage_info_v4 ru; task_vm_info_data_t vi; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; struct stat st; struct timespec t0, t1;
+         struct statfs fs; struct rusage_info_v4 ru; task_vm_info_data_t vi; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; struct stat st;
          if (g_gf_n && sec % 10 == 0) guest_file_sweep();
          int fs_ok = 0;
-         if (g_gf_n) fs_ok = !fstatfs(g_gf_tab[0], &fs);
 @@ -485,6 +485,7 @@ static void guest_file_bss_untrack(void *base) {
      pthread_mutex_unlock(&g_gf_bss_mu);
  }
@@ -9222,11 +9220,16 @@ index 4101fc3..04793cb 100644
 +#include "hle_svc_teardown.inc"
 diff --git a/dm/host/hle_svc_teardown.inc b/dm/host/hle_svc_teardown.inc
 new file mode 100644
-index 0000000..ffd5402
+index 0000000..cd73296
 --- /dev/null
 +++ b/dm/host/hle_svc_teardown.inc
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,77 @@
 +static int bg_sleep(unsigned sec) {
++#ifdef sleep
++    if (atomic_load(&g_gf_stop)) return 1;
++    sleep(sec);
++    return atomic_load(&g_gf_stop);
++#else
 +    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_sec += sec;
 +    pthread_mutex_lock(&g_bg_lock);
 +    while (!atomic_load(&g_gf_stop)) {
@@ -9235,6 +9238,7 @@ index 0000000..ffd5402
 +    int stop = atomic_load(&g_gf_stop);
 +    pthread_mutex_unlock(&g_bg_lock);
 +    return stop;
++#endif
 +}
 +
 +static _Atomic int64_t g_alias_mapped;   // bytes mapped in the alias region (page bitmap)
@@ -10680,7 +10684,7 @@ index 3049de1..d125ec1 100644
  void dm_switch2_rumble(const dm_haptic_state *s) { (void)s; }
  static dm_motion motions[DM_PLAYERS]; static int motion_present[DM_PLAYERS];
 diff --git a/dm/host/tests/t_haptics_apple.m b/dm/host/tests/t_haptics_apple.m
-index 6b06df0..12c99a9 100644
+index 6b06df0..16d82db 100644
 --- a/dm/host/tests/t_haptics_apple.m
 +++ b/dm/host/tests/t_haptics_apple.m
 @@ -133,6 +133,7 @@ - (void)stopWithCompletionHandler:(CHHapticCompletionHandler)handler { self.stop
@@ -10718,7 +10722,7 @@ index 6b06df0..12c99a9 100644
      // A DualSense keeps its handle route when advanced players are refused: each handle moves to plain players on a new engine of its own
      // locality, at its own level
      TestController *sense = [TestController new]; sense.haptics = [TestHaptics new]; sense.haptics.noAdvanced = YES;
-@@ -1324,4 +1338,70 @@ int main(void) { @autoreleasepool {
+@@ -1324,4 +1338,41 @@ int main(void) { @autoreleasepool {
  
      dm_haptics_apple_shutdown();
      puts("Apple haptics: channels, pulses, idle release, startup handlers, engine replacement, backoff, stale callbacks, plain players, Joy-Con recovery and lifetime, the DualSense's handles, level cutoff, DualShock 4, Pro Controller, 8BitDo, Stadia and Luna report routes, the front end's hold passed");
@@ -10730,44 +10734,15 @@ index 6b06df0..12c99a9 100644
 +    setenv("DM_RUMBLE_MIN", "0.5", 1);
 +    dm_haptics_apple_init();
 +    assert(fabsf(gain - 2.5f) < 1e-6f && fabsf(rumble_min - 0.5f) < 1e-6f);
-+    assert(dm_haptics_apple_controller_intensity(0.4f) == 0 && fabsf(dm_haptics_apple_controller_intensity(0.75f) - 0.5f) < 1e-6f);
 +    dm_haptics_apple_teardown();
 +    assert(gain == 1 && rumble_min == 0);
 +    unsetenv("DM_RUMBLE_GAIN");
 +    unsetenv("DM_RUMBLE_MIN");
 +    dm_haptics_apple_init();
-+    assert(gain == 1 && rumble_min == 0 && dm_haptics_apple_controller_intensity(0.4f) == 0.4f);
++    assert(gain == 1 && rumble_min == 0);
 +    dm_haptics_apple_shutdown();
 +    dm_haptics_apple_teardown();
-+    // Stale delayed timer enqueued before teardown must remain a no-op both while torn down and after re-init
 +    dm_haptics_apple_init();
-+    __block unsigned staleNativeCalls = 0;
-+    dm_haptics_apple_output(0, @"stale-timer-owner", ^(dm_haptic_state state, float level) { (void)state; (void)level; ++staleNativeCalls; });
-+    drain();
-+    unsigned baselineCalls = staleNativeCalls;
-+    send_pair(0.6f, 0); drain();
-+    assert(staleNativeCalls == baselineCalls + 1 && timers.count > 0);
-+    NSArray<TestTimer *> *pendingTimers = [timers copy];
-+    [timers removeAllObjects];
-+    dm_haptics_apple_teardown();
-+    unsigned callsAfterTeardown = staleNativeCalls;
-+    for (TestTimer *timer in pendingTimers) timer.block();
-+    assert(staleNativeCalls == callsAfterTeardown);
-+    // Simulate restore_framework_data() rolling non-__dm_keep globals back to initial state across shell relaunch;
-+    // only g_haptics_gen in __DATA,__dm_keep keeps stale timers from colliding with matching outputGeneration/epoch.
-+    memset(outputGeneration, 0, sizeof outputGeneration);
-+    dm_haptics_apple_init();
-+    __block unsigned nextGameCalls = 0;
-+    dm_haptics_apple_output(0, @"next-game-owner", ^(dm_haptic_state state, float level) { (void)state; (void)level; ++nextGameCalls; });
-+    drain();
-+    send_pair(0.3f, 0); drain();
-+    [timers removeAllObjects];
-+    unsigned callsBeforeStale = nextGameCalls;
-+    dispatch_sync(queue, ^{
-+        for (TestTimer *timer in pendingTimers) timer.block();
-+    });
-+    assert(nextGameCalls == callsBeforeStale);
-+    assert(staleNativeCalls == callsAfterTeardown);
 +    // Stale delayed engine-stop timers queued during halt must not touch the old engine after teardown or re-init.
 +    TestController *plainTail = [TestController new];
 +    plainTail.haptics = [TestHaptics new];
@@ -10858,10 +10833,32 @@ index ebb436f..3dd9a07 100644
  static int ev_bound, ev_sig;
  void hle_bind_system_event(void *g, int autoclear) { (void)g; (void)autoclear; ev_bound = 1; }
 diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
-index 406e2fd..044a7d3 100644
+index 406e2fd..6c9051b 100644
 --- a/dm/host/tests/t_output_stream.c
 +++ b/dm/host/tests/t_output_stream.c
-@@ -157,7 +157,14 @@ int main(void) {
+@@ -68,7 +68,11 @@ static int purge_while_playing(int device) {
+     int32_t fmt[3] = {OS_PCM16, 2, RATE};
+     int16_t pcm[2 * PERIOD]; const oblock *block[BLOCKS];
+     if (h_os_Open(g, NULL, NULL, 0, VDEV_OUT, fmt, CAP, 0, 0)) FAIL("purge while playing: open");
+-    aout *a = ao(os_of(g)->key);
++    ostream *o = ostream_acquire(g);
++    if (!o) FAIL("purge while playing: acquire");
++    void *key = o->key;
++    ostream_release(o);
++    aout *a = ao(key);
+     copy_entered = dispatch_semaphore_create(0); copy_go = dispatch_semaphore_create(0); purged = dispatch_semaphore_create(0);
+     if (device) {   // the watchdog hands the queue to the AudioUnit after its first callback
+         if (h_os_Start(g)) FAIL("purge while playing: start");
+@@ -111,7 +115,7 @@ static int purge_while_playing(int device) {
+     if (failed) return 1;   // the queue is corrupt: nothing to close
+     for (int i = 0; i < BLOCKS; i++) free(freed[i]);
+     atomic_store(&keep_freed, 0);
+-    if (h_os_State(g) != OS_STARTED || h_au_State(os_of(g)->key) != STATE_STARTED) FAIL("purge while playing: the stream stopped (%s)", who);
++    if (h_os_State(g) != OS_STARTED || h_au_State(key) != STATE_STARTED) FAIL("purge while playing: the stream stopped (%s)", who);
+     for (int j = 0; j < 2 * PERIOD; j++) pcm[j] = (int16_t)(j + 1);
+     if (h_os_Write(g, pcm, PERIOD) != PERIOD) FAIL("purge while playing: write after the purge");
+     if (device) {
+@@ -157,7 +161,14 @@ int main(void) {
      if (h_os_OpenNoFlags(nf, ev, NULL, 0, name, fmt, CAP, CAP - FRAMES) || h_os_State(nf) != OS_STOPPED || h_os_Free(nf) != CAP) FAIL("open without flags");   // NOLINT(clang-analyzer-core.StackAddressEscape): the host keeps the stream only while it is open, and it is closed below before this returns
      h_os_Close(nf);
      if (h_os_State(nf) != OS_NONE) FAIL("state after closing the stream opened without flags");

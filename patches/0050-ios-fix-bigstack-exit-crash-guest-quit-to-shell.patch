@@ -1210,7 +1210,7 @@ index a454106..1b16ba1 100644
      dm_switch2_teardown();
      dm_audren_teardown_post();
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 04793cb..050b9ea 100644
+index 41459d2..4056961 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
 @@ -1627,6 +1627,9 @@ static void *regions_thread(void *arg) {
@@ -1908,10 +1908,10 @@ index 56ad39b..64a7d33 100644
      return fails != 0;
  }
 diff --git a/dm/host/tests/t_output_stream.c b/dm/host/tests/t_output_stream.c
-index 044a7d3..accf244 100644
+index 6c9051b..0d87a7e 100644
 --- a/dm/host/tests/t_output_stream.c
 +++ b/dm/host/tests/t_output_stream.c
-@@ -201,10 +201,14 @@ int main(void) {
+@@ -205,10 +205,14 @@ int main(void) {
      for (int i = 0; i < FRAMES; i++) { pcm[2 * i] = (float)i / FRAMES; pcm[2 * i + 1] = i == 1 ? 2.0f : -0.5f; }
      if (h_os_Write(stream, pcm, FRAMES) != FRAMES) FAIL("write");
      if (h_os_Free(stream) != CAP - FRAMES) FAIL("free after one write: %d", h_os_Free(stream));
