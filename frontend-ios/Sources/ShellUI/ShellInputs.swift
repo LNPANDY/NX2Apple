@@ -1,3 +1,4 @@
+import MotionInput
 import PadDiagram
 import Foundation
 import CoreGraphics
@@ -240,6 +241,7 @@ public struct SettingRow: Identifiable, Equatable, Sendable {
 }
 
 public struct SettingSection: Identifiable, Equatable, Sendable {
+    public var motionPreview: MotionPreview?
     public var id: String
     public var title: String
     public var rows: [SettingRow]

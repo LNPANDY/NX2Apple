@@ -113,6 +113,7 @@ enum GalleryCoverage {
         "CheatSlipsTokenSheet": [.sheet(.cheatSlipsToken)],
         "CheatFixedAddressPill": [.sheet(.cheats)], "CheatSafetyBlockedBadge": [.sheet(.cheats)],
         "LaunchOptionsView": [.gameOptions], "LaunchOptionsDeviceSavesCard": [.gameOptions], "ChangedLabel": [.gameOptions], "GameSavesSection": [.gameOptions], "LauncherSlider": [.gameOptions],
+        "MotionSourceRow": [.gameOptions],
         "GameControllerMappingView": [.desktop(D.controllerMapping)], "FrameTimesRecordingView": [.desktop(D.frameTimes)],
         // the first run
         "OnboardingDemoHost": [.onboarding(.fresh)], "OnboardingView": [.onboarding(.fresh)], "DSWizardFooter": [.onboarding(.fresh)],

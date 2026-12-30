@@ -801,7 +801,11 @@ public struct ShellHostConfig: Sendable {
         let fromEnvFile = Set(profile.settings.filter(store.isFromEnvFile).map(\.env))
         let pad = GamePadMapStore(defaults: config.defaults(id))
         let key = GameKeyMapStore(defaults: config.defaults(id))
-        let sections = SettingsPresenter.sections(profile: profile, values: store.values(), fromShell: fromShell, fromEnvFile: fromEnvFile)
+        let values = store.values()
+        var sections = SettingsPresenter.sections(profile: profile, values: values, fromShell: fromShell, fromEnvFile: fromEnvFile)
+        if let index = sections.firstIndex(where: { $0.rows.contains { $0.id == "DM_MOTION" } }) {
+            sections[index].motionPreview = .init(store.motionPreviewValues)
+        }
         // Profile-provided DM_PAD_MAP / DM_KEYMAP rows own those mappings, so do not offer conflicting shell overrides.
         let padSections = profile.settings.contains { $0.env == "DM_PAD_MAP" } ? [] : [pad.section()]
         let keySections = profile.settings.contains { $0.env == "DM_KEYMAP" } ? [] : [key.section()]
@@ -925,7 +929,12 @@ public struct ShellHostConfig: Sendable {
 
     private func profile(for entry: CatalogueEntry, data: DataResolution? = nil) -> LauncherProfile? {
         guard let rawBase = entry.profile, entry.problem == nil else { return nil }
-        let base = rawBase.withShellPictureRow()
+        let shared = config.appDataRoot.deletingLastPathComponent().appendingPathComponent("env.txt")
+        var inherited = GameEnvFileSync.readOverrides(at: shared)
+        if let framework = entry.frameworkURL {
+            inherited.merge(GameEnvFileSync.readOverrides(at: framework.appendingPathComponent("dm/env.txt"))) { shared, _ in shared }
+        }
+        let base = rawBase.withShellPictureRow().withMotion(inherited)
         // A DM_LANG row of the game's own list stays, except the all-languages row of a game with no language list (the engine's
         // fallback): the RomFS names the languages it really has (#668)
         if let row = base.settings.first(where: { $0.env == "DM_LANG" }), !RomfsLanguages.isFallbackRow(row) { return base }

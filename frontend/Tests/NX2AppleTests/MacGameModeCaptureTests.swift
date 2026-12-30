@@ -91,12 +91,15 @@ final class MacGameModeCaptureTests: IsolatedDefaultsTestCase {
         for lang in Lang.all {
             modelStores.localizer.lang = lang
             model.lang = lang
+            // Include the whole Motion section without relying on the test Mac's visible screen height.
+            let height: CGFloat = 1020
             let desktopView = LaunchOptionsView(m: model, library: library, gameID: library.games[0].id)
+                .environment(\.dsSheetMaxHeight, height)
                 .environmentObject(PadFocus())
                 .environmentObject(modelStores.localizer)
                 .environmentObject(modelStores.saveSettings)
                 .environmentObject(modelStores.players)
-            try capture("desktop-gamemode-\(lang.code).png", desktopView, width: LauncherSheet.width, height: 760)
+            try capture("desktop-gamemode-\(lang.code).png", desktopView, width: LauncherSheet.width, height: height)
 
             let settings = try XCTUnwrap(LaunchSetting.forMac(
                 app: app.path,

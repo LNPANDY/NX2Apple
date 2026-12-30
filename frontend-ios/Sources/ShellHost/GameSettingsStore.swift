@@ -81,6 +81,16 @@ public struct GameSettingsStore {
         Dictionary(profile.settings.map { ($0.env, value(of: $0)) }, uniquingKeysWith: { _, new in new })
     }
 
+    /// Match EngineLaunchPlan for routing switches that have no row of their own.
+    var motionPreviewValues: [String: String] {
+        var result = profile.motionRouting.merging(shell) { _, value in value }
+        result.merge(envFile) { _, value in value }
+        for setting in profile.settings where result[setting.env] == nil || hasExplicitChoice(setting) {
+            result[setting.env] = value(of: setting)
+        }
+        return result
+    }
+
     /// Saves a choice. False when the game has no such setting or does not offer the value. A choice equal to what the
     /// game does anyway is forgotten, so it follows a later default. The game's own default is still saved when the shell
     /// asks for something else, or the shell's value would win again.

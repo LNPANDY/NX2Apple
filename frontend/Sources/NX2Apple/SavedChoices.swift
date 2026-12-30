@@ -226,13 +226,17 @@ extension LibraryGame {
     func controllerPreferences() -> ControllerPreferences {
         ControllerPreferences(storage: SystemControllerPreferences(domain: SavedChoices.domain(app: appPath, titleID: titleID)))
     }
-    func controllerSavingEnabled(environment: [String: String], support: URL? = nil) -> Bool {
+    func controllerEnvFiles(support: URL?) -> (player: URL, app: URL) {
         let support = support ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let infoURL = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/Info.plist")
         let info = (try? Data(contentsOf: infoURL)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         let packedTitleID = (info?["DMTitleID"] as? String).flatMap { $0.isEmpty || $0.contains("/") ? nil : $0 } ?? titleID
         let player = support.appendingPathComponent("nxnative").appendingPathComponent(packedTitleID).appendingPathComponent("env.txt")
         let app = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/Resources/dm/env.txt")
+        return (player, app)
+    }
+    func controllerSavingEnabled(environment: [String: String], support: URL? = nil) -> Bool {
+        let (player, app) = controllerEnvFiles(support: support)
         return ControllerMap.savingEnabled(environment: environment,
             playerEnv: try? String(contentsOf: player, encoding: .utf8), appEnv: try? String(contentsOf: app, encoding: .utf8))
     }

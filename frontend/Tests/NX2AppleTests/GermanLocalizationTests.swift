@@ -8,6 +8,9 @@ import XCTest
 final class GermanLocalizationTests: IsolatedDefaultsTestCase {
     /// Keys whose German text is the English text on purpose: names, units and button letters.
     private let sameAsEnglish: Set<String> = [
+        // Standard is German too. The coordinate labels and input names stay the same.
+        "launch.opt.DM_MOTION_AXES.x,y,z", "launch.opt.DM_MOTION_AXES.x,-z,y", "launch.opt.DM_MOTION_AXES.x,z,-y",
+        "launch.set.motionPreview.gameController", "launch.set.motionPreview.hid",
         "library.chip.both", "shell.choiceLauncher", "onboarding.xcode.section", "onboarding.step.xcode", "files.optional",
         "onboarding.platform.mac", "onboarding.platform.iphone", "onboarding.setup.metal",
         "onboarding.background.python", "onboarding.background.dotnet",
