@@ -89,7 +89,7 @@ struct SavedChoices {
 
     /// Writes the Mac's language to launcher.DM_LANG for a game whose language was never picked, so a start from Finder or the
     /// Dock speaks it too. Once written it is a choice like any other: a later change of the Mac's language does not touch it.
-    /// Runs with the launch options migration (startup, Play, the Launch options sheet).
+    /// Runs with the launch options migration (startup and Play).
     func preselectLanguage(_ settings: [LaunchSetting], preferred: [String] = Locale.preferredLanguages) {
         guard let s = settings.first(where: { $0.env == "DM_LANG" && $0.storeBacked }), raw(s.env) == nil,
               let code = Self.macLanguage(s, preferred: preferred) else { return }
@@ -192,12 +192,13 @@ extension LibraryGame {
     /// DM_LAUNCHER=0 (this launcher is the settings window, so the app's own is skipped; saved choices still apply).
     func startEnvironment(controls: [String: String], settings: [LaunchSetting], mods: [GameMod],
                           store: SavedChoices? = nil, appReadsStore: Bool = true,
-                          controllerStore: ControllerPreferences? = nil, savingEnabled: Bool = true) -> [String: String] {
+                          controllerStore: ControllerPreferences? = nil, savingEnabled: Bool = true,
+                          saved: [String: String]? = nil) -> [String: String] {
         var environment = controllerStore?.launchControls(controls, savingEnabled: savingEnabled) ?? controls
-        if !appReadsStore, let store {
+        if !appReadsStore {
             for s in settings where s.storeBacked {
                 // Compared with the packed default: the game language row's own may be the Mac's language, which the app lacks
-                if let v = store.value(s), !(s.packedDefault.map { $0 == v } ?? s.isDefault(v)) { environment[s.env] = v }
+                if let v = saved?[s.env] ?? store?.value(s), !(s.packedDefault.map { $0 == v } ?? s.isDefault(v)) { environment[s.env] = v }
             }
         }
         environment.merge(launchEnvironment(settings)) { _, own in own }

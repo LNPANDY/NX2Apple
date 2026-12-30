@@ -18,44 +18,13 @@ enum GameStart {
         library.migrateLaunchOptions()
         CloudSavesMigration.run()   // before the app reads its env.txt: DM_SAVE_SYNC=icloud keeps the folder the iPhone app uses
         let settings = game.desktopSettings(repo: repo, labels: labels) ?? []
-        let overrides = game.launchEnvironment(settings).merging(game.controllerLaunchOverrides) { _, manual in manual }
-        let savingEnabled = game.controllerSavingEnabled(environment: overrides)
+        let current = LauncherView.resolvedLaunchGame(game, in: library.games)
+        let selection = LaunchSelection(game: current, rows: settings, personal: .load(library.defaults))
+        // Only a real launch imports the global maps into this game's preferences.
         let mappings = SavedChoices.appReadsControllerMappings(app: game.appPath) ? game.controllerPreferences() : nil
-        // nxkit's host reads no DM_ROMFS_OVERLAY or DM_KBD_PLAYER: an app it built starts without the mods or Mac keyboard player mode
-        let isNxkit = NxkitLaunch.isNxkit(app: game.appPath)
-        let mods = isNxkit ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
-        let store = SavedChoices(app: game.appPath, titleID: game.titleID)
-        var controlEnv = controls.environment
-        if isNxkit || controls.padMerge || Self.hasExplicitKeyboardPlayerChoice(store: store, game: game) {
-            controlEnv.removeValue(forKey: "DM_KBD_PLAYER")
-        }
-        var environment = game.startEnvironment(controls: controlEnv, settings: settings, mods: mods,
-                                                store: store,
-                                                appReadsStore: SavedChoices.appReadsStore(app: game.appPath),
-                                                controllerStore: mappings, savingEnabled: savingEnabled)
-        if fullscreen, settings.contains(where: { $0.env == "DM_FULLSCREEN" }) { environment["DM_FULLSCREEN"] = "1" }
-        if let id = GameDisplay.displayID(savedUUID: defaults.string(forKey: GameDisplay.defaultsKey) ?? "", launcher: screen, screens: NSScreen.screens) {
-            environment["DM_SCREEN"] = String(id)
-        }
-        environment["DM_HOME_QUIT_TEXT"] = HomeButtonHint.promptText(gameName: game.displayName(lang), labels: labels, homeMenu: homeMenu)   // the game's Home button quit prompt in the launcher's language (#336)
-        if !NxkitLaunch.isNxkit(app: game.appPath) {
-            environment.merge(MacMenuText.environment(lang: lang)) { $1 }
-        }
-        // Console mode's game: the Home menu's Back to console mode, which pauses it in the background (#952). The desktop's Play passes none.
-        if homeMenu { environment.merge(HomeButtonHint.homeMenuEnvironment(launcherBundleID: launcherBundleID)) { $1 } }
-        if let sticks { environment.merge(sticks.environment) { _, own in own } }
-        // An app nxkit built reads nxkit's names only: full screen from console mode (the player's own choice is its NXKIT_FULLSCREEN
-        // row, a saved choice the host reads itself), the screen, the Home button's texts and the Controls page's maps. From console
-        // mode it opens over the console (overlay): the Starting screen is its loading screen and Quit fades it out with the console
-        // right under it. Its Home menu has Resume and Quit: no launcher is named, so it has no Back to console mode
-        if NxkitLaunch.isNxkit(app: game.appPath) {
-            let nxkit = NxkitLaunch.environment(fullscreen: fullscreen || environment["DM_FULLSCREEN"] == "1",
-                                                displayID: environment["DM_SCREEN"].flatMap(UInt32.init),
-                                                homeText: environment["DM_HOME_QUIT_TEXT"],
-                                                overlay: homeMenu)
-            environment.merge(nxkit) { $1 }
-            environment.merge(NxkitLaunch.controlMaps(environment)) { $1 }
-        }   // DM_STICK_DEADZONE_L / _R: off adds nothing
+        var environment = resolve(selection, settings: settings, library: library, controls: controls, labels: labels, lang: lang,
+                                  fullscreen: fullscreen, sticks: sticks, homeMenu: homeMenu, launcherBundleID: launcherBundleID,
+                                  screen: screen, defaults: defaults, mappings: mappings).environment
         // The global setup and this game's own choices (SaveLocation.swift): a save folder and a cloud folder, under the names of
         // the app's engine (SaveEngine.swift). Engines whose saves are outside launcher management (MNG, S2Arm) receive neither DM_SAVE nor DM_SAVE_SYNC.
         let engine = SaveEngines.forApp(game.appPath, titleID: game.titleID)
@@ -87,6 +56,63 @@ enum GameStart {
             }
         }
         return environment
+    }
+
+    /// Shared by desktop, console and the draft. With no mapping importer this only reads inputs.
+    @MainActor static func resolve(_ selection: LaunchSelection, settings: [LaunchSetting], library: GameLibrary,
+                                   controls: ControlLayout?, labels: (String) -> String, lang: Lang = Lang.initial(),
+                                   fullscreen: Bool = false, sticks: StickDeadzoneSettings? = nil, homeMenu: Bool = false,
+                                   launcherBundleID: String? = Bundle.main.bundleIdentifier,
+                                   screen: NSScreen? = NSScreen.main,
+                                   defaults: UserDefaults = .standard, mappings: ControllerPreferences? = nil,
+                                   support: URL? = nil) -> LaunchResolution {
+        let game = selection.game
+        let overrides = game.launchEnvironment(settings).merging(game.controllerLaunchOverrides) { _, manual in manual }
+        let sharedMaps = mappings != nil || SavedChoices.appReadsControllerMappings(app: game.appPath)
+        let savingEnabled = sharedMaps && game.controllerSavingEnabled(environment: overrides, support: support)
+        // nxkit's host reads no DM_ROMFS_OVERLAY or DM_KBD_PLAYER: an app it built starts without the mods or Mac keyboard player mode
+        let isNxkit = NxkitLaunch.isNxkit(app: game.appPath)
+        let mods = isNxkit ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
+        var controlEnv = controls?.environment ?? [:]
+        // A capable host reads its imported maps itself. A preview must predict that handoff
+        // without running launchControls, which would write both the maps and an import marker.
+        if mappings == nil && savingEnabled {
+            controlEnv.removeValue(forKey: "DM_KEYMAP")
+            controlEnv.removeValue(forKey: "DM_PAD_MAP")
+        }
+        if isNxkit || controls?.padMerge == true || selection.hasKeyboardChoice(in: settings) {
+            controlEnv.removeValue(forKey: "DM_KBD_PLAYER")
+        }
+        var environment = game.startEnvironment(controls: controlEnv, settings: settings, mods: mods,
+                                                appReadsStore: SavedChoices.appReadsStore(app: game.appPath),
+                                                controllerStore: mappings, savingEnabled: savingEnabled, saved: selection.saved)
+        if fullscreen, settings.contains(where: { $0.env == "DM_FULLSCREEN" }) { environment["DM_FULLSCREEN"] = "1" }
+        let preferred = defaults.string(forKey: GameDisplay.defaultsKey) ?? ""
+        let display = GameDisplay.displayID(savedUUID: preferred, launcher: screen, screens: NSScreen.screens)
+        if let id = display {
+            environment["DM_SCREEN"] = String(id)
+        }
+        environment["DM_HOME_QUIT_TEXT"] = HomeButtonHint.promptText(gameName: game.displayName(lang), labels: labels, homeMenu: homeMenu)   // the game's Home button quit prompt in the launcher's language (#336)
+        if !isNxkit {
+            environment.merge(MacMenuText.environment(lang: lang)) { $1 }
+        }
+        // Console mode's game: the Home menu's Back to console mode, which pauses it in the background (#952). The desktop's Play passes none.
+        if homeMenu { environment.merge(HomeButtonHint.homeMenuEnvironment(launcherBundleID: launcherBundleID)) { $1 } }
+        if let sticks { environment.merge(sticks.environment) { _, own in own } }
+        // An app nxkit built reads nxkit's names only: full screen from console mode (the player's own choice is its NXKIT_FULLSCREEN
+        // row, a saved choice the host reads itself), the screen, the Home button's texts and the Controls page's maps. From console
+        // mode it opens over the console (overlay): the Starting screen is its loading screen and Quit fades it out with the console
+        // right under it. Its Home menu has Resume and Quit: no launcher is named, so it has no Back to console mode
+        if isNxkit {
+            let nxkit = NxkitLaunch.environment(fullscreen: fullscreen || environment["DM_FULLSCREEN"] == "1",
+                                                displayID: environment["DM_SCREEN"].flatMap(UInt32.init),
+                                                homeText: environment["DM_HOME_QUIT_TEXT"],
+                                                overlay: homeMenu)
+            environment.merge(nxkit) { $1 }
+            environment.merge(NxkitLaunch.controlMaps(environment)) { $1 }
+        }   // DM_STICK_DEADZONE_L / _R: off adds nothing
+        return LaunchResolution(selection, rows: settings, environment: environment, fullscreen: fullscreen,
+                                nxkit: isNxkit, support: support)
     }
 
     /// Whether the game explicitly saved its own non-default `DM_KBD_PLAYER` choice (which takes precedence over the launcher global mode).

@@ -10,24 +10,27 @@ extension SavedChoices {
     @discardableResult func applyPersonal(_ personal: PersonalDefaults, to settings: [LaunchSetting], preferred: [String] = []) -> [String] {
         var wrote: [String] = []
         for s in settings where s.storeBacked && raw(s.env) == nil {
-            let personalEnv = s.env == "NXKIT_LANGUAGE" ? "DM_LANG" : s.env
-            guard PersonalDefaults.envs.contains(personalEnv),
-                  let want = personal.value(for: personalEnv) else { continue }
-            if personalEnv == "DM_LANG" {
-                // The language the game has that fits the choice (en-US asked of a game with en-GB only gets en-GB). Always written:
-                // a value equal to the packed default is still the player's choice, which the Mac's language must not replace.
-                guard s.kind == "choice", let options = s.options,
-                      let code = SavedChoices.gameLanguage(preferred: [want], offered: options.compactMap(\.first).filter { !$0.isEmpty }) else { continue }
-                CFPreferencesSetAppValue(Self.key(s.env) as CFString, code as CFString, domain as CFString)
+            guard let want = Self.personalValue(personal, for: s) else { continue }
+            if s.env == "DM_LANG" || s.env == "NXKIT_LANGUAGE" {
+                CFPreferencesSetAppValue(Self.key(s.env) as CFString, want as CFString, domain as CFString)
                 CFPreferencesAppSynchronize(domain as CFString)
-                wrote.append(s.env)
-            } else if s.accepts(want) {
+            } else {
                 set(s, want)
-                CFPreferencesAppSynchronize(domain as CFString)
-                wrote.append(s.env)
             }
+            wrote.append(s.env)
         }
         return wrote
+    }
+
+    /// Also used to preview a newly added game before the first migration runs.
+    static func personalValue(_ personal: PersonalDefaults, for s: LaunchSetting) -> String? {
+        let env = s.env == "NXKIT_LANGUAGE" ? "DM_LANG" : s.env
+        guard PersonalDefaults.envs.contains(env), let want = personal.value(for: env) else { return nil }
+        if env == "DM_LANG" {
+            guard s.kind == "choice", let options = s.options else { return nil }
+            return gameLanguage(preferred: [want], offered: options.compactMap(\.first).filter { !$0.isEmpty })
+        }
+        return s.accepts(want) ? want : nil
     }
 
     /// Writes the personal language (`DM_LANG`) to `AppleLanguages` for a MacNativeGames app that has no per-app language yet.

@@ -172,6 +172,31 @@ final class NxkitLaunchOptionsTests: IsolatedDefaultsTestCase {
         XCTAssertNil(store.raw("NXKIT_FULLSCREEN"))
     }
 
+    @MainActor func testReviewMatchesBothLaunchPathsAndOffersNoDmPreparation() throws {
+        let app = try nxkitApp()
+        let list = try rows(app)
+        let store = SavedChoices(app: app, titleID: titleID)
+        store.set(list[0], "docked")
+        let game = LibraryGame(titleID: titleID, name: "Game", appPath: app)
+        let library = GameLibrary(file: temporary.appendingPathComponent("library.json"), defaults: testDefaults)
+        library.games = [game]
+        let controls = ControlLayout(defaults: testDefaults)
+        for console in [false, true] {
+            let selection = LaunchSelection(game: game, rows: list, personal: .init())
+            let review = GameStart.resolve(selection, settings: list, library: library, controls: controls, labels: { $0 },
+                                           fullscreen: console, homeMenu: console, defaults: testDefaults)
+            let actual = GameStart.environment(for: game, library: library, controls: controls, repo: "", labels: { $0 },
+                                               fullscreen: console, homeMenu: console, defaults: testDefaults)
+            XCTAssertEqual(review.environment, actual)
+            XCTAssertEqual(review.values["NXKIT_OP_MODE"], .init(selected: "docked", effective: "docked", source: .saved))
+            XCTAssertEqual(review.values["NXKIT_FULLSCREEN"]?.source, console ? .console : .profile)
+            XCTAssertEqual(review.values["NXKIT_FULLSCREEN"]?.effective, console ? "1" : "0")
+            XCTAssertNil(review.values["DM_FULLSCREEN"])
+        }
+        XCTAssertNil(PrewarmList(app: URL(fileURLWithPath: app), save: temporary))
+        XCTAssertFalse(LaunchDraft.Preset.docked.supported(list))
+    }
+
     func testARealNxkitBundleIDIsTheDomain() throws {
         let app = temporary.appendingPathComponent("Real.app")
         try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)

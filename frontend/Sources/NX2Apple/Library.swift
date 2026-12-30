@@ -253,10 +253,13 @@ final class GameLibrary: ObservableObject {
     var selected: LibraryGame? { games.first { $0.id == selectedID } }
 
     /// False when the file could not be written: `error` says why.
-    @discardableResult func save() -> Bool {
+    @discardableResult func save() -> Bool { save(games) }
+
+    /// Publish one new library snapshot only after the atomic file replacement succeeds.
+    func save(_ proposed: [LibraryGame]) -> Bool {
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(Snapshot(games: games, folder: folder, folders: folders)).write(to: file, options: .atomic)
+            try JSONEncoder().encode(Snapshot(games: proposed, folder: folder, folders: folders)).write(to: file, options: .atomic)
             return true
         } catch { self.error = error.localizedDescription; return false }
     }
@@ -668,7 +671,7 @@ final class GameLibrary: ObservableObject {
             let store = SavedChoices(app: games[i].appPath, titleID: games[i].titleID)
             for env in store.migrate(games[i].launchOptions, settings: settings) { games[i].launchOptions[env] = nil; changed = true }
         }
-        applyPersonalDefaults()   // before the Mac's language fills what is still empty
+        applyPersonalDefaults(.load(defaults))   // before the Mac's language fills what is still empty
         for game in games where !game.appPath.isEmpty {
             guard let settings = LaunchSetting.read(app: game.appPath) else { continue }
             SavedChoices(app: game.appPath, titleID: game.titleID).preselectLanguage(settings)
