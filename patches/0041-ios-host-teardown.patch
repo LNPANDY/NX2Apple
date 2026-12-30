@@ -39,7 +39,7 @@ Issue: none
  dm/gfx/tests/t_host_stubs.c                 |  13 +
  dm/gfx/tests/t_mtl_teardown.m               | 156 ++++
  dm/gfx/tests/t_rt_recycle.m                 |  15 +-
- dm/gfx/tests/t_serial_owner.m               |  28 +
+ dm/gfx/tests/t_serial_owner.m               |  29 +
  dm/gfx/vk/hle_vk.m                          | 175 ++--
  dm/gfx/vk/hle_vk_teardown.inc               | 131 +++
  dm/gfx/vk/hle_vk_teardown_decl.inc          |  11 +
@@ -124,7 +124,7 @@ Issue: none
  dm/ios/tools/build_ipa.sh                   |  12 +-
  dm/ios/tools/compile_check.py               |  16 +-
  dm/ios/tools/gen_objc_namespace.py          | 381 ++++++++
- 114 files changed, 6695 insertions(+), 1003 deletions(-)
+ 114 files changed, 6696 insertions(+), 1003 deletions(-)
  create mode 100644 dm/gfx/gl/hle_gl_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown.inc
  create mode 100644 dm/gfx/nvn/hle_nvn_teardown_decl.inc
@@ -5795,14 +5795,13 @@ index f28e38d..40cf1fa 100644
      printf("t_rt_recycle: %d checks, %d failed\n", checks, failed); return failed != 0;
  } }
 diff --git a/dm/gfx/tests/t_serial_owner.m b/dm/gfx/tests/t_serial_owner.m
-index 4ad865b..4792022 100644
+index 4ad865b..5162df8 100644
 --- a/dm/gfx/tests/t_serial_owner.m
 +++ b/dm/gfx/tests/t_serial_owner.m
-@@ -913,6 +913,34 @@ int main(void) { @autoreleasepool {
-         tex_end(&slive);
-         CHECK(!own_alias_buf_any(), "pool finalize clears own_alias_buf_any when no buffer textures remain");
+@@ -915,6 +915,35 @@ int main(void) { @autoreleasepool {
          step("buf trim cleanup");
-+
+     }
+ 
 +    {   // own_teardown clears ghost index/count, alias pool/count, treg_held, and program descriptor slabs while preserving own_check_locked invariants
 +        enum { PT = 0xc000 };
 +        id o_ghost = [NSObject new], o_alias = [NSObject new], o_treg = [NSObject new];
@@ -5830,9 +5829,11 @@ index 4ad865b..4792022 100644
 +        step("post-teardown reuse invariants");
 +        own_teardown();
 +        step("second own_teardown invariants");
-     }
- 
++    }
++
      printf("serial owner: %d checks, %d failed\n", checks, failed);
+     return failed != 0;
+ } }
 diff --git a/dm/gfx/vk/hle_vk.m b/dm/gfx/vk/hle_vk.m
 index 6b7602c..a5651ec 100644
 --- a/dm/gfx/vk/hle_vk.m

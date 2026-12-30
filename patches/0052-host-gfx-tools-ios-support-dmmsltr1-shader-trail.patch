@@ -17,7 +17,7 @@ Issue: none
  dm/gfx/nvn/nvn_msl_trailer.inc       |  42 ++
  dm/gfx/nvn/nvn_mtl.m                 |  23 +-
  dm/gfx/nvn/nvn_teardown.inc          |   3 +-
- dm/gfx/tests/t_shmap_warm.m          |  89 +++++
+ dm/gfx/tests/t_shmap_warm.m          |  91 +++++
  dm/gfx/vk/hle_vk.m                   |  30 +-
  dm/gfx/vk/hle_vk_teardown.inc        |   3 +-
  dm/host/hle_lifecycle.c              |   2 +
@@ -31,7 +31,7 @@ Issue: none
  dm/tools/romfs.py                    |  69 +++-
  dm/tools/romfs_image.py              | 577 ++++++++++++++++++++++++++-
  dm/tools/tests/test_msl_trailer.py   | 491 +++++++++++++++++++++++
- 21 files changed, 1925 insertions(+), 63 deletions(-)
+ 21 files changed, 1927 insertions(+), 63 deletions(-)
  create mode 100644 dm/gfx/msl_mount.h
  create mode 100644 dm/gfx/nvn/msl_mount.c
  create mode 100644 dm/gfx/nvn/nvn_msl_trailer.inc
@@ -631,10 +631,10 @@ index 8ef028e..c79faf6 100644
      g_warm_items = nil; g_warm_dict = nil; g_warm_loads = nil;
      pthread_mutex_lock(&g_fn_mu);
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index d731d47..596cb77 100644
+index d731d47..237bfd2 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
-@@ -160,6 +160,95 @@ int main(void) { @autoreleasepool {
+@@ -160,6 +160,97 @@ int main(void) { @autoreleasepool {
      wp = warm_paths(NULL);
      EXPECT_EQ("warm_paths falls back to pso_manifest.tsv when .gz is absent", 1, wp.count == 2 && [wp[0] isEqualToString:user_tsv] && [wp[1] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]]);
  
@@ -643,6 +643,7 @@ index d731d47..596cb77 100644
 +    // Embedded DMMSLTR1 shader trailer in DM_ROMFS serves shmap_read / msl_data / msl_has when DM_MSL_DIR lacks the files, while DM_MSL_DIR still wins when present
 +    {
 +        NSMutableDictionary *saved_shmap = g_shmap;
++        NSMutableDictionary *saved_shmap_owner = g_shmap_tbl_owner;
 +        NSString *saved_shmap_path = g_shmap_path;
 +        NSString *saved_msl_dir = g_msl_dir;
 +        const char *prev_msl_env = getenv("DM_MSL_DIR");
@@ -723,6 +724,7 @@ index d731d47..596cb77 100644
 +        unsetenv("DM_ROMFS");
 +        if (saved_msl_env) setenv("DM_MSL_DIR", saved_msl_env.UTF8String, 1); else unsetenv("DM_MSL_DIR");
 +        g_shmap = saved_shmap;
++        g_shmap_tbl_owner = saved_shmap_owner;
 +        g_shmap_path = saved_shmap_path;
 +        g_msl_dir = saved_msl_dir;
 +    }
