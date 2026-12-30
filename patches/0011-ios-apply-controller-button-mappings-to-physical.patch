@@ -11,7 +11,7 @@ Issue: LNPANDY/NX2Apple#494
  1 file changed, 125 insertions(+), 59 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 8031e599..2fb473e5 100644
+index 504faa6..1c36c82 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -41,80 +41,143 @@

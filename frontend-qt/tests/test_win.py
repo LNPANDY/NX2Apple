@@ -443,8 +443,8 @@ class HostSourcesTest(unittest.TestCase):
         files, incs = build_app.host_sources(self.repo, self.gen)
         names = {p.name for p in files}
         # from SRC=
-        for must in ('loader.c', 'hle.c', 'crash.c', 'probe.c', 'thread.c',
-                     'memstat.m', 'haptics_apple.m', 'hle_ssl_apple.m', 'entry.S', 'main.c'):
+        for must in ('game_profile.c', 'loader.c', 'hle.c', 'crash.c', 'probe.c', 'thread.c',
+                     'memstat.m', 'sysprof.m', 'audio_input_ios.m', 'haptics_apple.m', 'hle_ssl_apple.m', 'entry.S', 'main.c'):
             self.assertIn(must, names, f'{must} missing from the host source list')
         # Mac-only sources are dropped
         self.assertNotIn('front_mac.m', names)

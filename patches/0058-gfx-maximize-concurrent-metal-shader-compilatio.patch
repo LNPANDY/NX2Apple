@@ -18,10 +18,10 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_mtl_concurrent_compile.m
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 5ff38214..d1d62eea 100644
+index 2989c55..fec5111 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -1548,6 +1548,14 @@ static void mtl_init_once(void) {
+@@ -1624,6 +1624,14 @@ static void mtl_init_once(void) {
      g_dev = MTLCreateSystemDefaultDevice();
      if (!g_dev) MDIE("no Metal device");
      if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
@@ -37,7 +37,7 @@ index 5ff38214..d1d62eea 100644
      g_q = [g_dev newCommandQueue];
      g_present_readbacks = dispatch_group_create();
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index bb8f1d9d..5dd78d99 100644
+index 2fb0867..b8bbdb5 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -222,6 +222,12 @@ check_t_mtl_init: t_mtl_init
@@ -55,7 +55,7 @@ index bb8f1d9d..5dd78d99 100644
  t_nvn_accel: $(OBJ_DIR)/t/t_nvn_accel.m.o $(MTL_T_NOHLE_OBJ)
 diff --git a/dm/gfx/tests/t_mtl_concurrent_compile.m b/dm/gfx/tests/t_mtl_concurrent_compile.m
 new file mode 100644
-index 00000000..0f6e85a1
+index 0000000..0f6e85a
 --- /dev/null
 +++ b/dm/gfx/tests/t_mtl_concurrent_compile.m
 @@ -0,0 +1,37 @@

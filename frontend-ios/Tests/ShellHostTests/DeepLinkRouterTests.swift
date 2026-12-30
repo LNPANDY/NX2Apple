@@ -620,6 +620,7 @@ private final class LockedBox<Value>: @unchecked Sendable {
         #expect(yml.contains("LSSupportsOpeningDocumentsInPlace: true"))
         #expect(yml.contains("NSPhotoLibraryAddUsageDescription:"))
         #expect(yml.contains("NSBluetoothAlwaysUsageDescription:"))
+        #expect(yml.contains("NSMicrophoneUsageDescription:"))
         #expect(yml.contains("UIBackgroundModes:"))
         #expect(yml.contains("- audio"))
         #expect(yml.contains("CFBundleURLTypes:"))

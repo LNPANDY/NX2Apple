@@ -58,12 +58,15 @@ class RunHostTestsCITests(unittest.TestCase):
             'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-single" build/t_svc_memory',
             'mkdir -p "/tmp/build/gf-64m"',
             'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-64m" DM_GUEST_FILE_CHUNK=64M build/t_svc_memory',
+            'mkdir -p "/tmp/build/tmp-save-sync-0"',
+            'TMPDIR="/tmp/build/tmp-save-sync-0" build/t_save_sync --shard 0',
         ])
         self.assertEqual(
             H.extract_run_commands(dry),
             [
                 'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-single" build/t_svc_memory',
                 'DM_GUEST_FILE=1 DM_GUEST_FILE_DIR="/tmp/build/gf-64m" DM_GUEST_FILE_CHUNK=64M build/t_svc_memory',
+                'TMPDIR="/tmp/build/tmp-save-sync-0" build/t_save_sync --shard 0',
             ],
         )
 

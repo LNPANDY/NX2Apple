@@ -235,11 +235,13 @@ class HostTestRules(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for name in ('t_language', 't_shared_font'):
             command = next(line for line in r.stdout.splitlines() if f'-o build/{name} ' in line)
-            self.assertIn(f'{name}.c ../hle_profile.c', command)
             if name == 't_language':
+                self.assertIn(f'{name}.c ../game_profile.c', command)
                 self.assertIn('-fsanitize=address,undefined', command)
+            else:
+                self.assertIn(f'{name}.c', command)
         rules = (SRC / 'dm/host/tests/Makefile').read_text().splitlines()
-        prerequisites = ' '.join(line for line in rules if line.startswith('run:'))
+        prerequisites = ' '.join(line for line in rules if line.startswith(('run:', 'run-core:')))
         for name in ('t_language', 't_input_map'):
             self.assertIn(f'$(B)/{name}', prerequisites)
             self.assertIn(f'\t$(B)/{name}', rules)

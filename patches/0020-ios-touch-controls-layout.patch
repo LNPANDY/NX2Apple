@@ -17,9 +17,13 @@ Issue: LNPANDY/NX2Apple#347
  .../tests/pad_geometry/pad_geometry_check.m   | 354 ++++++++++++++
  dm/ios/tests/test_pad_geometry.py             |  37 ++
  8 files changed, 1176 insertions(+), 139 deletions(-)
+ create mode 100644 dm/ios/Sources/DmPadGeometry.h
+ create mode 100644 dm/ios/tests/pad_geometry/UIKit/UIKit.h
+ create mode 100644 dm/ios/tests/pad_geometry/pad_geometry_check.m
+ create mode 100644 dm/ios/tests/test_pad_geometry.py
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 16ab2e5..62d3c60 100644
+index 771496b..02e07be 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -8,9 +8,12 @@
@@ -162,13 +166,13 @@ index 16ab2e5..62d3c60 100644
          _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
          [self showMenu];
 -        NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
--        int l = saved ? (int)saved.integerValue : dm_profile()->pad_layout;
+-        int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
 +        const char *hint = getenv("DM_TOUCH_HINT");   // the shell passes the player's language; empty turns the hint off
 +        _hintWords = hint ? [NSString stringWithUTF8String:hint] : @"Right stick: drag here";
 +        _hint = [CALayer layer]; _hint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5].CGColor; _hint.opacity = 0; _hint.hidden = YES;
 +        _hintText = [CATextLayer layer]; _hintText.string = _hintWords; _hintText.alignmentMode = kCAAlignmentCenter;
 +        _hintText.foregroundColor = [UIColor colorWithWhite:1 alpha:0.9].CGColor; [_hint addSublayer:_hintText]; [_controls addSublayer:_hint];
-+        int profLayout = dm_profile()->pad_layout;
++        int profLayout = DM_GAME_PAD_LAYOUT;
 +        int ovDefault = parse_pad_layout_mode(getenv("DM_PROF_PAD_LAYOUT"));
 +        int defaultLayout = ovDefault >= 0 ? ovDefault : profLayout;
 +        NSNumber *saved = _ignoreSaved ? nil : [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
@@ -1092,10 +1096,10 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index f26f786..eb0dae0 100644
+index 250cf2e..5d620fa 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -104,6 +104,7 @@ - (void)updateConstraints {
+@@ -108,6 +108,7 @@ - (void)updateConstraints {
  @end
  
  @interface DmRootVC : UIViewController
@@ -1103,7 +1107,7 @@ index f26f786..eb0dae0 100644
  @property (nonatomic, strong) DmGameView *game;
  @property (nonatomic, strong) UIView *pad;
  @property (nonatomic, strong) UILabel *fps;
-@@ -212,10 +213,14 @@ - (void)startGame {
+@@ -248,10 +249,14 @@ - (void)finishStartGame {
      self.pictureScale = picture_number(getenv("DM_VIEWPORT_SCALE"), 1);
      self.pictureX = picture_number(getenv("DM_VIEWPORT_X"), 0);
      self.pictureY = picture_number(getenv("DM_VIEWPORT_Y"), 0);
@@ -1120,7 +1124,7 @@ index f26f786..eb0dae0 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -248,12 +253,23 @@ - (void)viewDidLayoutSubviews {
+@@ -284,12 +289,23 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1146,7 +1150,7 @@ index f26f786..eb0dae0 100644
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -344,7 +360,11 @@ static void tv_attach(void) {
+@@ -380,7 +396,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1159,7 +1163,7 @@ index f26f786..eb0dae0 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -539,7 +559,8 @@ void front_edr_poll(void) {
+@@ -575,7 +595,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;
@@ -1170,10 +1174,10 @@ index f26f786..eb0dae0 100644
  void front_web_detach(UIView *box) { (void)box; }
  // An app of several programs (main.m: dm/programs.txt; DM_EXEC_OUT is set only there). iOS cannot start the app's process again, so oe::ExecuteProgram records the next program and the
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index f96ac03..ec0e9f9 100644
+index 71b5ead..ca1a5c8 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -2710,4 +2710,67 @@ - (void)testInGameQuitHonorsExitLockAndTimeout {
+@@ -3074,4 +3074,67 @@ - (void)testAlertsWaitForPresentationAndDismissalTransitions {
      }
  }
  

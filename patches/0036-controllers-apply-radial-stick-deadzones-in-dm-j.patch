@@ -10,17 +10,16 @@ Upstream-Status: pending
 Reason: Complete fork controller mapping, deadzone, motion test, and Joy-Con hold-type behavior on top of #221 and #2101
 Issue: none
 ---
- dm/host/hle_hid.c                 |  55 ++++++++++++++--
- dm/host/input_preferences_mac.h   |   2 +-
+ dm/host/hle_hid.c                 |  56 +++++++++++++++--
  dm/host/tests/t_controllers_mac.m |  42 +++++++++++--
  dm/host/tests/t_hid.c             | 101 ++++++++++++++++++++++++++++++
- 4 files changed, 190 insertions(+), 10 deletions(-)
+ 3 files changed, 187 insertions(+), 12 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index c1f622ec..ec0763a2 100644
+index ccb9369..583bf64 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -612,10 +612,11 @@ void dm_joy_attach(int p, uint32_t sides) {
+@@ -723,10 +723,11 @@ void dm_joy_attach(int p, uint32_t sides) {
      if (sides == 3 || !sides || alone) atomic_store(&g_joy_paired[p], sides == 3);
      atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
      uint32_t prev = atomic_exchange(&g_joy_sides[p], sides);
@@ -33,7 +32,7 @@ index c1f622ec..ec0763a2 100644
          } else if (sides == 3) {
              atomic_fetch_and(&g_npad_single, ~(1u << p));
          } else {
-@@ -882,6 +883,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
+@@ -1006,6 +1007,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
      a[2 * !side] = 0; a[2 * !side + 1] = 0;
      return folded;
  }
@@ -85,20 +84,21 @@ index c1f622ec..ec0763a2 100644
  static void fill(NpadState *s, uint32_t id, uint32_t style) {
      memset(s, 0, sizeof *s);
      s->sampling = atomic_fetch_add(&g_sampling, 1) + 1;
-@@ -898,10 +944,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -1023,11 +1069,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
          b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0);
          uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = ax(k, i);
      }
 -    for (int p = 0; p < DM_PLAYERS; p++) if (src >> p & 1) {
 -        b |= atomic_load(&g_pad_btn[p]) | atomic_exchange(&g_pad_latch[p], 0);
+-        for (int i = 0; i < 2; i++) atomic_store(&g_joy_latch[p][i], 0);   // the same presses, stored for its Joy-Cons (pad_latches_drop)
 -        uint64_t v = atomic_load(&g_pad_axes[p]); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(v, i));
 -    }
-+    for (int p = 0; p < DM_PLAYERS; p++) if (src >> p & 1) fill_pad_slot(p, &b, a, shown);
++    for (int p = 0; p < DM_PLAYERS; p++) if (src >> p & 1) { for (int i = 0; i < 2; i++) atomic_store(&g_joy_latch[p][i], 0); fill_pad_slot(p, &b, a, shown); }
      // The physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
      if (atomic_load_explicit(&g_rec_on, memory_order_relaxed))
          rec_read(pl, (b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | (!pl ? ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) : 0), a);
-@@ -2456,6 +2499,8 @@ static _Atomic unsigned char g_six_pass[SIX_NPADS][SIX_DEVICES];
- void dm_hid_touch_teardown(void) {
+@@ -2601,6 +2643,8 @@ void dm_hid_touch_teardown(void) {
+     }
      atomic_store(&g_rails_off, 0);
      atomic_store(&g_seats, SEATS_HOME);
 +    atomic_store(&g_hold_type, 0);
@@ -106,21 +106,8 @@ index c1f622ec..ec0763a2 100644
      pthread_mutex_lock(&g_touch_mu);
      memset(g_touch_hist, 0, sizeof g_touch_hist);
      g_touch_kept = g_touch_newest = g_touch_points = 0;
-diff --git a/dm/host/input_preferences_mac.h b/dm/host/input_preferences_mac.h
-index b3a2deef..bedb78ad 100644
---- a/dm/host/input_preferences_mac.h
-+++ b/dm/host/input_preferences_mac.h
-@@ -5,7 +5,7 @@
- #include "game_profile.h"
- #include "input_map.h"
- static NSString *input_preferences_domain(void) {
--    return NSBundle.mainBundle.bundleIdentifier ?: [@"org.nxnative." DM_GAME_ID lowercaseString];
-+    return NSBundle.mainBundle.bundleIdentifier ?: [[@"org.nxnative." stringByAppendingString:@(DM_GAME_ID)] lowercaseString];
- }
- static BOOL input_preferences_enabled(void) {
-     const char *off=getenv("DM_SAVED_CHOICES"); return !off || strcmp(off,"0");
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index bcf18a64..540ddff1 100644
+index d125ec1..5f6f7bc 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
 @@ -25,6 +25,8 @@ static CFArrayRef test_hid_elements(IOHIDDeviceRef device,CFDictionaryRef match,
@@ -132,7 +119,16 @@ index bcf18a64..540ddff1 100644
  static io_service_t test_hid_service(IOHIDDeviceRef device) {
      return [((__bridge NSDictionary *)device)[@"registry"] unsignedIntValue];
  }
-@@ -114,6 +116,8 @@ + (BOOL)testSupportsHIDDevice:(IOHIDDeviceRef)device { return [((__bridge NSDict
+@@ -57,8 +59,6 @@ static void test_hid_value_callback(IOHIDDeviceRef device,IOHIDValueCallback cal
+ static uint32_t test_element_usage(IOHIDElementRef e) { return [((__bridge NSDictionary *)e)[@"usage"] unsignedIntValue]; }
+ static CFIndex test_element_min(IOHIDElementRef e) { return [((__bridge NSDictionary *)e)[@"min"] longValue]; }
+ static CFIndex test_element_max(IOHIDElementRef e) { return [((__bridge NSDictionary *)e)[@"max"] longValue]; }
+-static IOHIDElementRef test_element_parent(IOHIDElementRef e) { return (__bridge IOHIDElementRef)((__bridge NSDictionary *)e)[@"parent"]; }
+-static Boolean test_element_relative(IOHIDElementRef e) { return [((__bridge NSDictionary *)e)[@"relative"] boolValue]; }
+ static IOHIDElementRef test_value_element(IOHIDValueRef v) { return (__bridge IOHIDElementRef)((__bridge NSDictionary *)v)[@"element"]; }
+ static CFIndex test_value_integer(IOHIDValueRef v) { return [((__bridge NSDictionary *)v)[@"value"] longValue]; }
+ static void test_hid_schedule(IOHIDDeviceRef device,CFRunLoopRef loop,CFStringRef mode) {
+@@ -118,6 +118,8 @@ + (BOOL)testSupportsHIDDevice:(IOHIDDeviceRef)device { return [((__bridge NSDict
  #define IOHIDElementGetReportSize test_element_size
  #define IOHIDElementGetReportCount test_element_count
  #define IOHIDElementIsArray test_element_array
@@ -141,7 +137,7 @@ index bcf18a64..540ddff1 100644
  #define IOHIDDeviceGetProperty test_hid_property
  #define IOHIDDeviceGetService test_hid_service
  #define IORegistryEntryGetRegistryEntryID test_registry_id
-@@ -338,6 +342,11 @@ static void test_nintendo_labels(void) {
+@@ -340,6 +342,11 @@ static void test_nintendo_labels(void) {
      controller_disconnect(d); [g_devices removeObject:d]; controller_pro_changed();
      g_slots = (pad_slots){0};
  }
@@ -153,7 +149,7 @@ index bcf18a64..540ddff1 100644
  static void test_native_motion_integration(void) {
      for (int merged = 0; merged < 2; merged++) {
          g_merge = merged; g_slots = (pad_slots){0};
-@@ -351,14 +360,12 @@ static void test_native_motion_integration(void) {
+@@ -353,14 +360,12 @@ static void test_native_motion_integration(void) {
          assert(d->slot == player && m.sensorsActive && m.valueChangedHandler);
          assert(g_pro_pair[PRO_MODEL_PRO].controllers == 1 && g_pro_pair[PRO_MODEL_PRO].slot == player);
          native_motion_player = -1; native_motion_samples = 0;
@@ -170,12 +166,10 @@ index bcf18a64..540ddff1 100644
          assert(native_motion_player == player && native_motion_samples);
          controller_disconnect(d); assert(!m.valueChangedHandler && !m.sensorsActive && g_pro_pair[PRO_MODEL_PRO].slot == -1);
          [g_devices removeObject:d]; controller_pro_changed(); assert(g_pro_pair[PRO_MODEL_PRO].controllers == 0);
-@@ -960,6 +967,32 @@ static void test_generic_unknown_identity(void) {
-     hidpad_removed(NULL,kIOReturnSuccess,NULL,(__bridge IOHIDDeviceRef)puck); hid_fixture_finish();
-     puts("Generic HID missing identity and deferred admission recover without duplicate raw routes: OK");
+@@ -569,6 +574,30 @@ static void test_generic_hid_routing(void) {
+     }
+     puts("Generic HID mixed slots, remapping, focus, merged release and pointer activity: OK");
  }
-+// IOHIDManager reports a device once per matching dictionary it meets, with a new reference each time (NX2Apple issue #971): one pad, one player.
-+// A Pro Controller over USB meets two of hidpad_start's, and as two pads of its model it became twins, two players without GameController's motion.
 +static void test_hid_same_device_twice(void) {
 +    hid_fixture_start();
 +    NSDictionary *pad=generic_device(912), *again=[pad mutableCopy];
@@ -203,19 +197,19 @@ index bcf18a64..540ddff1 100644
  int main(int argc, char **argv) {
      @autoreleasepool {
          g_devices = [NSMutableArray array]; g_maps = [NSMutableDictionary dictionary];
-@@ -988,6 +1021,7 @@ int main(int argc, char **argv) {
+@@ -584,6 +613,7 @@ int main(int argc, char **argv) {
+         test_native_registration_race();
+         test_generic_hid_routing();
          test_home_quit_routing();
-         test_generic_hid_ownership();
-         test_generic_unknown_identity();
 +        test_hid_same_device_twice();
          test_shared_controls();
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 5c36e0cd..6f5efbed 100644
+index 00b9a2f..f5f96ae 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2692,6 +2692,105 @@ static void t_hid_teardown_joy_state(void) {
+@@ -3242,6 +3242,105 @@ static void t_hid_teardown_joy_state(void) {
      CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
  }
  
@@ -321,8 +315,8 @@ index 5c36e0cd..6f5efbed 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2854,6 +2953,8 @@ int main(void) {
-     t_resort_split();
+@@ -3420,6 +3519,8 @@ int main(void) {
+     t_split_half_npad();
      t_applet_input();
      t_hid_teardown_joy_state();
 +    t_joy_hold_type();

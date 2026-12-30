@@ -2315,7 +2315,7 @@
   "launch.set.DM_MENU_BUTTON": "Menyknapp",
   "launch.set.DM_METAL_HUD": "Prestandaöversikt",
   "launch.set.DM_MIC": "Mikrofon",
-  "launch.set.DM_MIC.note": "Spelet hör din mikrofon. macOS ber om åtkomst när du startar med detta på.",
+  "launch.set.DM_MIC.note": "Spelet hör din mikrofon. Systemet ber om åtkomst när du startar med detta på.",
   "launch.set.DM_MIC_GAIN": "Mikrofonförstärkning",
   "launch.set.DM_MOTION": "Rörelsestyrning",
   "launch.set.DM_MOTION_ACC_SIGN": "Invertera acceleration",

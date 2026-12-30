@@ -32,10 +32,10 @@ Issue: none
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index b60eab9f..0676a747 100644
+index 83d8f0d..e68f083 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -154,6 +154,7 @@ typedef struct {
+@@ -153,6 +153,7 @@ typedef struct {
      uint64_t unity_qs_ptr;     // Unity's QualitySettings (main's offset of the global pointer); the current level's vSyncCount, an int32, is at
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
@@ -43,7 +43,7 @@ index b60eab9f..0676a747 100644
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-@@ -373,6 +374,33 @@ const char *dm_cheats_skipped_name(int i);
+@@ -375,6 +376,33 @@ const char *dm_cheats_skipped_name(int i);
  const char *dm_cheats_skipped_why(int i);
  int dm_cheats_nsources(void);         // anchored sources (*.cheats.toml) in the cheats folder
  const char *dm_cheats_source(int i);
@@ -78,10 +78,10 @@ index b60eab9f..0676a747 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 77bfe525..66d9bfcc 100644
+index 80765cb..2fdd400 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
-@@ -140,3 +140,29 @@ void front_program_handoff(int index, const char *name);
+@@ -141,3 +141,29 @@ void front_program_handoff(int index, const char *name);
  // Implemented in front_mac.m (front_before_exec has a weak no-op default in hle_oe.c for unit tests). Any thread
  int front_fullscreen_handoff(void);
  void front_before_exec(void);
@@ -112,7 +112,7 @@ index 77bfe525..66d9bfcc 100644
 +int dm_cheat_scan_append_cheat(const char *name, uint8_t region, uint64_t offset, int type, uint64_t value_raw);
 +void dm_cheat_scan_reset(void);
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index e1466217..ea1d3451 100644
+index 15c66cb..717c2d1 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -72,6 +72,7 @@
@@ -772,7 +772,7 @@ index e1466217..ea1d3451 100644
              a += len;
          }
      }
-@@ -1777,6 +2338,8 @@ static void sources_scan(void) {
+@@ -1779,6 +2340,8 @@ static void sources_scan(void) {
  // (Re)load: choose the file, note the other builds, parse, read the meta file and the values, link pairs, restore the
  // states, build the report. Called at init and from "Reload cheats" (safe mode and the master switch stay as they are)
  static void load_all(void) {
@@ -781,7 +781,7 @@ index e1466217..ea1d3451 100644
      g_ncheat = 0; g_ncand = 0; g_nothers = 0; g_path[0] = 0; g_nskip = 0; g_have_meta = 0;
      g_junk = g_junk_line = g_glued = 0; g_carried[0] = 0; g_version[0] = 0; g_meta_src[0] = 0;
      memset(g_static, 0, sizeof g_static);   // the reference clears its static registers when it loads cheats
-@@ -1837,6 +2400,8 @@ static void load_all(void) {
+@@ -1839,6 +2402,8 @@ static void load_all(void) {
      pairs_link();
      values_load();
      states_load();
@@ -790,7 +790,7 @@ index e1466217..ea1d3451 100644
      // the summary: masters are always on, a broken / empty cheat never runs, the rest keep the menu's saved state
      int on = 0, bad = 0, masters = 0, labels = 0;
      for (int i = 0; i < g_ncheat; i++) {
-@@ -1943,6 +2508,25 @@ void dm_cheats_teardown(void) {
+@@ -1945,6 +2510,25 @@ void dm_cheats_teardown(void) {
      memset(g_report_buf, 0, sizeof g_report_buf);
      atomic_store(&g_report_idx, 0);
      atomic_store(&g_safe, 0);
@@ -816,7 +816,7 @@ index e1466217..ea1d3451 100644
  }
  
  // ---------- the Mac cheats menu and panel (callers: front_mac.m; nothing else uses these) ----------
-@@ -2016,7 +2600,10 @@ static void toggle_locked(int i, int save) {
+@@ -2018,7 +2602,10 @@ static void toggle_locked(int i, int save) {
              cheat_t *p = &g_cheat[c->pair];
              if (!c->pair_off) { if (!p->broken && !p->dead) { p->on = (uint8_t)!now; p->restore_once = (uint8_t)!now; } }
              else if (now) p->on = 0;
@@ -827,7 +827,7 @@ index e1466217..ea1d3451 100644
          if (save) states_save(); else running_update();
      }
  }
-@@ -2068,7 +2655,7 @@ static void states_follow(const char *path) {
+@@ -2070,7 +2657,7 @@ static void states_follow(const char *path) {
          if (c->master || c->label || c->broken || c->dead || (c->pair >= 0 && c->pair_off)) continue;
          if (want[i] != (c->on != 0)) { toggle_locked(i, 0); changed++; LOG("cheats: %s turned %s from %s", c->name, want[i] ? "on" : "off", path); }
      }
@@ -836,7 +836,7 @@ index e1466217..ea1d3451 100644
      if (changed || woke) report_build();
  }
  static void watch_tick(void) {
-@@ -2083,6 +2670,8 @@ static void watch_tick(void) {
+@@ -2085,6 +2672,8 @@ static void watch_tick(void) {
      off = access(flag, F_OK) == 0;   // re-checked under g_lock so a concurrent dm_cheats_master_set cannot be reverted
      if (off == atomic_load(&g_master)) {
          atomic_store(&g_master, !off);
@@ -845,7 +845,7 @@ index e1466217..ea1d3451 100644
          LOG("cheats: master switch %s from %s", off ? "off" : "on", flag);
          report_build(); running_update();
      }
-@@ -2201,6 +2790,8 @@ int dm_cheats_master(void) { return atomic_load(&g_master); }
+@@ -2203,6 +2792,8 @@ int dm_cheats_master(void) { return atomic_load(&g_master); }
  void dm_cheats_master_set(int on) {
      pthread_mutex_lock(&g_lock);
      atomic_store(&g_master, !!on);
@@ -854,7 +854,7 @@ index e1466217..ea1d3451 100644
      if (g_dir[0]) {
          char p[1100]; flag_file(p, sizeof p, "off");
          if (on) unlink(p);
-@@ -2220,6 +2811,7 @@ void dm_cheats_safe_restore(void) {
+@@ -2222,6 +2813,7 @@ void dm_cheats_safe_restore(void) {
      if (atomic_load(&g_safe)) {
          atomic_store(&g_safe, 0);
          states_load();
@@ -862,7 +862,7 @@ index e1466217..ea1d3451 100644
          report_build();
          running_update();
      }
-@@ -2237,3 +2829,291 @@ const char *dm_cheats_skipped_why(int i) { return i >= 0 && i < g_nskip ? g_skip
+@@ -2239,3 +2831,291 @@ const char *dm_cheats_skipped_why(int i) { return i >= 0 && i < g_nskip ? g_skip
  int dm_cheats_nsources(void) { return g_nsrc; }
  
  const char *dm_cheats_source(int i) { return i >= 0 && i < g_nsrc ? g_src[i] : ""; }
@@ -1155,10 +1155,10 @@ index e1466217..ea1d3451 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index ec0763a2..5d0bd5d8 100644
+index 583bf64..ba609cc 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -964,16 +964,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -1089,16 +1089,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
      if (id == NPAD_HANDHELD) s->attributes |= ATTR_WIRED | ATTR_LEFT_WIRED | ATTR_RIGHT_WIRED;
  }
  // The cheat VM's key mask (hle_cheats.c "all keys of the mask held"): the OR of every player's controller buttons
@@ -1181,7 +1181,7 @@ index ec0763a2..5d0bd5d8 100644
      uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(k, i));
      return (b & 0xffffull) | stick_dirs(a);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 10c9fb70..da24c13a 100644
+index fc84b76..a83cab1 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -580,6 +580,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1208,7 +1208,7 @@ index 10c9fb70..da24c13a 100644
          int n = (m->fps_startup_interval != 0) + (m->liquid_render_period != 0) + (m->fps_cut_mode != 0);
          uint64_t off = m->fps_startup_interval ? m->fps_startup_interval : m->liquid_render_period ? m->liquid_render_period : m->fps_cut_mode;
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index ffc60ac6..6267ba96 100644
+index ffc60ac..6267ba9 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
 @@ -58,7 +58,7 @@ const char *dm_module_dir(void) { return moddir; }
@@ -1480,10 +1480,10 @@ index ffc60ac6..6267ba96 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 6f5efbed..f467df66 100644
+index f5f96ae..173efd8 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -2791,6 +2791,42 @@ static void t_joy_single_detach_clears_latch(void) {
+@@ -3341,6 +3341,42 @@ static void t_joy_single_detach_clears_latch(void) {
      h_hid_SetStyles(0xffffffffu);
  }
  
@@ -1526,7 +1526,7 @@ index 6f5efbed..f467df66 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -2955,6 +2991,7 @@ int main(void) {
+@@ -3521,6 +3557,7 @@ int main(void) {
      t_hid_teardown_joy_state();
      t_joy_hold_type();
      t_joy_single_detach_clears_latch();
@@ -1535,10 +1535,10 @@ index 6f5efbed..f467df66 100644
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 4cef2947..992b41e8 100755
+index 0712635..0c54e5e 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -211,6 +211,8 @@ if grep -qE '^# ARCH[[:space:]]+(0x)?32([[:space:]]|$)' "$PATCHED/main.fixups.ts
+@@ -212,6 +212,8 @@ if grep -qE '^# ARCH[[:space:]]+(0x)?32([[:space:]]|$)' "$PATCHED/main.fixups.ts
    cp "$PATCHED"/*.fixups.tsv $TD/ || die "copy rewriter tables"
    for f in "$PATCHED"/*.gates.tsv "$PATCHED"/*.cuts.tsv "$PATCHED"/*.obs.tsv; do [ -f "$f" ] && { cp "$f" $TD/ || die "copy rewriter tables"; }; done
  else cp "$PATCHED"/*.fixups.tsv "$PATCHED"/*.gates.tsv "$PATCHED"/*.cuts.tsv "$PATCHED"/*.obs.tsv $TD/ || die "copy rewriter tables"; fi
@@ -1549,7 +1549,7 @@ index 4cef2947..992b41e8 100755
  if [ "$GFXAPI" = nvn ]; then
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
-index 00000000..d79affdc
+index 0000000..d79affd
 --- /dev/null
 +++ b/dm/tools/cheat_bake.py
 @@ -0,0 +1,2061 @@
@@ -3616,7 +3616,7 @@ index 00000000..d79affdc
 +    return start
 diff --git a/dm/tools/cheat_fetch.py b/dm/tools/cheat_fetch.py
 new file mode 100755
-index 00000000..5b9dd85f
+index 0000000..5b9dd85
 --- /dev/null
 +++ b/dm/tools/cheat_fetch.py
 @@ -0,0 +1,553 @@
@@ -4174,7 +4174,7 @@ index 00000000..5b9dd85f
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 4133db4e..55789012 100644
+index 8bda0cb..2fd7d24 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -24,7 +24,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
@@ -4255,7 +4255,7 @@ index 4133db4e..55789012 100644
  
  # ---- Unreal console variables in main (dm/tools/ue_cvar.py finds them by their registered names, without a build ID) ----
  # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
-@@ -2449,6 +2478,52 @@ for g in spin_regions: spin_emit(g)
+@@ -2659,6 +2688,52 @@ for g in spin_regions: spin_emit(g)
  if os.environ.get('DM_SPIN_LIST'):
      for T, bes, n in spin_sites: print(f'{NAME} spin wait {T:#x} ({n} instructions), back-edges ' + ' '.join(f'{b:#x}' for b in bes))
  
@@ -4308,7 +4308,7 @@ index 4133db4e..55789012 100644
  os.makedirs(outdir, exist_ok=True)
  P = lambda ext: os.path.join(outdir, f'{NAME}.{ext}')
  patch = patch_front
-@@ -2460,7 +2535,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
+@@ -2670,7 +2745,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
          os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
      assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
      if TWO:
@@ -4317,7 +4317,7 @@ index 4133db4e..55789012 100644
          IMAGE_SIZE = BACK_OFF + BACK_LEN
          patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
      open(P('patched.bin'), 'wb').write(IMG + bytearray(FILE_IMAGE_LEN - len(IMG)) + patch)
-@@ -2492,7 +2567,7 @@ def movie_native_color_keys():
+@@ -2702,7 +2777,7 @@ def movie_native_color_keys():
      return RO_OFF <= target < DATA_OFF and IMG[target:target + len(key)] == key
  
  with open(os.path.join(outdir, 'build_src.sha256'), 'w') as f:   # the same for every module: the rewriter and every patch file, by path from dm/tools
@@ -4326,7 +4326,7 @@ index 4133db4e..55789012 100644
  if EXEFS_BAKED:
      _ex_dirs = exefs_patch.split_dirs(os.environ.get('DM_EXEFS_PATCHES'))
      with open(P('exefs.tsv'), 'w') as f:
-@@ -2502,10 +2577,12 @@ elif os.path.exists(P('exefs.tsv')):
+@@ -2712,10 +2787,12 @@ elif os.path.exists(P('exefs.tsv')):
      os.unlink(P('exefs.tsv'))
  with open(P('fixups.tsv'), 'w') as f:
      f.write(f'# PATCH_OFF\t{PATCH_OFF:#x}\n# KEY_PAGE_OFF\t{KEY_PAGE_OFF:#x}\n# KEY_PAGE_SIZE\t0x4000\n# TEXT_END\t{TEXT_END:#x}\n# RO_OFF\t{RO_OFF:#x}\n# DATA_OFF\t{DATA_OFF:#x}\n')
@@ -4341,7 +4341,7 @@ index 4133db4e..55789012 100644
          f.write(f'# UE_MALLOC_VT\t{UE3_MALLOC[1]:#x}\n# UE_MALLOC_OBJ\t{UE3_MALLOC[0]:#x}\n# UE_MALLOC_CUT\t{UE3_MALLOC[2]:#x}\n# UE_MALLOC_CUT_INSN\t{UE3_MALLOC[3]:#x}\n')
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
 new file mode 100644
-index 00000000..878fb1d8
+index 0000000..878fb1d
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_bake.py
 @@ -0,0 +1,742 @@
@@ -5089,7 +5089,7 @@ index 00000000..878fb1d8
 +    unittest.main()
 diff --git a/dm/tools/tests/test_cheat_fetch.py b/dm/tools/tests/test_cheat_fetch.py
 new file mode 100644
-index 00000000..5dc9d38b
+index 0000000..5dc9d38
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_fetch.py
 @@ -0,0 +1,437 @@
@@ -5531,7 +5531,7 @@ index 00000000..5dc9d38b
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index 42f3e199..05853f97 100644
+index 42f3e19..05853f9 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
 @@ -182,5 +182,32 @@ class IpaTables(unittest.TestCase):
@@ -5568,10 +5568,10 @@ index 42f3e199..05853f97 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 592a3028..a9c13d62 100755
+index 8833c85..fad8d74 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2764,11 +2764,87 @@ def ensure_arm32_xlate(repo, dst_dir, logs):
+@@ -2799,11 +2799,87 @@ def ensure_arm32_xlate(repo, dst_dir, logs):
      return exe
  
  
@@ -5660,7 +5660,7 @@ index 592a3028..a9c13d62 100755
      try: workers = int(env['DM_REWRITE_J']) if env.get('DM_REWRITE_J') else None
      except ValueError: raise BuildError('DM_REWRITE_J must be a positive integer') from None
      if workers is not None and workers < 1: raise BuildError('DM_REWRITE_J must be a positive integer')
-@@ -2811,14 +2887,19 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2846,14 +2922,19 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
          rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
          PROG.end(', '.join(mods) + ' (arm32)')
          return g
@@ -5685,7 +5685,7 @@ index 592a3028..a9c13d62 100755
          PROG.end(f'{", ".join(mods)}{f" and {len(nros)} NROs" if nros else ""}, reused (inputs unchanged)')
          return g
      tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
-@@ -2830,7 +2911,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2865,7 +2946,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
      try:
          proc_group.run_parallel(
              names, cores,
@@ -5694,7 +5694,7 @@ index 592a3028..a9c13d62 100755
              lambda m: logs / f'rewrite_{m}.log',
              env=rewrite_env, tool='patch_nso.py',
              on_done=lambda done: PROG.set(done=done),
-@@ -2847,6 +2928,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
+@@ -2882,6 +2963,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g, provisional=False, *, romfs=No
          PROG.end(ok=False)
          raise BuildError(f'patch_nso.py finished without expected outputs: {", ".join(missing)}')
      rmtree(kf); swap_in(tmp, out); kf.write_text(f'{key}\n')
@@ -5703,7 +5703,7 @@ index 592a3028..a9c13d62 100755
      PROG.end(', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''))
      return g
  
-@@ -2861,13 +2944,14 @@ def capture_shmap(g, rd):   # a readable shader map for a build-time Mac host bo
+@@ -2896,13 +2979,14 @@ def capture_shmap(g, rd):   # a readable shader map for a build-time Mac host bo
      return p
  
  
@@ -5719,7 +5719,7 @@ index 592a3028..a9c13d62 100755
      noted = set()
      while True:
          if not missing.is_file(): return g
-@@ -2901,7 +2985,7 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, *, r
+@@ -2936,7 +3020,7 @@ def capture_nro(py, repo, exe_dir, out, nro_dir, env, logs, g, provisional, *, r
          missing.write_text(''.join(f'{h}\t{n}\n' for h, n in missing_hashes.items()))
          rmtree(cap); rmtree(rd)
          PROG.end(f'{name}, {(nro_dir / f"{name}.nro").stat().st_size / 2**20:.1f} MB')
@@ -5728,7 +5728,7 @@ index 592a3028..a9c13d62 100755
  
  
  def captured_nros(patched):   # the folder of the NROs of a build that captured some (capture_nro): the shader split reads them, as it reads main, and the file table of Camelot's archive is in one
-@@ -5080,6 +5164,10 @@ def parse_args(argv):
+@@ -5245,6 +5329,10 @@ def parse_args(argv):
      ap.add_argument('--from-seed', nargs='?', const='auto', default=None, metavar='SEED_DIR',
                      help='fast refresh from a persistent build seed without NSPs or prod.keys (uses --title-id in --seed-cache-dir, or pass a seed folder directly)')
      ap.add_argument('--seed-cache-dir', help='folder holding persistent build seeds (default: app support build-seeds)')
@@ -5739,7 +5739,7 @@ index 592a3028..a9c13d62 100755
      ap.add_argument('--prefill-msl', action='append', default=[], metavar='PATH',
                      help='existing .app, .img with a DMMSLTR1 shader trailer, msl folder, or b-<chain>[.img] used for DMSH_PREFILL on shader chain changes (may be given more than once)')
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
-@@ -5770,7 +5858,9 @@ def _run_build_pipeline(
+@@ -5942,7 +6030,9 @@ def _run_build_pipeline(
          + (f'; the game\'s languages: {" ".join(have_langs)}' if have_langs else '; the control data lists no languages (not checked)') + (' (DM_LANG=<code> in the run command changes it)' if mac else ' (DM_LANG=<code> in the app\'s Documents/env.txt changes it)'))
  
      patched = work / f'patched_{pkg_ver}'
@@ -5750,7 +5750,7 @@ index 592a3028..a9c13d62 100755
      chain_header(py, repo, env, logs)   # before any host is built
      if provisional or derived:   # (provisional) the heap check runs before any host boot (NRO capture, region check, shaders); both checks only change keys the host is built with, not the rewrite
          provisional_prep(py, repo, env, logs, g)
-@@ -5781,7 +5871,7 @@ def _run_build_pipeline(
+@@ -5953,7 +6043,7 @@ def _run_build_pipeline(
      _has_rom = Path(str(rfs.source(game))).exists()
      nro_dir = patched.with_name('nro_' + patched.name.removeprefix('patched_'))
      if _has_rom or from_seed_arg is None:
