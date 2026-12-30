@@ -32,6 +32,9 @@ extension LibraryView {
         a.onRenamePlayer = { slot, name in echo() ? false : o.onRenamePlayer(slot, name) }
         a.onRemovePlayer = { if !echo() { o.onRemovePlayer($0) } }
         a.onPadMergeChange = { if !echo() { o.onPadMergeChange($0) } }
+        a.onSigningExpiryReminderChange = o.onSigningExpiryReminderChange.map { change in
+            { if !echo() { change($0) } }
+        }
         a.onRestoreSaveBackup = { if !echo() { o.onRestoreSaveBackup($0) } }
         a.onDeleteGame = { if !echo() { o.onDeleteGame($0, $1) } }
         a.onOpenHomeButtonSettings = { if !echo() { o.onOpenHomeButtonSettings() } }

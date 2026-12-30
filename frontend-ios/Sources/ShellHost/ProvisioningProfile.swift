@@ -10,10 +10,31 @@ public enum ProvisioningProfile {
     /// Warn when 48 hours or less remain on the provisioning profile.
     public static let warningWindow: TimeInterval = 48 * 3600
 
-    /// Reads `ExpirationDate` from `Bundle.main`'s `embedded.mobileprovision`, or nil when absent or unreadable.
-    public static func bundledExpiration(bundle: Bundle = .main, fileManager fm: FileManager = .default) -> Date? {
-        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision") else { return nil }
-        return expiration(at: url, fileManager: fm)
+    /// Reads `ExpirationDate` from `Bundle.main`'s `embedded.mobileprovision`, or nil when absent, unreadable,
+    /// running inside LiveContainer, or when the live Mach-O executable signature does not match the embedded profile
+    /// (such as ad-hoc TrollStore / jailbreak installs or stale profiles left behind by a re-signing tool).
+    public static func bundledExpiration(bundle: Bundle = .main,
+                                         environment: [String: String] = ProcessInfo.processInfo.environment,
+                                         fileManager fm: FileManager = .default) -> Date? {
+        if isRunningInLiveContainer(environment: environment) {
+            return nil
+        }
+        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = profileData(at: url, fileManager: fm) else {
+            return nil
+        }
+        if let exeURL = bundle.executableURL,
+           let sig = FrameworkSignature.inspect(executable: exeURL, fileManager: fm) {
+            guard sig.hasCodeSignature, let exeTeam = sig.teamID, !exeTeam.isEmpty else {
+                return nil
+            }
+            if let profileTeam = teamIdentifier(fromProfile: data),
+               !profileTeam.isEmpty,
+               exeTeam != profileTeam {
+                return nil
+            }
+        }
+        return expiration(fromProfile: data)
     }
 
     /// True when the app is executing as a guest inside LiveContainer (`LC_HOME_PATH` or `LP_HOME_PATH` set by `LCBootstrap`).
@@ -264,7 +285,7 @@ public struct ShellHostBeacon: Codable, Equatable, Sendable {
         let chain = rawChain.isEmpty || rawChain.hasPrefix("b-") ? rawChain : "b-" + rawChain
         let version = (info["CFBundleShortVersionString"] as? String) ?? ""
         let teamID = ProvisioningProfile.bundledTeamIdentifier(bundle: bundle, environment: environment, fileManager: fm) ?? ""
-        let expires = ProvisioningProfile.bundledExpiration(bundle: bundle, fileManager: fm).map { Int64($0.timeIntervalSince1970.rounded()) }
+        let expires = ProvisioningProfile.bundledExpiration(bundle: bundle, environment: environment, fileManager: fm).map { Int64($0.timeIntervalSince1970.rounded()) }
         let allowsHot = ProvisioningProfile.bundledAllowsHotFrameworkLoading(bundle: bundle, environment: environment, fileManager: fm)
         let certSHA1 = ProvisioningProfile.bundledSigningCertificateSHA1(bundle: bundle, fileManager: fm)
         let beacon = ShellHostBeacon(glueVersion: glueVersion, bundleID: bundleID, teamID: teamID,

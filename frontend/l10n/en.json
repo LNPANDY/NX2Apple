@@ -2042,6 +2042,8 @@
   "ios.ui.signingExpiringHours": "App signature expires in %lld hr",
   "ios.ui.signingExpiringNote": "Refresh this app on your computer or signing tool soon. Your saves and game data stay safe.",
   "ios.ui.signingExpiringSoon": "App signature expires in less than an hour",
+  "ios.ui.signingExpiryReminder": "Signing expiry reminder",
+  "ios.ui.signingExpiryReminderNote": "Show a reminder banner when a 7-day sideloaded app signature is about to expire.",
   "ios.ui.sound": "Sound",
   "ios.ui.stickPlacementPresets": "Stick placement presets",
   "ios.ui.sticksAndRumble": "Sticks and rumble",

@@ -315,6 +315,7 @@ extension LibraryView {
                 }
                 if retention.draws(.shellSettings, open: shellSettingsOpen) {
                     ShellSettingsView(actions: menuActions, players: players, activePlayerSlot: activePlayerSlot,
+                                      signingExpiryReminderEnabled: signingExpiryReminderEnabled,
                                       sideloadCertificate: sideloadCertificate,
                                       bundleIDMismatch: bundleIDMismatch,
                                       onOpenActivityLog: { shellSettingsOpen = false; openActivityLog() },

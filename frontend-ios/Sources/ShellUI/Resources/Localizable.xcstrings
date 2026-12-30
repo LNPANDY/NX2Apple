@@ -36033,6 +36033,70 @@
         }
       }
     },
+    "Show a reminder banner when a 7-day sideloaded app signature is about to expire.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt ein Hinweisbanner an, wenn eine 7-Tage-Sideload-Signatur bald abläuft."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a reminder banner when a 7-day sideloaded app signature is about to expire."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra un aviso cuando una firma sideload de 7 días está a punto de vencer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche une bannière de rappel lorsqu'une signature sideload de 7 jours va bientôt expirer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra un banner di promemoria quando una firma sideload di 7 giorni sta per scadere."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7日間のサイドロード署名の期限が近づいたときに通知バナーを表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7일 사이드로드 앱 서명이 곧 만료될 때 알림 배너를 표시합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra um banner de lembrete quando uma assinatura sideload de 7 dias estiver prestes a vencer."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visar en påminnelse när en 7-dagars sideload-signatur snart går ut."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 7 天侧载应用签名即将到期时显示顶部提醒横幅。"
+          }
+        }
+      }
+    },
     "Show code": {
       "localizations": {
         "de": {
@@ -36605,6 +36669,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "签名 App ID 不匹配"
+          }
+        }
+      }
+    },
+    "Signing expiry reminder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung an Signaturablauf"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing expiry reminder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso de vencimiento de firma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappel d'expiration de signature"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Promemoria scadenza firma"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "署名の期限切れリマインダー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서명 만료 알림"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lembrete de vencimento da assinatura"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Påminnelse om utgående signatur"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名到期提醒"
           }
         }
       }

@@ -493,6 +493,8 @@ public struct ShellActions {
     public var onButtonTest: (Bool) -> Void
     /// Toggles `DM_PAD_MERGE` so every connected controller and touch controls drive player 1 together.
     public var onPadMergeChange: (Bool) -> Void
+    /// Toggles the shell signing expiry reminder banner setting.
+    public var onSigningExpiryReminderChange: ((Bool) -> Void)?
     /// Restores the newest backup in `<appFolder>/save-backups/` for `gameID` after backing up the current local save.
     public var onRestoreSaveBackup: (String) -> Void
     /// Deletes the game's data on this device and takes it off the list. `saves`: its saves go too.
@@ -603,6 +605,7 @@ public struct ShellActions {
                 onRemovePlayer: @escaping (Int) -> Void = { _ in },
                 onButtonTest: @escaping (Bool) -> Void = { _ in },
                 onPadMergeChange: @escaping (Bool) -> Void = { _ in },
+                onSigningExpiryReminderChange: ((Bool) -> Void)? = nil,
                 onRestoreSaveBackup: @escaping (String) -> Void = { _ in },
                 onDeleteGame: @escaping (String, Bool) -> Void = { _, _ in },
                 onOpenHomeButtonSettings: @escaping () -> Void = {},
@@ -664,6 +667,7 @@ public struct ShellActions {
         self.onRemovePlayer = onRemovePlayer
         self.onButtonTest = onButtonTest
         self.onPadMergeChange = onPadMergeChange
+        self.onSigningExpiryReminderChange = onSigningExpiryReminderChange
         self.onRestoreSaveBackup = onRestoreSaveBackup
         self.onDeleteGame = onDeleteGame
         self.onOpenHomeButtonSettings = onOpenHomeButtonSettings

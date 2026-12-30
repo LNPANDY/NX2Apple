@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "应用签名将在 %lld 小时后到期",
   "ios.ui.signingExpiringNote": "请尽快在电脑或续签工具上刷新签名。你的存档和游戏数据不会丢失。",
   "ios.ui.signingExpiringSoon": "应用签名将在不到 1 小时内到期",
+  "ios.ui.signingExpiryReminder": "签名到期提醒",
+  "ios.ui.signingExpiryReminderNote": "在 7 天侧载应用签名即将到期时显示顶部提醒横幅。",
   "ios.ui.sound": "声音",
   "ios.ui.stickPlacementPresets": "摇杆位置预设",
   "ios.ui.sticksAndRumble": "摇杆与震动",

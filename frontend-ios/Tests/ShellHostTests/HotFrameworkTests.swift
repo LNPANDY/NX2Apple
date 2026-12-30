@@ -346,7 +346,7 @@ import Testing
 
     /// Synthesizes a minimal valid 64-bit arm64 Mach-O binary carrying `LC_CODE_SIGNATURE` + `CS_CodeDirectory` v0x20200
     /// so `FrameworkSignature.inspect` and `ProvisioningProfile` run identically on both macOS and iOS Simulator without external tools.
-    private static func makeMinimalSignedMachO(identifier: String, teamID: String) -> Data {
+    private static func makeMinimalSignedMachO(identifier: String, teamID: String?) -> Data {
         func appendU32LE(_ d: inout Data, _ v: UInt32) {
             d.append(contentsOf: [UInt8(v & 0xff), UInt8((v >> 8) & 0xff), UInt8((v >> 16) & 0xff), UInt8((v >> 24) & 0xff)])
         }
@@ -355,11 +355,11 @@ import Testing
         }
 
         let identBytes = Data(identifier.utf8) + Data([0])
-        let teamBytes = Data(teamID.utf8) + Data([0])
+        let teamBytes = teamID.map { Data($0.utf8) + Data([0]) } ?? Data()
         let cdHeaderLen: UInt32 = 52
         let identOff = cdHeaderLen
-        let teamOff = identOff + UInt32(identBytes.count)
-        let hashOff = teamOff + UInt32(teamBytes.count)
+        let teamOff: UInt32 = teamID == nil ? 0 : identOff + UInt32(identBytes.count)
+        let hashOff = identOff + UInt32(identBytes.count) + UInt32(teamBytes.count)
         let cdLen = hashOff + 32
 
         var cd = Data()
@@ -470,5 +470,50 @@ import Testing
             "Entitlements": ["get-task-allow": false],
         ])
         #expect(!ProvisioningProfile.bundledAllowsHotFrameworkLoading(bundle: sameTeamDistBundle, environment: lcEnv, fileManager: fm))
+    }
+
+    @Test func bundledExpirationIgnoresLiveContainerAdHocAndTeamMismatchedProfiles() throws {
+        let box = try FrameworkBox()
+        let fm = FileManager.default
+        let expiry = Date(timeIntervalSince1970: 1_800_000_000)
+
+        func makeApp(named folderName: String, exeTeam: String?, profileTeam: String?) throws -> Bundle {
+            let appURL = box.root.appendingPathComponent(folderName, isDirectory: true)
+            try fm.createDirectory(at: appURL, withIntermediateDirectories: true)
+            let appInfo: [String: Any] = [
+                "CFBundleExecutable": "DmShell",
+                "CFBundleIdentifier": "org.nxnative.shell.test",
+                "CFBundleName": "NX2Apple",
+                "CFBundlePackageType": "APPL",
+            ]
+            try PropertyListSerialization.data(fromPropertyList: appInfo, format: .xml, options: 0)
+                .write(to: appURL.appendingPathComponent("Info.plist"))
+            try Self.makeMinimalSignedMachO(identifier: "org.nxnative.shell.test", teamID: exeTeam)
+                .write(to: appURL.appendingPathComponent("DmShell"))
+            var profile: [String: Any] = ["ExpirationDate": expiry]
+            if let profileTeam {
+                profile["TeamIdentifier"] = [profileTeam]
+            }
+            try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
+                .write(to: appURL.appendingPathComponent("embedded.mobileprovision"))
+            return try #require(Bundle(url: appURL))
+        }
+
+        let lcEnv = ["LC_HOME_PATH": "/var/mobile/Containers/Data/Application/LC/Documents"]
+
+        // Matching team outside LiveContainer returns the profile expiration date.
+        let matching = try makeApp(named: "Matching.app", exeTeam: "TEAMMATCH1", profileTeam: "TEAMMATCH1")
+        #expect(ProvisioningProfile.bundledExpiration(bundle: matching, environment: [:], fileManager: fm) == expiry)
+
+        // LiveContainer guest always ignores embedded.mobileprovision expiration.
+        #expect(ProvisioningProfile.bundledExpiration(bundle: matching, environment: lcEnv, fileManager: fm) == nil)
+
+        // Ad-hoc / no-team executable (e.g. TrollStore or jailbreak) ignores stale embedded.mobileprovision.
+        let adHoc = try makeApp(named: "AdHoc.app", exeTeam: nil, profileTeam: "TEAMOLD999")
+        #expect(ProvisioningProfile.bundledExpiration(bundle: adHoc, environment: [:], fileManager: fm) == nil)
+
+        // Mismatched team (re-signed with another certificate leaving stale profile behind) returns nil.
+        let mismatched = try makeApp(named: "Mismatched.app", exeTeam: "TEAMNEW222", profileTeam: "TEAMOLD999")
+        #expect(ProvisioningProfile.bundledExpiration(bundle: mismatched, environment: [:], fileManager: fm) == nil)
     }
 }

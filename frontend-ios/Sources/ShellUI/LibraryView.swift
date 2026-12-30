@@ -47,6 +47,7 @@ public struct LibraryView: View {
     /// The controller's state while the button test is open, from the host.
     public let padSnapshot: PadSnapshot?
     public let signingWarning: SigningWarning?
+    public let signingExpiryReminderEnabled: Bool?
     public let bundleIDMismatch: BundleIDMismatchWarning?
     public let sideloadCertificate: SideloadCertificateSummary?
     public let canOpenHomeButtonSettings: Bool
@@ -139,6 +140,7 @@ public struct LibraryView: View {
                 activePlayerSlot: Int = 1,
                 padMerge: Bool = false, padSnapshot: PadSnapshot? = nil,
                 signingWarning: SigningWarning? = nil, onDismissSigningWarning: @escaping () -> Void = {},
+                signingExpiryReminderEnabled: Bool? = nil,
                 bundleIDMismatch: BundleIDMismatchWarning? = nil,
                 sideloadCertificate: SideloadCertificateSummary? = nil,
                 initialPadMapping: String? = nil, initialButtonTestOpen: Bool = false,
@@ -159,6 +161,7 @@ public struct LibraryView: View {
         self.padMerge = padMerge
         self.padSnapshot = padSnapshot
         self.signingWarning = signingWarning
+        self.signingExpiryReminderEnabled = signingExpiryReminderEnabled
         self.bundleIDMismatch = bundleIDMismatch
         self.sideloadCertificate = sideloadCertificate
         self.canOpenHomeButtonSettings = canOpenHomeButtonSettings

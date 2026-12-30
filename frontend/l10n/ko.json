@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "앱 서명이 %lld시간 후 만료됩니다",
   "ios.ui.signingExpiringNote": "컴퓨터나 서명 도구에서 앱을 미리 갱신하세요. 세이브 데이터와 게임 데이터는 안전하게 유지됩니다.",
   "ios.ui.signingExpiringSoon": "앱 서명이 1시간 이내에 만료됩니다",
+  "ios.ui.signingExpiryReminder": "서명 만료 알림",
+  "ios.ui.signingExpiryReminderNote": "7일 사이드로드 앱 서명이 곧 만료될 때 알림 배너를 표시합니다.",
   "ios.ui.sound": "사운드",
   "ios.ui.stickPlacementPresets": "스틱 위치 프리셋",
   "ios.ui.sticksAndRumble": "스틱 및 진동",

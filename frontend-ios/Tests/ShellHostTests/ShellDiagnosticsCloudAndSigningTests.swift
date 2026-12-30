@@ -784,15 +784,66 @@ private final class JoinGate: @unchecked Sendable {
     @Test func modelPublishesAndDismissesSigningWarningBanner() async throws {
         let box = try Sandbox()
         let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expiry = now.addingTimeInterval(18 * 3600 + 600)
+        let shell = freshShellSettings()
         var cfg = box.config(now: { now })
-        cfg.provisioningExpiration = { now.addingTimeInterval(18 * 3600 + 600) }
+        cfg.provisioningExpiration = { expiry }
 
-        let model = ShellHostModel(config: cfg)
+        let model = ShellHostModel(config: cfg, shellSettings: shell)
         await model.waitForStartupTasks()
         #expect(model.signingWarning == .expiringHours(18))
 
         model.dismissSigningWarning()
         #expect(model.signingWarning == nil)
+        #expect(shell.dismissedSigningExpiryEpoch == Int64(expiry.timeIntervalSince1970))
+
+        // Restarting with the same signing cycle stays dismissed.
+        let restartedSameCycle = ShellHostModel(config: cfg, shellSettings: shell)
+        await restartedSameCycle.waitForStartupTasks()
+        #expect(restartedSameCycle.signingWarning == nil)
+
+        // Re-signing with a new expiration date automatically re-enables the banner.
+        var renewedCfg = box.config(now: { now })
+        renewedCfg.provisioningExpiration = { now.addingTimeInterval(12 * 3600 + 600) }
+        let restartedRenewed = ShellHostModel(config: renewedCfg, shellSettings: shell)
+        await restartedRenewed.waitForStartupTasks()
+        #expect(restartedRenewed.signingWarning == .expiringHours(12))
+    }
+
+    @Test func modelSuppressesExpiredColdStartFalsePositiveAndRespectsReminderToggle() async throws {
+        let box = try Sandbox()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let shell = freshShellSettings()
+
+        // Cold-start with an already-expired embedded profile must not show a false-positive banner.
+        var expiredCfg = box.config(now: { now })
+        expiredCfg.provisioningExpiration = { now.addingTimeInterval(-3600) }
+        let expiredModel = ShellHostModel(config: expiredCfg, shellSettings: shell)
+        await expiredModel.waitForStartupTasks()
+        #expect(expiredModel.signingWarning == nil)
+
+        // Toggling the reminder switch off hides an active warning immediately and persists across restarts.
+        var expiringCfg = box.config(now: { now })
+        expiringCfg.provisioningExpiration = { now.addingTimeInterval(10 * 3600 + 600) }
+        let model = ShellHostModel(config: expiringCfg, shellSettings: shell)
+        await model.waitForStartupTasks()
+        #expect(model.signingWarning == .expiringHours(10))
+        #expect(model.signingExpiryReminderEnabled)
+
+        model.actions.onSigningExpiryReminderChange?(false)
+        #expect(!model.signingExpiryReminderEnabled)
+        #expect(!shell.signingExpiryReminderEnabled)
+        #expect(model.signingWarning == nil)
+
+        let restartedDisabled = ShellHostModel(config: expiringCfg, shellSettings: shell)
+        await restartedDisabled.waitForStartupTasks()
+        #expect(!restartedDisabled.signingExpiryReminderEnabled)
+        #expect(restartedDisabled.signingWarning == nil)
+
+        // Re-enabling the reminder switch restores the active warning immediately.
+        restartedDisabled.actions.onSigningExpiryReminderChange?(true)
+        #expect(restartedDisabled.signingExpiryReminderEnabled)
+        #expect(restartedDisabled.signingWarning == .expiringHours(10))
     }
 
     @Test func provisioningProfileDetectsBundleIDMismatchAndHandlesWildcards() throws {

@@ -2043,6 +2043,8 @@
   "ios.ui.signingExpiringHours": "La firma de la app vence en %lld h",
   "ios.ui.signingExpiringNote": "Renueva pronto esta app en tu ordenador o herramienta de firma. Tus partidas guardadas y datos del juego se conservarán.",
   "ios.ui.signingExpiringSoon": "La firma de la app vence en menos de una hora",
+  "ios.ui.signingExpiryReminder": "Aviso de vencimiento de firma",
+  "ios.ui.signingExpiryReminderNote": "Muestra un aviso cuando una firma sideload de 7 días está a punto de vencer.",
   "ios.ui.sound": "Sonido",
   "ios.ui.stickPlacementPresets": "Posiciones predefinidas de las palancas",
   "ios.ui.sticksAndRumble": "Sticks y vibración",
