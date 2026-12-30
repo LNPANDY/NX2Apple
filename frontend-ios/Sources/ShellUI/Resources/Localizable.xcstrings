@@ -22273,66 +22273,66 @@
         }
       }
     },
-    "Lets the game hear your microphone. macOS asks for access when you launch with this enabled.": {
+    "Lets the game hear your microphone. The system asks for access when you launch with this enabled.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Spiel hört dein Mikrofon. macOS fragt beim Start nach dem Zugriff, wenn dies an ist."
+            "value": "Das Spiel hört dein Mikrofon. Das System fragt beim Start nach dem Zugriff, wenn dies an ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lets the game hear your microphone. macOS asks for access when you launch with this enabled."
+            "value": "Lets the game hear your microphone. The system asks for access when you launch with this enabled."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El juego oye tu micrófono. macOS pide acceso al iniciar con esto activado."
+            "value": "El juego oye tu micrófono. El sistema pide acceso al iniciar con esto activado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le jeu entend ton micro. macOS demande l’accès au lancement quand c’est activé."
+            "value": "Le jeu entend ton micro. Le système demande l’accès au lancement quand c’est activé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il gioco sente il tuo microfono. macOS chiede l’accesso all’avvio quando è attivo."
+            "value": "Il gioco sente il tuo microfono. Il sistema chiede l’accesso all’avvio quando è attivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ゲームがマイクの音を使えるようにします。オンで起動すると macOS がアクセスを求めます。"
+            "value": "ゲームがマイクの音を使えるようにします。オンで起動するとシステムがアクセスを求めます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "게임이 마이크 소리를 듣습니다. 켜고 실행하면 macOS가 접근 권한을 요청합니다."
+            "value": "게임이 마이크 소리를 듣습니다. 켜고 실행하면 시스템이 접근 권한을 요청합니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O jogo ouve seu microfone. O macOS pede acesso ao iniciar com isto ativado."
+            "value": "O jogo ouve seu microfone. O sistema pede acesso ao iniciar com isto ativado."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spelet hör din mikrofon. macOS ber om åtkomst när du startar med detta på."
+            "value": "Spelet hör din mikrofon. Systemet ber om åtkomst när du startar med detta på."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让游戏使用你的麦克风。开启后启动游戏时，macOS 会请求访问权限。"
+            "value": "让游戏使用你的麦克风。开启后启动游戏时，系统会请求访问权限。"
           }
         }
       }

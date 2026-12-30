@@ -12,14 +12,15 @@ Issue: LNPANDY/NX2Apple#1869
 ---
  dm/ios/Sources/DmGamepad.m                 | 12 ++++++---
  dm/ios/Sources/DmLayout.h                  |  2 +-
- dm/ios/tests/duo/Sources/DuoStubsProfile.m |  7 +++++
+ dm/ios/tests/duo/Sources/DuoStubsProfile.m | 12 +++++++++
  dm/ios/tests/duo/Tests/DuoHarnessTests.m   | 31 ++++++++++++++++++++++
+ dm/ios/tests/duo/project.yml               |  1 +
  docs/reference/rendering.md                |  2 +-
- 5 files changed, 48 insertions(+), 6 deletions(-)
+ 6 files changed, 54 insertions(+), 6 deletions(-)
  create mode 100644 dm/ios/tests/duo/Sources/DuoStubsProfile.m
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 62d3c605..5ced5f6e 100644
+index 02e07be..e6268a5 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -661,9 +661,10 @@ - (void)arrange:(DmLayout)layout {
@@ -53,7 +54,7 @@ index 62d3c605..5ced5f6e 100644
  - (BOOL)keyboardAllowed {
      if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
 diff --git a/dm/ios/Sources/DmLayout.h b/dm/ios/Sources/DmLayout.h
-index 5bec5ff2..515d7e5e 100644
+index 5bec5ff..515d7e5 100644
 --- a/dm/ios/Sources/DmLayout.h
 +++ b/dm/ios/Sources/DmLayout.h
 @@ -78,7 +78,7 @@ static inline DmLayout dm_layout(CGRect b, UIEdgeInsets insets, BOOL partiallyOp
@@ -67,22 +68,27 @@ index 5bec5ff2..515d7e5e 100644
  // fractions of the available travel on each axis (-1 left/top, 0 center, 1 right/bottom), keeping its aspect ratio and the overlay controls in place.
 diff --git a/dm/ios/tests/duo/Sources/DuoStubsProfile.m b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
 new file mode 100644
-index 00000000..5f777bf3
+index 0000000..c3d8948
 --- /dev/null
 +++ b/dm/ios/tests/duo/Sources/DuoStubsProfile.m
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,12 @@
 +#include "dm.h"
 +
 +int dm_locate_game_data(void) { return 1; }
-+const struct dm_profile *dm_profile(void) {
-+    static const struct dm_profile profile = {.name = "DuoHarness", .pad_layout = DM_GAME_PAD_LAYOUT};
-+    return &profile;
++__attribute__((constructor)) static void duo_profile_init(void) {
++    static dm_game_t profile;
++    dm_game_default_fill(&profile);
++    profile.name = "DuoHarness";
++    profile.pad_layout = 1;
++    profile.mem_alias = 0x10000000ull;
++    profile.mem_stack = 0ull;
++    dm_game_set_override(&profile);
 +}
 diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-index ec0e9f93..6e05d82a 100644
+index ca1a5c8..b520af5 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1777,6 +1777,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
+@@ -1851,6 +1851,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
      [self endTouches:@[video, button] onPad:pad cancelled:NO];
  }
  
@@ -120,11 +126,23 @@ index ec0e9f93..6e05d82a 100644
  - (void)testConnectedVirtualControllerKeepsVideoTouchAndMapsPhysicalButtons {
      if (@available(iOS 17.0, *)) {
          [self setHarnessControllers:nil notification:nil];
+diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
+index a5ae0cf..c86acc0 100644
+--- a/dm/ios/tests/duo/project.yml
++++ b/dm/ios/tests/duo/project.yml
+@@ -11,6 +11,7 @@ targets:
+     platform: iOS
+     sources:
+       - path: Sources
++      - path: ../../../host/game_profile.c
+       - path: ../../../host/hle_swkbd.c
+       - path: ../../Sources/DmHostingController.swift
+       - path: ../../Sources/GameMenu.swift
 diff --git a/docs/reference/rendering.md b/docs/reference/rendering.md
-index 7cde6426..195f9758 100644
+index 7e80203..9b2c8e5 100644
 --- a/docs/reference/rendering.md
 +++ b/docs/reference/rendering.md
-@@ -3809,7 +3809,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
+@@ -3999,7 +3999,7 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
  
  - **Symptom:** portrait gameplay overlaps the touch controls, touch coordinates land outside the game picture, or a TV's picture renders at 4K again after a layout pass.
  - **Cause:** the front end assumed a landscape screen with the controls over the whole view, so its picture and touch geometry did not follow a portrait screen (an iPad, an iPhone Duo's inner display) or a Duo's fold. On iPadOS the deprecated `UIRequiresFullScreen` kept the game out of resizable windows, and a native rotation A/B on the iPhone Duo iOS 27.1 simulator showed that it also blocked upside-down portrait.

@@ -435,7 +435,12 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                 deployment='26.0', title_id='0400A3A01EE4C000',
             )
             self.assertEqual(pl.get('DMTitleID'), '0400A3A01EE4C000')
+            self.assertIn('microphone', pl.get('NSMicrophoneUsageDescription', '').lower())
             self.assertIn('Payload/DmIOS.app/romfs_programs', build_app.PACK_SKIPS)
+            # Universal host reads dm/game_profile.tsv at run time and must not shadow dm/host/game_profile.h
+            build_app_src = Path(build_app.__file__).read_text(encoding='utf-8')
+            self.assertIn("dmres / 'game_profile.tsv'", build_app_src)
+            self.assertNotIn("'header', gd, gp_h_tmp", build_app_src)
 
             # build_pso_archive delegates to `game.py pso-gpus` without a game ID (upstream f7e37e30a)
             (gd / 'shader_pairs.tsv').write_text('pair\n', encoding='utf-8')

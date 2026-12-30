@@ -80,7 +80,7 @@ Large
 Latin American Spanish
 Left stick
 Left stick dead zone
-Lets the game hear your microphone. macOS asks for access when you launch with this enabled.
+Lets the game hear your microphone. The system asks for access when you launch with this enabled.
 Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
 Medium
 Menu button

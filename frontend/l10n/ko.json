@@ -2315,7 +2315,7 @@
   "launch.set.DM_MENU_BUTTON": "메뉴 버튼",
   "launch.set.DM_METAL_HUD": "성능 HUD",
   "launch.set.DM_MIC": "마이크",
-  "launch.set.DM_MIC.note": "게임이 마이크 소리를 듣습니다. 켜고 실행하면 macOS가 접근 권한을 요청합니다.",
+  "launch.set.DM_MIC.note": "게임이 마이크 소리를 듣습니다. 켜고 실행하면 시스템이 접근 권한을 요청합니다.",
   "launch.set.DM_MIC_GAIN": "마이크 게인",
   "launch.set.DM_MOTION": "모션 컨트롤",
   "launch.set.DM_MOTION_ACC_SIGN": "가속도 반전",

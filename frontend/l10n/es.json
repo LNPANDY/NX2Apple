@@ -2315,7 +2315,7 @@
   "launch.set.DM_MENU_BUTTON": "Botón de menú",
   "launch.set.DM_METAL_HUD": "Panel de rendimiento",
   "launch.set.DM_MIC": "Micrófono",
-  "launch.set.DM_MIC.note": "El juego oye tu micrófono. macOS pide acceso al iniciar con esto activado.",
+  "launch.set.DM_MIC.note": "El juego oye tu micrófono. El sistema pide acceso al iniciar con esto activado.",
   "launch.set.DM_MIC_GAIN": "Ganancia del micrófono",
   "launch.set.DM_MOTION": "Control por movimiento",
   "launch.set.DM_MOTION_ACC_SIGN": "Invertir aceleración",

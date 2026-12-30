@@ -47,6 +47,7 @@ targets:
         NSPhotoLibraryAddUsageDescription: "Saves in-game screenshots and square game icons to Photos."
         NSBluetoothAlwaysUsageDescription: "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one."
         NSLocalNetworkUsageDescription: "Finds other players on this Wi-Fi for local play."
+        NSMicrophoneUsageDescription: "Lets games use the microphone for in-game audio input."
         NSBonjourServices:
           - _http._tcp
         UIBackgroundModes:

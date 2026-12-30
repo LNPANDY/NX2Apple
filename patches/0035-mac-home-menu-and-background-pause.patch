@@ -12,23 +12,23 @@ Issue: none
 ---
  dm/host/controllers_mac.h         |   5 +
  dm/host/controllers_mac.m         |  54 ++++-
- dm/host/front_mac.m               | 364 +++++++++++++++++++++++++++---
+ dm/host/front_mac.m               | 372 +++++++++++++++++++++++++++---
  dm/host/home_quit.h               | 163 +++++++++++--
- dm/host/home_quit_mac.h           |  63 ++++++
- dm/host/tests/t_controllers_mac.m |  19 +-
- dm/host/tests/t_home_quit.c       | 148 +++++++++++-
+ dm/host/home_quit_mac.h           |  63 +++++
+ dm/host/tests/t_controllers_mac.m |  18 +-
+ dm/host/tests/t_home_quit.c       | 149 +++++++++++-
  dm/host/tests/t_home_quit_mac.m   |  43 +++-
  docs/frontends.md                 |   4 +-
  docs/playing.md                   |   2 +-
- 10 files changed, 815 insertions(+), 50 deletions(-)
+ 10 files changed, 818 insertions(+), 55 deletions(-)
 
 diff --git a/dm/host/controllers_mac.h b/dm/host/controllers_mac.h
-index 0969647a..cb507293 100644
+index 6c4215e..1ad9a1d 100644
 --- a/dm/host/controllers_mac.h
 +++ b/dm/host/controllers_mac.h
 @@ -15,6 +15,11 @@ void front_controllers_miniaturized(int active);
  @class GCController;
- GCController *front_controllers_quit_buttons(int *home, int *a, int *b);
+ GCController *front_controllers_quit_buttons(int *home, int *a, int *b, int *can);
  void front_controllers_quit_prompt(int active);
 +// Up and down for the Home menu (home_quit.h): the d-pad or the left stick past HQ_STICK on any player's controller, before remapping
 +void front_controllers_menu_dirs(int *up, int *down);
@@ -39,7 +39,7 @@ index 0969647a..cb507293 100644
  
  // Called on the main thread when mapped input reaches the game.
 diff --git a/dm/host/controllers_mac.m b/dm/host/controllers_mac.m
-index 800d5df6..6ec6f1f1 100644
+index 5a5d66f..90ad1fb 100644
 --- a/dm/host/controllers_mac.m
 +++ b/dm/host/controllers_mac.m
 @@ -19,6 +19,7 @@
@@ -50,7 +50,7 @@ index 800d5df6..6ec6f1f1 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -376,6 +377,42 @@ static void controller_reset_motion(DMController *d) {
+@@ -367,6 +368,42 @@ static void controller_reset_motion(DMController *d) {
      }
      return holder;
  }
@@ -93,7 +93,7 @@ index 800d5df6..6ec6f1f1 100644
  static void controller_update_focus(void) {
      int was_focused=g_focus, listening=controller_listening();
      g_focus=listening && !g_quit_prompt && !g_applet;
-@@ -463,6 +500,7 @@ static void controller_connect(DMController *d) {
+@@ -454,6 +491,7 @@ static void controller_connect(DMController *d) {
      fprintf(stderr, "controller '%s': player %d\n", d.name.UTF8String, g_merge ? 1 : d->slot + 1);
      controller_panel_refresh();
      front_cp_poll();   // a controller joined while the controller applet's prompt is up
@@ -101,7 +101,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  static void controller_disconnect(DMController *d) {
      if (d->slot < 0) { pad_slot_free(&g_slots, (__bridge const void *)d); return; }
-@@ -481,6 +519,7 @@ static void controller_disconnect(DMController *d) {
+@@ -472,6 +510,7 @@ static void controller_disconnect(DMController *d) {
      controller_panel_refresh();
      front_cp_poll();   // one controller fewer to wait for, or one player fewer, while the controller applet's prompt is up
      if(controller_listening()) front_home_poll();
@@ -109,7 +109,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  // Generic HID uses the same registry, slot table and shared button map as GC
  // and Triton. Its decoder keeps physical state through focus changes.
-@@ -539,6 +578,7 @@ static void hidpad_detach(hid_pad *hid) {
+@@ -530,6 +569,7 @@ static void hidpad_detach(hid_pad *hid) {
      DMController *d=controller_for_hid(hid); if(!d) return;
      controller_disconnect(d); d->generic=NULL; [g_devices removeObject:d];
      controller_panel_refresh();
@@ -117,7 +117,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  // Xbox One pads over USB that macOS has no driver for (pad_gip_mac.h): a player from its connection, as a GameController controller (a GIP device is a pad, unlike a
  // raw HID device's GamePad collection), or at its first button press with DM_PAD_PRESS_TO_JOIN. Its Xbox button is Home (front_controllers_quit_buttons)
-@@ -558,14 +598,16 @@ static void gippad_attach(gip_pad *gip) {
+@@ -549,14 +589,16 @@ static void gippad_attach(gip_pad *gip) {
      DMController *d=[DMController new]; d->gip=gip;
      d.name=@(gip->name); d.model=[@"USB / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -135,7 +135,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  static int32_t controller_axis(float v) { return (int32_t)(fmaxf(-1, fminf(1, v)) * DM_STICK_MAX); }
  // Switch 2 controllers over Bluetooth LE (pad_switch2_apple.h): the shared registry owns the slot, the mapping and the focus gate, as for the HID and split Joy-Con pads.
-@@ -598,16 +640,18 @@ static void s2pad_read(s2_pad *pad) {
+@@ -589,16 +631,18 @@ static void s2pad_read(s2_pad *pad) {
      DMController *d=[DMController new]; d->s2=pad;
      d.name=@(pad->name); d.model=[@"Nintendo / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];
@@ -156,7 +156,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  // Original Joy-Cons (pad_jc1_mac.h): the shared registry owns the slot, the mapping and the focus gate. A pad is one Joy-Con or a left and a right one, and a player from its first
  // button press (as a raw HID pad, with or without DM_PAD_PRESS_TO_JOIN). The transport sends the npad states and the motion to the game itself (dm_joy_set, dm_motion_set_joy,
-@@ -637,10 +681,12 @@ static void jc1pad_attach(jc1_pad *pad) {
+@@ -628,10 +672,12 @@ static void jc1pad_attach(jc1_pad *pad) {
      controller_load_map(d); [g_devices addObject:d];
      if(!g_merge) { fprintf(stderr,"controller '%s' (HID) connected: press a button to play\n",pad->name); front_cp_poll(); }
      jc1pad_read(pad);
@@ -169,7 +169,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  static void jc1_models_changed(void) { controllers_changed(nil); }
  // GameController's controllers of Joy-Cons read from HID stay unread here, with Home and Capture away from macOS
-@@ -756,6 +802,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
+@@ -747,6 +793,7 @@ static void controllers_reconcile(NSArray<GCController *> *now) {
      }
      controller_pro_changed();
      controller_panel_refresh();
@@ -177,7 +177,7 @@ index 800d5df6..6ec6f1f1 100644
  }
  static void controllers_changed(GCController *gone) {
      // Native notifications can precede the manager's asynchronous HID callback.
-@@ -912,6 +959,7 @@ static void steam_close(DMSteamHID *hid) {
+@@ -903,6 +950,7 @@ static void steam_close(DMSteamHID *hid) {
          IOHIDDeviceRegisterInputReportCallback(hid->device,d->report,sizeof d->report,NULL,NULL);
          IOHIDDeviceUnscheduleFromRunLoop(hid->device,CFRunLoopGetMain(),kCFRunLoopCommonModes);
          controller_disconnect(d); [g_devices removeObject:d]; hid.raw=nil;
@@ -186,7 +186,7 @@ index 800d5df6..6ec6f1f1 100644
      IOHIDDeviceClose(hid->device,kIOHIDOptionsTypeNone); hid->opened=NO;
  }
 diff --git a/dm/host/front_mac.m b/dm/host/front_mac.m
-index 5cfa71b4..887e83d5 100644
+index 2eb5b6e..6e8e049 100644
 --- a/dm/host/front_mac.m
 +++ b/dm/host/front_mac.m
 @@ -1,7 +1,7 @@
@@ -198,7 +198,7 @@ index 5cfa71b4..887e83d5 100644
  // Cheats (hle_cheats.c): the Cheats menu's rows toggle, reload (⌘R) and open the cheats folder; its first item "Show Cheats
  // Window" (⌘⇧C, or DM_CHEATS_WINDOW=1 at launch) opens a Cheats panel beside the game: sections, search, the master switch,
  // safe mode, values, details and the import of cheat files (see the code below).
-@@ -434,8 +434,11 @@ static int fn_shortcut(NSEvent *e) {
+@@ -435,8 +435,11 @@ static int fn_shortcut(NSEvent *e) {
  }
  static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
  int front_cp_poll(void);
@@ -211,7 +211,15 @@ index 5cfa71b4..887e83d5 100644
      unsigned short c = e.keyCode;
      if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
          if (down && g_cp.phase == CP_OPEN) {
-@@ -504,19 +507,36 @@ static void input_modal_end(void) {
+@@ -484,6 +487,7 @@ static void input_sync(int key, int miniaturized, int modal) {
+     front_controllers_miniaturized(miniaturized);
+     front_controllers_modal(modal);
+ }
++static home_quit g_hq;
+ static void focus_sync(void) {
+     dm_focus_set(front_mac_focus_state(&g_in, g_focus_keep, g_hq.phase == HQ_PROMPT, dm_focus_now()));
+ }
+@@ -508,19 +512,36 @@ static void input_modal_end(void) {
  }
  // Quit with the Home button (home_quit.h, LNPANDY/NX2Apple#336): held for 2 s it opens the prompt (home_quit_mac.h) over the game's view, A quits through the same path as ⌘Q
  // (NSApp terminate, so the save writer and the other exit handlers run as there), B or Home closes it. While the prompt is open the game is told it lost the focus, as the
@@ -241,9 +249,9 @@ index 5cfa71b4..887e83d5 100644
 +    g_hq.launcher = hq_launcher(getenv("DM_HOME_MENU_LAUNCHER"));
 +    g_hq_on = !g_hq.no_hold || g_hq.menu;
 +    hq_disconnect_init(&g_dc, getenv("DM_DISCONNECT_PAUSE"));
-     char title[256]; snprintf(title, sizeof title, "Quit %s?", dm_profile()->name);
+     char title[256]; snprintf(title, sizeof title, "Quit %s?", DM_GAME_NAME);
 -    const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel"};
-+    const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel", "Resume", "Back to console mode", dm_profile()->name};
++    const char *def[HQ_TEXTS] = {"Keep holding to quit", title, "Unsaved progress will be lost.", "Quit", "Cancel", "Resume", "Back to console mode", DM_GAME_NAME};
      const char *text = getenv("DM_HOME_QUIT_TEXT");   // a front end's, in the player's language: one line per text, in home_quit.h's order
      for (int i = 0; i < HQ_TEXTS; i++) hq_text_line(text, i, def[i], g_hq_text[i], sizeof g_hq_text[i]);
 -    LOG("front end: hold the Home button to quit %s", g_hq_on ? "is on" : "is off (DM_HOME_QUIT=0)");
@@ -254,7 +262,7 @@ index 5cfa71b4..887e83d5 100644
  }
  // The Home button setting for apps (macOS 27), once, when the first controller is there (GameController reads it only while one is connected): "system" in the log
  // explains a hold that does nothing, since the system keeps Home whatever the host asks. A front end reads the setting itself (GCControllerHomeButtonSettingsManager)
-@@ -540,59 +560,340 @@ static void hq_fade(NSView *v, int in) {
+@@ -544,44 +565,106 @@ static void hq_fade(NSView *v, int in) {
      [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) { ctx.duration = 0.18; v.animator.alphaValue = in ? 1 : 0; }
                          completionHandler:^{ if (!in) [v removeFromSuperview]; }];
  }
@@ -321,7 +329,8 @@ index 5cfa71b4..887e83d5 100644
      case HQ_PROMPT: {
 +        if (was == HQ_MENU) hq_hide_menu();
          front_controllers_quit_prompt(1);
-         dm_focus_set(2);
+         if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
+         focus_sync();
          GCExtendedGamepad *g = holder.extendedGamepad;
          g_hq_prompt = hq_prompt_view(cv.bounds, @(g_hq_text[HQ_TEXT_TITLE]), @(g_hq_text[HQ_TEXT_NOTE]), @(g_hq_text[HQ_TEXT_QUIT]), @(g_hq_text[HQ_TEXT_CANCEL]),
 -                                     g.buttonA.sfSymbolsName, g.buttonB.sfSymbolsName);
@@ -338,11 +347,11 @@ index 5cfa71b4..887e83d5 100644
 +        LOG("front end: Home pressed, Home menu open");
 +        break;
      case HQ_SETTLE:
--        hq_hide_prompt(); if (g_win.isKeyWindow || g_focus_keep) dm_focus_set(1);
+-        hq_hide_prompt(); focus_sync();
 -        LOG("front end: quit prompt closed, the game goes on");
 +        if (g_dc.paused || g_dc_suspended) { hq_disconnect_resume(&g_dc); dc_suspend_set(0); }
 +        hq_hide_prompt(); hq_hide_menu();
-+        if ((g_win.isKeyWindow && NSApp.active) || g_focus_keep) dm_focus_set(1); else dm_focus_set(2);
++        focus_sync();
 +        LOG("front end: %s closed, the game goes on", was == HQ_MENU ? "Home menu" : "quit prompt");
          break;
      case HQ_IDLE:
@@ -363,12 +372,19 @@ index 5cfa71b4..887e83d5 100644
 -    static int busy; if (!g_hq_on || !g_win || !g_in.pad_on || busy) return;
 +    static int busy; if ((!g_hq_on && !g_dc.paused && g_hq.phase != HQ_SETTLE) || !g_win || !g_in.pad_on || busy) return;
      busy = 1;
--    int home, a, b; GCController *holder = front_controllers_quit_buttons(&home, &a, &b);
-+    int home, a, b, up, down; GCController *holder = front_controllers_quit_buttons(&home, &a, &b);
+-    int home, a, b, can = 0; GCController *holder = front_controllers_quit_buttons(&home, &a, &b, &can);
++    int home, a, b, can = 0, up = 0, down = 0; GCController *holder = front_controllers_quit_buttons(&home, &a, &b, &can);
+     hq_phase was = g_hq.phase;
+     if (hq_unanswered(&g_hq, can)) {
+         if (was == HQ_PROMPT) {
+@@ -592,27 +675,245 @@ void front_home_poll(void) {
+         busy = 0;
+         return;
+     }
 +    front_controllers_menu_dirs(&up, &down);
      double now = CACurrentMediaTime();
--    hq_phase was = g_hq.phase, ph = hq_step(&g_hq, now, home, a, b);
-+    hq_phase was = g_hq.phase, ph = hq_step_nav(&g_hq, now, home, a, b, up, down);
+-    hq_phase ph = hq_step(&g_hq, now, home, a, b);
++    hq_phase ph = hq_step_nav(&g_hq, now, home, a, b, up, down);
      if (ph != was) hq_changed(was, ph, holder);
 +    else if (ph == HQ_MENU) hq_show_menu(holder);   // the selection may have moved
      double fill = hq_ring(&g_hq, now);
@@ -379,13 +395,20 @@ index 5cfa71b4..887e83d5 100644
 +    hq_tick();
      busy = 0;
  }
+ // The window is no longer key, is minimized, or an in-app dialog opens: what is shown closes. Runs after input_sync so that
+ // the game gets back what the prompt took (its focus, and the controllers as they are now) only as far as it still has it
  static void hq_close(void) {
--    if (g_hq.phase == HQ_IDLE || g_hq.phase == HQ_QUIT) return;
-+    if (g_hq.phase == HQ_IDLE || g_hq.phase == HQ_QUIT || g_hq.phase == HQ_PAUSED || g_dc.paused) return;   // a paused game stays paused while the player pairs a controller
-     if (g_hq.phase == HQ_PROMPT) LOG("front end: quit prompt closed, the window lost the focus");
+     hq_phase was = g_hq.phase;
+-    if (was == HQ_IDLE || was == HQ_QUIT) return;
 -    hq_cancel(&g_hq); hq_hide_hold(); hq_hide_prompt();
-+    if (g_hq.phase == HQ_MENU) LOG("front end: Home menu closed, the window lost the focus");
+-    if (was != HQ_PROMPT) return;
+-    LOG("front end: quit prompt closed, the window lost the focus");
+-    focus_sync();
++    if (was == HQ_IDLE || was == HQ_QUIT || was == HQ_PAUSED || g_dc.paused) return;   // a paused game stays paused while the player pairs a controller
++    if (was == HQ_PROMPT) LOG("front end: quit prompt closed, the window lost the focus");
++    if (was == HQ_MENU) LOG("front end: Home menu closed, the window lost the focus");
 +    hq_cancel(&g_hq); hq_hide_hold(); hq_hide_prompt(); hq_hide_menu(); hq_tick();
++    if (was == HQ_PROMPT || was == HQ_MENU) focus_sync();
      front_controllers_quit_prompt(0);
  }
 +
@@ -606,7 +629,7 @@ index 5cfa71b4..887e83d5 100644
  // The controller applet's prompt (front.h front_ctrl_support, ctrl_prompt.h; GitHub issue #1640): the game asked for more players than it sees, and the game's thread waits while
  // the prompt is up over the game, as the Switch's player screen. A controller that joins meanwhile is a player at once (its first button with DM_PAD_PRESS_TO_JOIN, its
  // connection without), and the count on the card follows. A and B are GameController's buttonA and buttonB on any controller, as the Home prompt's (a raw HID pad's A and B,
-@@ -1987,12 +2288,15 @@ void front_run(void (*guest)(void)) {
+@@ -2007,12 +2308,15 @@ void front_run(void (*guest)(void)) {
          if (want_top) win.level = NSFloatingWindowLevel;
          // Scripted controller input and DM_PAD_BACKGROUND=1 reach the game independently of the Mac key window. Keep the guest in focus by default so a desktop
          // focus change cannot pause or freeze its world while a script or background controller plays it. DM_FOCUS_KEEP=0 opts back into desktop focus changes.
@@ -626,7 +649,7 @@ index 5cfa71b4..887e83d5 100644
          v.keepOnTop = want_top != FRONT_MAC_TOP_OFF;
          v.syncKeepOnTop = ^(BOOL on) {
              win.level = on ? NSFloatingWindowLevel : NSNormalWindowLevel;
-@@ -2001,6 +2305,7 @@ void front_run(void (*guest)(void)) {
+@@ -2021,6 +2325,7 @@ void front_run(void (*guest)(void)) {
          };
          __block int hold = FRONT_MAC_WINDOW_RUNNING;
          void (^sync_hold)(BOOL, BOOL, BOOL) = ^(BOOL pause_on_focus_loss, BOOL key, BOOL minimized) {
@@ -634,7 +657,7 @@ index 5cfa71b4..887e83d5 100644
              int next = front_mac_window_hold(pause_on_focus_loss, key, minimized, g_text_box, atomic_load(&g_quit_waiting));
              if (next == hold) return;
              int old = hold;
-@@ -2125,7 +2430,7 @@ void front_run(void (*guest)(void)) {
+@@ -2147,7 +2452,7 @@ void front_run(void (*guest)(void)) {
          top_item.target = v;
          top_item.state = v.keepOnTop ? NSControlStateValueOn : NSControlStateValueOff;
          NSMenuItem *pause_item = [wm addItemWithTitle:@"Pause When Unfocused"
@@ -643,7 +666,7 @@ index 5cfa71b4..887e83d5 100644
          pause_item.target = v;
          pause_item.state = v.pauseOnFocusLoss ? NSControlStateValueOn : NSControlStateValueOff;
          NSMenuItem *mute_item = [wm addItemWithTitle:@"Mute Sound" action:@selector(toggleMuteSound:) keyEquivalent:@"m"];
-@@ -2208,8 +2513,10 @@ void front_run(void (*guest)(void)) {
+@@ -2230,8 +2535,10 @@ void front_run(void (*guest)(void)) {
          NSString *keys = input_preference_map(input_preferences_domain(), "DM_KEYMAP", 0);
          if (keys) key_map_parse(&g_keys, keys.UTF8String);
          hq_start();
@@ -654,12 +677,14 @@ index 5cfa71b4..887e83d5 100644
          hq_log_setting();
          [NSNotificationCenter.defaultCenter addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
                                                     usingBlock:^(NSNotification *n) { (void)n; hq_log_setting(); }];
-@@ -2241,16 +2548,17 @@ void front_run(void (*guest)(void)) {
+@@ -2262,17 +2569,18 @@ void front_run(void (*guest)(void)) {
+         [nc addObserverForName:NSWindowDidExitFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; atomic_store(&g_fs_exiting, 0); g_fullscreen = 0; screen_refresh(win.screen); [v fitDrawable]; layer_opaque_sync(win.screen, 0); screen_match_apply(); win.level = v.keepOnTop ? NSFloatingWindowLevel : NSNormalWindowLevel; if (g_cheats_panel) [g_cheats_panel syncWindowLevel]; dm_fstep_settle(); }];
          [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
-             hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
--            input_sync(0, win.miniaturized, g_text_box);
--            if (!win.miniaturized && !g_text_box && !g_focus_keep) dm_focus_set(2);
+-            [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
+-            input_sync(0, win.miniaturized, g_text_box); hq_close();
+-            focus_sync();
++            hq_close(); [NSCursor setHiddenUntilMouseMoves:NO]; display_awake(0);
 +            input_sync(0, win.miniaturized || g_bg != 0, g_text_box);
 +            if (!win.miniaturized && !g_text_box && !g_focus_keep && !g_bg && !g_dc.paused) dm_focus_set(2);
              sync_hold(v.pauseOnFocusLoss, NO, win.miniaturized);
@@ -670,19 +695,19 @@ index 5cfa71b4..887e83d5 100644
              if (!g_text_box) display_awake(1);
              input_sync(1, win.miniaturized, g_text_box);
              sync_hold(v.pauseOnFocusLoss, YES, win.miniaturized);
--            if (!win.miniaturized) dm_focus_set(1);
-+            if (!win.miniaturized && !g_dc.paused) dm_focus_set(1);
+-            focus_sync();
++            if (!win.miniaturized && !g_dc.paused) focus_sync();
          }];
          [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
-@@ -2261,11 +2569,13 @@ void front_run(void (*guest)(void)) {
+@@ -2283,11 +2591,13 @@ void front_run(void (*guest)(void)) {
          }];
          [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) {
              (void)n;
 +            if (g_dc.paused || g_bg) return;
              sync_hold(v.pauseOnFocusLoss, win.isKeyWindow, NO);
-             dm_focus_set(g_focus_keep || win.isKeyWindow ? 1 : 2);
              input_sync(win.isKeyWindow, 0, g_text_box);
+             focus_sync();
          }];
          dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
 +            if (g_bg || g_dc.paused) return;
@@ -690,7 +715,7 @@ index 5cfa71b4..887e83d5 100644
              sync_hold(v.pauseOnFocusLoss, win.isKeyWindow, win.miniaturized);
          });
 diff --git a/dm/host/home_quit.h b/dm/host/home_quit.h
-index ddab1156..e7b8eba1 100644
+index 8a9a8a0..63a413e 100644
 --- a/dm/host/home_quit.h
 +++ b/dm/host/home_quit.h
 @@ -7,13 +7,22 @@
@@ -801,7 +826,7 @@ index ddab1156..e7b8eba1 100644
          break;
      case HQ_PROMPT:
          if (!a) q->a_up = 1;
-@@ -59,23 +116,99 @@ static inline hq_phase hq_step(home_quit *q, double now, int home, int a, int b)
+@@ -59,9 +116,14 @@ static inline hq_phase hq_step(home_quit *q, double now, int home, int a, int b)
      }
      return q->phase;
  }
@@ -815,6 +840,11 @@ index ddab1156..e7b8eba1 100644
 +static inline void hq_cancel(home_quit *q) { if (q->phase != HQ_QUIT && q->phase != HQ_PAUSED) { q->phase = HQ_IDLE; q->home = 1; } }
 +// The game paused in the background is shown again: it gets controller input once Home, A and B are all up, and a Home still held needs a new press
 +static inline void hq_resumed(home_quit *q) { if (q->phase == HQ_PAUSED) { q->phase = HQ_SETTLE; q->home = 1; } }
+ 
+ // A controller came or went (can: a connected one can answer the prompt). With none left nobody could close it, so it closes, also while it waits for the buttons to be let go.
+ // Returns whether it closed
+@@ -72,18 +134,89 @@ static inline int hq_unanswered(home_quit *q, int can) {
+ }
  
  // The game gets no controller input in these phases
 -static inline int hq_blocks_input(hq_phase p) { return p == HQ_PROMPT || p == HQ_SETTLE || p == HQ_QUIT; }
@@ -910,7 +940,7 @@ index ddab1156..e7b8eba1 100644
      const char *s = text;
      for (int k = 0; s && k < i; k++) { s = strchr(s, '\n'); if (s) s++; }
 diff --git a/dm/host/home_quit_mac.h b/dm/host/home_quit_mac.h
-index f527aca9..91a683af 100644
+index f527aca..91a683a 100644
 --- a/dm/host/home_quit_mac.h
 +++ b/dm/host/home_quit_mac.h
 @@ -98,6 +98,69 @@ static NSView *hq_prompt_view(NSRect bounds, NSString *title, NSString *note, NS
@@ -984,10 +1014,10 @@ index f527aca9..91a683af 100644
  static NSView *hq_hold_view(NSRect bounds, NSString *label, CAShapeLayer **ring_out) {
      CGFloat k = hq_scale(bounds.size), d = 26 * k, line = 3.5 * k;
 diff --git a/dm/host/tests/t_controllers_mac.m b/dm/host/tests/t_controllers_mac.m
-index 00838066..9752fc89 100644
+index 691386b..3049de1 100644
 --- a/dm/host/tests/t_controllers_mac.m
 +++ b/dm/host/tests/t_controllers_mac.m
-@@ -752,6 +752,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
+@@ -458,6 +458,8 @@ static void generic_value(hid_pad *pad,int page,int usage,int value,int min,int
  }
  // The real adapter callbacks and prompt state machine, without a window or a
  // wall-clock delay. Only admitted GC/Triton inputs can operate the prompt.
@@ -996,11 +1026,10 @@ index 00838066..9752fc89 100644
  static void test_home_quit_routing(void) {
      hid_fixture_start();
      DMController *raw=[DMController new]; raw.name=raw.model=@"Triton";
-@@ -810,8 +812,23 @@ static void test_home_quit_routing(void) {
+@@ -504,8 +506,22 @@ static void test_home_quit_routing(void) {
+     [native.extendedGamepad.buttonB setValue:0]; gc_event(gc);
      assert(q.phase==HQ_IDLE && received[gc_slot]);
-     report(0,1); now+=HQ_HOLD_S; front_home_poll(); report(1,1);
-     assert(q.phase==HQ_QUIT && !received[raw_slot]); // wire A quits, regardless of its guest mapping
-+    // The Home menu's up and down (LNPANDY/NX2Apple#952): the native d-pad and stick, before remapping, also while the prompt holds the game's input
+     (void)report; (void)raw_slot;
 +    int up,down; front_controllers_menu_dirs(&up,&down); assert(!up && !down);
 +    [native.extendedGamepad.dpad setValueForXAxis:0 yAxis:-1]; gc_event(gc);
 +    front_controllers_menu_dirs(&up,&down); assert(!up && down);
@@ -1022,20 +1051,21 @@ index 00838066..9752fc89 100644
  }
  static void test_generic_hid_routing(void) {
 diff --git a/dm/host/tests/t_home_quit.c b/dm/host/tests/t_home_quit.c
-index ff11b7d9..b904d9bb 100644
+index c5e6c7c..56ad39b 100644
 --- a/dm/host/tests/t_home_quit.c
 +++ b/dm/host/tests/t_home_quit.c
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,6 @@
  // The Home button's hold and quit prompt (home_quit.h): the hold time, letting go early, A and B in the prompt, a button already held when it opens, Home closing it,
--// the settle phase that keeps the closing B from the game, losing the focus, the hold indicator, the switch, a front end's texts and the setting's log word
+-// the settle phase that keeps the closing B from the game, losing the focus, the last controller going away, the hold indicator, the switch, a front end's texts and
+-// the setting's log word
 +// the settle phase that keeps the closing B from the game, losing the focus, the hold indicator, the switch, a front end's texts and the setting's log word; the Home
 +// menu of a short press: its rows with and without the launcher's, moving through them, Resume, Back to console mode and resuming from it, Quit asking first
  #include "../home_quit.h"
  #include <stdio.h>
  
-@@ -61,9 +62,145 @@ int main(void) {
-     hq_step(&q, 3.1, 0, 0, 0);
-     CHECK(hq_step(&q, 3.2, 1, 0, 0) == HQ_HOLDING, "then a press holds again");
+@@ -82,9 +82,145 @@ int main(void) {
+     hq_step(&q, 2.0, 1, 0, 0); hq_step(&q, 2.1, 0, 0, 0); hq_step(&q, 2.2, 0, 1, 0);
+     CHECK(!hq_unanswered(&q, 0) && q.phase == HQ_QUIT, "A was pressed: it still quits");
  
 +    // The Home menu (LNPANDY/NX2Apple#952): a short press opens it, a hold still opens the quit prompt
 +    q = (home_quit){.menu = 1};
@@ -1179,7 +1209,7 @@ index ff11b7d9..b904d9bb 100644
      char out[64];
      hq_text_line("Hold\nQuit Zelda?\nLost\nQuit\nCancel", HQ_TEXT_TITLE, "d", out, sizeof out);
      CHECK(!strcmp(out, "Quit Zelda?"), "a line of the text");
-@@ -75,6 +212,15 @@ int main(void) {
+@@ -96,6 +232,15 @@ int main(void) {
      CHECK(!strcmp(out, "Quit"), "a missing line takes the default");
      hq_text_line(NULL, HQ_TEXT_HOLD, "Keep holding to quit", out, sizeof out);
      CHECK(!strcmp(out, "Keep holding to quit"), "no text: the defaults");
@@ -1196,7 +1226,7 @@ index ff11b7d9..b904d9bb 100644
      CHECK(!strcmp(small, "Abc"), "a long line is cut to the buffer");
  
 diff --git a/dm/host/tests/t_home_quit_mac.m b/dm/host/tests/t_home_quit_mac.m
-index 3ba87b30..69ef4dc1 100644
+index 3ba87b3..69ef4dc 100644
 --- a/dm/host/tests/t_home_quit_mac.m
 +++ b/dm/host/tests/t_home_quit_mac.m
 @@ -1,5 +1,6 @@
@@ -1262,7 +1292,7 @@ index 3ba87b30..69ef4dc1 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 5f9ddd28..0dd1c435 100644
+index e3f242f..81bba2e 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -64,7 +64,9 @@ A Mac app shows its own settings window before the game, drawn from its `launche
@@ -1277,15 +1307,15 @@ index 5f9ddd28..0dd1c435 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index e0689f1c..e86a54ea 100644
+index 59cbc26..38bc006 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -79,7 +79,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett
  
  On the Mac, **Controls › Reassign Players** (⌘⇧P, disabled under `DM_PAD_MERGE=1`) frees every controller's player slot (and any Separate or Per-keyboard slot) during play — even when **Press a button to join** is off — so controllers and separated keyboards join again in the order you press their buttons for the rest of the session.
  
--To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game. Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off.
-+To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game. Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off. A short press of Home opens the Home menu over the paused game: up and down choose, A selects, B or Home goes back to the game. It has Resume and Quit (which asks first), and Back to console mode when the game was started from a launcher's console mode, which pauses the game in the background and shows the launcher. `DM_HOME_MENU=0` in `env.txt` turns the menu off.
+-To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game (it also goes on when the controller is switched off or lost and no other one can answer). Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off.
++To quit with a controller, hold its Home button (the logo button on an Xbox or PlayStation controller) for 2 seconds, then press A to quit or B to go back to the game (it also goes on when the controller is switched off or lost and no other one can answer). Quitting this way is the same as ⌘Q: progress the game has not saved is lost. If holding Home opens the Games app instead, macOS keeps the Home button for itself: its controller settings for the Home button decide whether apps may use it. `DM_HOME_QUIT=0` in `env.txt` turns the hold off. A short press of Home opens the Home menu over the paused game: up and down choose, A selects, B or Home goes back to the game. It has Resume and Quit (which asks first), and Back to console mode when the game was started from a launcher's console mode, which pauses the game in the background and shows the launcher. `DM_HOME_MENU=0` in `env.txt` turns the menu off.
  
  To take a screenshot, press **Capture** (**Share** on an Xbox or PlayStation controller, including Switch 2 controllers over Bluetooth) or ⌘⇧S (**Window › Take Screenshot**). It saves the next presented frame at the game's cropped picture resolution, before window scaling and properly tone-mapped when HDR output is on, in `~/Pictures/nxnative/<title ID>/` (overridable with `DM_ALBUM_DIR`; **Window › Show Screenshots** opens the folder).
  

@@ -2316,7 +2316,7 @@
   "launch.set.DM_MENU_BUTTON": "Menütaste",
   "launch.set.DM_METAL_HUD": "Leistungsanzeige",
   "launch.set.DM_MIC": "Mikrofon",
-  "launch.set.DM_MIC.note": "Das Spiel hört dein Mikrofon. macOS fragt beim Start nach dem Zugriff, wenn dies an ist.",
+  "launch.set.DM_MIC.note": "Das Spiel hört dein Mikrofon. Das System fragt beim Start nach dem Zugriff, wenn dies an ist.",
   "launch.set.DM_MIC_GAIN": "Mikrofonverstärkung",
   "launch.set.DM_MOTION": "Bewegungssteuerung",
   "launch.set.DM_MOTION_ACC_SIGN": "Beschleunigung umkehren",

@@ -7,7 +7,6 @@ Subject: [PATCH] cheats: support 16 KB RX tail-page code caves and shared
 Upstream-Status: fork-only
 Reason: Bake 16 KB RX tail-page Code Caves and shared multi-variant cave slots while protecting non-zero rodata
 Issue: none
-
 ---
  dm/tools/cheat_bake.py            | 87 ++++++++++++++++++++++++++-----
  dm/tools/patch_nso.py             | 10 ++--
@@ -161,7 +160,7 @@ index d79affd..71c57c3 100644
                  v_pc = here_fn()
                  tidx = tbnz_idxs[bit]
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 5578901..b71630e 100644
+index 2fd7d24..12a0716 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -74,9 +74,11 @@ if _relayout_D:
@@ -186,7 +185,7 @@ index 5578901..b71630e 100644
              struct.pack_into('<I', IMG, _coff, _cword)
              CHEAT_CAVE_ADDRS.add(_coff)
  
-@@ -2495,7 +2497,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2705,7 +2707,7 @@ if CHEAT_PATH is not None and NAME == 'main':
              if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', ORIG_TEXT, _o)[0] | 0x8000):
                  _protected.add(_o)
      _cheat_entries = cheat_bake.parse_cheat_file(CHEAT_PATH)
@@ -195,7 +194,7 @@ index 5578901..b71630e 100644
      if CHEAT_PLAN.needs_state_page:
          assert CHEAT_STATE_OFF != 0 and (FAR or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= PATCH_OFF), 'cheat state page not reserved'
          assert not TWO or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= BACK_OFF, 'cheat state page overlaps back patch area'
-@@ -2508,7 +2510,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2718,7 +2720,7 @@ if CHEAT_PATH is not None and NAME == 'main':
                  if _coff in CHEAT_CAVE_ADDRS and _coff not in kinds and _coff not in done:
                      struct.pack_into('<I', IMG, _coff, _cword)
          cheat_bake.emit_trampolines(

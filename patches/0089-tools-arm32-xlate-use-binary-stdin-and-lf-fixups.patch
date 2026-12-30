@@ -11,7 +11,7 @@ Issue: none
  1 file changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/dm/tools/arm32_xlate.c b/dm/tools/arm32_xlate.c
-index cadfb18c..91cbea71 100644
+index cadfb18..91cbea7 100644
 --- a/dm/tools/arm32_xlate.c
 +++ b/dm/tools/arm32_xlate.c
 @@ -10,8 +10,21 @@

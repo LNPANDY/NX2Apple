@@ -10,27 +10,27 @@ Reason: Fork iOS packaging keeps RomFS outside the IPA by default and lets playe
 Issue: none
 ---
  dm/ios/Sources/DataBookmark.h          |  32 ++++++
- dm/ios/Sources/DataBookmark.m          |  79 +++++++++++++
+ dm/ios/Sources/DataBookmark.m          |  79 ++++++++++++++
  dm/ios/Sources/DmIOS-Bridging-Header.h |   7 +-
- dm/ios/Sources/Launcher.swift          |  91 ++++++++++++++-
+ dm/ios/Sources/Launcher.swift          |  91 ++++++++++++++--
  dm/ios/Sources/front_ios.m             |  14 ++-
- dm/ios/Sources/main.m                  | 148 +++++++++++++++++++++----
+ dm/ios/Sources/main.m                  | 144 +++++++++++++++++++++----
  dm/ios/project.yml                     |   2 +-
- dm/ios/tests/test_aoc_layouts.py       |  92 +++++++++++++++
+ dm/ios/tests/test_aoc_layouts.py       |  92 ++++++++++++++++
  dm/ios/tests/test_ipa_unsigned.py      |  13 ++-
  dm/ios/tests/test_profile_pack.py      |   3 +-
- dm/ios/tests/test_romfs_startup.py     |  49 +++++++-
+ dm/ios/tests/test_romfs_startup.py     |  49 ++++++++-
  dm/ios/tests/test_variant_startup.py   |   2 +-
  dm/ios/tools/build_ipa.sh              |   9 +-
  dm/ios/tools/xcode_projects.py         |  34 +++++-
- 14 files changed, 536 insertions(+), 39 deletions(-)
+ 14 files changed, 534 insertions(+), 37 deletions(-)
  create mode 100644 dm/ios/Sources/DataBookmark.h
  create mode 100644 dm/ios/Sources/DataBookmark.m
  create mode 100644 dm/ios/tests/test_aoc_layouts.py
 
 diff --git a/dm/ios/Sources/DataBookmark.h b/dm/ios/Sources/DataBookmark.h
 new file mode 100644
-index 00000000..3aef3338
+index 0000000..3aef333
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.h
 @@ -0,0 +1,32 @@
@@ -68,7 +68,7 @@ index 00000000..3aef3338
 +void dm_clear_picked_data(void);
 diff --git a/dm/ios/Sources/DataBookmark.m b/dm/ios/Sources/DataBookmark.m
 new file mode 100644
-index 00000000..3dcc3834
+index 0000000..3dcc383
 --- /dev/null
 +++ b/dm/ios/Sources/DataBookmark.m
 @@ -0,0 +1,79 @@
@@ -152,7 +152,7 @@ index 00000000..3dcc3834
 +    [NSUserDefaults.standardUserDefaults removeObjectForKey:kPickedData];
 +}
 diff --git a/dm/ios/Sources/DmIOS-Bridging-Header.h b/dm/ios/Sources/DmIOS-Bridging-Header.h
-index c63e36f5..7de6a830 100644
+index c63e36f..7de6a83 100644
 --- a/dm/ios/Sources/DmIOS-Bridging-Header.h
 +++ b/dm/ios/Sources/DmIOS-Bridging-Header.h
 @@ -1,6 +1,11 @@
@@ -169,7 +169,7 @@ index c63e36f5..7de6a830 100644
 +// action (re-send the game data as romfs.img from the launcher), or NULL. The launcher's Game data section shows it.
 +const char *dm_old_archive_message(void);
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 513914b3..84c716eb 100644
+index 513914b..84c716e 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
 @@ -10,6 +10,50 @@ import os
@@ -316,10 +316,10 @@ index 513914b3..84c716eb 100644
                      )
                  }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 1ca17808..8694d18e 100644
+index 1da69f6..05672f6 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -38,6 +38,7 @@
+@@ -42,6 +42,7 @@
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -327,7 +327,7 @@ index 1ca17808..8694d18e 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -111,6 +112,7 @@ @interface DmRootVC : UIViewController
+@@ -116,6 +117,7 @@ @interface DmRootVC : UIViewController
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -335,9 +335,9 @@ index 1ca17808..8694d18e 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -172,6 +174,15 @@ - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1)) {
- // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
- - (void)startGame {
+@@ -208,6 +210,15 @@ - (void)startGame {
+ }
+ - (void)finishStartGame {
      if (self.game) return;
 +    if (!dm_locate_game_data()) {   // no game data (nothing picked, nothing in Documents): the game cannot start
 +        if (self.hasLauncher) { dm_show_launcher((__bridge void *)self, launcher_done); return; }   // back to the settings screen, whose Game data section picks a location
@@ -351,7 +351,7 @@ index 1ca17808..8694d18e 100644
      const char *net = getenv("DM_NETWORK");
      if (net && !strcmp(net, "lan")) {
          dm_lan_apply_saved_peers();
-@@ -262,7 +273,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -298,7 +309,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -362,15 +362,11 @@ index 1ca17808..8694d18e 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 97245840..55808e5a 100644
+index 4a1d08e..0aa3755 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
-@@ -9,9 +9,10 @@
- #include <string.h>
- #include <sys/stat.h>
- #include <unistd.h>
--#include "game_profile.h"   // game profile constants (the RomFS marker path)
-+#include "hle_profile.h"   // the runtime game profile (DM_PROFILE): the RomFS marker path comes from it
+@@ -12,6 +12,7 @@
+ #include <game_profile.h>   // runtime game profile (the RomFS marker path)
  #include "front.h"
  #include "romfs_image.h"
 +#include "DataBookmark.h"
@@ -390,8 +386,8 @@ index 97245840..55808e5a 100644
 +    NSFileManager *fm = NSFileManager.defaultManager;
 +    // A plain directory tree: only one containing the game profile's romfs_marker path counts
 +    // (Mario: System/Resource, the resource size table). Runtime profile: the marker is a profile
-+    // value now; the compiled macro is only what dm_profile() falls back to without DM_PROFILE.
-+    if ([fm fileExistsAtPath:[d stringByAppendingPathComponent:@(dm_profile()->romfs_marker)]]) return YES;
++    // value now, and the compiled default is only used when no profile file is present.
++    if ([fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]]) return YES;
 +    // ROMFSARC shard archives (<dir>/romfs.idx next to romfs.NN) are no longer read: the folder is
 +    // reported as holding no game data, and the log and the launcher's Game data section name the action.
 +    if ([fm fileExistsAtPath:[d stringByAppendingPathComponent:@"romfs.idx"]]) {
@@ -416,7 +412,7 @@ index 97245840..55808e5a 100644
  // The images in Documents: romfs.img in any letter case, romfs.img itself first. The NSP script writes the image as RomFS.img (extract/<version>/RomFS.img) and the Mac's
  // file system ignores letter case, but iOS's does not: a copy made through Finder or the Files app keeps the source's name, which an exact lookup of romfs.img never finds.
  // A build with romfs.id takes any *.img (a player may name it after the game, DarkSoulsRemastered.img): the identity picks the right one, so a stray image is skipped, not used
-@@ -59,14 +92,40 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -59,6 +92,7 @@ static int romfs_identity_accepts(NSString *img) {
      }];
      return imgs;
  }
@@ -424,12 +420,10 @@ index 97245840..55808e5a 100644
  static NSString *romfs_locate(NSString *prog) {   // prog: a game of several programs, the running program's folder in the app (p<N>); nil otherwise
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-     if (prog) {   // the program's files are in the app (Documents holds one image, one program's)
-         NSString *p = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:prog], *img = [p stringByAppendingPathComponent:@"romfs.img"], *d = [p stringByAppendingPathComponent:@"romfs"];
+@@ -67,6 +101,31 @@ static int romfs_identity_accepts(NSString *img) {
          if (romfs_image_complete(img)) return img;
--        return [fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]] ? d : nil;
-+        return [fm fileExistsAtPath:[d stringByAppendingPathComponent:@(dm_profile()->romfs_marker)]] ? d : nil;
-+    }
+         return [fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]] ? d : nil;
+     }
 +    // What the player picked in the Files app wins over everything: it is the one path they chose
 +    // on purpose, possibly on an external drive, and it costs nothing when they never picked one
 +    // (the bookmark is absent and this falls straight through). An image or a folder both work,
@@ -445,12 +439,12 @@ index 97245840..55808e5a 100644
 +            if (romfs_dir_ok(picked)) { fprintf(stderr, "boot: game data from the picked folder %s\n", picked.UTF8String); return picked; }
 +            fprintf(stderr, "boot: the picked location %s holds no game data for this title; using the app's own\n", picked.UTF8String);
 +        }
-     }
++    }
 +    // Per-game first: Documents/games/<id>/romfs.img (one file, what push_romfs.sh sends) or
 +    // Documents/games/<id>/romfs/ — the launcher-style layout, and what lets a user keep several
 +    // games' data side by side or on an external drive. The marker check inside romfs_dir_ok is
 +    // what keeps a stray folder from being taken for this game.
-+    NSString *gdir = game_dir_for(dm_profile()->id);
++    NSString *gdir = game_dir_for(DM_GAME_ID);
 +    NSString *gimg = [gdir stringByAppendingPathComponent:@"romfs.img"];
 +    if (romfs_image_complete(gimg)) return gimg;
 +    NSString *gfolder = [gdir stringByAppendingPathComponent:@"romfs"];
@@ -458,12 +452,8 @@ index 97245840..55808e5a 100644
      for (NSString *img in romfs_document_images(doc)) {
          if (!romfs_image_complete(img) || !romfs_identity_accepts(img)) continue;
          // A folder copy from before images is now dead weight of up to many GB (often cut off partway). Deleting its 300,000 files here took longer than iOS allows an app to start
-@@ -82,13 +141,52 @@ static int romfs_identity_accepts(NSString *img) {
-     }
-     NSString *bundledImage = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.img"];
-     NSString *documentFolder = [doc stringByAppendingPathComponent:@"romfs"];
--    if ([fm fileExistsAtPath:[documentFolder stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]]) return documentFolder;
-+    if ([fm fileExistsAtPath:[documentFolder stringByAppendingPathComponent:@(dm_profile()->romfs_marker)]]) return documentFolder;
+@@ -85,10 +144,49 @@ static int romfs_identity_accepts(NSString *img) {
+     if ([fm fileExistsAtPath:[documentFolder stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]]) return documentFolder;
      if (romfs_image_complete(bundledImage)) return bundledImage;
      for (NSString *d in @[[doc stringByAppendingPathComponent:@"romfs"], [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs"]])
 -        if ([fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]]) return d;   // only a directory containing the game profile's romfs_marker path counts (Mario: System/Resource, the resource size table)
@@ -492,7 +482,7 @@ index 97245840..55808e5a 100644
 +    // (so two games in one app never share a save folder), else the old Documents/{save,temp}. An
 +    // env file still wins at boot — DM_SAVE/DM_TEMP set there are already in the environment and
 +    // setenv(..., 0) leaves them alone.
-+    NSString *gdir = game_dir_for(dm_profile()->id);
++    NSString *gdir = game_dir_for(DM_GAME_ID);
 +    // Tie the data folder to where the game files actually came from: if romfs_locate fell back to
 +    // Documents/romfs, the saves must stay beside it (a game folder without romfs is not in use).
 +    BOOL per_game = [romfs hasPrefix:gdir];
@@ -535,7 +525,7 @@ index 97245840..55808e5a 100644
 +    // A game of several programs (program_env) takes the running program's files from the app.
 +    NSString *msl = nil;
 +    NSString *dm = program_env(&msl);
-+    NSString *gdir = game_dir_for(dm_profile()->id);
++    NSString *gdir = game_dir_for(DM_GAME_ID);
 +    NSString *romfs = romfs_locate(g_prog);
 +    BOOL per_game = [romfs hasPrefix:gdir];   // messaging nil is NO here: no data means the shared layout
 +    if (!set_data_env(romfs, NO)) { if (!romfs) romfs_identity_report(doc);   // a slim build says why its romfs.img was not used
@@ -570,9 +560,14 @@ index 97245840..55808e5a 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
-@@ -314,18 +431,9 @@ static int boot_env(void) {
+@@ -314,22 +431,13 @@ static int boot_env(void) {
              fprintf(stderr, "[RED] boot: cannot consume restart parameter (errno %d)\n", errno);
          }
+     }
+-    if (!dm_game_init(NULL)) {   // load <App>/dm/game_profile.tsv and select DM_PROGRAM before romfs_locate() reads DM_GAME_ROMFS_MARKER
++    if (!dm_game_init(dmdir.fileSystemRepresentation)) {   // load game_profile.tsv and select DM_PROGRAM before romfs_locate() reads DM_GAME_ROMFS_MARKER
+         fprintf(stderr, "[RED] boot: missing or invalid game_profile.tsv\n");
+         return nil;
      }
 -    NSString *romfs = romfs_locate(prog);
 -    if (!romfs) return nil;
@@ -591,7 +586,7 @@ index 97245840..55808e5a 100644
  }
  static int g_boot_ok;
 diff --git a/dm/ios/project.yml b/dm/ios/project.yml
-index 6640bf73..297a5f70 100644
+index 6640bf7..297a5f7 100644
 --- a/dm/ios/project.yml
 +++ b/dm/ios/project.yml
 @@ -92,7 +92,7 @@ targets:
@@ -605,7 +600,7 @@ index 6640bf73..297a5f70 100644
  schemes:
 diff --git a/dm/ios/tests/test_aoc_layouts.py b/dm/ios/tests/test_aoc_layouts.py
 new file mode 100644
-index 00000000..3b042cd6
+index 0000000..3b042cd
 --- /dev/null
 +++ b/dm/ios/tests/test_aoc_layouts.py
 @@ -0,0 +1,92 @@
@@ -702,7 +697,7 @@ index 00000000..3b042cd6
 +
 +if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_ipa_unsigned.py b/dm/ios/tests/test_ipa_unsigned.py
-index 812f30f7..6fde3e7d 100644
+index 812f30f..6fde3e7 100644
 --- a/dm/ios/tests/test_ipa_unsigned.py
 +++ b/dm/ios/tests/test_ipa_unsigned.py
 @@ -45,8 +45,13 @@ class UnsignedIpaTests(unittest.TestCase):
@@ -741,7 +736,7 @@ index 812f30f7..6fde3e7d 100644
      def test_slim_ipa_of_a_folder_has_no_identity(self):
          self.assertNotIn('Payload/DmIOS.app/romfs.id', self.pack(DM_COPY_ROMFS='NO'))
 diff --git a/dm/ios/tests/test_profile_pack.py b/dm/ios/tests/test_profile_pack.py
-index 840e7b9e..913453d1 100644
+index 840e7b9..913453d 100644
 --- a/dm/ios/tests/test_profile_pack.py
 +++ b/dm/ios/tests/test_profile_pack.py
 @@ -68,7 +68,8 @@ class ProfilePackTests(unittest.TestCase):
@@ -755,14 +750,14 @@ index 840e7b9e..913453d1 100644
  
  
 diff --git a/dm/ios/tests/test_romfs_startup.py b/dm/ios/tests/test_romfs_startup.py
-index 778f47ff..c391d738 100644
+index 778f47f..f9f57e9 100644
 --- a/dm/ios/tests/test_romfs_startup.py
 +++ b/dm/ios/tests/test_romfs_startup.py
 @@ -24,12 +24,19 @@ class Startup(unittest.TestCase):
          source = root / 'locator.m'
          source.write_text('#import <Foundation/Foundation.h>\n#include <stdio.h>\n#include "romfs_image.h"\n#include "romfs_identity.h"\n'
                            'static NSString *fixture_doc, *fixture_tmp, *fixture_bundle;\n#define DM_GAME_ROMFS_MARKER "marker"\n'
-+                          'typedef struct { const char *id, *romfs_marker; } fixture_profile;   /* the fork reads both from the runtime profile */\nstatic const fixture_profile *dm_profile(void) { static const fixture_profile p = {"0100000000000000", "marker"}; return &p; }\n'
++                          '#define DM_GAME_ID "0100000000000000"\n'
                            '@interface FixtureBundle : NSObject\n+ (instancetype)mainBundle;\n- (NSString *)resourcePath;\n@end\n'
                            '@implementation FixtureBundle\n+ (instancetype)mainBundle { return [self new]; }\n'
                            '- (NSString *)resourcePath { return fixture_bundle; }\n@end\n#define NSBundle FixtureBundle\n'
@@ -825,7 +820,7 @@ index 778f47ff..c391d738 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/dm/ios/tests/test_variant_startup.py b/dm/ios/tests/test_variant_startup.py
-index 578fea19..d2b4ba63 100644
+index 578fea1..d2b4ba6 100644
 --- a/dm/ios/tests/test_variant_startup.py
 +++ b/dm/ios/tests/test_variant_startup.py
 @@ -17,7 +17,7 @@ class VariantStartup(unittest.TestCase):
@@ -838,10 +833,10 @@ index 578fea19..d2b4ba63 100644
          fixture.write_text(
              '#import <Foundation/Foundation.h>\n#define DM_PLAYER_BUILD 1\n'
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 21c6d720..0af9ebaf 100755
+index 83fec19..f2ea4d9 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
-@@ -335,6 +335,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
+@@ -342,6 +342,9 @@ if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS,
    done < <(prog_rows); prog_back
  else
  MAPS=()
@@ -851,7 +846,7 @@ index 21c6d720..0af9ebaf 100755
  if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
    t "no game files in the IPA (DM_COPY_ROMFS=NO): the app takes Documents/romfs.img (scripts/push_romfs.sh)"
    # The image's identity (dm/host/romfs_identity.h) goes into the app as romfs.id: main.m then uses only a Documents/romfs.img with the same size and index hash, and says so when it is another version or missing.
-@@ -344,7 +347,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
+@@ -351,7 +354,11 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
      MAPS=("$P/romfs.id=$O/romfs.id"); t "game files identity: $(cat "$O/romfs.id")"
    fi
  elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi
@@ -865,7 +860,7 @@ index 21c6d720..0af9ebaf 100755
  if [ "$MSLDIR" != none ]; then MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR"); fi
  MAPS+=("$P=$APP")
 diff --git a/dm/ios/tools/xcode_projects.py b/dm/ios/tools/xcode_projects.py
-index a832ad5a..0f5485df 100644
+index a832ad5..0f5485d 100644
 --- a/dm/ios/tools/xcode_projects.py
 +++ b/dm/ios/tools/xcode_projects.py
 @@ -33,10 +33,42 @@ def workspace_projects(workspace):
