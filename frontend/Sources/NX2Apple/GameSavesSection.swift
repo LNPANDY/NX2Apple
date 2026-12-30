@@ -146,6 +146,7 @@ struct GameSavesSection: View {
                     .padding(.leading, 2).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .preference(key: SaveWorkInProgress.self, value: busy)
         .onChange(of: game.titleID) { _ in
             generation &+= 1
             busy = false
@@ -526,4 +527,10 @@ struct GameSavesSection: View {
 
 enum SaveLocationText {
     static func shown(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
+}
+
+/// Keep the Options sheet and the active transfer alive while a save operation is in progress.
+struct SaveWorkInProgress: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
 }

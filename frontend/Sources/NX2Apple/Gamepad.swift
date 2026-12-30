@@ -41,6 +41,12 @@ final class LauncherGamepad: ObservableObject {
     /// this to give the next press to the player being assigned).
     var capture: ((String, Action) -> Bool)?
 
+    /// A pre-game gate needs the release too. A held button on a second controller must
+    /// keep the gate closed even when the first controller lets go.
+    var confirmHeld: Bool { edges.confirmHeld }
+    var confirmEdge: ((_ down: Bool, _ time: TimeInterval) -> Bool)?
+    var confirmReset: (() -> Void)?
+
     struct RawPadInput {
         var dpadX: Float = 0, dpadY: Float = 0
         var leftStickX: Float = 0, leftStickY: Float = 0
@@ -103,6 +109,7 @@ final class LauncherGamepad: ObservableObject {
     /// One press, one action, per controller: a button held on one controller never hides the same button on another.
     struct Edges {
         private var held: Set<String> = []
+        var confirmHeld: Bool { held.contains { $0.hasSuffix("/a") } }
         private var splitMode: [String: Bool] = [:]
         mutating func reset(controller: String) {
             held = held.filter { !$0.hasPrefix(controller + "/") && !$0.hasPrefix(controller + ".L/") && !$0.hasPrefix(controller + ".R/") }
@@ -163,6 +170,7 @@ final class LauncherGamepad: ObservableObject {
         }
         observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.inputGeneration += 1
+            self?.confirmReset?()
             self?.stopRepeat()
         })
         if let steam {
@@ -191,6 +199,7 @@ final class LauncherGamepad: ObservableObject {
     private func disconnected(_ id: String) {
         inputGeneration += 1
         edges.reset(controller: id)
+        confirmReset?()
         gcControllerIDs.remove(id)
         if let repeatingController, [id, id + ".L", id + ".R"].contains(repeatingController) { stopRepeat() }
     }
@@ -262,16 +271,26 @@ final class LauncherGamepad: ObservableObject {
         }
         for group in groups {
             let (pressed, released) = edges.changes(controller: group.controller, state: group.state)
+            let eventTime = ProcessInfo.processInfo.systemUptime
+            let stillHeld = edges.confirmHeld
             for action in pressed {
                 let subID = group.controller
                 DispatchQueue.main.async {
                     guard eligible, generation == self.inputGeneration, self.appIsActive(), Self.inputOwner === self else { return }
+                    if action == .a, self.confirmEdge?(true, eventTime) == true { return }
                     if let capture = self.capture, capture(subID, action) { return }
                     self.fire(action)
                     if [.left, .right, .up, .down].contains(action) { self.startRepeat(action, controller: subID) }
                 }
             }
-            for action in released { DispatchQueue.main.async { if self.repeating == action, self.repeatingController == group.controller { self.stopRepeat() } } }
+            for action in released {
+                DispatchQueue.main.async {
+                    if self.repeating == action, self.repeatingController == group.controller { self.stopRepeat() }
+                    if action == .a, !stillHeld, eligible, generation == self.inputGeneration, Self.inputOwner === self {
+                        _ = self.confirmEdge?(false, eventTime)
+                    }
+                }
+            }
         }
     }
 

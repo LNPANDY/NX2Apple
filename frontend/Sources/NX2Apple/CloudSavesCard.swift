@@ -99,6 +99,7 @@ struct CloudSavesCard: View {
             .onChange(of: revision) { _ in inspectSync(plan: plan) }
             .onChange(of: overrides?.revision ?? 0) { _ in inspectSync(plan: plan) }
             .onChange(of: players?.active.id ?? "") { _ in inspectSync(plan: plan) }
+            .preference(key: SaveWorkInProgress.self, value: syncStore.busy)
             .onChange(of: syncStore.conflict != nil) { open in pad.scope = open ? "cloudsync" : padScope }
             .sheet(item: $syncStore.conflict) { prompt in
                 CloudSyncConflictSheet(

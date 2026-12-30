@@ -232,7 +232,22 @@ extension LauncherView {
         showGatekeeperHint = false
     }
 
-    func primaryAction(_ game: LibraryGame) {
+    /// A cloud decision or signing can take time. Never open a different build or silently use
+    /// new startup choices after the player confirmed the prewarm list.
+    private func stillPrepared(_ plan: LaunchReview?, game: LibraryGame) -> Bool {
+        guard let plan else { return true }
+        guard let current = library.games.first(where: { $0.id == game.id }),
+              current.appPath == plan.appPath, !m.running, !SaveTransfer.runningOnMac(titleID: plan.titleID) else { return false }
+        let rows = current.desktopSettings(repo: stores.repo.path, labels: loc.t) ?? []
+        let selection = LaunchSelection(game: current, rows: rows, personal: .load(library.defaults))
+        return plan.matches(LaunchReview(selection: selection, rows: rows, library: library, controls: controls,
+                                         sticks: stores.sticks.settings, loc: loc, saves: stores.saveSettings,
+                                         player: stores.players.active.effectiveSlot))
+    }
+
+    func primaryAction(_ game: LibraryGame, prepared: LaunchReview? = nil) {
+        guard !launching else { return }
+        guard stillPrepared(prepared, game: game) else { launchError = loc.t("launch.review.changed"); return }
         if game.primary == .openOnDevice {
             openOnDevice(game)
             return
@@ -261,7 +276,7 @@ extension LauncherView {
                     cloudGate.begin(
                         game,
                         environment: environment,
-                        proceed: { startMacGame(game, environment: environment, cloudChoice: $0) },
+                        proceed: { startMacGame(game, environment: environment, cloudChoice: $0, prepared: prepared) },
                         ended: { endGameLaunch() }
                     )
                 },
@@ -302,7 +317,8 @@ extension LauncherView {
         )
     }
 
-    private func startMacGame(_ game: LibraryGame, environment: [String: String], cloudChoice: [String: String]) {
+    private func startMacGame(_ game: LibraryGame, environment: [String: String], cloudChoice: [String: String], prepared: LaunchReview?) {
+        guard stillPrepared(prepared, game: game) else { endGameLaunch(); launchError = loc.t("launch.review.changed"); return }
         let currentGame = resolvedLaunchGame(game)
         let configuration = NSWorkspace.OpenConfiguration()
         let withRecording = environment
@@ -316,6 +332,11 @@ extension LauncherView {
                 if let error {
                     endGameLaunch()
                     launchError = error.localizedDescription
+                    return
+                }
+                guard stillPrepared(prepared, game: game) else {
+                    endGameLaunch()
+                    launchError = loc.t("launch.review.changed")
                     return
                 }
                 let armedCheats = CheatFuseMonitor.shared.prepareAndArm(for: currentGame, shellRoot: stores.build.shellCachePath)

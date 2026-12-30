@@ -368,6 +368,7 @@ struct LaunchOptionsDeviceSavesCard: View {
             showDeviceNoteInline: true,
             shortPath: m.shortPath
         )
+        .preference(key: SaveWorkInProgress.self, value: busy)
         .onAppear { model.begin() }
         .onChange(of: game.titleID) { _ in
             asking = nil

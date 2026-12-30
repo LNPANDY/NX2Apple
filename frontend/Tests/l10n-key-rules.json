@@ -40,6 +40,7 @@
     {"prefix": "keycheck.part.", "suffix": "", "why": "the name of each part of a game the key check reads, KeyCheck.swift"},
     {"prefix": "launch.opt.", "suffix": "", "why": "the choices of a launch setting, LaunchOptionsView.swift"},
     {"prefix": "launch.section.", "suffix": "", "why": "the section titles of the launch options, LaunchOptionsView.swift"},
+    {"prefix": "launch.source.", "suffix": "", "why": "the source of a resolved launch setting, LaunchResolution.swift"},
     {"prefix": "launch.set.", "suffix": "", "why": "the name and note of each launch setting, LaunchOptionsView.swift"},
     {"prefix": "nav.", "suffix": "", "why": "the main pages, LauncherView.swift"},
     {"prefix": "onboarding.", "suffix": ".note", "why": "the note of each onboarding step, OnboardingView.swift"},

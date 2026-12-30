@@ -17,10 +17,24 @@ struct LaunchOptionsView: View {
     @State private var showControllerMapping = false
     var controllerMappingPresentation: Binding<Bool>? = nil
     private var mappingPresentation: Binding<Bool> { controllerMappingPresentation ?? $showControllerMapping }
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) var dismiss
     @State private var advancedOpen = false
     @State private var category: LaunchCategory = .game
-    @State private var defaultsSaved = false   // Use for new games ran: the note says so until the sheet closes
+    var sticks: StickDeadzoneSettings?
+    var gamepad: LauncherGamepad?
+    var playPrepared: ((LibraryGame, LaunchReview) -> Void)?
+    @State var initial: LaunchSelection?
+    @State var draft = LaunchDraft()
+    @State var review: LaunchReview?
+    @State var outcome: PrewarmList.Outcome?
+    @State var recorded: PrewarmList.Recorded?
+    @State var preparationID: UUID?
+    var preparing: Bool { preparationID != nil }
+    @State var showProgress = false
+    @State var message: String?
+    @State var copied = false
+    @State var input = LaunchReadyInput()
+    @State var saving = false
     @State private var askingTested = false   // Use tested values asks first (#453)
     /// Build this game…: the launcher closes the sheet and opens the Builds page with this game's form (nil in a test).
     var onBuild: (LibraryGame) -> Void = { _ in }
@@ -33,23 +47,19 @@ struct LaunchOptionsView: View {
     var savesListDevices: (() -> [AppleDevice])? = nil
     @State private var initializedSelection = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var choicesRevision = 0   // bumped by a change: the values are read from the store again
     @State private var modsRevision = 0   // bumped by Refresh: the folder is read again
     @State private var frameTimesRevision = 0   // bumped by the switch and Refresh: the recordings are read again
-    @EnvironmentObject private var focus: PadFocus
-    @EnvironmentObject private var saveSettings: SaveSettingsStore   // the global setup and this game's own choices (SaveLocation.swift)
-    @EnvironmentObject private var players: PlayerProfileStore
-    @Environment(\.dsSheetMaxHeight) private var maxHeight
+    @EnvironmentObject var focus: PadFocus
+    @EnvironmentObject var saveSettings: SaveSettingsStore   // the global setup and this game's own choices (SaveLocation.swift)
+    @EnvironmentObject var players: PlayerProfileStore
+    @Environment(\.dsSheetMaxHeight) var maxHeight
 
-    private var game: LibraryGame? { library.games.first { $0.id == gameID } }
-    private var settings: [LaunchSetting]? {
+    var game: LibraryGame? { library.games.first { $0.id == gameID } }
+    var settings: [LaunchSetting]? {
         game.flatMap { $0.desktopSettings(repo: m.repo.path, labels: loc.t) }
     }
-    private var store: SavedChoices? { game.map { SavedChoices(app: $0.appPath, titleID: $0.titleID) } }
-    /// A saved choice for a row of the list, else the tested default; what only this launcher has comes from the library.
     private func value(_ s: LaunchSetting, _ game: LibraryGame) -> String {
-        _ = choicesRevision
-        return s.storeBacked ? (store?.current(s) ?? s.def) : game.launchValue(s)
+        draft.edits[s.env] ?? initial?.value(s) ?? s.def
     }
     private var modsFolder: URL? { game.map { GameMod.folder(for: $0, library: library.folder) } }
     private var mods: [GameMod] {
@@ -59,17 +69,37 @@ struct LaunchOptionsView: View {
     }
 
     var body: some View {
-        let _ = choicesRevision
+        Group {
+            if let review, let game { reviewPage(review, game: game) }
+            else { editor }
+        }
+        .padScope("launch", focus)
+        .onPreferenceChange(SaveWorkInProgress.self) { saving = $0 }
+        .interactiveDismissDisabled(saving || preparing)
+        .onDisappear { preparationID = nil; input.stop() }
+        .onAppear {
+            guard !initializedSelection else { return }
+            initializedSelection = true
+            category = initialCategory
+            advancedOpen = initialAdvancedOpen
+            refreshChoices()
+        }
+        .frame(width: LauncherSheet.width)
+        .dsSheetSurface()
+        .tint(LauncherPalette.accent)
+    }
+
+    private var editor: some View {
         let destination = game.map(LaunchDestination.init) ?? .none
         let shown = destination.categories.contains(category) ? category : (destination.categories.first ?? .game)
         // Always as high as a sheet may be, the height a game with many options has: the sheet keeps its size when a part or a game has less
-        DSSheetStackLayout(width: LauncherSheet.width, maxHeight: maxHeight, fill: true) {
+        return DSSheetStackLayout(width: LauncherSheet.width, maxHeight: maxHeight, fill: true) {
             VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom) {
                 DSSheetHeader(title: loc.t("launch.title"), message: game?.displayName(loc.lang) ?? "")
                 Spacer()
                 // One action at the top while a setting differs from its tested value: it asks first and names how many change (#453)
-                if destination == .mac, let game, let settings, !Self.changed(settings, value: { value($0, game) }).isEmpty {
+                if !saving, destination == .mac, let game, let settings, !Self.changed(settings, value: { value($0, game) }).isEmpty {
                     Button(loc.t("launch.useTested")) { askingTested = true }
                         .buttonStyle(DSSecondaryButtonStyle())
                         .padTarget("opt.useTested", scope: "launch") { askingTested = true }
@@ -81,27 +111,20 @@ struct LaunchOptionsView: View {
                 LauncherSegmented(options: destination.categories.map { ($0.rawValue, loc.t($0.labelKey)) }, selection: shown.rawValue, size: 13, semibold: true) {
                     category = LaunchCategory(rawValue: $0) ?? .game
                 }
+                .disabled(saving)
                 .accessibilityElement(children: .contain).accessibilityLabel(loc.t("launch.title"))
                 .padTarget("opt.category", scope: "launch", activate: { moveCategory(1, in: destination) }, adjust: { moveCategory($0, in: destination) })
                 .padding(.horizontal, DSSheetInsets.horizontal).padding(.bottom, DSSheetInsets.gap)
             }
             }
             VStack(alignment: .leading, spacing: 0) {
+                if let message { Text(loc.t(message)).foregroundStyle(DS.Color.statusWarning).padding(.horizontal, DSSheetInsets.horizontal) }
                 if let game {
                     if destination == .none { noBuild(game) } else { content(game, destination: destination, category: shown) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             footer(game, destination: destination, category: shown)
-        }
-        .padScope("launch", focus)
-        .onAppear {
-            if !initializedSelection {
-                initializedSelection = true
-                category = initialCategory
-                advancedOpen = initialAdvancedOpen
-            }
-            library.migrateLaunchOptions()
         }
         .onChange(of: mappingPresentation.wrappedValue) { open in
             // The launcher owns routing when embedded, while standalone sheets keep the same scope behavior.
@@ -132,6 +155,7 @@ struct LaunchOptionsView: View {
     }
 
     private func moveCategory(_ by: Int, in destination: LaunchDestination) {
+        guard !saving else { return }
         let all = destination.categories
         guard !all.isEmpty else { return }
         let at = all.firstIndex(of: category) ?? 0
@@ -157,9 +181,10 @@ struct LaunchOptionsView: View {
             case .mods: modsAndCheats(game, destination: destination)
             case .saves: saves(game, destination: destination)
             }
-            // one footnote under the last group: where the choices are kept
-            Text(loc.t("launch.applied")).font(DS.Font.footnote).foregroundStyle(DS.Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, -DS.Space.m)
+            if destination == .mac && category != .saves {
+                Text(loc.t("launch.review.staged")).font(DS.Font.footnote).foregroundStyle(DS.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, -DS.Space.m)
+            }
         }
         .padding(.horizontal, DSSheetInsets.horizontal).padding(.bottom, DSSheetInsets.gap)
         ViewThatFits(in: .vertical) {
@@ -180,10 +205,11 @@ struct LaunchOptionsView: View {
                 .padTarget("opt.controllerMapping", scope: "launch") { mappingPresentation.wrappedValue = true }
         }
         if let settings, !settings.isEmpty {
+            if category == .performance { graphicsPresets(settings) }
             let visible = settings.filter { LaunchCategory.of($0) == category && $0.isShown(in: settings) { value($0, game) } }
             if category == .performance, let note = ResolutionNote.text(settings, shown: { $0.isShown(in: settings) { value($0, game) } }, t: loc.t) { resolutionNote(note) }
             groups(visible.filter(\.isBasic), game, all: settings)
-            if category == .performance { frameTimesSection(game) }
+            if category == .performance, game.playableMacBundle?.upstream == .nxnative { frameTimesSection(game) }
             let advanced = visible.filter { !$0.isBasic }
             if !advanced.isEmpty {
                 card {
@@ -212,7 +238,7 @@ struct LaunchOptionsView: View {
 
     /// Mods (Mac only: they replace files of the Mac app) and the cheats, which have their own sheet.
     @ViewBuilder private func modsAndCheats(_ game: LibraryGame, destination: LaunchDestination) -> some View {
-        if destination == .mac { modsSection(game) }
+        if destination == .mac, !NxkitLaunch.isNxkit(app: game.appPath) { modsSection(game) }
         VStack(alignment: .leading, spacing: 10) {
             heading(loc.t("cheats.menu"))
             card {
@@ -252,43 +278,36 @@ struct LaunchOptionsView: View {
         .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 52)
     }
 
-    /// The button row: Use for new games (its scope in the tooltip) and Done. Use tested values is at the top of the sheet. Use for
-    /// new games copies this game's language, display and rumble into the defaults other games start from, and says so once done.
     private func footer(_ game: LibraryGame?, destination: LaunchDestination, category: LaunchCategory) -> some View {
         DSSheetButtonRow(leading: {
-            if defaultsSaved, destination == .mac, category == .game {
-                Text(loc.t("launch.useForNewDone")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).lineLimit(2)
-            }
-        }, buttons: {
-            if destination == .mac, let game, let settings, category == .game {
-                Button(loc.t("launch.useForNew")) { useForNewGames(game, settings) }
+            if destination == .mac, category == .game, settings?.contains(where: { PersonalDefaults.envs.contains($0.env) }) == true {
+                Button(loc.t("launch.useForNew")) { draft.useForNew.toggle() }
                     .buttonStyle(LauncherSecondaryButtonStyle())
                     .help(loc.t("launch.useForNewHelp"))
                     .accessibilityLabel(loc.t("launch.useForNewLabel"))
-                    .padTarget("opt.useForNew", scope: "launch") { useForNewGames(game, settings) }
+                    .padTarget("opt.useForNew", scope: "launch") { draft.useForNew.toggle() }
+                if draft.useForNew { Image(systemName: "checkmark") }
             }
-            DSSheetPrimaryButton(loc.t("launch.done")) { dismiss() }
-                .padTarget("opt.done", scope: "launch", focusColor: DS.Color.accentOn) { dismiss() }
+        }, buttons: {
+            if destination == .mac {
+                if draft.pending {
+                    Button(loc.t("saves.cancel")) { cancel() }.keyboardShortcut(.cancelAction)
+                        .buttonStyle(DSSecondaryButtonStyle()).padTarget("launch.cancel", scope: "launch") { cancel() }
+                }
+                Button(loc.t(draft.pending ? "launch.review.changes" : "launch.review.title")) { showReview() }
+                    .buttonStyle(DSSecondaryButtonStyle()).padTarget("opt.review", scope: "launch") { showReview() }
+                DSSheetPrimaryButton(loc.t(draft.pending ? "launch.review.apply" : "launch.done")) { apply(close: true) }
+                    .padTarget(draft.pending ? "opt.apply" : "opt.done", scope: "launch", focusColor: DS.Color.accentOn) { apply(close: true) }
+            } else {
+                DSSheetPrimaryButton(loc.t("launch.done")) { cancel() }
+                    .padTarget("opt.done", scope: "launch", focusColor: DS.Color.accentOn) { cancel() }
+            }
         })
+        .disabled(saving)
         .padding(.horizontal, DSSheetInsets.horizontal).padding(.top, DSSheetInsets.buttons).padding(.bottom, DSSheetInsets.vertical)
     }
 
-    /// This game's language, display and rumble become what a game added from now on starts with (PersonalDefaults). Nothing changes in
-    /// the games already in the library, this one included.
-    private func useForNewGames(_ game: LibraryGame, _ settings: [LaunchSetting]) {
-        var personal = PersonalDefaults.load()
-        for s in settings where PersonalDefaults.envs.contains(s.env) {
-            let current = value(s, game)
-            switch s.env {
-            case "DM_LANG": personal.set(current, for: "DM_LANG")
-            case "DM_FULLSCREEN": personal.set(current == "1" ? "1" : "", for: "DM_FULLSCREEN")
-            case "DM_RUMBLE": personal.set(current == s.offValue ? "0" : "", for: "DM_RUMBLE")
-            default: break
-            }
-        }
-        personal.save()
-        defaultsSaved = true
-    }
+    private func cancel() { if !saving { dismiss() } }
 
     // ---- groups of settings ----
 
@@ -322,17 +341,17 @@ struct LaunchOptionsView: View {
         return values.merging(game.controllerLaunchOverrides) { _, explicit in explicit }
     }
 
-    private func heading(_ text: String) -> some View {
+    func heading(_ text: String) -> some View {
         Text(text).font(DS.Font.headline).foregroundStyle(DS.Color.textSecondary).padding(.leading, 2)
     }
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0, content: content)
             .background(LauncherPalette.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(LauncherPalette.cardBorder))
     }
 
-    private var divider: some View { Divider().opacity(0.25).padding(.leading, 18) }
+    var divider: some View { Divider().opacity(0.25).padding(.leading, 18) }
 
     /// Why there is no resolution row (#574), above the settings, where the player looks for one.
     private func resolutionNote(_ note: ResolutionNote.Text) -> some View {
@@ -372,8 +391,7 @@ struct LaunchOptionsView: View {
     private func note(_ s: LaunchSetting, _ value: String) -> String { s.optionNotes[value] ?? note(s) }
 
     private func set(_ s: LaunchSetting, _ value: String) {
-        if s.storeBacked { store?.set(s, value) } else { library.setLaunchOption(s, value, for: gameID) }
-        choicesRevision += 1
+        if let initial { draft.set(s, value, from: initial) }
     }
 
     /// The settings whose value differs from the game profile's tested default, hidden sub-settings included: what Use tested values
@@ -384,9 +402,7 @@ struct LaunchOptionsView: View {
 
     /// Use tested values: the per-setting reset of every choice, so each setting takes its tested default again.
     private func reset(_ settings: [LaunchSetting]) {
-        store?.reset(settings)
-        library.resetLaunchOptions(for: gameID)
-        choicesRevision += 1
+        if let initial { draft.restore(settings, from: initial) }
     }
 
     /// Docked unless the console mode chosen is handheld (DM_OPMODE 0), for the render scale's pixels.
@@ -492,6 +508,12 @@ struct LaunchOptionsView: View {
         loc.t("launch.rowReset") + ": " + setting
     }
 
+    private func setMod(_ name: String, on: Bool, game: LibraryGame) {
+        var next = (draft.mods ?? game.mods).filter { $0 != name }
+        if on { next.append(name) }
+        draft.mods = Set(next) == Set(game.mods) ? nil : next
+    }
+
     // ---- mods ----
 
     /// The game's mods folder as switches. A mod changes the files the game reads, saves included: the note says so, and
@@ -520,14 +542,14 @@ struct LaunchOptionsView: View {
                                 }
                             }
                             Spacer(minLength: 12)
-                            Toggle(mod.name, isOn: Binding(get: { mod.usable && game.mods.contains(mod.name) },
-                                                     set: { library.setMod(mod.name, on: $0, for: gameID) }))
+                            Toggle(mod.name, isOn: Binding(get: { mod.usable && (draft.mods ?? game.mods).contains(mod.name) },
+                                                     set: { setMod(mod.name, on: $0, game: game) }))
                                 .labelsHidden().toggleStyle(LauncherSwitchStyle()).disabled(!mod.usable)
                         }
                         .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 52)
                         .padTarget("mod." + mod.name, scope: "launch", radius: 10, enabled: mod.usable,
-                                   activate: { if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } },
-                                   adjust: { _ in if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } })
+                                   activate: { if mod.usable { setMod(mod.name, on: !(draft.mods ?? game.mods).contains(mod.name), game: game) } },
+                                   adjust: { _ in if mod.usable { setMod(mod.name, on: !(draft.mods ?? game.mods).contains(mod.name), game: game) } })
                         divider
                     }
                 }
@@ -556,8 +578,8 @@ struct LaunchOptionsView: View {
         let _ = frameTimesRevision
         let folder = FrameTimes.folder(titleID: game.titleID, library: library.folder)
         let recent = Array(FrameTimes.recordings(in: folder).prefix(3))
-        let on = Binding(get: { _ = frameTimesRevision; return FrameTimes.enabled(titleID: game.titleID) },
-                         set: { FrameTimes.setEnabled($0, titleID: game.titleID); frameTimesRevision += 1 })
+        let on = Binding(get: { _ = frameTimesRevision; return draft.recording ?? library.defaults.bool(forKey: FrameTimes.defaultsKey(titleID: game.titleID)) },
+                         set: { draft.recording = $0 == library.defaults.bool(forKey: FrameTimes.defaultsKey(titleID: game.titleID)) ? nil : $0 })
         VStack(alignment: .leading, spacing: 10) {
             heading(loc.t("launch.frameTimes"))
             card {
