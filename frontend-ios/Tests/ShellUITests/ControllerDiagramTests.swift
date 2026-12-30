@@ -1,5 +1,5 @@
 import CoreGraphics
-import PadDiagram
+@testable import PadDiagram
 import Testing
 @testable import ShellUI
 
@@ -42,6 +42,39 @@ import Testing
     }
 
     private var whileDisconnected: PadFeatures { PadFeatures(.generic) }
+
+    @Test func changingAFallbackDrawingKeepsOnlyTheConnectedPadsRearInputs() {
+        var choice = DiagramChoice()
+        let unknown = PadFeatures(.generic, paddles: ["BackL", "BackR2"])
+        #expect(choice.back(unknown) == unknown.paddles)
+        choice.override = .grip
+        #expect(choice.back(unknown) == unknown.paddles)
+        #expect(choice.back(whileDisconnected).isEmpty)
+        choice.override = .pro2
+        #expect(choice.back(unknown) == ["GR", "GL"])
+        #expect(choice.back(unknown, mapping: false) == unknown.paddles)
+    }
+
+    @Test func rearButtonsMirrorTheHandsAndNeverOverlap() {
+        let right = ["P1", "P2", "BackR", "BackR2", "GR"]
+        for model in PadModel.allCases {
+            for keys in [["GR", "GL"], ["P1", "P2"], ["BackL", "BackL2"], ["BackR2"],
+                         ["P1", "P2", "P3", "P4", "BackL", "BackR", "BackL2", "BackR2"]] {
+                var frames = [CGRect]()
+                for key in keys {
+                    let frame = RearDiagram.frame(key, buttons: keys, model: model)
+                    #expect((frame.midX < 160) == right.contains(key), "\(model) \(key)")
+                    #expect(!frames.contains(where: { $0.intersects(frame) }), "\(model) \(key)")
+                    for x in [frame.minX, frame.midX, frame.maxX] {
+                        for y in [frame.minY, frame.maxY] {
+                            #expect(model.housing.contains(CGPoint(x: x, y: y)), "\(model) \(key) \(x), \(y)")
+                        }
+                    }
+                    frames.append(frame)
+                }
+            }
+        }
+    }
 
     @Test func everyModelHitsAllSixteenSwitchPositionsAndLeavesTheCentreAlone() {
         for model in PadModel.allCases {

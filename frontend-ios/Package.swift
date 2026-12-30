@@ -20,6 +20,8 @@ let package = Package(
         .executableTarget(name: "ShellDemo", dependencies: ["ShellUI", "ShellControllers", "ShellHost"], resources: [.process("Resources")]),
         .testTarget(name: "ShellUITests", dependencies: ["ShellUI", "PadDiagram"]),
         .testTarget(name: "ShellHostTests", dependencies: ["ShellHost", "ShellUI", "ShellControllers", "MotionInput"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "ShellControllersTests", dependencies: ["ShellControllers", "ShellUI"])
+        .testTarget(name: "ShellControllersTests", dependencies: [
+            "ShellControllers", "ShellUI", "PadDiagram", .product(name: "PadHardware", package: "PadDiagram")
+        ])
     ]
 )

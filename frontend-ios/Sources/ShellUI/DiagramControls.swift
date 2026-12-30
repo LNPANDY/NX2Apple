@@ -48,7 +48,7 @@ struct DiagramControls: View {
             .accessibilityIdentifier("padMapping.model")
             .accessibilityAdjustableAction { choice.step($0 == .increment ? 1 : -1) }
             .shellTarget("map.diagram", enabled: mapping) { choice.step(1) }
-            if !choice.back(features).isEmpty {
+            if !choice.back(features, mapping: mapping).isEmpty {
                 Button { choice.rear.toggle() } label: {
                     Image(systemName: "arrow.triangle.2.circlepath").frame(width: 44, height: 44)
                 }

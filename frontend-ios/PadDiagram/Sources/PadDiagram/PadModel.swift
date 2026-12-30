@@ -76,9 +76,10 @@ public struct DiagramChoice: Equatable, Sendable {
     }
 
     public func model(_ features: PadFeatures) -> PadModel { override ?? features.model }
-    public func back(_ features: PadFeatures) -> [String] {
-        let selected = model(features)
-        if selected.backButtons { return ["GR", "GL"] }
-        return selected == features.model ? features.paddles : []
+
+    /// Changing the drawing keeps the connected pad's inputs. Switch 2 mappings have their own GL/GR rows.
+    public func back(_ features: PadFeatures, mapping: Bool = true) -> [String] {
+        if model(features).backButtons && (mapping || features.paddles.isEmpty) { return ["GR", "GL"] }
+        return features.paddles
     }
 }

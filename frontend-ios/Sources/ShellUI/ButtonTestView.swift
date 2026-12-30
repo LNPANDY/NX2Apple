@@ -97,7 +97,7 @@ struct ButtonTestView: View {
         VStack(alignment: .leading, spacing: 0) {
             let state = snapshot ?? PadSnapshot()
             let model = choice.model(state.features)
-            let rear = choice.back(state.features)
+            let rear = choice.back(state.features, mapping: false)
             Group {
                 if choice.rear && !rear.isEmpty {
                     RearDiagram(model: model, buttons: rear, cream: ShellPalette.cream, lit: state.features.pressed)
