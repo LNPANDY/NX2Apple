@@ -301,7 +301,7 @@ index 1f1ade0..d656d7b 100644
  #include <stdatomic.h>   // g_screen_hz: read on the main thread, used from the render thread (front_screen_max_fps)
  #include <unistd.h>
  #include "front.h"
-@@ -356,6 +357,7 @@ - (void)viewDidDisappear:(BOOL)animated {
+@@ -356,6 +357,7 @@ static void launcher_done(void) { [g_root startGame]; }
  }
  - (void)dealloc {
      dm_cheat_scanner_teardown();
@@ -896,7 +896,7 @@ diff --git a/dm/ios/framework/ShellGlue.m b/dm/ios/framework/ShellGlue.m
 index fe871b4..2f1e5f0 100644
 --- a/dm/ios/framework/ShellGlue.m
 +++ b/dm/ios/framework/ShellGlue.m
-@@ -27,6 +27,10 @@
+@@ -27,6 +27,10 @@ static int g_boot_ok;
  __attribute__((used, visibility("default")))
  const char *dm_glue_start_game(const char *const *argv, int argc, const void *game_image) {
      if (argc < 2 || !game_image) return "The game's start arguments are incomplete.";

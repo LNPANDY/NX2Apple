@@ -84,7 +84,7 @@ index 771496b..02e07be 100644
  static const NSTimeInterval K_MENU_SHOWN = 3;       // seconds at full opacity before dimming / auto-hiding
  static const CGFloat K_MENU_IDLE_ALPHA = 0.25;      // idle opacity in Dimmed mode
  typedef NS_ENUM(NSInteger, DmMenuMode) { DmMenuModeDim = 0, DmMenuModeFade = 1, DmMenuModeOff = 2 };
-@@ -280,9 +274,17 @@ static void phone_motion_start(UIView *body) {
+@@ -280,9 +274,17 @@ static NSString *const k_layout_key = @"DmPadLayout";   // NSUserDefaults: 2 = T
  static NSString *const k_menu_position_key = @"DmMenuPosition";
  static NSString *const k_swap_face_key = @"DmPadSwapFace";   // NSUserDefaults: YES swaps A/B and X/Y on the touch diamond
  static NSString *const k_show_key = @"DmPadShow";            // NSUserDefaults: 4 ints [ls, dpad, rs, l3r3], 1 = shown (default), 0 = hidden
@@ -103,7 +103,7 @@ index 771496b..02e07be 100644
  int dm_opmode(void);   // hle_oe.c: 0 = handheld
  void front_ios_quit_poll(void);          // front_ios.m: a controller's buttons changed (the Home hold, A and B in the quit prompt)
  int front_ios_quit_blocks_input(void);   // front_ios.m: the quit prompt has the controllers, the game gets none
-@@ -321,6 +323,7 @@ @implementation DmGamepad {
+@@ -321,6 +323,7 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      NSMapTable<UITouch *, NSNumber *> *_faceOf;    // which keys each touch on the diamond currently holds
      CAShapeLayer *_key[B_N]; CATextLayer *_label[B_N];   // one layer per key
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
@@ -111,7 +111,7 @@ index 771496b..02e07be 100644
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
      BOOL _menuIsOpen, _menuDragging;               // keep the gear visible while it or its menu is in use
-@@ -338,11 +341,15 @@ @implementation DmGamepad {
+@@ -338,11 +341,15 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      GCKeyboard *_keyboard;                         // coalesced physical keyboard (GameController)
      NSHashTable<id> *_textEditing;                 // active UITextField / UITextView editors; weak so a deallocated field never sticks editing on
      DmLayout _layout;
@@ -152,7 +152,7 @@ index 771496b..02e07be 100644
          [self registerForTraitChanges:@[UITraitDisplayScale.class] withHandler:^(id<UITraitEnvironment> environment, UITraitCollection *previous) {
              [(UIView *)environment setNeedsLayout];
          }];
-@@ -412,7 +436,7 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -412,7 +436,7 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
          _menu.tintColor = k_text; _menu.accessibilityLabel = @"Menu";
          const char *ignoreSaved = getenv("DM_SAVED_CHOICES");
          _ignoreSaved = ignoreSaved && !strcmp(ignoreSaved, "0");
@@ -161,7 +161,7 @@ index 771496b..02e07be 100644
          CGPoint savedPos = CGPointZero;
          if (!_ignoreSaved && parseMenuPosition([NSUserDefaults.standardUserDefaults stringForKey:k_menu_position_key], &savedPos)) {
              _menuPosition = savedPos;
-@@ -433,8 +457,16 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -433,8 +457,16 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
          else _menuMode = DmMenuModeDim;
          _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
          [self showMenu];
@@ -180,7 +180,7 @@ index 771496b..02e07be 100644
          _tap = l == 2 && dm_opmode() == 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
          [self applyOpacity];
          [self applyLayout];
-@@ -470,10 +502,15 @@ - (BOOL)rightStickOn { return !_hidden[P_RSTICK]; }
+@@ -470,10 +502,15 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
  - (BOOL)stickClicksOn { return !_hidden[P_L3R3]; }
  - (BOOL)customOffered { return !_padOff && !_tap; }
  - (BOOL)swapFace { return _swapFace; }
@@ -198,7 +198,7 @@ index 771496b..02e07be 100644
      for (int c = 0; c < P_N; c++) if (_hidden[c]) return YES;
      return NO;
  }
-@@ -484,7 +521,7 @@ - (void)loadCustomPrefs {
+@@ -484,7 +521,7 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      if ([swap isKindOfClass:NSNumber.class]) _swapFace = [swap boolValue];
      id sc = [d objectForKey:k_scale_key];
      int sci = 0;
@@ -207,7 +207,7 @@ index 771496b..02e07be 100644
      id op = [d objectForKey:k_opacity_key];
      int opi = 0;
      if (isExactInt(op, &opi) && validOpacity(opi)) _padOpacity = opi;
-@@ -545,13 +582,15 @@ - (void)setControl:(int)c shown:(BOOL)on {
+@@ -545,13 +582,15 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      [self applyLayout]; [self setNeedsLayout];
  }
  - (void)setPadScale:(int)pct {
@@ -226,7 +226,7 @@ index 771496b..02e07be 100644
      [self setNeedsLayout];
  }
  - (void)setPadOpacity:(int)pct {
-@@ -567,11 +606,12 @@ - (void)resetCustomPrefs {
+@@ -567,11 +606,12 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      [self reset];
      _swapFace = NO;
      memset(_hidden, 0, sizeof _hidden);
@@ -240,7 +240,7 @@ index 771496b..02e07be 100644
      [self applyOpacity]; [self applyLayout]; [self setNeedsLayout];
  }
  - (void)applyLayout {   // show / hide controls for Tap mode and per-control toggles
-@@ -618,74 +658,68 @@ - (void)setTouchFeedback:(BOOL)on {
+@@ -618,74 +658,68 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
  
  // ---- Layout (points; computed inside the safe area) ----
  - (void)arrange:(DmLayout)layout {
@@ -384,7 +384,7 @@ index 771496b..02e07be 100644
          else { if (rectDist(p, [self pillRect:b]) <= mr + 4 * u) return NO; }
      }
      return YES;
-@@ -739,7 +774,7 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+@@ -739,7 +774,7 @@ static CGFloat rectDist(CGPoint p, CGRect r) {
          return;
      }
      if (state == UIGestureRecognizerStateEnded) {
@@ -393,7 +393,7 @@ index 771496b..02e07be 100644
              _menuMoved = NO;
              [NSUserDefaults.standardUserDefaults removeObjectForKey:k_menu_position_key];
          } else if ([self menuPositionLeavesControlsFree:target]) {
-@@ -751,34 +786,17 @@ - (void)dragMenu:(UIPanGestureRecognizer *)pan {
+@@ -751,34 +786,17 @@ static CGFloat rectDist(CGPoint p, CGRect r) {
      }
      _menu.center = self.menuCenter;
  }
@@ -435,7 +435,7 @@ index 771496b..02e07be 100644
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
      uint64_t m = 0; CGFloat r = self.faceHitR;
-@@ -851,13 +869,23 @@ - (BOOL)gameBegin:(UITouch *)t {
+@@ -851,13 +869,23 @@ static CGFloat rectDist(CGPoint p, CGRect r) {
  // While an offline HTML page is shown over the picture (web_apple.m front_web_touch), a touch no control would take goes to the page instead of the game's touch screen:
  // the gamepad lets it through. The same tests as touchesBegan
  int front_web_touch(void);
@@ -463,7 +463,7 @@ index 771496b..02e07be 100644
      return self.rightStickOn && !_stick[1] && [self inRightArea:p];
  }
  - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
-@@ -888,15 +916,15 @@ - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+@@ -888,15 +916,15 @@ static BOOL isDirectScreenTouch(UITouch *t) {
          if (_padOff) { game |= [self gameBegin:t]; continue; }
          CGPoint p = [t locationInView:self];
          if (_layout.separated && !CGRectContainsPoint(_layout.controls, p)) { game |= [self gameBegin:t]; continue; }
@@ -485,7 +485,7 @@ index 771496b..02e07be 100644
          if (kind == C_FACE) { [_owner setObject:@(C_FACE) forKey:t]; [_faceOf setObject:@([self faceAt:p]) forKey:t]; }
          else if (kind == C_DPAD) [_owner setObject:@(C_DPAD) forKey:t];
          else if (kind == C_STICK) { [_owner setObject:@(C_STICK | (uint64_t)idx << 8) forKey:t]; _stick[idx] = t; _stickNow[idx] = p; }
-@@ -937,7 +965,7 @@ - (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0]
+@@ -937,7 +965,7 @@ static BOOL isDirectScreenTouch(UITouch *t) {
  // ---- Shapes ----
  static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllipseInRect(CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r), NULL); }
  static CGPathRef dropPath(CGPoint c, CGFloat r, CGFloat tipAngle, CGFloat round) {   // teardrop: circle + two tangents meeting at the tip, tip slightly rounded
@@ -494,7 +494,7 @@ index 771496b..02e07be 100644
      CGPoint tip = CGPointMake(c.x + d * cos(tipAngle), c.y + d * sin(tipAngle));
      CGPoint p1 = CGPointMake(c.x + r * cos(tipAngle + th), c.y + r * sin(tipAngle + th)), p2 = CGPointMake(c.x + r * cos(tipAngle - th), c.y + r * sin(tipAngle - th));
      CGMutablePathRef p = CGPathCreateMutable();
-@@ -980,16 +1008,16 @@ - (void)layoutSubviews {
+@@ -980,16 +1008,16 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
              BOOL right = b == B_ZR || b == B_R; CGPoint c = [self dropCenter:b];
              setPath(_key[b], dropPath(c, [self dropR:b], right ? -M_PI_4 : -3 * M_PI_4, 4 * u)); placeLabel(_label[b], c, 16 * u);   // tip toward the near top corner
          } else if (isClick(b)) {
@@ -515,7 +515,7 @@ index 771496b..02e07be 100644
      if (_menuDragging) {
          CGRect area = self.menuTravelArea;
          if (!CGRectIsEmpty(area))
-@@ -1000,13 +1028,52 @@ - (void)layoutSubviews {
+@@ -1000,13 +1028,52 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
      [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
      setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
@@ -1099,7 +1099,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
 index 250cf2e..5d620fa 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -108,6 +108,7 @@ - (void)updateConstraints {
+@@ -108,6 +108,7 @@ static void tv_attach(void);
  @end
  
  @interface DmRootVC : UIViewController
@@ -1107,7 +1107,7 @@ index 250cf2e..5d620fa 100644
  @property (nonatomic, strong) DmGameView *game;
  @property (nonatomic, strong) UIView *pad;
  @property (nonatomic, strong) UILabel *fps;
-@@ -248,10 +249,14 @@ - (void)finishStartGame {
+@@ -248,10 +249,14 @@ static void launcher_done(void) { [g_root startGame]; }
      self.pictureScale = picture_number(getenv("DM_VIEWPORT_SCALE"), 1);
      self.pictureX = picture_number(getenv("DM_VIEWPORT_X"), 0);
      self.pictureY = picture_number(getenv("DM_VIEWPORT_Y"), 0);
@@ -1124,7 +1124,7 @@ index 250cf2e..5d620fa 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -284,12 +289,23 @@ - (void)viewDidLayoutSubviews {
+@@ -284,12 +289,23 @@ static void launcher_done(void) { [g_root startGame]; }
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1177,7 +1177,7 @@ diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/D
 index 71b5ead..ca1a5c8 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -3074,4 +3074,67 @@ - (void)testAlertsWaitForPresentationAndDismissalTransitions {
+@@ -3074,4 +3074,67 @@ static void *duo_invoke_exit_done(void *arg) {
      }
  }
  

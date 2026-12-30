@@ -1932,7 +1932,7 @@ diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 index 82dbd18..3e3f7f9 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -326,6 +326,8 @@ @implementation DmGamepad {
+@@ -326,6 +326,8 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      CAShapeLayer *_ring, *_knob;                   // the left stick (the right one is not drawn)
      CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
@@ -1941,7 +1941,7 @@ index 82dbd18..3e3f7f9 100644
      DmMenuMode _menuMode;                          // DM_MENU_BUTTON: dim (25% idle), fade (0% until touch), off (hidden)
      BOOL _menuIsOpen, _menuDragging;               // keep the gear visible while it or its menu is in use
      NSTimeInterval _menuRevealedAt;                // timestamp of the touch event that revealed an auto-hidden gear: that touch does not open it
-@@ -451,6 +453,14 @@ - (instancetype)initWithFrame:(CGRect)f {
+@@ -451,6 +453,14 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf showMenu]; }] forControlEvents:UIControlEventTouchDown];
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; kbd_reset(); }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
          [self addSubview:_menu];
@@ -1956,7 +1956,7 @@ index 82dbd18..3e3f7f9 100644
          const char *menuMode = getenv("DM_MENU_BUTTON");
          if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
          else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
-@@ -636,9 +646,109 @@ - (void)willMoveToSuperview:(UIView *)newSuperview {
+@@ -636,9 +646,109 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      [super willMoveToSuperview:newSuperview];
      if (!newSuperview) [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(fadeMenu) object:nil];
  }
@@ -2067,7 +2067,7 @@ index 82dbd18..3e3f7f9 100644
      if (_menu.alpha < 1) [UIView animateWithDuration:0.15 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
                                          animations:^{ self->_menu.alpha = 1; } completion:nil];
      if (!_menuIsOpen && !_menuDragging) [self performSelector:@selector(fadeMenu) withObject:nil afterDelay:K_MENU_SHOWN];
-@@ -647,7 +757,12 @@ - (void)fadeMenu {   // dim to 25% in Dimmed mode; fade to 0% in Auto-hide mode
+@@ -647,7 +757,12 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      if (_menu.hidden || _menuIsOpen || _menuDragging) return;
      CGFloat target = _menuMode == DmMenuModeFade ? 0 : K_MENU_IDLE_ALPHA;
      [UIView animateWithDuration:0.4 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
@@ -2081,7 +2081,7 @@ index 82dbd18..3e3f7f9 100644
  }
  - (BOOL)menuRevealedBy:(UIEvent *)e { return e && _menuRevealedAt > 0 && e.timestamp == _menuRevealedAt; }
  - (void)menuOpen:(BOOL)open { _menuIsOpen = open; if (open) kbd_reset(); [self showMenu]; }
-@@ -1035,6 +1150,8 @@ - (void)layoutSubviews {
+@@ -1035,6 +1150,8 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
      in.frame = _knob.bounds; in.path = ip; CGPathRelease(ip);
      [CATransaction commit];
      [self placeHint];
@@ -2090,7 +2090,7 @@ index 82dbd18..3e3f7f9 100644
      [self refresh];
  }
  
-@@ -1092,6 +1209,8 @@ - (void)updateControlsVisibility {
+@@ -1092,6 +1209,8 @@ static BOOL g_hintShown;   // once per launch
      _padOff = hidden;
      _controls.hidden = hidden;
      _menu.hidden = _menuMode == DmMenuModeOff;
@@ -2099,7 +2099,7 @@ index 82dbd18..3e3f7f9 100644
      if (changed) {
          if (hidden && !_tap) [self reset];
          [self setNeedsLayout];   // recheck the movable gear against visible/hidden controls
-@@ -1252,7 +1371,7 @@ static void read_pad(GCController *c) {
+@@ -1252,7 +1371,7 @@ static int s2pad_blocked(void);
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {

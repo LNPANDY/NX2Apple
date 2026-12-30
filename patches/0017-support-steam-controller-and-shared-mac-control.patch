@@ -2250,7 +2250,7 @@ index 0a14fda..2eb5b6e 100644
  }
  
  // Left drag is one finger. Right drag mirrors a second finger across the picture centre for pinches, and a trackpad pinch spreads two fingers around the pointer.
-@@ -1305,8 +766,10 @@ - (void)touchMouse:(NSEvent *)e fingers:(int)n {
+@@ -1305,8 +766,10 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect =
      if (!g_in.kbd_on || (g_mouse_down && g_mouse_down != n)) return;
      dm_touch t;
      if (![self touchPoint:e into:&t]) return;
@@ -2262,7 +2262,7 @@ index 0a14fda..2eb5b6e 100644
  }
  // A trackpad pinch holds two fingers side by side around the pointer and spreads or closes them with the gesture.
  // It owns the touches as g_mouse_down == 3 until the gesture ends.
-@@ -1327,10 +790,10 @@ - (void)magnifyWithEvent:(NSEvent *)e {
+@@ -1327,10 +790,10 @@ static double g_pinch_scale;
  }
  - (void)mouseDown:(NSEvent *)e { [self touchMouse:e fingers:1]; }
  - (void)mouseDragged:(NSEvent *)e { if (g_mouse_down == 1) [self touchMouse:e fingers:1]; }
@@ -4332,7 +4332,7 @@ diff --git a/dm/host/tests/t_pad_hid_mac.m b/dm/host/tests/t_pad_hid_mac.m
 index 5a5716c..b40496e 100644
 --- a/dm/host/tests/t_pad_hid_mac.m
 +++ b/dm/host/tests/t_pad_hid_mac.m
-@@ -195,6 +195,7 @@ static void advance_timers(uint64_t ns) {
+@@ -195,6 +195,7 @@ static int test_steam_held(IOHIDDeviceRef d) { (void)d; return steam_running; }
  
  static int attached, changes, can_compare = 1;
  static int hidpad_can_compare(TestGC *c) { return c && can_compare; }

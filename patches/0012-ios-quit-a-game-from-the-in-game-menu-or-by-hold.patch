@@ -74,7 +74,7 @@ index 1c36c82..771496b 100644
  //   Tap (touch): no control but the menu button, every other touch goes to the game's local touch viewport; offered only while the game is in handheld mode, the only one in which it reads the touch screen (Balatro, played by touch).
  //   Virtual gamepad: top corners ZL above L (one column), ZR above R likewise, teardrops with the tip toward the screen corner; − and + side by side at the top centre; L3 / R3 (small round keys in the top row, inward of ZL / ZR);
  //     the left stick in the bottom-left corner (fixed ring, tilt measured from the ring centre, small dead zone), the D-pad inward of and below the left stick (8-way; when the left stick is hidden in Touch controls, the D-pad moves into the bottom-left thumb spot and expands to match the left stick's size),
-@@ -283,6 +284,9 @@ static void phone_motion_start(UIView *body) {
+@@ -283,6 +284,9 @@ static NSString *const k_scale_key = @"DmPadScale";          // NSUserDefaults:
  static NSString *const k_opacity_key = @"DmPadOpacity";      // NSUserDefaults: 25, 50, 75, or 100 (absent) (percent)
  enum { P_LSTICK = 0, P_DPAD, P_RSTICK, P_L3R3, P_N };        // toggleable touch controls (all on by default)
  int dm_opmode(void);   // hle_oe.c: 0 = handheld
@@ -92,7 +92,7 @@ index 1c36c82..771496b 100644
      GCExtendedGamepad *g = c.extendedGamepad;
      if (!g) {
          GCControllerLiveInput *input = pad_live_input(c);
-@@ -1176,6 +1181,7 @@ static void read_pad(GCController *c) {
+@@ -1176,6 +1181,7 @@ static int s2pad_blocked(void);
  static BOOL pad_listen(GCController *c) {
      GCExtendedGamepad *g = c.extendedGamepad;
      if (g) {
@@ -116,7 +116,7 @@ index 1c36c82..771496b 100644
          c.physicalInputProfile.buttons[GCInputButtonShare].pressedChangedHandler = nil;
      } else pad_live_input(c).elementValueDidChangeHandler = nil;
  }
-@@ -1314,6 +1322,7 @@ - (void)padsChanged:(NSNotification *)note {
+@@ -1314,6 +1322,7 @@ static void pads_reread(void) {
          if (self->_padConnected && !any) self->_kbHidden = NO;
          self->_padConnected = any;
          [self updateControlsVisibility];
@@ -136,7 +136,7 @@ index 1c36c82..771496b 100644
      int cap = s2_capture_down();
      if (cap && !g_s2_cap_held && !cp_blocks_input(g_cp.phase)) front_screenshot_take();
      g_s2_cap_held = cap;
-@@ -1505,6 +1514,7 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+@@ -1505,6 +1514,7 @@ int dm_pad_opacity(void) { return g_view ? [g_view padOpacity] : 100; }
  void dm_pad_opacity_set(int pct) { [g_view setPadOpacity:pct]; }
  bool dm_pad_custom_changed(void) { return g_view && [g_view customChanged]; }
  void dm_pad_custom_reset(void) { [g_view resetCustomPrefs]; }

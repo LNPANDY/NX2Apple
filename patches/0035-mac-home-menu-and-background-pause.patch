@@ -50,7 +50,7 @@ index 5a5d66f..90ad1fb 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -367,6 +368,42 @@ static void controller_reset_motion(DMController *d) {
+@@ -367,6 +368,42 @@ GCController *front_controllers_quit_buttons(int *home, int *a, int *b, int *can
      }
      return holder;
  }
@@ -135,7 +135,7 @@ index 5a5d66f..90ad1fb 100644
  }
  static int32_t controller_axis(float v) { return (int32_t)(fmaxf(-1, fminf(1, v)) * DM_STICK_MAX); }
  // Switch 2 controllers over Bluetooth LE (pad_switch2_apple.h): the shared registry owns the slot, the mapping and the focus gate, as for the HID and split Joy-Con pads.
-@@ -589,16 +631,18 @@ static void s2pad_read(s2_pad *pad) {
+@@ -589,16 +631,18 @@ static int s2pad_attach(s2_pad *pad) {   // 1: kept (a player, or waiting for it
      DMController *d=[DMController new]; d->s2=pad;
      d.name=@(pad->name); d.model=[@"Nintendo / " stringByAppendingString:d.name];
      controller_load_map(d); [g_devices addObject:d];

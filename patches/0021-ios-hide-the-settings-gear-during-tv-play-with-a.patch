@@ -23,7 +23,7 @@ diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 index 02e07be..e6268a5 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -661,9 +661,10 @@ - (void)arrange:(DmLayout)layout {
+@@ -661,9 +661,10 @@ static BOOL parseMenuPosition(NSString *value, CGPoint *out) {
      if (CGRectEqualToRect(_layout.controls, layout.controls) && CGRectEqualToRect(_layout.game, layout.game)
          && CGRectEqualToRect(_layout.gameClip, layout.gameClip) && _layout.separated == layout.separated
          && _layout.topSafeOnly == layout.topSafeOnly && _layout.customPicture == layout.customPicture
@@ -35,7 +35,7 @@ index 02e07be..e6268a5 100644
      [self setNeedsLayout];
  }
  - (const DmPadGeo *)geo {   // DmPadGeometry.h, computed again whenever the bounds, the safe area, the split or the scale changed
-@@ -1087,11 +1088,14 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
+@@ -1087,11 +1088,14 @@ static BOOL g_hintShown;   // once per launch
  
  - (void)updateControlsVisibility {
      BOOL hidden = _padConnected || _kbHidden;
@@ -88,7 +88,7 @@ diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/D
 index ca1a5c8..b520af5 100644
 --- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
 +++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
-@@ -1851,6 +1851,37 @@ - (void)testPoseChangeReleasesHeldButtonAndGameTouch {
+@@ -1851,6 +1851,37 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
      [self endTouches:@[video, button] onPad:pad cancelled:NO];
  }
  

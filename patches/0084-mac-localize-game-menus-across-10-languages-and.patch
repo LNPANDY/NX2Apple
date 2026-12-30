@@ -40,7 +40,7 @@ index 90ad1fb..0ca0f3d 100644
  #include <math.h>
  
  enum { PAD_OFF, PAD_DPAD, PAD_LEFT_STICK, PAD_RIGHT_STICK, PAD_TOUCH };
-@@ -1151,6 +1152,7 @@ - (void)show:(id)sender {
+@@ -1151,6 +1152,7 @@ static DMControllerPanel *g_panel;
              preset.frame=NSMakeRect(20+i*245,18,235,32); preset.tag=i; [v addSubview:preset]; [self.presets addObject:preset];
          }
          [self.panel center];
@@ -48,7 +48,7 @@ index 90ad1fb..0ca0f3d 100644
      }
      [self refresh]; [self.panel makeKeyAndOrderFront:nil];
  }
-@@ -1175,11 +1177,12 @@ - (void)refresh {
+@@ -1175,11 +1177,12 @@ static DMControllerPanel *g_panel;
          int n=self.selected ? self.selected->map[i] : -1;
          [self.buttons[i] selectItemAtIndex:n==63 ? 17 : n+1]; self.buttons[i].enabled=self.selected && (i>=IM_BUTTONS || !g_map_fixed);
      }
@@ -62,7 +62,7 @@ index 90ad1fb..0ca0f3d 100644
      }
      for (DMController *d in g_devices) {
          controller_publish(d);
-@@ -1219,7 +1222,7 @@ - (void)importPrevious:(id)sender {
+@@ -1219,7 +1222,7 @@ NSMenu *front_controllers_menu(void) {
      if (!g_panel) g_panel=[DMControllerPanel new];
      NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Controllers"];
      NSMenuItem *item=[menu addItemWithTitle:@"Button Mapping…" action:@selector(show:) keyEquivalent:@""];
@@ -124,7 +124,7 @@ index 6e8e049..4526192 100644
      LOG("front end: hold the Home button to quit %s", !g_hq.no_hold ? "is on" : "is off (DM_HOME_QUIT=0)");
      LOG("front end: a short press of Home opens the Home menu %s%s", g_hq.menu ? "(on)" : "is off (DM_HOME_MENU=0)",
          g_hq.menu ? (g_hq.launcher ? ", with Back to console mode (DM_HOME_MENU_LAUNCHER=1)" : ", without Back to console mode") : "");
-@@ -1176,7 +1171,7 @@ - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a {
+@@ -1176,7 +1171,7 @@ static void *guest_tramp(void *p) {
  }
  
  // Metal reads MTL_HUD_ENABLED when the process makes its first device, which can be before the window: set from DM_METAL_HUD before main (set in front_run, the HUD did not show)
@@ -133,7 +133,7 @@ index 6e8e049..4526192 100644
  
  // ---------- Cheats: the menu and the panel (hle_cheats.c holds every state; these only show it and call it) ----------
  
-@@ -1384,6 +1379,7 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1384,6 +1379,7 @@ static DmCheatsPanel *g_cheats_panel;   // created on the first Show Cheats Wind
      NSMenuItem *op = [menu addItemWithTitle:@"Open cheats folder" action:dir && *dir ? @selector(openCheatsFolder:) : nil keyEquivalent:@""];
      op.target = self;
      op.enabled = dir && *dir != 0;
@@ -141,7 +141,7 @@ index 6e8e049..4526192 100644
  }
  // A cheat row: toggle it (a "set" cheat runs one pass)
  - (void)toggleCheat:(NSMenuItem *)it {
-@@ -1420,21 +1416,64 @@ - (void)menuNeedsUpdate:(NSMenu *)menu {
+@@ -1420,21 +1416,64 @@ static DmCheatsPanel *g_cheats_panel;   // created on the first Show Cheats Wind
      char name[128]; int have = dm_amiibo_name(name, sizeof name);
      NSMenuItem *rm = [menu addItemWithTitle:have ? [NSString stringWithFormat:@"Remove %@", @(name)] : @"No amiibo on the reader" action:have ? @selector(removeAmiibo:) : nil keyEquivalent:@""];
      rm.target = self; rm.enabled = have != 0;
@@ -220,7 +220,7 @@ index 6e8e049..4526192 100644
  }
  - (void)removeAmiibo:(NSMenuItem *)it { (void)it; dm_amiibo_remove(); }
  @end
-@@ -1705,6 +1744,7 @@ - (void)makePanel {
+@@ -1705,6 +1744,7 @@ static NSTextField *panel_note(NSString *text) {
          NSRect g = g_win.frame, f = _panel.frame;
          [_panel setFrameOrigin:NSMakePoint(NSMaxX(g) + 8, NSMaxY(g) - f.size.height)];
      }
@@ -228,7 +228,7 @@ index 6e8e049..4526192 100644
  }
  
  // The panel became key: keep it only while one of its fields is being edited (a click elsewhere, Full Keyboard Access
-@@ -1868,6 +1908,7 @@ - (void)findCheats:(NSButton *)b {
+@@ -1868,6 +1908,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
      _finding = YES;
      NSString *title = b.title;
      b.title = @"Looking…"; b.enabled = NO;
@@ -236,7 +236,7 @@ index 6e8e049..4526192 100644
      NSString *build = engine_str(dm_cheats_build());   // the engine's state is read here, on the main thread, not by the scan
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
          NSArray<NSURL *> *found = found_cheat_files(build);
-@@ -1887,6 +1928,7 @@ - (void)showFound:(NSArray<NSURL *> *)found under:(NSButton *)b {
+@@ -1887,6 +1928,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
          NSMenuItem *it = [m addItemWithTitle:[NSString stringWithFormat:@"%@ — %@", u.lastPathComponent, parent] action:@selector(importFound:) keyEquivalent:@""];
          it.target = self; it.representedObject = u;
      }
@@ -244,7 +244,7 @@ index 6e8e049..4526192 100644
      [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, b.bounds.size.height) inView:b];
  }
  // A file picked in Find Cheats…: import it
-@@ -1898,6 +1940,7 @@ - (BOOL)ask:(NSString *)text info:(NSString *)info yes:(NSString *)yes {
+@@ -1898,6 +1940,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
      NSAlert *a = [NSAlert new];
      a.messageText = text; a.informativeText = info ?: @"";
      [a addButtonWithTitle:yes]; [a addButtonWithTitle:@"Cancel"];
@@ -252,7 +252,7 @@ index 6e8e049..4526192 100644
      BOOL r = modal_alert_run(a, _panel ?: g_win) == NSAlertFirstButtonReturn;   // above the panel, which is above the game window
      [self giveKeyBack];
      return r;
-@@ -2072,6 +2115,7 @@ - (void)rebuildRows {
+@@ -2072,6 +2115,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
              NSButton *copy = panel_button(@"Copy Command", self, @selector(copyCompile:)); copy.tag = i; copy.controlSize = NSControlSizeSmall;
              [_stack addArrangedSubview:panel_hrow(@[panel_note([NSString stringWithFormat:@"%@: anchored cheats, not compiled for this build yet", engine_str(dm_cheats_source(i))]), copy])];
          }
@@ -260,7 +260,7 @@ index 6e8e049..4526192 100644
      _rows_sig = [self rowsSig];
      if (keepY <= 0) return;   // at the top already: the new rows start at the top too
      __weak DmCheatsPanel *wself = self;   // one main-queue tick later: the panel may be hidden by then
-@@ -2094,6 +2138,7 @@ - (void)copyCompile:(NSButton *)b {
+@@ -2094,6 +2138,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
      [NSPasteboard.generalPasteboard setString:cmd forType:NSPasteboardTypeString];
      _detailsFor = -2;   // the timer leaves this text alone
      _details.stringValue = [@"Copied (run it in the nxnative folder): " stringByAppendingString:cmd];
@@ -268,7 +268,7 @@ index 6e8e049..4526192 100644
  }
  
  // Update the rows in place (a click, a timer tick, a menu toggle): each control's state, enabled flag and title; a value
-@@ -2105,12 +2150,12 @@ - (void)updateRows {
+@@ -2105,12 +2150,12 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
          b.enabled = dm_cheat_kind_at(i) == 0 && (!once || (dm_cheats_master() && !dm_cheat_on_at(i)));   // Apply: not while one waits
          if (once) {
              NSTextField *l = self->_labels[k];
@@ -285,7 +285,7 @@ index 6e8e049..4526192 100644
          }
      }];
      [_values enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSTextField *v, BOOL *stop) {
-@@ -2166,6 +2211,7 @@ - (void)fillHeader {
+@@ -2166,6 +2211,7 @@ static NSArray<NSURL *> *found_cheat_files(NSString *build) {
      _header.toolTip = engine_str(dm_cheats_report());
      _copyBuild.hidden = !(bid && *bid);
      if (bid && *bid) _copyBuild.toolTip = [NSString stringWithFormat:@"Copy %@", engine_str(bid)];

@@ -751,7 +751,7 @@ index c5ccafd..46d861b 100644
  
  void dm_gamepad_active(void);
  void dm_gamepad_inactive(void);
-@@ -45,6 +46,7 @@
+@@ -45,6 +46,7 @@ static void quit_close(void);
  
  void front_ios_boot(void);
  int front_ios_boot_ok(void);
@@ -849,7 +849,7 @@ index b520af5..1169818 100644
  void dm_gamepad_inactive(void);           // DmGamepad.m
  int front_text_input(const char *title, const char *sub, const char *guide, const char *initial, int min_chars, int max_chars, char *out, int out_cap);   // front_ios.m (dm/host/front.h)
  int front_message(const char *title, const char *text);   // front_ios.m (dm/host/front.h)
-@@ -1123,7 +1125,7 @@ - (void)testInGameMenuSettingsTakeEffectAtOnce {
+@@ -1123,7 +1125,7 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
      [root.view layoutIfNeeded];
      XCTAssertTrue(dm_setting_live("DM_OPMODE", NULL) && dm_setting_live("DM_RUMBLE", NULL)
                    && dm_setting_live("DM_AUDIO_MUTE", NULL)
@@ -858,7 +858,7 @@ index b520af5..1169818 100644
                    && dm_setting_live("DM_VIEWPORT_CUSTOM", NULL) && dm_setting_live("DM_VIEWPORT_SCALE", NULL)
                    && dm_setting_live("DM_VIEWPORT_X", NULL) && dm_setting_live("DM_VIEWPORT_Y", NULL));
      XCTAssertFalse(dm_setting_live("DM_MENU_BUTTON", NULL), @"The gear opens the menu, so the menu cannot offer to hide it");
-@@ -1264,6 +1266,42 @@ - (void)testVibrationComesBackAfterAnInterruptionWithoutAnEnd {
+@@ -1264,6 +1266,42 @@ static void DuoRumbleSink(const dm_haptic_state *state) { gDuoRumble = state->mo
      }
  }
  

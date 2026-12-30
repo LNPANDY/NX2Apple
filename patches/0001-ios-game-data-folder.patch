@@ -319,7 +319,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
 index 1da69f6..05672f6 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -42,6 +42,7 @@
+@@ -42,6 +42,7 @@ const char *front_ios_device_check(void);   // main.m: why this device cannot ru
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
  void dm_prewarm_upload_schedule(void);
@@ -327,7 +327,7 @@ index 1da69f6..05672f6 100644
  
  static CAMetalLayer *g_layer;
  static void front_ios_notify_setup(void);
-@@ -116,6 +117,7 @@ @interface DmRootVC : UIViewController
+@@ -116,6 +117,7 @@ static void tv_attach(void);
  #if __has_include(<UIKit/UIHingeInteraction.h>)
  - (void)hingeChanged:(UIHinge *)hinge API_AVAILABLE(ios(27.1));
  #endif
@@ -335,7 +335,7 @@ index 1da69f6..05672f6 100644
  - (void)startGame;
  - (void)showFPS:(BOOL)on;
  @end
-@@ -208,6 +210,15 @@ - (void)startGame {
+@@ -208,6 +210,15 @@ static void launcher_done(void) { [g_root startGame]; }
  }
  - (void)finishStartGame {
      if (self.game) return;
@@ -351,7 +351,7 @@ index 1da69f6..05672f6 100644
      const char *net = getenv("DM_NETWORK");
      if (net && !strcmp(net, "lan")) {
          dm_lan_apply_saved_peers();
-@@ -298,7 +309,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -298,7 +309,8 @@ static void launcher_done(void) { [g_root startGame]; }
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -412,7 +412,7 @@ index 4a1d08e..0aa3755 100644
  // The images in Documents: romfs.img in any letter case, romfs.img itself first. The NSP script writes the image as RomFS.img (extract/<version>/RomFS.img) and the Mac's
  // file system ignores letter case, but iOS's does not: a copy made through Finder or the Files app keeps the source's name, which an exact lookup of romfs.img never finds.
  // A build with romfs.id takes any *.img (a player may name it after the game, DarkSoulsRemastered.img): the identity picks the right one, so a stray image is skipped, not used
-@@ -59,6 +92,7 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -59,6 +92,7 @@ static NSArray<NSString *> *romfs_document_images(NSString *doc) {
      }];
      return imgs;
  }
@@ -420,7 +420,7 @@ index 4a1d08e..0aa3755 100644
  static NSString *romfs_locate(NSString *prog) {   // prog: a game of several programs, the running program's folder in the app (p<N>); nil otherwise
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-@@ -67,6 +101,31 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -67,6 +101,31 @@ static NSString *romfs_locate(NSString *prog) {   // prog: a game of several pro
          if (romfs_image_complete(img)) return img;
          return [fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]] ? d : nil;
      }
@@ -452,7 +452,7 @@ index 4a1d08e..0aa3755 100644
      for (NSString *img in romfs_document_images(doc)) {
          if (!romfs_image_complete(img) || !romfs_identity_accepts(img)) continue;
          // A folder copy from before images is now dead weight of up to many GB (often cut off partway). Deleting its 300,000 files here took longer than iOS allows an app to start
-@@ -85,10 +144,49 @@ static int romfs_identity_accepts(NSString *img) {
+@@ -85,10 +144,49 @@ static NSString *romfs_locate(NSString *prog) {   // prog: a game of several pro
      if ([fm fileExistsAtPath:[documentFolder stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]]) return documentFolder;
      if (romfs_image_complete(bundledImage)) return bundledImage;
      for (NSString *d in @[[doc stringByAppendingPathComponent:@"romfs"], [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs"]])
@@ -560,7 +560,7 @@ index 4a1d08e..0aa3755 100644
      NSFileManager *fm = NSFileManager.defaultManager;
      NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
-@@ -314,22 +431,13 @@ static int boot_env(void) {
+@@ -314,22 +431,13 @@ static NSString *program_env(void) {
              fprintf(stderr, "[RED] boot: cannot consume restart parameter (errno %d)\n", errno);
          }
      }
