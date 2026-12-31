@@ -4642,10 +4642,10 @@ index 15bb4e9..9692573 100644
          for target in (self.app, self.app / 'Contents/MacOS/dmhost'):
              subprocess.run(['codesign', '--verify', '--strict', target], check=True, capture_output=True)
 diff --git a/docs/development.md b/docs/development.md
-index ebb742f..ffce3e6 100644
+index d1bcf2f..592a45c 100644
 --- a/docs/development.md
 +++ b/docs/development.md
-@@ -672,6 +672,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
+@@ -674,6 +674,10 @@ Why the host is a child process: macOS privacy checks (TCC) cover files on remov
  
  Signing: `pack_app.py` signs the inner host first, then the bundle (`codesign --force --sign <identity>`). It signs ad-hoc by default; `--mac-sign "<identity>"` (`MAC_SIGN` in Spyder) names a Developer ID or another identity. It never uses the hardened runtime: `--options runtime` refuses the executable memory the host maps for the game's code. Notarization needs the hardened runtime, so the app is not notarized. Gatekeeper blocks it on a Mac it was downloaded to until it is allowed in System Settings › Privacy & Security. The first launch of a large app can take minutes, and later launches start at once: Persona 5 Royal's 34 GB app on an external volume sat about four minutes in `_dyld_start`, at tens of KB of memory, before the game started (macOS presumably checking the new bundle; not traced further). `dm/tools/tests/test_nsp_mac_app.py` tests the packer and the launcher with a stand-in host, without game files.
  
@@ -4955,7 +4955,7 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index e48f2c7..5cbebb0 100644
+index cf96c46..c5fdef3 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
 @@ -645,6 +645,27 @@ Most service calls can be found before they crash, before the first boot or the

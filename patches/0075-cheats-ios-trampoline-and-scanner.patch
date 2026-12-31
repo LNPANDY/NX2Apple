@@ -32,10 +32,10 @@ Issue: none
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 83d8f0d..e68f083 100644
+index 858249c..bbb0323 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -153,6 +153,7 @@ typedef struct {
+@@ -155,6 +155,7 @@ typedef struct {
      uint64_t unity_qs_ptr;     // Unity's QualitySettings (main's offset of the global pointer); the current level's vSyncCount, an int32, is at
      uint32_t unity_qs_idx, unity_qs_arr, unity_qs_size, unity_qs_vsync;   // [obj + arr] + (int32)[obj + idx] * size + vsync; 0 = none
      uint64_t fps_state_off;    // frame step state page (patch_nso.py FRAME_STEP: Tears of the Kingdom 1.4.3 and Breath of the Wild 1.9.0 main); 0 = none
@@ -43,7 +43,7 @@ index 83d8f0d..e68f083 100644
      uint32_t step_max;         // the largest step the frame step stubs give the game (the fixups table's STEP_MAX, patch_nso.py ctx.step_max); 0 = FSTEP_MAX
      uint32_t render_scale_max; // a render-scale stub's largest scale (the fixups table's RENDER_SCALE, patch_nso.py): DM_RENDER_SCALE is held to it; 0 = no such stub
      int fstep_t120;            // the frame step stub takes its step in ticks of 1/120 s (the FRAME_STEP_120 capability: state +0x38 120, and 40 fps)
-@@ -375,6 +376,33 @@ const char *dm_cheats_skipped_name(int i);
+@@ -377,6 +378,33 @@ const char *dm_cheats_skipped_name(int i);
  const char *dm_cheats_skipped_why(int i);
  int dm_cheats_nsources(void);         // anchored sources (*.cheats.toml) in the cheats folder
  const char *dm_cheats_source(int i);
@@ -1181,7 +1181,7 @@ index a84a57f..de53748 100644
      uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(k, i));
      return (b & 0xffffull) | stick_dirs(a);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index fc84b76..a83cab1 100644
+index 83c11f9..16e23db 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -580,6 +580,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1192,7 +1192,7 @@ index fc84b76..a83cab1 100644
          else if (!strcmp(key, "RENDER_SCALE")) m->render_scale_max = (uint32_t)v;
          else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
          else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
-@@ -742,6 +743,14 @@ static void install_key_page(module_t *m) {
+@@ -743,6 +744,14 @@ static void install_key_page(module_t *m) {
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
      if (m->fps_state_off) install_fps_state(m);
@@ -4174,7 +4174,7 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 8bda0cb..2fd7d24 100644
+index 7542dfd..841cb40 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -24,7 +24,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
@@ -4255,7 +4255,7 @@ index 8bda0cb..2fd7d24 100644
  
  # ---- Unreal console variables in main (dm/tools/ue_cvar.py finds them by their registered names, without a build ID) ----
  # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
-@@ -2659,6 +2688,52 @@ for g in spin_regions: spin_emit(g)
+@@ -2664,6 +2693,52 @@ for g in spin_regions: spin_emit(g)
  if os.environ.get('DM_SPIN_LIST'):
      for T, bes, n in spin_sites: print(f'{NAME} spin wait {T:#x} ({n} instructions), back-edges ' + ' '.join(f'{b:#x}' for b in bes))
  
@@ -4308,7 +4308,7 @@ index 8bda0cb..2fd7d24 100644
  os.makedirs(outdir, exist_ok=True)
  P = lambda ext: os.path.join(outdir, f'{NAME}.{ext}')
  patch = patch_front
-@@ -2670,7 +2745,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
+@@ -2675,7 +2750,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K)
          os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
      assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
      if TWO:
@@ -4317,7 +4317,7 @@ index 8bda0cb..2fd7d24 100644
          IMAGE_SIZE = BACK_OFF + BACK_LEN
          patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
      open(P('patched.bin'), 'wb').write(IMG + bytearray(FILE_IMAGE_LEN - len(IMG)) + patch)
-@@ -2702,7 +2777,7 @@ def movie_native_color_keys():
+@@ -2707,7 +2782,7 @@ def movie_native_color_keys():
      return RO_OFF <= target < DATA_OFF and IMG[target:target + len(key)] == key
  
  with open(os.path.join(outdir, 'build_src.sha256'), 'w') as f:   # the same for every module: the rewriter and every patch file, by path from dm/tools
@@ -4326,7 +4326,7 @@ index 8bda0cb..2fd7d24 100644
  if EXEFS_BAKED:
      _ex_dirs = exefs_patch.split_dirs(os.environ.get('DM_EXEFS_PATCHES'))
      with open(P('exefs.tsv'), 'w') as f:
-@@ -2712,10 +2787,12 @@ elif os.path.exists(P('exefs.tsv')):
+@@ -2717,10 +2792,12 @@ elif os.path.exists(P('exefs.tsv')):
      os.unlink(P('exefs.tsv'))
  with open(P('fixups.tsv'), 'w') as f:
      f.write(f'# PATCH_OFF\t{PATCH_OFF:#x}\n# KEY_PAGE_OFF\t{KEY_PAGE_OFF:#x}\n# KEY_PAGE_SIZE\t0x4000\n# TEXT_END\t{TEXT_END:#x}\n# RO_OFF\t{RO_OFF:#x}\n# DATA_OFF\t{DATA_OFF:#x}\n')
