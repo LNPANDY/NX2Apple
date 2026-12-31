@@ -18,7 +18,7 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_mtl_concurrent_compile.m
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index ed39af6..dec346d 100644
+index 96c98af..e1a8edd 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1624,6 +1624,14 @@ static void mtl_init_once(void) {

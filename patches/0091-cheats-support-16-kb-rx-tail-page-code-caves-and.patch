@@ -160,7 +160,7 @@ index d79affd..71c57c3 100644
                  v_pc = here_fn()
                  tidx = tbnz_idxs[bit]
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 2fd7d24..12a0716 100644
+index 841cb40..3f56cd2 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -74,9 +74,11 @@ if _relayout_D:
@@ -185,7 +185,7 @@ index 2fd7d24..12a0716 100644
              struct.pack_into('<I', IMG, _coff, _cword)
              CHEAT_CAVE_ADDRS.add(_coff)
  
-@@ -2705,7 +2707,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2710,7 +2712,7 @@ if CHEAT_PATH is not None and NAME == 'main':
              if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', ORIG_TEXT, _o)[0] | 0x8000):
                  _protected.add(_o)
      _cheat_entries = cheat_bake.parse_cheat_file(CHEAT_PATH)
@@ -194,7 +194,7 @@ index 2fd7d24..12a0716 100644
      if CHEAT_PLAN.needs_state_page:
          assert CHEAT_STATE_OFF != 0 and (FAR or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= PATCH_OFF), 'cheat state page not reserved'
          assert not TWO or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= BACK_OFF, 'cheat state page overlaps back patch area'
-@@ -2718,7 +2720,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2723,7 +2725,7 @@ if CHEAT_PATH is not None and NAME == 'main':
                  if _coff in CHEAT_CAVE_ADDRS and _coff not in kinds and _coff not in done:
                      struct.pack_into('<I', IMG, _coff, _cword)
          cheat_bake.emit_trampolines(

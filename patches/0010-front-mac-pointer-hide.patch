@@ -67,7 +67,7 @@ index 87984a0..0a14fda 100644
              [NSNotificationCenter.defaultCenter addObserverForName:nm object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
                  GCController *c = n.object; int conn = n.name == GCControllerDidConnectNotification;
 diff --git a/docs/reference/frame-rate.md b/docs/reference/frame-rate.md
-index 0b7f5bf..c95a77c 100644
+index 58a7087..4479cc4 100644
 --- a/docs/reference/frame-rate.md
 +++ b/docs/reference/frame-rate.md
 @@ -888,6 +888,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an

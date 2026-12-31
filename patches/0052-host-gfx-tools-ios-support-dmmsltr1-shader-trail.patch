@@ -531,7 +531,7 @@ index 0000000..3112663
 +    return rel && dm_msl_trailer_has(rel.UTF8String);
 +}
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index b2c977a..ed39af6 100644
+index a23b3db..96c98af 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -54,6 +54,8 @@
@@ -543,7 +543,7 @@ index b2c977a..ed39af6 100644
  #include "../../host/programs_tsv.h"
  const char *dm_sh_chain(void);   // defined in dmsh_chain.c (the sole consumer of dmsh_chain.h) so a chain bump does not invalidate nvn_mtl.m or the gfx tests that include it
  #define DMSH_CHAIN dm_sh_chain()
-@@ -14811,12 +14813,16 @@ static void msl_image_reset(void) {
+@@ -14826,12 +14828,16 @@ static void msl_image_reset(void) {
      NSData *d = [NSData dataWithContentsOfFile:path];
      if (d) return d;
      romfs_img *m; const img_ent *x = msl_image_file(path, &m);
@@ -562,7 +562,7 @@ index b2c977a..ed39af6 100644
  }
  static NSString *exe_rel(const char *rel) {
      char buf[4096]; uint32_t n = sizeof buf;
-@@ -14996,7 +15002,7 @@ static void shmap_read(void) {
+@@ -15011,7 +15017,7 @@ static void shmap_read(void) {
      if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir]) {
          NSString *image = [g_msl_dir stringByAppendingString:@".img"];
          if ([NSFileManager.defaultManager fileExistsAtPath:image]) MLOG("shader libraries: one file, %s", image.UTF8String);
@@ -571,7 +571,7 @@ index b2c977a..ed39af6 100644
      }
      shmap_load_tables(path, g_msl_dir, @(DM_GAME_ID), 0, &g_c1_full_valid, &g_c1_full, &g_cb_ext);
      // Multi-program applications (DM_PROGRAMS): a program that mounts another program's RomFS by index (e.g. ROMANCE OF THE THREE KINGDOMS 8 REMAKE program 1 mounting program 0)
-@@ -15581,7 +15587,9 @@ static int lib_copy_mode(void) {
+@@ -15596,7 +15602,9 @@ static int lib_copy_mode(void) {
                  return lib_mark_file(lib_from_slice(g_msl_slot_data[slot], sl->base + x->a, (size_t)x->a, (size_t)x->b, err), path);
              if (msl_image_map(img, x, &f)) return lib_mark_file(lib_from_map(f, err), path);
          }
@@ -582,7 +582,7 @@ index b2c977a..ed39af6 100644
          if (live) {
              fd = open(live.fileSystemRepresentation, O_RDONLY);
              if (fd < 0) {
-@@ -15599,7 +15607,7 @@ static int lib_copy_mode(void) {
+@@ -15614,7 +15622,7 @@ static int lib_copy_mode(void) {
                  }
              }
          }
@@ -591,7 +591,7 @@ index b2c977a..ed39af6 100644
      }
      if (fd < 0 || fstat(fd, &st) || st.st_size <= 0) { if (fd >= 0) close(fd); if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"cannot open %@", path]}]; return nil; }
      size_t len = (size_t)st.st_size; void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
-@@ -24383,8 +24391,8 @@ static int pre_later_take(PreLater *l, int wait) {
+@@ -24398,8 +24406,8 @@ static int pre_later_take(PreLater *l, int wait) {
  // their bases cannot be made yet, so the stamp names one such file (pre_device_stamp) and a later start builds them once it is there. g_pre_nolib_file: the first one seen in this
  // run, a name in the library, under g_pre_fail_lock
  static _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
@@ -602,7 +602,7 @@ index b2c977a..ed39af6 100644
  // 1 (and the file noted) when the library lacks <key><suffix>
  static int pre_lib_absent(NSString *key, NSString *suffix) {
      NSString *name = [key stringByAppendingString:suffix];
-@@ -47828,5 +47836,6 @@ static void mtl_bump_teardown(void) {
+@@ -47906,5 +47914,6 @@ static void mtl_bump_teardown(void) {
  }
  #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
  #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
@@ -610,7 +610,7 @@ index b2c977a..ed39af6 100644
  #include "nvn_teardown.inc"
  #pragma clang attribute pop
 diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 2c48324..54e0848 100644
+index 8ee73f1..342cf85 100644
 --- a/dm/gfx/nvn/nvn_teardown.inc
 +++ b/dm/gfx/nvn/nvn_teardown.inc
 @@ -541,6 +541,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
