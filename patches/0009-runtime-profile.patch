@@ -19,10 +19,10 @@ Issue: LNPANDY/NX2Apple#123
  3 files changed, 50 insertions(+), 2 deletions(-)
 
 diff --git a/dm/host/game_profile.c b/dm/host/game_profile.c
-index b1c66b6..719704c 100644
+index 2f89365..d82b72b 100644
 --- a/dm/host/game_profile.c
 +++ b/dm/host/game_profile.c
-@@ -254,15 +254,22 @@ static char *read_dir_file_text(const char *dir, const char *rel, char *path_out
+@@ -255,15 +255,22 @@ static char *read_dir_file_text(const char *dir, const char *rel, char *path_out
  
  static char *discover_profile_text(const char *mod_dir, char *path_out, size_t path_cap) {
      if (path_out && path_cap) path_out[0] = 0;
@@ -47,7 +47,7 @@ index b1c66b6..719704c 100644
      char exe[2048];
      uint32_t sz = sizeof exe;
      if (_NSGetExecutablePath(exe, &sz) == 0) {
-@@ -270,8 +277,11 @@ static char *discover_profile_text(const char *mod_dir, char *path_out, size_t p
+@@ -271,8 +278,11 @@ static char *discover_profile_text(const char *mod_dir, char *path_out, size_t p
          if (slash) {
              *slash = 0;
              if ((txt = read_dir_file_text(exe, "game_profile.tsv", path_out, path_cap)) != NULL) return txt;
@@ -59,7 +59,7 @@ index b1c66b6..719704c 100644
          }
      }
      return NULL;
-@@ -456,6 +466,18 @@ void dm_game_set_override(const dm_game_t *g) {
+@@ -457,6 +467,18 @@ void dm_game_set_override(const dm_game_t *g) {
      pthread_mutex_unlock(&g_prof_mu);
  }
  
@@ -79,10 +79,10 @@ index b1c66b6..719704c 100644
      ensure_loaded(NULL, 0);
      pthread_mutex_lock(&g_prof_mu);
 diff --git a/dm/host/game_profile.h b/dm/host/game_profile.h
-index a965471..1c7f1ae 100644
+index 7dc75ba..eadb639 100644
 --- a/dm/host/game_profile.h
 +++ b/dm/host/game_profile.h
-@@ -73,6 +73,7 @@ int dm_game_init(const char *mod_dir);
+@@ -74,6 +74,7 @@ int dm_game_init(const char *mod_dir);
  int dm_game_is_loaded_from_file(void);
  void dm_game_set_override(const dm_game_t *g);
  void dm_game_default_fill(dm_game_t *g);
@@ -90,7 +90,7 @@ index a965471..1c7f1ae 100644
  
  #ifndef DM_GAME_PROFILE_IMPL
  // Weak fallback for standalone single-file unit tests that include dm.h without linking game_profile.c.
-@@ -127,6 +128,7 @@ __attribute__((weak)) int dm_game_load_file(const char *path) { (void)path; retu
+@@ -128,6 +129,7 @@ __attribute__((weak)) int dm_game_load_file(const char *path) { (void)path; retu
  __attribute__((weak)) int dm_game_init(const char *mod_dir) { (void)mod_dir; return 0; }
  __attribute__((weak)) int dm_game_is_loaded_from_file(void) { return 0; }
  __attribute__((weak)) void dm_game_set_override(const dm_game_t *g) { (void)g; }
@@ -99,7 +99,7 @@ index a965471..1c7f1ae 100644
  
  #define DM_GAME_ID                  (dm_game_cur()->id)
 diff --git a/dm/host/tests/t_game_profile.c b/dm/host/tests/t_game_profile.c
-index 4064739..f30bea2 100644
+index f9d6c73..bd117d3 100644
 --- a/dm/host/tests/t_game_profile.c
 +++ b/dm/host/tests/t_game_profile.c
 @@ -26,6 +26,7 @@ int main(void) {
@@ -110,7 +110,7 @@ index 4064739..f30bea2 100644
      unsetenv("DM_PROGRAM");
      CHECK(DM_GAME_SHARED_FONT_TTF == -1, "default shared_font_ttf is unset (-1)");
      CHECK(DM_GAME_NVN_API_MAJOR == 0, "default nvn_api_major is unset (0)");
-@@ -163,6 +164,29 @@ int main(void) {
+@@ -166,6 +167,29 @@ int main(void) {
      CHECK(!strcmp(DM_GAME_ID, "010049900F546000"), "override cleared");
      CHECK(!strcmp(DM_GAME_APP_TITLE_ID, "010049900F546000"), "app_title_id restored");
  

@@ -18,7 +18,7 @@ Issue: none
  create mode 100644 dm/gfx/tests/t_mtl_concurrent_compile.m
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 2989c55..fec5111 100644
+index ed39af6..dec346d 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
 @@ -1624,6 +1624,14 @@ static void mtl_init_once(void) {
@@ -37,7 +37,7 @@ index 2989c55..fec5111 100644
      g_q = [g_dev newCommandQueue];
      g_present_readbacks = dispatch_group_create();
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 2fb0867..b8bbdb5 100644
+index 68721b3..448d119 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -222,6 +222,12 @@ check_t_mtl_init: t_mtl_init

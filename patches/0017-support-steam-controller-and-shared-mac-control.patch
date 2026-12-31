@@ -2320,7 +2320,7 @@ index 0a14fda..2eb5b6e 100644
              if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
              if (e.type == NSEventTypeFlagsChanged) {   // Shift, Control and Option come only as flagsChanged: as keys of DM_KEYMAP (input_map.h), not pressed with ⌘ held (⌘⇧K)
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 1e3d5b1..8d522a4 100644
+index 30121bf..cde2c49 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -3,7 +3,7 @@
@@ -2332,7 +2332,7 @@ index 1e3d5b1..8d522a4 100644
  // Vibration follows the player assignments through hle_haptics.c. Mouse and keyboard: not connected; the controller applet reports the connected players with player 1 selected, and leaves out those past the game's maximum.
  #include "hle.h"
  #include "hle_haptics.h"
-@@ -56,18 +56,21 @@ static _Atomic int64_t g_sampling = 1 << 16;   // starts high so the history ent
+@@ -57,18 +57,21 @@ static _Atomic int64_t g_sampling = 1 << 16;   // starts high so the history ent
  static uint64_t pack(int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
      return (uint64_t)(uint16_t)lx | (uint64_t)(uint16_t)ly << 16 | (uint64_t)(uint16_t)rx << 32 | (uint64_t)(uint16_t)ry << 48;
  }
@@ -2363,7 +2363,7 @@ index 1e3d5b1..8d522a4 100644
  }
  // A source's buttons (g_btn, g_sc_btn, g_pad_btn, g_joy_btn) are one word: those that count, and BTN_WAIT bits above them those that were down when an applet gave the input back
  // (dm_input_hold). The press that closes a web page is still down when the game reads again, and a source reports its whole state at every change, so such a button counts again only
-@@ -90,12 +93,12 @@ static void src_wait(_Atomic uint64_t *btn, _Atomic uint64_t *latch) {
+@@ -91,12 +94,12 @@ static void src_wait(_Atomic uint64_t *btn, _Atomic uint64_t *latch) {
  }
  void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
      atomic_fetch_or(&g_peek_latch, src_set(&g_btn, &g_latch, buttons)); atomic_store(&g_axes, pack(lx, ly, rx, ry));
@@ -2378,7 +2378,7 @@ index 1e3d5b1..8d522a4 100644
  }
  static int32_t pick(int32_t a, int32_t b);
  static int32_t ax(uint64_t v, int i);
-@@ -122,7 +125,7 @@ void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry
+@@ -123,7 +126,7 @@ void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry
  static void script_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
      if (p < 0 || p >= DM_PLAYERS) return;
      atomic_fetch_or(&g_peek_latch, src_set(&g_sc_btn[p], &g_sc_latch[p], buttons)); atomic_store(&g_sc_axes[p], pack(lx, ly, rx, ry));
@@ -2387,7 +2387,7 @@ index 1e3d5b1..8d522a4 100644
  }
  static void script_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) { script_set_player(0, buttons, lx, ly, rx, ry); }
  uint64_t dm_input_samples(void) { return (uint64_t)atomic_load(&g_sampling); }
-@@ -789,6 +792,7 @@ void dm_pad_players(uint32_t mask) {
+@@ -811,6 +814,7 @@ void dm_pad_players(uint32_t mask) {
      for (int p = 1; p < DM_PLAYERS; p++) if ((old ^ mask) >> p & 1 && !(mask >> p & 1)) {
          dm_pad_set_player(p, 0, 0, 0, 0, 0);   // a controller that went away leaves nothing pressed
          atomic_fetch_and(&g_npad_single, ~(1u << p));
@@ -2395,7 +2395,7 @@ index 1e3d5b1..8d522a4 100644
      }
      for (int p = 1; p < DM_PLAYERS; p++) if ((mask & ~old) >> p & 1 && player_seat(p) != (uint32_t)p) LOG("hid: player %d's controller is on No%u: No%d is taken", p + 1, player_seat(p) + 1, p + 1);
      if (old & ~mask) seats_check();
-@@ -1337,7 +1341,6 @@ _Static_assert(sizeof(SixAxisState) == 0x60, "SixAxisState");
+@@ -1359,7 +1363,6 @@ _Static_assert(sizeof(SixAxisState) == 0x60, "SixAxisState");
  enum { SIX_PERIOD_NS = 5000000 };
  #define SHAKE_G 3.0
  #define SHAKE_REV 1.5
@@ -2403,7 +2403,7 @@ index 1e3d5b1..8d522a4 100644
  // Live motion (dm_motion_set: a controller's gyro and accelerometer, front_mac.m / DmGamepad.m through motion_apple.h; dm_motion_set_switch: the iPhone's own, already in the
  // Switch frame, DmGamepad.m): while a player's samples keep arriving (within
  // MOTION_STALE_NS on the host clock) their six-axis sensor reports them (motion_fusion.h) instead of lying flat; a shake (DM_BTN_SHAKE) still adds its side-to-side acceleration.
-@@ -1358,6 +1361,7 @@ typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received
+@@ -1380,6 +1383,7 @@ typedef struct { pthread_mutex_t mu; motion_state st; uint64_t last_ns, received
  static live_motion g_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
  static live_motion g_hid_motion[DM_PLAYERS] = {[0 ... DM_PLAYERS - 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}};
  static live_motion g_joy_motion[DM_PLAYERS][2] = {[0 ... DM_PLAYERS - 1] = {[0 ... 1] = {.mu = PTHREAD_MUTEX_INITIALIZER}}};   // each Joy-Con's own sensor (dm_motion_set_joy)
@@ -2411,7 +2411,7 @@ index 1e3d5b1..8d522a4 100644
  static live_motion g_phone_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
  static live_motion g_stick_motion = {.mu = PTHREAD_MUTEX_INITIALIZER};
  // Cross-source arbitration when GameController (g_motion) and paired passive HID (g_hid_motion) both stream for the same player (#4372):
-@@ -1578,9 +1582,46 @@ void dm_motion_clear(int p) {
+@@ -1600,9 +1604,46 @@ void dm_motion_clear(int p) {
  }
  void dm_motion_clear_hid(int p) {
      if (p < 0 || p >= DM_PLAYERS) return;
@@ -2459,7 +2459,7 @@ index 1e3d5b1..8d522a4 100644
  static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's timestamp while it is fresh (0 when not), and a copy of its state when out is given
      uint64_t t;
      pthread_mutex_lock(&m->mu);
-@@ -1589,28 +1630,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
+@@ -1611,28 +1652,33 @@ static uint64_t motion_copy(live_motion *m, motion_state *out) {   // a source's
      pthread_mutex_unlock(&m->mu);
      return t;
  }
@@ -2497,7 +2497,7 @@ index 1e3d5b1..8d522a4 100644
  // One Joy-Con's sensor: its own stream while fresh; NULL (the host's flat sensor) once it has reported its own motion and is still attached but its stream went quiet (a
  // Joy-Con 2 skipping reports, for any length of time), as the pad's merged stream holds the controller in another frame (a sideways Joy-Con's, a quarter turn away); else
  // the pad's merged one (a controller that reports no per-Joy-Con motion, or a Joy-Con not attached)
-@@ -1619,11 +1665,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
+@@ -1641,11 +1687,11 @@ static int joy_own(int p, int side) {   // 1: its own stream is fresh, 0: it wen
      if (motion_copy(&g_joy_motion[p][side], NULL)) return 1;
      return atomic_load(&g_joy_reported[p]) >> side & atomic_load(&g_joy_sides[p]) >> side & 1 ? 0 : -1;
  }
@@ -2512,7 +2512,7 @@ index 1e3d5b1..8d522a4 100644
  }
  // A stream's history from guest time `from` on, copied under its lock while the stream is still fresh (the input thread holds that lock only to add a sample): the newest samples
  // back to the first at or before `from` (one before the window, for interpolating its start), oldest first, their times turned into guest ns with the guest clock's lag now;
-@@ -1718,21 +1764,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
+@@ -1740,21 +1786,27 @@ static uint64_t answer_delay(tick_hwm *w, uint32_t h, uint64_t target, uint64_t
      atomic_store(&w->delay[at], d); atomic_store(&w->delay_at[at], now ? now : 1);
      return d;
  }
@@ -2545,7 +2545,7 @@ index 1e3d5b1..8d522a4 100644
          s->acc[0] = (float)(SHAKE_G * sin(ph));
          s->gyro[2] = (float)(SHAKE_REV * sin(ph));
          yaw = SHAKE_REV / (2 * M_PI * SHAKE_HZ) * (1 - cos(ph)); s->angle[2] = (float)yaw;
-@@ -1740,19 +1792,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
+@@ -1762,19 +1814,10 @@ static void six_sample(SixAxisState *s, int64_t samp, int shakes) {
      float c = (float)cos(2 * M_PI * yaw), sn = (float)sin(2 * M_PI * yaw);
      s->dir[0] = c; s->dir[1] = sn; s->dir[3] = -sn; s->dir[4] = c; s->dir[8] = 1;
  }
@@ -2566,7 +2566,7 @@ index 1e3d5b1..8d522a4 100644
      return (int)(idx - SIX_IDX_FULLKEY);   // FullKey .. JoyRight are style bits 0 .. 4
  }
  static int six_connected(uint32_t h) { int b = six_style_bit(h); return b >= 0 && (style_of(h >> 8 & 0xff) >> b & 1); }
-@@ -1768,7 +1811,7 @@ static uint32_t six_style_index(uint32_t style) {
+@@ -1790,7 +1833,7 @@ static uint32_t six_style_index(uint32_t style) {
  }
  // The motion behind a handle: a Joy-Con npad's own Joy-Con, else its player's controller. Fills src with that stream's history (live_ring_copy) and returns its count: 0 when no
  // live stream is fresh (the sensor lies flat). Also whether it shakes
@@ -2575,7 +2575,7 @@ index 1e3d5b1..8d522a4 100644
  static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DELAY and the rest (below, at the IMU state)
  // The stream behind a handle (NULL: the host's flat sensor). A Joy-Con npad reads its own Joy-Con, a real L + R pair the game takes as a pair (KIND_DUAL) each handle its own
  // half. A whole controller reads its player's merged stream, except Joy-Cons the game is shown as a pair (pad_style: a game such as Nintendo Switch Sports Resort supports JoyDual
-@@ -1777,16 +1820,16 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
+@@ -1799,16 +1842,16 @@ static pthread_once_t g_imu_once; static void imu_env_read(void);   // DM_IMU_DE
  // handle its own half. A single Joy-Con from the start: both handles read it, not one of them a flat sensor, as Switch Sports Resort read device 0 (the left half's) 50 times as
  // often as device 1 with a right Joy-Con alone, so a flat device 0 would leave its racket still. A pair that lost a half: the missing half's handle lies flat, as its sensor is
  // gone, rather than taking the other half's stream mid-game (a jump to another controller's frame)
@@ -2595,7 +2595,7 @@ index 1e3d5b1..8d522a4 100644
          for (int q = 0; q < DM_PLAYERS; q++) if (src >> q & 1 && joy_active(q)) {
              uint32_t sides = atomic_load(&g_joy_sides[q]); int side = sides == 3 ? dev : sides == 2;
              if (sides != 3 && side != dev && atomic_load(&g_joy_paired[q])) return NULL;
-@@ -1795,16 +1838,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
+@@ -1817,16 +1860,18 @@ static live_motion *six_stream(uint32_t h, npad_ref ref, int pl) {
              if (!own) return NULL;   // it went quiet: flat, not the merged stream's frame
          }
      }
@@ -2618,7 +2618,7 @@ index 1e3d5b1..8d522a4 100644
      if (!m) return 0;
      pthread_once(&g_imu_once, imu_env_read);
      uint64_t lag; live_ring_copy(m, from > LIVE_DELAY_MAX_NS ? from - LIVE_DELAY_MAX_NS : 0, src->r, &src->n, &lag);
-@@ -1822,15 +1867,17 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
+@@ -1844,15 +1889,17 @@ static unsigned six_source(uint32_t h, uint64_t from, live_hist *src, int *shake
  static int six_offset_known(uint32_t h) {
      npad_ref ref = npad_resolve(h >> 8 & 0xff);
      int pl = ref.kind >= KIND_DUAL ? ref.pad : player_of(h >> 8 & 0xff);
@@ -2640,7 +2640,7 @@ index 1e3d5b1..8d522a4 100644
  }
  static int six_states(SixAxisState *out, int n, uint32_t h) {
      if (!out || n <= 0) return 0;
-@@ -1843,9 +1890,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+@@ -1865,9 +1912,9 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
      }
      static _Thread_local live_hist src;   // 10 KB: off the guest thread's stack
      int64_t samp = answer_tick(&g_hwm_states, h, (int64_t)(guest_ns() / SIX_PERIOD_NS)), first = samp - n + 1;
@@ -2652,7 +2652,7 @@ index 1e3d5b1..8d522a4 100644
      static _Atomic uint64_t out_count;
      if (imu_log_due(&out_count))
          LOG("six out h=%#x n=%d s=%lld..%lld acc %+.3f %+.3f %+.3f G gyro %+.3f %+.3f %+.3f rev/s ang %+.3f %+.3f %+.3f rev dir (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) (%+.3f,%+.3f,%+.3f) %s (%d held, delay %.1f ms)",
-@@ -1859,6 +1906,24 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
+@@ -1881,6 +1928,24 @@ static int six_states(SixAxisState *out, int n, uint32_t h) {
              live ? "live" : "synthetic", live ? held : 0, (double)src.delay / 1e6);
      return n;
  }
@@ -2677,7 +2677,7 @@ index 1e3d5b1..8d522a4 100644
  // A style set of several styles (FullKey | JoyDual, as a game that takes either passes) gets the style the npad's controller is shown in, when it is one of them (else the first, as
  // the SDK's utility). A selected single Joy-Con has one sensor. For other styles the existing mixed-mask answer is two handles when the mask includes Handheld or JoyDual.
  HLE_FORCE("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "six-axis sensor handles: two for handheld / dual Joy-Cons, one otherwise",
-@@ -2551,13 +2616,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
+@@ -2573,13 +2638,7 @@ HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axi
      if (imu_log_setup_due(&stop_count)) LOG("six stop h=%#x", h ? *h : 0u);
  }
  HLE_FORCE("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", "six-axis sensor current state", void, h_hid_SixState, SixAxisState *s, const uint32_t *h) { six_states(s, 1, *h); }
@@ -2692,7 +2692,7 @@ index 1e3d5b1..8d522a4 100644
  // SDK 4's ConsoleSixAxisSensor is the console's built-in sensor, separate from the Npad sensors.
  // The SDK's standard getter writes the 32-bit handle 0x13. The host provides no console sensor to
  // activate, so these calls leave Npad motion alone.
-@@ -2565,7 +2624,6 @@ HLE_FORCE("_ZN2nn3hid30InitializeConsoleSixAxisSensorEv", "initialize the consol
+@@ -2587,7 +2646,6 @@ HLE_FORCE("_ZN2nn3hid30InitializeConsoleSixAxisSensorEv", "initialize the consol
  HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorHandleEPNS0_26ConsoleSixAxisSensorHandleE", "return the console's built-in motion sensor handle (0x13)", void, h_hid_ConsoleSensorHandle, uint32_t *out) { if (out) *out = 0x13; }
  HLE_FORCE("_ZN2nn3hid18StartSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "start the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStart, const uint32_t *handle) { (void)handle; }
  HLE_FORCE("_ZN2nn3hid17StopSixAxisSensorERKNS0_26ConsoleSixAxisSensorHandleE", "stop the console's built-in motion sensor; not provided by the host", void, h_hid_ConsoleSensorStop, const uint32_t *handle) { (void)handle; }
@@ -3939,7 +3939,7 @@ index 0000000..691386b
 +    }
 +}
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 26028f3..319eca3 100644
+index 0f20532..e3bd448 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -49,6 +49,8 @@ uint64_t guest_ns(void) { return guest_now; }
@@ -3951,7 +3951,7 @@ index 26028f3..319eca3 100644
  static _Atomic uint64_t g_test_lag;   // t_live_edges: the guest clock behind the host one (a freeze), as hle_os.c's g_glag
  static int g_test_pinned;   // t_live_pinned: a frozen or DM_DETCLOCK guest clock, every host time mapped to the guest's now
  uint64_t guest_ns_at_host_time(uint64_t host_ns) { return g_test_pinned ? guest_now : host_ns + guest_now - motion_now; }   // the two test clocks: host now is guest now
-@@ -187,7 +189,7 @@ static void t_npads(void) {
+@@ -191,7 +193,7 @@ static void t_npads(void) {
      CHECK(h_hid_Strap() == RES_OK && h_hid_StrapArg(arg) == RES_OK, "both strap guide overloads answer as the player closing the guide");
      CHECK(applet_opens == 12 && applet_depth == 0, "every answer opened and closed its applet");
      arg[0] = 1;
@@ -3960,7 +3960,7 @@ index 26028f3..319eca3 100644
      {   // GitHub issue #2237: more players than the game's maximum. The applet leaves the players past it out, so the game does not see them and open it again
          arg[0] = 1; arg[1] = 1; g_signals = 0;
          CHECK(h_hid_ShowCtrl(info, arg) == RES_OK && info[0] == 1 && dm_players_reported() == 1, "two players, one wanted: the applet answers one and one is reported");
-@@ -631,7 +633,7 @@ static void t_script_hold(void) {
+@@ -635,7 +637,7 @@ static void t_script_hold(void) {
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_A | DM_BTN_B | DM_BTN_X), "script, controller and keyboard buttons are combined");
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_A | DM_BTN_B | DM_BTN_X), "a scripted hold survives controller updates after the press latch is consumed");
      CHECK(lx_of(0) == -0x7000, "the scripted stick wins over controller drift");
@@ -3969,7 +3969,7 @@ index 26028f3..319eca3 100644
  }
  static void t_script(void) {
      g_mode = 1; dm_pad_players(1);
-@@ -642,7 +644,7 @@ static void t_script(void) {
+@@ -646,7 +648,7 @@ static void t_script(void) {
      script_hold = t_script_hold; keys_main(NULL); script_hold = NULL;
      CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_B | DM_BTN_X), "script release preserves the controller and keyboard buttons");
      CHECK(lx_of(0) == 120, "script release preserves the controller stick");
@@ -3978,7 +3978,7 @@ index 26028f3..319eca3 100644
      dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY);
      g_steps[0] = (key_step){.btn = DM_BTN_Y}; keys_main(NULL);
      CHECK(buttons_of(0, STYLE_FULLKEY) == DM_BTN_Y, "a short scripted press is latched until the game reads");
-@@ -659,6 +661,7 @@ static void t_script(void) {
+@@ -663,6 +665,7 @@ static void t_script(void) {
      script_set(0, 0, 0, 0, 0); buttons_of(NPAD_HANDHELD, STYLE_HANDHELD);
      g_mode = 1; dm_pad_players(1);
      g_nsteps = 0; g_steps = NULL;
@@ -3986,7 +3986,7 @@ index 26028f3..319eca3 100644
  }
  
  // DM_REC (GitHub issue #313): player 1's physical input written as DM_KEYS steps, read back by the DM_KEYS parser and played on the scripted path at the game's reads (keys_sync);
-@@ -914,7 +917,7 @@ static void t_motion_threads(void) {
+@@ -918,7 +921,7 @@ static void t_motion_threads(void) {
  }
  static void t_motion_live(void) {
      g_mode = 1; dm_pad_players(1);
@@ -3995,7 +3995,7 @@ index 26028f3..319eca3 100644
  
      uint32_t h; uint32_t id = 0;
      CHECK(h_hid_SixHandles(&h, 1, &id, STYLE_FULLKEY) == 1, "one six-axis handle for player 1");
-@@ -1265,7 +1268,7 @@ static void *imu_reader(void *arg) {   // reads the newest 16 at a fixed guest t
+@@ -1269,7 +1272,7 @@ static void *imu_reader(void *arg) {   // reads the newest 16 at a fixed guest t
  static void t_npad_imu_samples(void) {
      g_mode = 1; dm_pad_players(1); g_phone_mode = 0;
      setenv("DM_IMU_NOISE", "0", 1); unsetenv("DM_IMU_ACC_SIGN"); unsetenv("DM_IMU_GYRO_SIGN"); imu_env_read();   // exact values and the host's own signs here; t_imu_noise checks the noise
@@ -4004,7 +4004,7 @@ index 26028f3..319eca3 100644
      uint32_t h = 0x20003;   // the SDK's own handle (utility::GetSixAxisSensorHandle, sdk+0x6d8490): full key (style index 3) on No1, the whole controller (device 2)
      imu_handle = h;
      TestImuSample s[40], t[40]; memset(s, 0xAB, sizeof s);
-@@ -1397,7 +1400,7 @@ static void t_imu_sdk_handles(void) {
+@@ -1401,7 +1404,7 @@ static void t_imu_sdk_handles(void) {
  // with the intended spread, uncorrelated from one tick to the next; DM_IMU_NOISE=0 leaves it out
  static void t_imu_noise(void) {
      g_mode = 1; dm_pad_players(1); g_phone_mode = 0;
@@ -4013,7 +4013,7 @@ index 26028f3..319eca3 100644
      unsetenv("DM_IMU_NOISE"); imu_env_read();
      uint32_t h[2] = {0x20003, 0x10003};   // the SDK's handles of player 1's full-key controller, two device indexes
      uint8_t ring[64]; h_hid_ImuEnable(ring, sizeof ring);
-@@ -1624,7 +1627,7 @@ static void t_live_rest(void) {
+@@ -1628,7 +1631,7 @@ static void t_live_rest(void) {
      uint64_t t = 300000000000ull; motion_now = guest_now = t;
      dm_motion_clear(0); dm_motion_clear_hid(0);
      float z[3] = {0, 0, 0}, a[3] = {0, 0, -1}, off[3] = {0.006f, 0.0035f, -0.0115f};
@@ -4022,7 +4022,7 @@ index 26028f3..319eca3 100644
      uint8_t cal[0x744]; uint32_t h = 0x3; memset(cal, 0xAB, sizeof cal);
      dm_motion_set(0, a, off);
      CHECK(h_hid_SixCalLoad(cal, &h) == RES_SIX_CAL_NONE && cal[0] == 0 && cal[0x743] == 0, "session: a GameController with its offset not learned: no stored calibration (the buffer zeroed)");
-@@ -1986,7 +1989,7 @@ static void t_pair_halves(void) {
+@@ -1990,7 +1993,7 @@ static void t_pair_halves(void) {
  static void t_six_rest_joycon(void) {
      g_mode = 1; dm_pad_players(1); g_phone_mode = 0; hwm_clear();
      uint32_t ids_was = atomic_load(&g_ids_supported);
@@ -4031,7 +4031,7 @@ index 26028f3..319eca3 100644
      uint64_t t = 900000000000ull; motion_now = guest_now = t;
      const uint32_t no1 = NPAD_NO1, fk = 0x3, jd_l = 0x5, jd_r = 0x10005, jl = 0x6, jr = 0x10107, con = 0x13;
      float a[3] = {0, 0, -1}, zero[3] = {0, 0, 0}, turn[3] = {0, 1, 0}, side[3] = {1, 0, 0};
-@@ -2042,13 +2045,13 @@ static void t_six_rest_joycon(void) {
+@@ -2046,13 +2049,13 @@ static void t_six_rest_joycon(void) {
      dm_pad_players(1); atomic_store(&g_ids_supported, ids_was);
  
      // Scripted shake on player 1 affects FullKey (KIND_PAD) but not Joy-Con handles (KIND_DUAL), matching six_source.
@@ -4047,7 +4047,7 @@ index 26028f3..319eca3 100644
      dm_joy_attach(0, 0); h_hid_SetStyles(0xffffffffu); guest_now = motion_now = 1000000000ull; g_phone_mode = -1;
  }
  
-@@ -2222,6 +2225,170 @@ static void t_unsupported_style(void) {
+@@ -2226,6 +2229,170 @@ static void t_unsupported_style(void) {
      CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL, "JoyDual | JoyLeft | JoyRight: JoyDual");
      h_hid_SetStyles(0xffffffffu); pthread_mutex_lock(&g_style_lock); g_style_ev[0] = NULL; pthread_mutex_unlock(&g_style_lock);
  }
@@ -4218,7 +4218,7 @@ index 26028f3..319eca3 100644
  
  // A whole controller on No1 for a game that takes a single Joy-Con (Let's Go, Eevee!: 0x5a).
  static void t_single_joy_fallback(void) {
-@@ -3072,6 +3239,7 @@ int main(void) {
+@@ -3101,6 +3268,7 @@ int main(void) {
      t_slots();
      t_npads();
      t_script();
@@ -4226,7 +4226,7 @@ index 26028f3..319eca3 100644
      t_vibration();
      t_opmode();
      t_off_rails();
-@@ -3110,6 +3278,70 @@ int main(void) {
+@@ -3139,6 +3307,70 @@ int main(void) {
      t_six_ic_info();
      t_six_log();
      t_touch_sampling();
@@ -4297,10 +4297,10 @@ index 26028f3..319eca3 100644
      t_rec();
      {
          const uint32_t id = NPAD_NO1;
-@@ -3172,6 +3404,7 @@ int main(void) {
-     t_lone_joydual();
+@@ -3202,6 +3434,7 @@ int main(void) {
      t_resort_split();
      t_split_half_npad();
+     t_ctl_texraw();
 +    t_applet_input();
      printf("hid players: %d checks, %d failed\n", checks, fails);
      return fails != 0;
@@ -4955,7 +4955,7 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index 7b7108d..5f62daf 100644
+index e48f2c7..5cbebb0 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
 @@ -645,6 +645,27 @@ Most service calls can be found before they crash, before the first boot or the
