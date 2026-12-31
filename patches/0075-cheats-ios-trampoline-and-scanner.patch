@@ -1155,10 +1155,10 @@ index 15c66cb..717c2d1 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index 583bf64..ba609cc 100644
+index a84a57f..de53748 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -1089,16 +1089,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -1111,16 +1111,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
      if (id == NPAD_HANDHELD) s->attributes |= ATTR_WIRED | ATTR_LEFT_WIRED | ATTR_RIGHT_WIRED;
  }
  // The cheat VM's key mask (hle_cheats.c "all keys of the mask held"): the OR of every player's controller buttons
@@ -1480,10 +1480,10 @@ index ffc60ac..6267ba9 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index f5f96ae..173efd8 100644
+index 91d9715..2657b7e 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -3341,6 +3341,42 @@ static void t_joy_single_detach_clears_latch(void) {
+@@ -3370,6 +3370,42 @@ static void t_joy_single_detach_clears_latch(void) {
      h_hid_SetStyles(0xffffffffu);
  }
  
@@ -1526,7 +1526,7 @@ index f5f96ae..173efd8 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -3521,6 +3557,7 @@ int main(void) {
+@@ -3551,6 +3587,7 @@ int main(void) {
      t_hid_teardown_joy_state();
      t_joy_hold_type();
      t_joy_single_detach_clears_latch();

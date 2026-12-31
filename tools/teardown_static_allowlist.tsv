@@ -402,7 +402,6 @@ dm/gfx/nvn/nvn_mtl.m	g_gk_present_ns	process_lifetime	diagnostic counter, monoto
 dm/gfx/nvn/nvn_mtl.m	g_gk_started	process_lifetime	macOS-only TARGET_OS_OSX once-started guard for detached gpu_keep_main() thread with atexit(gpu_keep_quit)
 dm/gfx/nvn/nvn_mtl.m	g_gk_stop	process_lifetime	macOS-only TARGET_OS_OSX stop flag set by gpu_keep_quit() and read by detached gpu_keep_main() thread
 dm/gfx/nvn/nvn_mtl.m	g_gmem_behind	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
-dm/gfx/nvn/nvn_mtl.m	g_gmem_gen	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_older	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gmem_words	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_gml_gen	process_lifetime	monotonic generation counter kept increasing across game switches
@@ -804,6 +803,7 @@ dm/gfx/nvn/nvn_mtl.m	g_tex_mis_n	process_lifetime	diagnostic counter, monotonic 
 dm/gfx/nvn/nvn_mtl.m	g_tex_mis_shown	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_tex_snap_gen	process_lifetime	monotonic generation counter kept increasing across game switches
 dm/gfx/nvn/nvn_mtl.m	g_tex_zeroed	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
+dm/gfx/nvn/nvn_mtl.m	g_texinfo_lk	lock	process-wide synchronization primitive kept initialized across game switches
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_n	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state
 dm/gfx/nvn/nvn_mtl.m	g_texinfo_ser	readonly	environment or profile configuration cache initialized once per process
 dm/gfx/nvn/nvn_mtl.m	g_tf_enc	helper_reset	cleared to nil by tf_teardown() called from dm_gfx_teardown
@@ -1055,6 +1055,7 @@ dm/host/hle_svc.c	t_rgn_who	process_lifetime	thread-local scratch state scoped t
 dm/host/hle_thread.c	G	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_thread.c	g_bo_cap	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	g_bo_start	readonly	environment or profile configuration cache initialized once per process
+dm/host/hle_thread.c	g_clock_poll	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	g_core_preempt	readonly	environment or profile configuration cache initialized once per process
 dm/host/hle_thread.c	g_hand_cv	lock	process-wide synchronization primitive kept initialized across game switches
 dm/host/hle_thread.c	g_hand_timeouts	process_lifetime	diagnostic counter, monotonic sequence, or process-scoped state

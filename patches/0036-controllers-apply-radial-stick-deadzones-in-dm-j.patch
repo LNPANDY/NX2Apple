@@ -16,10 +16,10 @@ Issue: none
  3 files changed, 187 insertions(+), 12 deletions(-)
 
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index ccb9369..583bf64 100644
+index 2e61a46..a84a57f 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
-@@ -723,10 +723,11 @@ void dm_joy_attach(int p, uint32_t sides) {
+@@ -745,10 +745,11 @@ void dm_joy_attach(int p, uint32_t sides) {
      if (sides == 3 || !sides || alone) atomic_store(&g_joy_paired[p], sides == 3);
      atomic_fetch_and(&g_joy_reported[p], sides);   // a Joy-Con taken away has reported nothing yet when it comes back
      uint32_t prev = atomic_exchange(&g_joy_sides[p], sides);
@@ -32,7 +32,7 @@ index ccb9369..583bf64 100644
          } else if (sides == 3) {
              atomic_fetch_and(&g_npad_single, ~(1u << p));
          } else {
-@@ -1006,6 +1007,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
+@@ -1028,6 +1029,51 @@ static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4])
      a[2 * !side] = 0; a[2 * !side + 1] = 0;
      return folded;
  }
@@ -84,7 +84,7 @@ index ccb9369..583bf64 100644
  static void fill(NpadState *s, uint32_t id, uint32_t style) {
      memset(s, 0, sizeof *s);
      s->sampling = atomic_fetch_add(&g_sampling, 1) + 1;
-@@ -1023,11 +1069,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
+@@ -1045,11 +1091,7 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
          b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0);
          uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = ax(k, i);
      }
@@ -97,7 +97,7 @@ index ccb9369..583bf64 100644
      // The physical sources so far (DM_REC records them, DM_BTN_SHAKE only from player 1's own controller and the keyboard, as shake_note), then the scripted path
      if (atomic_load_explicit(&g_rec_on, memory_order_relaxed))
          rec_read(pl, (b & (0xffffull | DM_BTN_RSL | DM_BTN_RSR)) | (!pl ? ((atomic_load(&g_btn) | atomic_load(&g_pad_btn[0])) & DM_BTN_SHAKE) : 0), a);
-@@ -2601,6 +2643,8 @@ void dm_hid_touch_teardown(void) {
+@@ -2623,6 +2665,8 @@ void dm_hid_touch_teardown(void) {
      }
      atomic_store(&g_rails_off, 0);
      atomic_store(&g_seats, SEATS_HOME);
@@ -206,10 +206,10 @@ index d125ec1..5f6f7bc 100644
          NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
          [NSFileManager.defaultManager createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 00b9a2f..f5f96ae 100644
+index 28f2298..91d9715 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
-@@ -3242,6 +3242,105 @@ static void t_hid_teardown_joy_state(void) {
+@@ -3271,6 +3271,105 @@ static void t_hid_teardown_joy_state(void) {
      CHECK(h_hid_SixPassQ(&sh) == 0, "teardown clears six-axis passthrough state");
  }
  
@@ -315,8 +315,8 @@ index 00b9a2f..f5f96ae 100644
  int main(void) {
      CHECK(setenv("DM_RUMBLE_LOG", "1", 1) == 0, "enable rumble diagnostics");
      setenv("DM_IMU_DELAY", "0", 1);   // the tests of the live history read it at the present; t_live_delay checks the playout delay
-@@ -3420,6 +3519,8 @@ int main(void) {
-     t_split_half_npad();
+@@ -3450,6 +3549,8 @@ int main(void) {
+     t_ctl_texraw();
      t_applet_input();
      t_hid_teardown_joy_state();
 +    t_joy_hold_type();
