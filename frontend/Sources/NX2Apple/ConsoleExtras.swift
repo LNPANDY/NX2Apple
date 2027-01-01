@@ -8,6 +8,7 @@ struct ConsoleMod: Identifiable, Equatable {
     var name: String
     var usable: Bool
     var on: Bool
+    var needsBuild = false
     var id: String { name }
 }
 

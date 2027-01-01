@@ -4,9 +4,9 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-350 scenes.
+351 scenes.
 
-## Views: 246 of 256 in a scene
+## Views: 247 of 257 in a scene
 
 | View | Scenes |
 |---|---|
@@ -211,6 +211,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `MissingImgGuideSheet` | `imgGuide` |
 | `MissingToolRow` | `desktop-missingTool` |
 | `MngSaveMigrationSheet` | `mngSaveMigration` |
+| `ModBuildPrompt` | `confirmModBuild` |
 | `MotionSourceRow` | `gameOptions` |
 | `NxkitFeedbackRow` | `nxkitFinished`, `nxkitLibrary` |
 | `NxkitGenericBuildRow` | `nxkitGeneric` |
@@ -267,7 +268,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `UpstreamPicker` | `nxkitEngine`, `desktop-mngBlocked` |
 | `UpstreamVersionPill` | `buildsIdle`, `desktop-engineDropdown` |
 
-## Presentations: 37 of 44 in a scene
+## Presentations: 38 of 45 in a scene
 
 | Presentation | Scenes |
 |---|---|
@@ -287,6 +288,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `FreeSpace.swift .sheet LauncherConfirmSheet` | `freeSpaceConfirm` |
 | `GameSavesSection.swift .sheet SaveImportSheet` | `saveImport` |
 | `InstallCard.swift .sheet SendSelectedSheet` | `sendSelectedDevice` |
+| `LaunchOptionsView.swift .sheet ModBuildPrompt` | `confirmModBuild` |
 | `LaunchOptionsView.swift .sheet LauncherConfirmSheet` | `confirmTestedValues` |
 | `LaunchOptionsView.swift .sheet GameControllerMappingView` | `desktop-controllerMapping` |
 | `LauncherDropdown.swift .popover LauncherDropdownList` | Reason: A popover or an alert: AppKit draws it in its own window, which a capture of the scene cannot hold. The scene shows what opens it. |

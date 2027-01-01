@@ -16,6 +16,8 @@ package struct ProcessLaunch {
     package var timeout: TimeInterval?
     /// Written to standard input of a captured run, which is then closed. nil: standard input is empty.
     package var input: String?
+    /// Give an asynchronous child no access to the launcher’s input stream.
+    package var nullInput = false
 
     package init(executable: String, arguments: [String] = [], environment: [String: String]? = nil, directory: String? = nil,
                  mergesErrors: Bool = false, groupPython: String? = nil, timeout: TimeInterval? = nil, input: String? = nil) {
@@ -210,6 +212,7 @@ package struct SystemProcessRunner: ProcessRunner {
 
     package func start(_ launch: ProcessLaunch, onOutput: @escaping (Data) -> Void, onExit: @escaping (Int32) -> Void) throws -> RunningProcess {
         let p = process(launch)
+        if launch.nullInput { p.standardInput = FileHandle.nullDevice }
         if let python = launch.groupPython { ProcessGroups.inOwnGroup(p, python: python) }
         let pipe = Pipe()
         p.standardOutput = pipe; p.standardError = pipe

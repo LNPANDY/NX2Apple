@@ -141,6 +141,30 @@ final class LaunchOptionsTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(fallback.pixels(scale: 1.0, docked: true), "1920×1080")
     }
 
+    func testRecipeIsNeverTheOverlayEvenWhenPreviouslyEnabled() throws {
+        var game = LibraryGame(titleID: "0400486024DEC000", name: "Sample")
+        game.mods = ["oot-hr"]
+        let mods = GameMod.folder(for: game, library: temporary.path)
+        let mod = mods.appendingPathComponent("oot-hr")
+        try FileManager.default.createDirectory(at: mod, withIntermediateDirectories: true)
+        let manifest = mod.appendingPathComponent("nx2apple-mod.json")
+        // Even a broken recipe must not fall through to the loose overlay layout.
+        try Data("{".utf8).write(to: manifest)
+        try Data("raise SystemExit(1)".utf8).write(to: mod.appendingPathComponent("build.py"))
+        func scan() -> [GameMod] { GameMod.list(in: mods, titleID: game.titleID) }
+        XCTAssertEqual(scan().map(\.usable), [false])
+        XCTAssertEqual(scan().first?.recipeFolder?.path, mod.path)
+        XCTAssertEqual(game.modEnvironment(scan()), [:])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: mod.path).sorted(), ["build.py", "nx2apple-mod.json"])
+        let output = mod.appendingPathComponent("romfs")
+        try FileManager.default.createSymbolicLink(at: output, withDestinationURL: temporary)
+        XCTAssertFalse(try XCTUnwrap(scan().first).usable)
+        try FileManager.default.removeItem(at: output)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
+        try Data([1]).write(to: output.appendingPathComponent("file"))
+        XCTAssertEqual(game.modEnvironment(scan()), ["DM_ROMFS_OVERLAY": output.path])
+    }
+
     func testModsAreFoundInTheirLayoutsAndPassedInListOrder() throws {
         var game = LibraryGame(titleID: "01007EF00011E000", name: "Zelda")
         let folder = GameMod.folder(for: game, library: temporary.path)

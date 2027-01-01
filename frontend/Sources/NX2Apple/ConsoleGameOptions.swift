@@ -188,7 +188,8 @@ struct ConsoleSwitchRow: View {
             ConsoleGroupedList(title: t("launch.mods"), footer: t("launch.modsNote")) {
                 ForEach(Array(game.mods.enumerated()), id: \.element.id) { index, mod in
                     if index > 0 { ConsoleRowDivider() }
-                    ConsoleToggleListRow(id: "console.mod." + mod.name, scope: scope, title: mod.name, subtitle: mod.usable ? "" : t("launch.modCode"),
+                    ConsoleToggleListRow(id: "console.mod." + mod.name, scope: scope, title: mod.name,
+                                         subtitle: mod.usable ? "" : t(mod.needsBuild ? "launch.modDesktop" : "launch.modCode"),
                                          isOn: mod.on, enabled: mod.usable) {
                         driver.setMod(gameID: game.id, name: mod.name, on: !mod.on)
                     }

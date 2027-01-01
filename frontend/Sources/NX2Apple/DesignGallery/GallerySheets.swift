@@ -15,7 +15,7 @@ enum GallerySheet: String, CaseIterable {
     case cloudFetching, cloudFetchingLong, cloudChoose, cloudChosen, cloudUnreadable, cloudSyncConflict
     case freeSpace, freeSpaceMeasuring, freeSpaceConfirm, buildFilesRemove
     case confirmUninstall, confirmEngineChannel, confirmStaleFrameworks, confirmBuildAnyway, confirmRemovePlayer
-    case confirmCancelQueue, confirmCancelDraft, confirmTestedValues
+    case confirmCancelQueue, confirmCancelDraft, confirmTestedValues, confirmModBuild
     case rename, renameCustom, buildSelected, buildSelectedEmpty, supportedGames, supportedGamesExpanded
     case batchRefresh, batchRefreshEmpty, imgGuide, imgGuideNoPackage, rebuildMode, refreshCompletion
     case saves, saveImport, saveImportMismatch, saveImportSnapshots
@@ -53,6 +53,7 @@ enum GallerySheet: String, CaseIterable {
         case .confirmRemovePlayer: return "Remove a player"
         case .confirmCancelQueue: return "Cancel the queue"
         case .confirmCancelDraft: return "Cancel a build draft"
+        case .confirmModBuild: return "Build a mod"
         case .confirmTestedValues: return "Use tested values"
         case .rename: return "Rename"
         case .renameCustom: return "Rename: own name set"
@@ -460,6 +461,9 @@ extension GalleryFixtures {
             return AnyView(CheatSlipsTokenSheet(tokenStore: InMemoryCheatSlipsTokenStore()))
         case .invalidXcode:   // Settings › Tools, Choose… with an app that is not Xcode (ToolsCard)
             return AnyView(DSSheet(title: t("xcodeChoice.invalid")) { EmptyView() } buttons: { DSSheetPrimaryButton(t("library.ok")) {} })
+        case .confirmModBuild:
+            return AnyView(ModBuildPrompt(name: "oot-hr", script: "mals_po.py", needs: ["Pack/ZsDic.pack.zs", "Mals"],
+                                          cancel: {}, confirm: {}))
         case .confirmTestedValues:
             return confirm(t("launch.useTested"), subtitle: name, note: String(format: t("launch.useTestedMany"), 3), t("launch.useTested"), destructive: false)
         case .seedCompressionPrompt, .seedCompressionProgress, .seedCompressionDone, .seedCompressionDonePartial, .seedCompressionDoneStopped:

@@ -55,7 +55,7 @@ extension LiveConsoleDriver {
         guard let game = libraryGame(gameID), let i = state.games.firstIndex(where: { $0.id == gameID }) else { return }
         state.games[i].icon = GameLibrary.appIcon(for: game, banners: library.artworkDirectory)
         let mods = GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
-        state.games[i].mods = mods.map { ConsoleMod(name: $0.name, usable: $0.usable, on: $0.usable && game.mods.contains($0.name)) }
+        state.games[i].mods = mods.map { ConsoleMod(name: $0.name, usable: $0.usable, on: $0.usable && game.mods.contains($0.name), needsBuild: $0.recipeFolder != nil) }
         state.games[i].cheats = cheats(game)
         let settings = state.games[i].settings
         state.games[i].canReset = game.hasLauncherOptions || SavedChoices(app: game.appPath, titleID: game.titleID).hasChoices(settings)
