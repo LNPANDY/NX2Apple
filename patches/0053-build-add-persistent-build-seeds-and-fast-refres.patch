@@ -45,7 +45,7 @@ Issue: LNPANDY/NX2Apple#1652
  create mode 100644 dm/tools/tests/test_build_seed_zstd.py
 
 diff --git a/dm/ios/tests/test_bundle_id.py b/dm/ios/tests/test_bundle_id.py
-index 1d6b4f3..0ff0dd5 100644
+index 1d6b4f38..0ff0dd5b 100644
 --- a/dm/ios/tests/test_bundle_id.py
 +++ b/dm/ios/tests/test_bundle_id.py
 @@ -137,7 +137,7 @@ class CliBundleIdWorkflowTests(unittest.TestCase):
@@ -58,7 +58,7 @@ index 1d6b4f3..0ff0dd5 100644
              }.items():
                  stack.enter_context(patch.object(build, name, return_value=value))
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index daef0b7..0712635 100755
+index daef0b72..0712635b 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -119,6 +119,16 @@ export DM_SCHEME_NAME
@@ -173,7 +173,7 @@ index daef0b7..0712635 100755
  if [ "$DM_COPY_ROMFS" != NO ] && [ -n "$AOC" ] && [ -d "$AOC" ]; then
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 new file mode 100755
-index 0000000..e1b4650
+index 00000000..e1b46506
 --- /dev/null
 +++ b/dm/tools/build_seed.py
 @@ -0,0 +1,4357 @@
@@ -4536,7 +4536,7 @@ index 0000000..e1b4650
 +    sys.exit(main())
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
 new file mode 100644
-index 0000000..6a8df34
+index 00000000..205b62f0
 --- /dev/null
 +++ b/dm/tools/build_seed_hooks.py
 @@ -0,0 +1,1167 @@
@@ -4832,7 +4832,7 @@ index 0000000..6a8df34
 +                stale_prof = Path(work) / 'profile' / cand_id
 +                if stale_prof.exists() and not stale_prof.is_symlink():
 +                    try:
-+                        if stale_prof.resolve() != Path(g.dir).resolve():
++                        if not stale_prof.samefile(g.dir):
 +                            _nsp.rmtree(stale_prof)
 +                            _nsp.rmtree(_nsp.derived_key(stale_prof))
 +                            _nsp.rmtree(_nsp.derived_split_key(stale_prof))
@@ -5708,7 +5708,7 @@ index 0000000..6a8df34
 +    """Explain that --romfs separate fast refresh skipped rebuilding RomFS.img."""
 +    _nsp.say('the game files were not rebuilt (fast refresh kept the cached RomFS identity matching the copy already on the phone)')
 diff --git a/dm/tools/romfs.py b/dm/tools/romfs.py
-index 4526391..40abe35 100644
+index 45263915..40abe35d 100644
 --- a/dm/tools/romfs.py
 +++ b/dm/tools/romfs.py
 @@ -19,6 +19,7 @@ from pathlib import Path as _Path
@@ -5807,7 +5807,7 @@ index 4526391..40abe35 100644
  
  if __name__ == '__main__':
 diff --git a/dm/tools/romfs_image.py b/dm/tools/romfs_image.py
-index 809adc1..5091d24 100755
+index 809adc19..5091d242 100755
 --- a/dm/tools/romfs_image.py
 +++ b/dm/tools/romfs_image.py
 @@ -31,6 +31,9 @@ GFX_API_CODES = {'nvn': 1, 'vulkan': 2, 'gl': 3}
@@ -5989,7 +5989,7 @@ index 809adc1..5091d24 100755
              if len(args.pos) != 2:
                  raise ValueError('expected IMAGE and MSL_SRC arguments')
 diff --git a/dm/tools/shader_lib.py b/dm/tools/shader_lib.py
-index 2c607a9..778b839 100644
+index 2c607a9a..778b8398 100644
 --- a/dm/tools/shader_lib.py
 +++ b/dm/tools/shader_lib.py
 @@ -23,7 +23,9 @@
@@ -6079,7 +6079,7 @@ index 2c607a9..778b839 100644
  if __name__ == '__main__': sys.exit(main())
 diff --git a/dm/tools/tests/test_build_seed.py b/dm/tools/tests/test_build_seed.py
 new file mode 100644
-index 0000000..2810397
+index 00000000..28103974
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed.py
 @@ -0,0 +1,929 @@
@@ -7014,7 +7014,7 @@ index 0000000..2810397
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_gfx_api.py b/dm/tools/tests/test_build_seed_gfx_api.py
 new file mode 100644
-index 0000000..dcfe887
+index 00000000..dcfe8876
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_gfx_api.py
 @@ -0,0 +1,153 @@
@@ -7173,7 +7173,7 @@ index 0000000..dcfe887
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_profile_version.py b/dm/tools/tests/test_build_seed_profile_version.py
 new file mode 100644
-index 0000000..7f0c60b
+index 00000000..7f0c60ba
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_profile_version.py
 @@ -0,0 +1,1143 @@
@@ -8322,7 +8322,7 @@ index 0000000..7f0c60b
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_rc2_regressions.py b/dm/tools/tests/test_build_seed_rc2_regressions.py
 new file mode 100644
-index 0000000..b858262
+index 00000000..b8582625
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_rc2_regressions.py
 @@ -0,0 +1,769 @@
@@ -9097,7 +9097,7 @@ index 0000000..b858262
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_romfs_guard.py b/dm/tools/tests/test_build_seed_romfs_guard.py
 new file mode 100644
-index 0000000..ec4fbae
+index 00000000..ec4fbae8
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_romfs_guard.py
 @@ -0,0 +1,243 @@
@@ -9346,7 +9346,7 @@ index 0000000..ec4fbae
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_windows_dir_loop.py b/dm/tools/tests/test_build_seed_windows_dir_loop.py
 new file mode 100644
-index 0000000..1a5e311
+index 00000000..1a5e3117
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_windows_dir_loop.py
 @@ -0,0 +1,284 @@
@@ -9636,7 +9636,7 @@ index 0000000..1a5e311
 +    unittest.main()
 diff --git a/dm/tools/tests/test_build_seed_zstd.py b/dm/tools/tests/test_build_seed_zstd.py
 new file mode 100644
-index 0000000..92d967f
+index 00000000..92d967f2
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_zstd.py
 @@ -0,0 +1,1155 @@
@@ -10796,7 +10796,7 @@ index 0000000..92d967f
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_nsp_multi_program.py b/dm/tools/tests/test_nsp_multi_program.py
-index c4e5c23..51feb2e 100644
+index c4e5c23c..51feb2e4 100644
 --- a/dm/tools/tests/test_nsp_multi_program.py
 +++ b/dm/tools/tests/test_nsp_multi_program.py
 @@ -244,7 +244,7 @@ class EndToEndBuildOrder(unittest.TestCase):
@@ -10818,7 +10818,7 @@ index c4e5c23..51feb2e 100644
              for attr, kw in patches:
                  stack.enter_context(mock.patch.object(nsp, attr, **kw))
 diff --git a/dm/tools/tests/test_nsp_progress.py b/dm/tools/tests/test_nsp_progress.py
-index 74c99da..211fc91 100644
+index 74c99da1..211fc910 100644
 --- a/dm/tools/tests/test_nsp_progress.py
 +++ b/dm/tools/tests/test_nsp_progress.py
 @@ -846,6 +846,7 @@ class ShellFrameworkProgress(unittest.TestCase):
@@ -10830,7 +10830,7 @@ index 74c99da..211fc91 100644
              )
              with contextlib.ExitStack() as stack:
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 6ddb04f..8833c85 100755
+index 6ddb04f8..8833c852 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -58,6 +58,9 @@ import tree_tar   # one file in place of a build's folders of many small files

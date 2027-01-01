@@ -21,18 +21,18 @@ Issue: none
  dm/tools/cheat_bake.py             | 2061 ++++++++++++++++++++++++++++
  dm/tools/cheat_fetch.py            |  553 ++++++++
  dm/tools/patch_nso.py              |   87 +-
- dm/tools/tests/test_cheat_bake.py  |  742 ++++++++++
+ dm/tools/tests/test_cheat_bake.py  |  834 +++++++++++
  dm/tools/tests/test_cheat_fetch.py |  437 ++++++
  dm/tools/tests/test_ipa_tables.py  |   27 +
  scripts/build_ipa_from_nsp.py      |  112 +-
- 15 files changed, 5236 insertions(+), 29 deletions(-)
+ 15 files changed, 5328 insertions(+), 29 deletions(-)
  create mode 100644 dm/tools/cheat_bake.py
  create mode 100755 dm/tools/cheat_fetch.py
  create mode 100644 dm/tools/tests/test_cheat_bake.py
  create mode 100644 dm/tools/tests/test_cheat_fetch.py
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 858249c..bbb0323 100644
+index 858249c5..bbb0323e 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
 @@ -155,6 +155,7 @@ typedef struct {
@@ -78,7 +78,7 @@ index 858249c..bbb0323 100644
  // Graphics lifecycle (hle_nvn.c): on=1 closes submission and waits up to three seconds for the drain, on=0 requests reopening once the drain completes.
  void dm_gfx_suspend(int on);
 diff --git a/dm/host/front.h b/dm/host/front.h
-index 80765cb..2fdd400 100644
+index 80765cb4..2fdd400d 100644
 --- a/dm/host/front.h
 +++ b/dm/host/front.h
 @@ -141,3 +141,29 @@ void front_program_handoff(int index, const char *name);
@@ -112,7 +112,7 @@ index 80765cb..2fdd400 100644
 +int dm_cheat_scan_append_cheat(const char *name, uint8_t region, uint64_t offset, int type, uint64_t value_raw);
 +void dm_cheat_scan_reset(void);
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 15c66cb..717c2d1 100644
+index 15c66cb1..717c2d14 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
 @@ -72,6 +72,7 @@
@@ -1155,7 +1155,7 @@ index 15c66cb..717c2d1 100644
 +    pthread_mutex_unlock(&g_scan_lock);
 +}
 diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index a84a57f..de53748 100644
+index a84a57f9..de53748e 100644
 --- a/dm/host/hle_hid.c
 +++ b/dm/host/hle_hid.c
 @@ -1111,16 +1111,16 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
@@ -1181,7 +1181,7 @@ index a84a57f..de53748 100644
      uint64_t k = atomic_load(&g_axes); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(k, i));
      return (b & 0xffffull) | stick_dirs(a);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 83c11f9..16e23db 100644
+index 83c11f9f..16e23dbc 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -580,6 +580,7 @@ static void read_layout(module_t *m, const char *dir) {
@@ -1208,7 +1208,7 @@ index 83c11f9..16e23db 100644
          int n = (m->fps_startup_interval != 0) + (m->liquid_render_period != 0) + (m->fps_cut_mode != 0);
          uint64_t off = m->fps_startup_interval ? m->fps_startup_interval : m->liquid_render_period ? m->liquid_render_period : m->fps_cut_mode;
 diff --git a/dm/host/tests/t_cheats.c b/dm/host/tests/t_cheats.c
-index ffc60ac..6267ba9 100644
+index ffc60ac6..6267ba96 100644
 --- a/dm/host/tests/t_cheats.c
 +++ b/dm/host/tests/t_cheats.c
 @@ -58,7 +58,7 @@ const char *dm_module_dir(void) { return moddir; }
@@ -1480,7 +1480,7 @@ index ffc60ac..6267ba9 100644
      files_drain();
      if (removefile(root, NULL, REMOVEFILE_RECURSIVE)) perror(root);
 diff --git a/dm/host/tests/t_hid.c b/dm/host/tests/t_hid.c
-index 91d9715..2657b7e 100644
+index 91d97157..2657b7ef 100644
 --- a/dm/host/tests/t_hid.c
 +++ b/dm/host/tests/t_hid.c
 @@ -3370,6 +3370,42 @@ static void t_joy_single_detach_clears_latch(void) {
@@ -1535,7 +1535,7 @@ index 91d9715..2657b7e 100644
      return fails != 0;
  }
 diff --git a/dm/ios/tools/build_ipa.sh b/dm/ios/tools/build_ipa.sh
-index 0712635..0c54e5e 100755
+index 0712635b..0c54e5ec 100755
 --- a/dm/ios/tools/build_ipa.sh
 +++ b/dm/ios/tools/build_ipa.sh
 @@ -212,6 +212,8 @@ if grep -qE '^# ARCH[[:space:]]+(0x)?32([[:space:]]|$)' "$PATCHED/main.fixups.ts
@@ -1549,7 +1549,7 @@ index 0712635..0c54e5e 100755
  if [ "$GFXAPI" = nvn ]; then
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
 new file mode 100644
-index 0000000..d79affd
+index 00000000..d79affdc
 --- /dev/null
 +++ b/dm/tools/cheat_bake.py
 @@ -0,0 +1,2061 @@
@@ -3616,7 +3616,7 @@ index 0000000..d79affd
 +    return start
 diff --git a/dm/tools/cheat_fetch.py b/dm/tools/cheat_fetch.py
 new file mode 100755
-index 0000000..5b9dd85
+index 00000000..5b9dd85f
 --- /dev/null
 +++ b/dm/tools/cheat_fetch.py
 @@ -0,0 +1,553 @@
@@ -4174,7 +4174,7 @@ index 0000000..5b9dd85
 +if __name__ == '__main__':
 +    sys.exit(main())
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 7542dfd..841cb40 100644
+index 7542dfd2..0cd8f350 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -24,7 +24,7 @@ if capstone.cs_version()[0] != 5:   # the rewriter uses Capstone 5's names (CS_A
@@ -4240,7 +4240,7 @@ index 7542dfd..841cb40 100644
  KEY_INDEX = {k: i for i, k in enumerate(('K18', 'KTLS', 'KTLR', 'KGATE'))}
 +CHEAT_STATE_OFF = 0
 +if HAS_CHEAT_BAKE and NAME == 'main':
-+    _has_timing = HAS_FRAME_STEP or bool(LIQUID_SITES) or bool(LEVEL5_STARTUP)
++    _has_timing = HAS_FRAME_STEP or bool(LIQUID_SITES) or bool(LEVEL5_STARTUP) or bool(FPS_CUTS) or HAS_STUB_SCRATCH
 +    CHEAT_STATE_OFF = KEY_PAGE_OFF + (0x8000 if _has_timing else 0x4000)
 +    if not FAR and PATCH_OFF < CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE:
 +        PATCH_OFF = (CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE + 0xFFFF) & ~0xFFFF
@@ -4341,10 +4341,10 @@ index 7542dfd..841cb40 100644
          f.write(f'# UE_MALLOC_VT\t{UE3_MALLOC[1]:#x}\n# UE_MALLOC_OBJ\t{UE3_MALLOC[0]:#x}\n# UE_MALLOC_CUT\t{UE3_MALLOC[2]:#x}\n# UE_MALLOC_CUT_INSN\t{UE3_MALLOC[3]:#x}\n')
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
 new file mode 100644
-index 0000000..878fb1d
+index 00000000..3d2e002d
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_bake.py
-@@ -0,0 +1,742 @@
+@@ -0,0 +1,834 @@
 +"""Unit tests for dm/tools/cheat_bake.py: AArch64 NZCV-preserving trampolines,
 +PC-relative instruction relocation, multi-variant (>8) dispatch, key-mask
 +extraction, EdiZon/Zing sections, protected-site conflict skipping, and
@@ -4797,6 +4797,98 @@ index 0000000..878fb1d
 +            self.assertIn('entry\tConflict SVC\tConflict SVC\tunbaked_code\t-1\t0x0\t0x100\t', tsv)
 +            self.assertIn('conflict with rewriter site', tsv)
 +
++    def test_2066_patch_nso_cheat_state_avoids_timing_page_with_fps_cuts(self):
++        # Regression for #2066: when a profile uses fps_60 MATCH_CUTS (FPS_CUT_MODE on TIMING_PAGE),
++        # CHEAT_STATE_OFF must advance to KEY_PAGE_OFF + 0x8000 instead of colliding with TIMING_PAGE.
++        import os
++
++        text = bytearray(0x4000)
++        for off in range(0, 0x4000, 4):
++            struct.pack_into('<I', text, off, 0x91000400)  # add x0, x0, #1
++        struct.pack_into('<I', text, 0x0, B(0x0, 0x80))
++        struct.pack_into('<I', text, 0x4, 0x40)  # MOD0 at 0x40
++        # Target instruction for cheat baking at 0x120
++        struct.pack_into('<I', text, 0x120, 0x91000400)
++        struct.pack_into('<I', text, 0x124, 0xD65F03C0)  # ret
++        # Unique 4-word function for fps_60 MATCH_CUTS at 0x140
++        struct.pack_into('<I', text, 0x140, 0x52800020)  # mov w0, #1
++        struct.pack_into('<I', text, 0x144, 0x52800041)  # mov w1, #2
++        struct.pack_into('<I', text, 0x148, 0x52800062)  # mov w2, #3
++        struct.pack_into('<I', text, 0x14C, 0xD65F03C0)  # ret
++
++        ro_off = 0x4000
++        data_off = 0x5000
++        eh_off = ro_off + 0x100
++        dyn_off = data_off + 0x100
++        struct.pack_into('<4siiiii', text, 0x40, b'MOD0', dyn_off - 0x40, data_off + 0x200 - 0x40, data_off + 0x200 - 0x40, eh_off - 0x40, eh_off + 0x20 - 0x40)
++
++        ro = bytearray(0x1000)
++        # .eh_frame_hdr at ro+0x100 and zR CIE + 1 FDE at ro+0x200 covering [0x140, 0x150)
++        ehh = ro_off + 0x100
++        ehf = ro_off + 0x200
++        ro[0x100:0x104] = bytes((1, 0x1B, 0x03, 0x3B))
++        struct.pack_into('<iI', ro, 0x104, ehf - (ehh + 4), 1)
++        struct.pack_into('<ii', ro, 0x10C, 0x140 - ehh, (ehf + 20) - ehh)
++        struct.pack_into('<II', ro, 0x200, 16, 0)
++        ro[0x208:0x211] = b'\x01zR\0\x04\x78\x1e\x01\x1b'
++        struct.pack_into('<IIiIB', ro, 0x214, 16, (ehf + 24) - ehf, 0x140 - (ehf + 28), 16, 0)
++        data = bytearray(0x1000)
++
++        hdr = bytearray(0x100)
++        hdr[0:4] = b'NSO0'
++        hdr[0x40:0x60] = bytes.fromhex('2233445566778899aabbccddeeff001100000000000000000000000000000000')
++        segs = (bytes(text), bytes(ro), bytes(data))
++        body = b''
++        mo = 0
++        for i, s in enumerate(segs):
++            struct.pack_into('<III', hdr, 0x10 + i * 0x10, 0x100 + len(body), mo, len(s))
++            struct.pack_into('<I', hdr, 0x60 + 4 * i, len(s))
++            hdr[0xA0 + 0x20 * i:0xC0 + 0x20 * i] = hashlib.sha256(s).digest()
++            body += s
++            mo += len(s)
++        struct.pack_into('<I', hdr, 0xC, 0x38)
++        struct.pack_into('<I', hdr, 0x3C, 0x1000)
++
++        with tempfile.TemporaryDirectory() as d:
++            root = Path(d)
++            nso_path = root / 'main'
++            nso_path.write_bytes(bytes(hdr) + body)
++            cheat_path = root / '2233445566778899.txt'
++            cheat_path.write_text('[Test Cheat]\n04000000 00000120 D503201F\n', encoding='utf-8')
++            games_dir = root / 'games'
++            prof_dir = games_dir / 'test_fps60_cheat_2066'
++            prof_dir.mkdir(parents=True)
++            (prof_dir / 'patches.py').write_text(
++                "MATCH_CUTS = {'main': [{\n"
++                "    'name': 'test_fps60_cut',\n"
++                "    'fps_60': True,\n"
++                "    'locate': lambda _img: (0x140, [(0, '20008052', '40008052', 'test_fps60_cut')]),\n"
++                "}]}\n",
++                encoding='utf-8',
++            )
++            out_dir = root / 'patched'
++            env = dict(os.environ)
++            env['DM_GAMES_DIR'] = str(games_dir)
++            env['DM_GAME'] = 'test_fps60_cheat_2066'
++            r = subprocess.run(
++                [sys.executable, str(REPO / 'dm/tools/patch_nso.py'), str(nso_path), str(out_dir), 'main', '--cheat-file', str(cheat_path)],
++                capture_output=True, text=True, env=env,
++            )
++            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
++            meta = {}
++            for line in (out_dir / 'main.fixups.tsv').read_text(encoding='utf-8').splitlines():
++                if line.startswith('# '):
++                    parts = line[2:].split('\t')
++                    if len(parts) == 2 and parts[1].startswith('0x'):
++                        meta[parts[0]] = int(parts[1], 16)
++            self.assertIn('KEY_PAGE_OFF', meta)
++            self.assertIn('FPS_CUT_MODE', meta)
++            self.assertIn('CHEAT_STATE_OFF', meta)
++            self.assertEqual(meta['FPS_CUT_MODE'], meta['KEY_PAGE_OFF'] + 0x4000)
++            self.assertEqual(meta['CHEAT_STATE_OFF'], meta['KEY_PAGE_OFF'] + 0x8000)
++            self.assertNotEqual(meta['CHEAT_STATE_OFF'], meta['FPS_CUT_MODE'])
++            self.assertLessEqual(meta['CHEAT_STATE_OFF'] + 0x4000, meta['PATCH_OFF'])
++
 +    def test_tsv_emits_cave_rows_and_site_orig_word(self):
 +        # Verify cave code rows, standalone orig-word restore rows, and site orig=0x... details.
 +        orig_words = {
@@ -5089,7 +5181,7 @@ index 0000000..878fb1d
 +    unittest.main()
 diff --git a/dm/tools/tests/test_cheat_fetch.py b/dm/tools/tests/test_cheat_fetch.py
 new file mode 100644
-index 0000000..5dc9d38
+index 00000000..5dc9d38b
 --- /dev/null
 +++ b/dm/tools/tests/test_cheat_fetch.py
 @@ -0,0 +1,437 @@
@@ -5531,7 +5623,7 @@ index 0000000..5dc9d38
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/dm/tools/tests/test_ipa_tables.py b/dm/tools/tests/test_ipa_tables.py
-index 42f3e19..05853f9 100644
+index 42f3e199..05853f97 100644
 --- a/dm/tools/tests/test_ipa_tables.py
 +++ b/dm/tools/tests/test_ipa_tables.py
 @@ -182,5 +182,32 @@ class IpaTables(unittest.TestCase):
@@ -5568,7 +5660,7 @@ index 42f3e19..05853f9 100644
  
  if __name__ == '__main__': unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 8833c85..fad8d74 100755
+index 8833c852..fad8d743 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -2799,11 +2799,87 @@ def ensure_arm32_xlate(repo, dst_dir, logs):
