@@ -8,15 +8,15 @@ Upstream-Status: fork-only
 Reason: Preserve DLC aoc and has_aoc across fast refresh and harden shader_map split validation without static per-game tables
 Issue: https://github.com/LNPANDY/NX2Apple/issues/1818 https://github.com/LNPANDY/NX2Apple/issues/1820
 ---
- dm/tools/build_seed.py                      | 250 ++++++--
- dm/tools/build_seed_hooks.py                | 166 +++++-
- dm/tools/tests/test_build_seed_1818_1820.py | 624 ++++++++++++++++++++
+ dm/tools/build_seed.py                      | 250 ++++++-
+ dm/tools/build_seed_hooks.py                | 166 ++++-
+ dm/tools/tests/test_build_seed_1818_1820.py | 706 ++++++++++++++++++++
  scripts/build_ipa_from_nsp.py               |  25 +-
- 4 files changed, 1011 insertions(+), 54 deletions(-)
+ 4 files changed, 1093 insertions(+), 54 deletions(-)
  create mode 100644 dm/tools/tests/test_build_seed_1818_1820.py
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index 8b5ab25..f85b293 100755
+index 8b5ab255..f85b2931 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -574,6 +574,87 @@ def shader_pkg_has_unkeyed_records(pkg_dir):
@@ -412,7 +412,7 @@ index 8b5ab25..f85b293 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 1d6fd33..0f8ce5d 100644
+index 13736f63..9a71981e 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -174,7 +174,17 @@ def _dedupe_paths(paths):
@@ -664,10 +664,10 @@ index 1d6fd33..0f8ce5d 100644
  def require_seed_jit(game):
 diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
 new file mode 100644
-index 0000000..cc17c18
+index 00000000..dd610aee
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_1818_1820.py
-@@ -0,0 +1,624 @@
+@@ -0,0 +1,706 @@
 +#!/usr/bin/env python3
 +"""Regression tests for #1818 (DLC aoc & has_aoc preservation) and #1820 (shader_map & seed table rules)."""
 +
@@ -1289,11 +1289,93 @@ index 0000000..cc17c18
 +            str(legacy_app / 'Contents' / 'Resources' / 'romfs.img.id'),
 +        )
 +
++    def test_2067_persist_build_seed_keeps_case_variant_subprogram_profile_dir(self):
++        # Regression for #2067: on case-insensitive APFS, Path.resolve() keeps caller casing
++        # so stale_prof (upper-case tid_hex) != g.dir (lower-case id) even when both name the
++        # same directory, deleting the active sub-program profile and its shader_map.tsv.
++        nsp = _load_nsp_script()
++        tid_upper = '0100123456789ABC'
++        tid_lower = tid_upper.lower()
++        seed_root = self.root / 'seeds_2067'
++        work = self.root / 'work_2067'
++        active_prof = work / 'profile' / tid_lower
++        active_prof.mkdir(parents=True)
++        shader_map = active_prof / 'shader_map.tsv'
++        shader_map.write_text('package\tindex\tstage\tdm_ctl_sha16\tsource\n', encoding='utf-8')
++        (work / 'extract' / 'v0' / 'ExeFS').mkdir(parents=True)
++        (work / 'extract' / 'v0' / 'ExeFS' / 'main').write_bytes(b'NSO0' + b'\x00' * 32)
++        (work / 'shader' / 'pkg').mkdir(parents=True)
++        (work / 'shader' / 'pkg' / 'ps.bin').write_bytes(b'BTCDBTCD' + bytes.fromhex('0011223344556677') + b'CODE')
++        (work / 'shader' / 'tables').mkdir(parents=True)
++        (work / 'shader' / 'tables' / 'shader_map.tsv').write_text(
++            'package\tindex\tstage\tdm_ctl_sha16\tsource\nps.bin\t0\tpixel\t0011223344556677\tM\n',
++            encoding='utf-8',
++        )
++        (work / 'shader' / 'ios').mkdir(parents=True)
++        shader_lib.write({'0011223344556677_b.metallib': b'LIB'}, str(work / 'shader' / 'ios' / 'b-89f44f9b6bb0.img'))
++
++        class _FakeProfile:
++            id = tid_lower
++            dir = str(active_prof)
++
++        # 1. Real case-insensitive filesystem check (APFS on macOS)
++        case_insensitive = (work / 'profile' / tid_upper).exists()
++        if case_insensitive:
++            nsp._persist_build_seed(
++                seed_root, int(tid_upper, 16), _FakeProfile(), False, False, 'v0', 'SubProg', '1.0.0',
++                f'com.nxnative.g{tid_lower}', 'en-US', ['en-US'], 'nvn', REPO, work,
++                work / 'extract' / 'v0', work / 'shader', None, False, None, None, None,
++                from_seed=False,
++            )
++            self.assertTrue(active_prof.is_dir(), 'active profile dir must not be deleted by case-variant candidate')
++            self.assertTrue(shader_map.is_file(), 'shader_map.tsv inside active profile dir must be preserved')
++
++        # 2. Cross-platform check (covers case-sensitive Linux CI too): simulate resolve() casing
++        # difference while os.path.samefile still reports the same directory, and verify an unrelated
++        # stale profile dir with a different inode IS still pruned.
++        real_other_dir = self.root / 'repo_profile_dir'
++        real_other_dir.mkdir()
++        stale_dir = work / 'profile' / tid_lower
++        stale_dir.mkdir(parents=True, exist_ok=True)
++        (stale_dir / 'old.tsv').write_text('stale\n', encoding='utf-8')
++
++        class _SameInodeDifferentCase(_FakeProfile):
++            id = tid_lower
++            dir = str(active_prof)
++
++        orig_resolve = Path.resolve
++        def _cased_resolve(p, strict=False):
++            r = orig_resolve(p, strict=strict)
++            if p.name == tid_lower:
++                return r.parent / tid_upper
++            return r
++
++        with mock.patch.object(Path, 'resolve', _cased_resolve):
++            nsp._persist_build_seed(
++                seed_root, int(tid_upper, 16), _SameInodeDifferentCase(), False, False, 'v0', 'SubProg', '1.0.0',
++                f'com.nxnative.g{tid_lower}', 'en-US', ['en-US'], 'nvn', REPO, work,
++                work / 'extract' / 'v0', work / 'shader', None, False, None, None, None,
++                from_seed=False,
++            )
++        self.assertTrue(active_prof.is_dir(), 'samefile profile dir must survive even when resolve() casing differs')
++
++        class _ExternalProfile:
++            id = tid_lower
++            dir = str(real_other_dir)
++
++        nsp._persist_build_seed(
++            seed_root, int(tid_upper, 16), _ExternalProfile(), False, False, 'v0', 'SubProg', '1.0.0',
++            f'com.nxnative.g{tid_lower}', 'en-US', ['en-US'], 'nvn', REPO, work,
++            work / 'extract' / 'v0', work / 'shader', None, False, None, None, None,
++            from_seed=False,
++        )
++        self.assertFalse(stale_dir.exists(), 'genuinely stale profile dir must still be pruned')
++
 +
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index fad8d74..9d45f43 100755
+index fad8d743..9d45f43b 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -5294,7 +5294,8 @@ def parse_args(argv):

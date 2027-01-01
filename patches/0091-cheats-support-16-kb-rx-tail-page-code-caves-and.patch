@@ -14,7 +14,7 @@ Issue: none
  3 files changed, 159 insertions(+), 18 deletions(-)
 
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
-index d79affd..71c57c3 100644
+index d79affdc..71c57c32 100644
 --- a/dm/tools/cheat_bake.py
 +++ b/dm/tools/cheat_bake.py
 @@ -1271,6 +1271,53 @@ def check_dataflow_bypass(
@@ -160,7 +160,7 @@ index d79affd..71c57c3 100644
                  v_pc = here_fn()
                  tidx = tbnz_idxs[bit]
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 841cb40..3f56cd2 100644
+index 0cd8f350..d4b4dbad 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -74,9 +74,11 @@ if _relayout_D:
@@ -204,10 +204,10 @@ index 841cb40..3f56cd2 100644
          )
          stat('cheat_trampolines')
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
-index 878fb1d..b131c5d 100644
+index 3d2e002d..41d5b7a0 100644
 --- a/dm/tools/tests/test_cheat_bake.py
 +++ b/dm/tools/tests/test_cheat_bake.py
-@@ -737,6 +737,86 @@ class CheatBakeTests(unittest.TestCase):
+@@ -829,6 +829,86 @@ class CheatBakeTests(unittest.TestCase):
          self.assertEqual(entries[0].cheat_key, expected)
          self.assertEqual(entries[1].cheat_key, f'{expected} #2')
  
