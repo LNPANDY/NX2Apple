@@ -35,6 +35,8 @@ Performance optimizations over naive ARM64 emulation:
 from __future__ import annotations
 
 import ctypes
+import faulthandler
+import gc
 import hashlib
 import json
 import os
@@ -50,20 +52,21 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import arm64_emu as E  # type: ignore[no-redef]
 
-_CACHE_VERSION = b'nspb-oodle-cache-v3-json-bin'
+_CACHE_VERSION = b'nspb-oodle-cache-v4-json-bin'
 _REDIRECT_SIGNATURES = (
     b'LZ5_decompress_safe',
     b'OodleLZ_Decompress',
     b'oodlelzcompressors.cpp',
     b'OODLE ERROR : OodleLZ_Decompress',
 )
-_MAX_CALL_TIMEOUT_US = 300_000_000
+_MAX_CALL_TIMEOUT_US = 600_000_000
+_CALL_TIMEOUT_US_PER_MIB = 10_000_000
 
 
 def _call_timeout_us(rl: int) -> int:
-    """Scale emulation timeout with output size so large blocks do not time out under load."""
-    extra_s = max(0, rl) >> 20
-    return min(_MAX_CALL_TIMEOUT_US, E.DEFAULT_CALL_TIMEOUT_US + extra_s * 1_000_000)
+    """Scale emulation timeout generously with output size for multi-MB Kraken blocks under load."""
+    extra_mib = max(0, rl) >> 20
+    return min(_MAX_CALL_TIMEOUT_US, E.DEFAULT_CALL_TIMEOUT_US + extra_mib * _CALL_TIMEOUT_US_PER_MIB)
 
 
 def log(msg: str) -> None:
@@ -335,6 +338,203 @@ def str_fns(m: E.Module, starts: list[int], needle: str, whole: bool) -> list[in
                     fns.append(f)
             break
     return sorted(fns)
+
+
+def _adrp_page(pc: int, w: int) -> int:
+    imm = ((w >> 29) & 3) | (((w >> 5) & 0x7FFFF) << 2)
+    if imm & (1 << 20):
+        imm -= 1 << 21
+    return (pc & ~0xFFF) + (imm << 12)
+
+
+def _is_branch_insn(w: int) -> bool:
+    return (
+        (w & 0x7C000000) == 0x14000000
+        or (w & 0x7C000000) == 0x34000000
+        or (w & 0xFF000010) == 0x54000000
+        or (w & 0xFE000000) == 0xD6000000
+    )
+
+
+def _str_addrs(m: E.Module, needle: str, whole: bool, max_hits: int = 16) -> list[int]:
+    b = m.img
+    ro, re_ = m.ro_off, m.data_off
+    nb = needle.encode()
+    strs: list[int] = []
+    p = ro
+    while len(strs) < max_hits:
+        p = b.find(nb, p, re_)
+        if p < 0:
+            break
+        s = p
+        while s > ro and b[s - 1]:
+            s -= 1
+        if not whole or (s == p and p + len(nb) < len(b) and b[p + len(nb)] == 0):
+            strs.append(s)
+        p += len(nb)
+    return strs
+
+
+def _oodle_printf_slot_at(m: E.Module, lo: int, cbz_pc: int, reg: int) -> int | None:
+    """Mirror `dm/host/hle_oodle.c:oodle_printf_slot_at` to locate `g_OodleCore_Printf` offset."""
+    b = m.img
+    data_end = len(b)
+    ldr1_pc = 0
+    off1 = 0
+    base_reg = 32
+    p = cbz_pc
+    while p > lo and cbz_pc - p <= 24:
+        p -= 4
+        w = struct.unpack_from('<I', b, p)[0]
+        if _is_branch_insn(w):
+            return None
+        if (w & 0xFFC00000) == 0xF9400000 and (w & 31) == reg:
+            ldr1_pc = p
+            base_reg = (w >> 5) & 31
+            off1 = ((w >> 10) & 0xFFF) * 8
+            break
+    if base_reg > 30:
+        return None
+
+    add_pc = add_imm = got_pc = got_off = adrp_pc = 0
+    preg = base_reg
+    kind = 0
+    p = ldr1_pc
+    while p > lo and ldr1_pc - p <= 24:
+        p -= 4
+        w = struct.unpack_from('<I', b, p)[0]
+        if _is_branch_insn(w):
+            return None
+        if (w & 0x9F000000) == 0x90000000 and (w & 31) == base_reg:
+            adrp_pc = p
+            kind = 1
+            break
+        if not off1 and (w & 0xFFC00000) == 0x91000000 and (w & 31) == base_reg:
+            add_pc = p
+            preg = (w >> 5) & 31
+            add_imm = (w >> 10) & 0xFFF
+            kind = 2
+            break
+        if not off1 and (w & 0xFFC00000) == 0xF9400000 and (w & 31) == base_reg:
+            got_pc = p
+            preg = (w >> 5) & 31
+            got_off = ((w >> 10) & 0xFFF) * 8
+            kind = 3
+            break
+    if not kind or preg > 30:
+        return None
+    if kind != 1:
+        start = add_pc if kind == 2 else got_pc
+        found_adrp = False
+        p = start
+        while p > lo and start - p <= 24:
+            p -= 4
+            w = struct.unpack_from('<I', b, p)[0]
+            if _is_branch_insn(w):
+                return None
+            if (w & 0x9F000000) == 0x90000000 and (w & 31) == preg:
+                adrp_pc = p
+                found_adrp = True
+                break
+        if not found_adrp:
+            return None
+
+    aw = struct.unpack_from('<I', b, adrp_pc)[0]
+    page = _adrp_page(adrp_pc, aw)
+    if kind in (1, 2):
+        slot_off = page + (off1 if kind == 1 else add_imm)
+        if slot_off < m.data_off or slot_off + 8 > data_end or (slot_off & 7):
+            return None
+    else:
+        goff = page + got_off
+        if goff < m.ro_off or goff + 8 > data_end or (goff & 7):
+            return None
+        slot_va = struct.unpack_from('<Q', b, goff)[0]
+        if slot_va < m.base + m.data_off or slot_va + 8 > m.base + data_end or (slot_va & 7):
+            return None
+        slot_off = slot_va - m.base
+
+    cur = struct.unpack_from('<Q', b, slot_off)[0]
+    if cur and (cur < m.base or cur >= m.base + m.text_end or (cur & 3)):
+        return None
+    return slot_off
+
+
+def _oodle_printf_scan(m: E.Module, lo: int, hi: int, strs: set[int]) -> tuple[int, int | None]:
+    b = m.img
+    want_pages = {addr & ~0xFFF for addr in strs}
+    found: int | None = None
+    matched = 0
+    pc = lo
+    while pc + 4 <= hi:
+        w = struct.unpack_from('<I', b, pc)[0]
+        if (w & 0x9F000000) != 0x90000000:
+            pc += 4
+            continue
+        page = _adrp_page(pc, w)
+        if page not in want_pages:
+            pc += 4
+            continue
+        rd_reg = w & 31
+        hit = False
+        for k in range(1, 8):
+            if pc + 4 * k + 4 > hi:
+                break
+            w2 = struct.unpack_from('<I', b, pc + 4 * k)[0]
+            if (w2 & 0xFF800000) != 0x91000000 or ((w2 >> 5) & 31) != rd_reg:
+                continue
+            if page + ((w2 >> 10) & 0xFFF) in strs:
+                hit = True
+            break
+        if hit:
+            cp = pc
+            while cp > lo and pc - cp <= 32:
+                cp -= 4
+                cw = struct.unpack_from('<I', b, cp)[0]
+                if (cw & 0xFF000000) != 0xB4000000:
+                    continue
+                rel = (cw >> 5) & 0x7FFFF
+                if rel & (1 << 18):
+                    rel -= 1 << 19
+                skip = cp + rel * 4
+                if skip <= pc or skip > hi:
+                    continue
+                slot = _oodle_printf_slot_at(m, lo, cp, cw & 31)
+                if slot is None:
+                    break
+                if found is not None and found != slot:
+                    return -1, None
+                found = slot
+                matched += 1
+                break
+        pc += 4
+    return matched, found
+
+
+def silence_oodle_printf(machine: E.Machine, mod: E.Module, fn_start: int) -> int | None:
+    """Silence Oodle's default printf plugin (`g_OodleCore_Printf`), matching `dm/host/hle_oodle.c`."""
+    strs = set(_str_addrs(mod, 'oodlelzcompressors.cpp', False))
+    if not strs:
+        return None
+    try:
+        starts = eh_table(mod)
+        fn_end = func_next(starts, fn_start, mod.text_end)
+    except SystemExit:
+        fn_end = mod.text_end
+    n, slot_off = _oodle_printf_scan(mod, fn_start, fn_end, strs)
+    if n == 0:
+        n, slot_off = _oodle_printf_scan(mod, 0, mod.text_end, strs)
+    if n <= 0 or slot_off is None:
+        return None
+    prev = struct.unpack_from('<Q', mod.img, slot_off)[0]
+    struct.pack_into('<Q', mod.img, slot_off, 0)
+    machine.write(mod.base + slot_off, b'\x00' * 8)
+    prev_off = (prev - mod.base) if prev >= mod.base else 0
+    log(
+        f'DM_OODLE: silenced Oodle printf plugin at {mod.name}+{slot_off:#x} '
+        f'(was {mod.name}+{prev_off:#x}, {n} site{"s" if n != 1 else ""})'
+    )
+    return slot_off
 
 
 def _locate_decoder_in_module(mod: E.Module) -> tuple[str, int, tuple[int, int, int, int] | None] | None:
@@ -618,6 +818,8 @@ class Decoder:
         self.kind, self.off, self.lzd = found
         self.mod_name = target_mod.name
         self.fn = target_mod.base + self.off
+        if self.kind != 'LZ5_decompress_safe':
+            silence_oodle_printf(self.m, target_mod, self.off)
 
         if cache_path is not None and len(self.m.mods) == 1:
             try:
@@ -648,6 +850,17 @@ class Decoder:
         self.lzd_out = m.malloc(16)
         self.mark = m.heap_mark()
         self._oodle_stack = struct.pack('<6Q', 0, 0, 0, self.scratch, self.scratch_n, 3)
+        self._data_backup: list[tuple[int, bytes]] = [
+            (mod.base + mod.data_off, bytes(mod.img[mod.data_off:]))
+            for mod in m.mods
+            if 0 <= mod.data_off < len(mod.img)
+        ]
+
+    def _restore_data_segments(self) -> None:
+        if self.m is None:
+            return
+        for addr, blob in getattr(self, '_data_backup', ()):
+            self.m.write(addr, blob)
 
     def redirect(self, addr: int, name: str) -> None:
         """Overwrite the function at `addr` with an indirect jump to the emulator's handler."""
@@ -680,6 +893,7 @@ class Decoder:
         m.heap_reset(self.mark)
         cl = len(comp)
         timeout_us = _call_timeout_us(rl)
+        failed = False
         try:
             c = self.in_buf if cl <= self.in_cap else m.malloc(cl or 1)
             r = self.out_buf if (rl + 0x10000) <= self.out_cap else m.malloc(rl + 0x10000)
@@ -702,8 +916,14 @@ class Decoder:
             else:
                 got = self.lzd_run(c, comp, cl, r, rl, timeout_us=timeout_us)
             return m.read(r, rl) if got == rl else None
+        except Exception:
+            failed = True
+            raise
         finally:
-            if m.heap_size > m.initial_heap_size:
+            if failed:
+                self._restore_data_segments()
+                m.heap_reset(self.mark)
+            elif m.heap_size > m.initial_heap_size:
                 m.heap_reset(self.mark)
 
     def lzd_run(
@@ -797,6 +1017,11 @@ def serve(dec: Decoder) -> int:
         except E.EmuError as e:
             out = None
             log(f'[RED] DM_OODLE_SERVE: request {n}: {e}')
+        except Exception as e:
+            out = None
+            log(f'[RED] DM_OODLE_SERVE: request {n}: {type(e).__name__}: {e}')
+            if isinstance(e, MemoryError):
+                gc.collect()
         if out is None and rl:
             bad += 1
             if bad <= 8:
@@ -1024,6 +1249,10 @@ def job(dec: Decoder, path: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        faulthandler.enable(file=sys.stderr, all_threads=True)
+    except Exception:
+        pass
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
         die('usage: oodle_emu.py <rewritten modules folder>   (DM_OODLE_SERVE=1 or DM_OODLE_JOB=<file>)')

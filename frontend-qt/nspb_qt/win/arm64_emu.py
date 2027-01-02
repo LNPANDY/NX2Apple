@@ -46,7 +46,7 @@ HEAP_GROW_STEP = 64 << 20
 TLS_BASE = 0x5F00_0000_0000
 HEAP_CTL_ADDR = TLS_BASE + 0xF000   # [heap_top: u64, heap_limit: u64, slow_malloc: u64, slow_calloc: u64]
 ERRNO_ADDR = TLS_BASE + 0xF020      # int32 errno storage
-DEFAULT_CALL_TIMEOUT_US = 30_000_000
+DEFAULT_CALL_TIMEOUT_US = 60_000_000
 
 _REDIRECTED_ALLOCATORS = frozenset({
     'malloc',

@@ -67,20 +67,22 @@ package struct PlayerProfile: Codable, Equatable, Identifiable, Sendable {
 
     /// What Play adds to the game's environment for this player, given the game's usual root save folder.
     /// - `DmSaveEngine`: keeps `DM_SAVE` at the game's root save path and enables native multi-user cloud sync
-    ///   (`save_user<slot>.dmsync`), passing `DM_USER=<slot>` for slots 2...8 and `DM_NICK` for a renamed slot 1.
+    ///   (`save_user<slot>.dmsync`), always passing `DM_USER=<slot>` (including slot 1 so stale `account.user`
+    ///   preferences never hijack User 1) and `DM_NICK` for a renamed slot 1.
     /// - Other engines (`nxkit`, etc.): keeps legacy per-player `saveKey` override, `psoUserKey`, and `syncKey=0`.
     package func environment(base: URL, existing: [String: String] = [:], engine: any SaveEngine = DmSaveEngine()) -> [String: String] {
         guard engine.managesSavesInLauncher else { return [:] }
         if engine is DmSaveEngine {
             var env: [String: String] = [:]
+            let explicitUser = existing["DM_USER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if explicitUser.isEmpty {
+                env["DM_USER"] = String(effectiveSlot)
+            }
             if isDefault {
                 let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty, AccountUsersRegistry.isValidNickname(trimmed), existing["DM_NICK"] == nil {
+                let explicitNick = existing["DM_NICK"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !trimmed.isEmpty, AccountUsersRegistry.isValidNickname(trimmed), explicitNick.isEmpty {
                     env["DM_NICK"] = trimmed
-                }
-            } else {
-                if existing["DM_USER"] == nil {
-                    env["DM_USER"] = String(effectiveSlot)
                 }
             }
             return env

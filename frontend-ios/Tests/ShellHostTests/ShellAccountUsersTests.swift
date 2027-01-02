@@ -61,11 +61,15 @@ import ShellUI
         #expect((reg.mask & 0x03) == 0x03)
         #expect(reg.nicknames[2] == "Ana")
 
-        // env.txt DM_USER must win over shell active player
+        // env.txt DM_USER must win over shell active player, while an empty DM_USER= falls back to active player
         let envTxt = box.appData.appendingPathComponent("\(Fixtures.orbit)/env.txt")
         try "DM_USER=4\n".write(to: envTxt, atomically: true, encoding: .utf8)
         await model.playNow(Fixtures.orbit)
         #expect(launcher.launched.last?.environment["DM_USER"] == nil, "env.txt DM_USER takes precedence")
+
+        try "DM_USER=\n".write(to: envTxt, atomically: true, encoding: .utf8)
+        await model.playNow(Fixtures.orbit)
+        #expect(launcher.launched.last?.environment["DM_USER"] == "2", "empty DM_USER= must fall back to active shell slot")
 
         // Switching back to slot 1 explicitly emits DM_USER=1 (preventing stale UserDefaults fallback)
         // and still sends DM_NICK when renamed and env.txt does not override.

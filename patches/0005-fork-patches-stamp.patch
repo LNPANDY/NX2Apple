@@ -23,7 +23,7 @@ Issue: LNPANDY/NX2Apple#123
  6 files changed, 16 insertions(+), 2 deletions(-)
 
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 0aa3755..f1a7d29 100644
+index 73d8ec4..8347b26 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -315,6 +315,9 @@ static int boot_env(void) {

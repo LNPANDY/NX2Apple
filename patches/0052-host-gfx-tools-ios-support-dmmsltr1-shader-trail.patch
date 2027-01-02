@@ -15,8 +15,11 @@ Issue: none
  dm/gfx/msl_mount.h                   |  85 ++++
  dm/gfx/nvn/msl_mount.c               | 260 ++++++++++++
  dm/gfx/nvn/nvn_msl_trailer.inc       |  42 ++
- dm/gfx/nvn/nvn_mtl.m                 |  23 +-
- dm/gfx/nvn/nvn_teardown.inc          |   3 +-
+ dm/gfx/nvn/nvn_pso.h                 |   1 +
+ dm/gfx/nvn/nvn_pso.m                 |   2 +-
+ dm/gfx/nvn/nvn_shader.h              |   1 +
+ dm/gfx/nvn/nvn_shader.m              |  21 +-
+ dm/gfx/tests/Makefile                |  12 +-
  dm/gfx/tests/t_shmap_warm.m          |  91 +++++
  dm/gfx/vk/hle_vk.m                   |  30 +-
  dm/gfx/vk/hle_vk_teardown.inc        |   3 +-
@@ -31,14 +34,14 @@ Issue: none
  dm/tools/romfs.py                    |  69 +++-
  dm/tools/romfs_image.py              | 577 ++++++++++++++++++++++++++-
  dm/tools/tests/test_msl_trailer.py   | 491 +++++++++++++++++++++++
- 21 files changed, 1927 insertions(+), 63 deletions(-)
+ 24 files changed, 1934 insertions(+), 67 deletions(-)
  create mode 100644 dm/gfx/msl_mount.h
  create mode 100644 dm/gfx/nvn/msl_mount.c
  create mode 100644 dm/gfx/nvn/nvn_msl_trailer.inc
  create mode 100644 dm/tools/tests/test_msl_trailer.py
 
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 4bb4120..5ed9cb4 100644
+index 263f2a8..abff657 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -26,6 +26,7 @@
@@ -57,7 +60,7 @@ index 4bb4120..5ed9cb4 100644
  
  int mtl_fps_target(void);
  int mtl_link_active(void); int mtl_link_wait_tick(int vsyncs, uint64_t timeout_ns);   // nvn_mtl.m
-@@ -360,16 +362,18 @@ static int sh_read_row(char *line, shinfo *s) {
+@@ -362,16 +364,18 @@ static int sh_read_row(char *line, shinfo *s) {
  }
  static void sh_load(void) {
      const char *d = getenv("DM_MSL_DIR"); char p[1024];
@@ -81,7 +84,7 @@ index 4bb4120..5ed9cb4 100644
      }
      while (fgets(line, sizeof line, f)) {
          if (!sh_chomp(line) || line[0] == '#') continue;
-@@ -377,10 +381,18 @@ static void sh_load(void) {
+@@ -379,10 +383,18 @@ static void sh_load(void) {
          if (g_nsh == cap) { cap = cap ? cap * 2 : 1024; g_sh = realloc(g_sh, cap * sizeof *g_sh); }
          g_sh[g_nsh++] = s;
      }
@@ -484,7 +487,7 @@ index 0000000..4167f1c
 +}
 diff --git a/dm/gfx/nvn/nvn_msl_trailer.inc b/dm/gfx/nvn/nvn_msl_trailer.inc
 new file mode 100644
-index 0000000..3112663
+index 0000000..8b4e678
 --- /dev/null
 +++ b/dm/gfx/nvn/nvn_msl_trailer.inc
 @@ -0,0 +1,42 @@
@@ -526,24 +529,61 @@ index 0000000..3112663
 +    return 0;
 +}
 +
-+static int msl_trailer_has_path(NSString *path) {
++int msl_trailer_has_path(NSString *path) {
 +    NSString *rel = msl_trailer_rel(path);
 +    return rel && dm_msl_trailer_has(rel.UTF8String);
 +}
-diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index a23b3db..96c98af 100644
---- a/dm/gfx/nvn/nvn_mtl.m
-+++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -54,6 +54,8 @@
- #include "nvn_timestamp.h"
- #include "nvn_pso_ds.h"
- #include "msl_image.h"
-+#include "../msl_mount.h"
-+static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer); static int msl_trailer_has_path(NSString *path);
+diff --git a/dm/gfx/nvn/nvn_pso.h b/dm/gfx/nvn/nvn_pso.h
+index 520200a..6706515 100644
+--- a/dm/gfx/nvn/nvn_pso.h
++++ b/dm/gfx/nvn/nvn_pso.h
+@@ -298,6 +298,7 @@ id<MTLFunction> dev_fn(id<MTLLibrary> lib, NSString *name, MTLFunctionConstantVa
+ id<MTLLibrary> dev_lib_opts(NSString *source, MTLCompileOptions *options, NSError **out);
+ id<MTLLibrary> dev_lib(NSString *source, NSError **out);
+ id<MTLLibrary> host_lib_from(id<MTL4Compiler> compiler, const char *name, NSError **out);
++int msl_has(NSString *path);
+ id<MTLLibrary> host_lib(const char *name, NSError **e);
+ int pf_is_float(MTLPixelFormat f);
+ void pso_record(const char *fmt, ...);
+diff --git a/dm/gfx/nvn/nvn_pso.m b/dm/gfx/nvn/nvn_pso.m
+index 402a260..6892751 100644
+--- a/dm/gfx/nvn/nvn_pso.m
++++ b/dm/gfx/nvn/nvn_pso.m
+@@ -3871,7 +3871,7 @@ static int pre_later_take(PreLater *l, int wait) {
+ // run, a name in the library, under g_pre_fail_lock
+ _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
+ // Whether the library has the file: in its folder or in its image (msl_image_file), as msl_data and lib_from_file read it
+-static int msl_has(NSString *path) { romfs_img *m; return !access(path.fileSystemRepresentation, F_OK) || msl_image_file(path, &m) != NULL; }
++int msl_has(NSString *path) { romfs_img *m; return !access(path.fileSystemRepresentation, F_OK) || msl_image_file(path, &m) != NULL || msl_trailer_has_path(path); }
+ // 1 (and the file noted) when the library lacks <key><suffix>
+ int pre_lib_absent(NSString *key, NSString *suffix) {
+     NSString *name = [key stringByAppendingString:suffix];
+diff --git a/dm/gfx/nvn/nvn_shader.h b/dm/gfx/nvn/nvn_shader.h
+index a28f2b7..273a7b7 100644
+--- a/dm/gfx/nvn/nvn_shader.h
++++ b/dm/gfx/nvn/nvn_shader.h
+@@ -81,6 +81,7 @@ extern msl_img_slot_t g_msl_slots[MSL_MAX_LIBS];
+ 
+ const img_ent *msl_image_file(NSString *path, romfs_img **img);
+ void msl_image_reset(void);
++int msl_trailer_has_path(NSString *path);
+ NSData *msl_data(NSString *path);
+ int arch_vm_room(uint64_t *free_bytes, uint64_t *largest);
+ 
+diff --git a/dm/gfx/nvn/nvn_shader.m b/dm/gfx/nvn/nvn_shader.m
+index b68abaa..7ac4cb7 100644
+--- a/dm/gfx/nvn/nvn_shader.m
++++ b/dm/gfx/nvn/nvn_shader.m
+@@ -19,6 +19,8 @@
  #include "../../host/programs_tsv.h"
- const char *dm_sh_chain(void);   // defined in dmsh_chain.c (the sole consumer of dmsh_chain.h) so a chain bump does not invalidate nvn_mtl.m or the gfx tests that include it
+ #include "host_msl.h"
+ #include "nvn_builtin.h"
++#include "../msl_mount.h"
++static NSData *msl_trailer_data(NSString *path); static int msl_trailer_log_missing(void); static int msl_trailer_lib_map(NSString *path, msl_map *out_map, int *out_in_trailer);
+ 
+ const char *dm_sh_chain(void);
  #define DMSH_CHAIN dm_sh_chain()
-@@ -14826,12 +14828,16 @@ static void msl_image_reset(void) {
+@@ -490,12 +492,16 @@ void msl_image_reset(void) {
      NSData *d = [NSData dataWithContentsOfFile:path];
      if (d) return d;
      romfs_img *m; const img_ent *x = msl_image_file(path, &m);
@@ -562,7 +602,7 @@ index a23b3db..96c98af 100644
  }
  static NSString *exe_rel(const char *rel) {
      char buf[4096]; uint32_t n = sizeof buf;
-@@ -15011,7 +15017,7 @@ static void shmap_read(void) {
+@@ -676,7 +682,7 @@ static void shmap_read(void) {
      if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir]) {
          NSString *image = [g_msl_dir stringByAppendingString:@".img"];
          if ([NSFileManager.defaultManager fileExistsAtPath:image]) MLOG("shader libraries: one file, %s", image.UTF8String);
@@ -571,18 +611,18 @@ index a23b3db..96c98af 100644
      }
      shmap_load_tables(path, g_msl_dir, @(DM_GAME_ID), 0, &g_c1_full_valid, &g_c1_full, &g_cb_ext);
      // Multi-program applications (DM_PROGRAMS): a program that mounts another program's RomFS by index (e.g. ROMANCE OF THE THREE KINGDOMS 8 REMAKE program 1 mounting program 0)
-@@ -15596,7 +15602,9 @@ static int lib_copy_mode(void) {
+@@ -959,7 +965,9 @@ int lib_copy_mode(void) {
                  return lib_mark_file(lib_from_slice(g_msl_slot_data[slot], sl->base + x->a, (size_t)x->a, (size_t)x->b, err), path);
-             if (msl_image_map(img, x, &f)) return lib_mark_file(lib_from_map(f, err), path);
+             if (sh_image_map(img, x, &f)) return lib_mark_file(lib_from_map(f, err), path);
          }
 -        NSString *live = !x ? live_artifact(path.lastPathComponent) : nil;
 +        int in_trailer = 0;
-+        if (msl_trailer_lib_map(path, &f, &in_trailer)) return lib_from_map(f, err);
++        if (msl_trailer_lib_map(path, &f, &in_trailer)) return lib_mark_file(lib_from_map(f, err), path);
 +        NSString *live = !x && !in_trailer ? live_artifact(path.lastPathComponent) : nil;
          if (live) {
              fd = open(live.fileSystemRepresentation, O_RDONLY);
              if (fd < 0) {
-@@ -15614,7 +15622,7 @@ static int lib_copy_mode(void) {
+@@ -975,7 +983,7 @@ int lib_copy_mode(void) {
                  }
              }
          }
@@ -590,48 +630,48 @@ index a23b3db..96c98af 100644
 +        else if (!x && !in_trailer) errno = open_errno;
      }
      if (fd < 0 || fstat(fd, &st) || st.st_size <= 0) { if (fd >= 0) close(fd); if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"cannot open %@", path]}]; return nil; }
-     size_t len = (size_t)st.st_size; void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
-@@ -24398,8 +24406,8 @@ static int pre_later_take(PreLater *l, int wait) {
- // their bases cannot be made yet, so the stamp names one such file (pre_device_stamp) and a later start builds them once it is there. g_pre_nolib_file: the first one seen in this
- // run, a name in the library, under g_pre_fail_lock
- static _Atomic int g_pre_nolib; static NSString *g_pre_nolib_file;
--// Whether the library has the file: in its folder or in its image (msl_image_file), as msl_data and lib_from_file read it
--static int msl_has(NSString *path) { romfs_img *m; return !access(path.fileSystemRepresentation, F_OK) || msl_image_file(path, &m) != NULL; }
-+// Whether the library has the file: in its folder, in its image (msl_image_file), or in the DM_ROMFS shader trailer
-+static int msl_has(NSString *path) { romfs_img *m; return !access(path.fileSystemRepresentation, F_OK) || msl_image_file(path, &m) != NULL || msl_trailer_has_path(path); }
- // 1 (and the file noted) when the library lacks <key><suffix>
- static int pre_lib_absent(NSString *key, NSString *suffix) {
-     NSString *name = [key stringByAppendingString:suffix];
-@@ -47906,5 +47914,6 @@ static void mtl_bump_teardown(void) {
- }
- #include "nvn_capture.inc"   // DM_NVN_CAPTURE (one frame for dm/gfx/tests/nvn_replay)
- #include "nvn_ndve.inc"      // DM_NDVE_ENGINE (nn::ndve's movie network)
-+#include "nvn_msl_trailer.inc"
- #include "nvn_teardown.inc"
- #pragma clang attribute pop
-diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
-index 8ee73f1..342cf85 100644
---- a/dm/gfx/nvn/nvn_teardown.inc
-+++ b/dm/gfx/nvn/nvn_teardown.inc
-@@ -541,6 +541,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
-     g_icb_cur = NULL; atomic_store(&g_icb_cap, ICB_CAP_INIT);
- 
+     size_t len = (size_t)st.st_size; void *m = sh_mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0); int map_errno = errno; close(fd);
+@@ -1743,6 +1751,7 @@ int fn_args_match(NvShader *fs, id<MTLFunction> f) {   // a side entry point bin
+ void nvn_shader_teardown(void) { @autoreleasepool {
+     live_teardown();
      msl_image_reset();
 +    dm_msl_trailer_teardown();
- 
-     g_shmap = nil; g_shmap_tbl_owner = nil; g_shmap_path = nil; g_msl_dir = nil;
-     free(g_shmap_tbl); g_shmap_tbl = NULL; g_shmap_tbl_cap = g_shmap_tbl_n = 0;
-@@ -550,7 +551,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
-     os_unfair_lock_lock(&g_c1_lock);
-     free(g_c1_dedup); g_c1_dedup = NULL; g_c1_dedup_cap = g_c1_dedup_n = 0;
-     os_unfair_lock_unlock(&g_c1_lock);
--    g_c1_banks = nil; g_c1_full = nil; g_cb_ext = nil;
-+    g_c1_banks = nil; g_c1_full = nil; g_c1_full_valid = 0; g_cb_ext = nil;
-     free(g_pso_seen); g_pso_seen = NULL; g_pso_seen_cap = g_pso_seen_n = 0; g_pso_seen_init = 0;
-     g_warm_items = nil; g_warm_dict = nil; g_warm_loads = nil;
-     pthread_mutex_lock(&g_fn_mu);
+     os_unfair_lock_lock(&g_shmap_read_lk);
+     g_shmap_read_done = 0;
+     os_unfair_lock_unlock(&g_shmap_read_lk);
+@@ -1776,3 +1785,5 @@ void nvn_shader_teardown(void) { @autoreleasepool {
+         pthread_mutex_unlock(&w->mu);
+     }
+ } }
++
++#include "nvn_msl_trailer.inc"
+diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
+index fa7e4d8..5be0229 100644
+--- a/dm/gfx/tests/Makefile
++++ b/dm/gfx/tests/Makefile
+@@ -836,14 +836,14 @@ t_device: t_device.m ../nvn/nvn_device.h ../nvn/nvn_device.m
+ 	clang -O1 -g -Wall -fobjc-arc -I../../host -o $@ t_device.m ../nvn/nvn_device.m -framework Metal -framework Foundation
+ t_mem: t_mem.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../nvn/nvn_hmap.h ../nvn/nvn_obj.h $(GAME_H)
+ 	clang $(CFLAGS) -fobjc-arc -o $@ t_mem.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_tex.c -framework Metal -framework Foundation
+-t_shader: t_shader.m ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../../host/game_profile.c $(GAME_H)
+-	clang $(CFLAGS) -fobjc-arc -o $@ t_shader.m ../nvn/nvn_shader.m ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_tex.c ../../host/game_profile.c -framework Metal -framework Foundation
++t_shader: t_shader.m ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_msl_trailer.inc ../nvn/msl_mount.c ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../../host/game_profile.c $(GAME_H)
++	clang $(CFLAGS) -fobjc-arc -o $@ t_shader.m ../nvn/nvn_shader.m ../nvn/msl_mount.c ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_tex.c ../../host/game_profile.c -framework Metal -framework Foundation
+ t_tex_mtl: t_tex_mtl.m ../nvn/nvn_tex_mtl.h ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_dirty.c ../nvn/nvn_dirty.h ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../../host/crash.c $(GAME_H)
+ 	clang $(CFLAGS) -fobjc-arc -o $@ t_tex_mtl.m ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_dirty.c ../nvn/nvn_tex.c ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../../host/crash.c -framework Metal -framework Foundation
+-t_pso: t_pso.m ../nvn/nvn_pso.h ../nvn/nvn_pso.m ../nvn/nvn_pso_skey.h ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_tex_mtl.h ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_arch_file.h ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.h ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.h ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_dirty.h ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../../host/game_profile.c ../../host/crash.c $(GAME_H)
+-	clang $(CFLAGS) -fobjc-arc -o $@ t_pso.m ../nvn/nvn_pso.m ../nvn/nvn_shader.m ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_tex.c ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../../host/game_profile.c ../../host/crash.c -framework Metal -framework Foundation -lz
+-t_present: t_present.m ../nvn/nvn_present.h ../nvn/nvn_present.m ../nvn/nvn_fg.inc ../nvn/nvn_pso.h ../nvn/nvn_pso.m ../nvn/nvn_pso_skey.h ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_tex_mtl.h ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_arch_file.h ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.h ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.h ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_dirty.h ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../nvn/nvn_link_drain.h ../nvn/nvn_link_latch.h ../nvn/nvn_gpu_keep.h ../nvn/nvn_present_history.h ../../host/front.h ../../host/front_mac_present.h ../../host/game_profile.c ../../host/crash.c $(GAME_H)
+-	clang $(CFLAGS) -fobjc-arc -o $@ t_present.m ../nvn/nvn_present.m ../nvn/nvn_pso.m ../nvn/nvn_shader.m ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_tex.c ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../../host/game_profile.c ../../host/crash.c -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers -lz
++t_pso: t_pso.m ../nvn/nvn_pso.h ../nvn/nvn_pso.m ../nvn/nvn_pso_skey.h ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_msl_trailer.inc ../nvn/msl_mount.c ../nvn/nvn_tex_mtl.h ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_arch_file.h ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.h ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.h ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_dirty.h ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../../host/game_profile.c ../../host/crash.c $(GAME_H)
++	clang $(CFLAGS) -fobjc-arc -o $@ t_pso.m ../nvn/nvn_pso.m ../nvn/nvn_shader.m ../nvn/msl_mount.c ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_tex.c ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../../host/game_profile.c ../../host/crash.c -framework Metal -framework Foundation -lz
++t_present: t_present.m ../nvn/nvn_present.h ../nvn/nvn_present.m ../nvn/nvn_fg.inc ../nvn/nvn_pso.h ../nvn/nvn_pso.m ../nvn/nvn_pso_skey.h ../nvn/nvn_shader.h ../nvn/nvn_shader.m ../nvn/nvn_live.inc ../nvn/nvn_msl_trailer.inc ../nvn/msl_mount.c ../nvn/nvn_tex_mtl.h ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.h ../nvn/nvn_mem.m ../nvn/nvn_owner.h ../nvn/nvn_owner.m ../nvn/nvn_device.h ../nvn/nvn_device.m ../nvn/nvn_arch_file.h ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.h ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.h ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.h ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_dirty.h ../nvn/nvn_tex.c ../nvn/nvn_tex.h ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../nvn/nvn_hmap.h ../nvn/nvn_obj.h ../nvn/nvn_link_drain.h ../nvn/nvn_link_latch.h ../nvn/nvn_gpu_keep.h ../nvn/nvn_present_history.h ../../host/front.h ../../host/front_mac_present.h ../../host/game_profile.c ../../host/crash.c $(GAME_H)
++	clang $(CFLAGS) -fobjc-arc -o $@ t_present.m ../nvn/nvn_present.m ../nvn/nvn_pso.m ../nvn/nvn_shader.m ../nvn/msl_mount.c ../nvn/nvn_tex_mtl.m ../nvn/nvn_mem.m ../nvn/nvn_owner.m ../nvn/nvn_device.m ../nvn/nvn_arch_file.m ../nvn/nvn_arch_trim.c ../nvn/nvn_gpuarchiver.m ../nvn/nvn_refl.m ../nvn/dmsh_chain.c ../nvn/nvn_dirty.c ../nvn/nvn_tex.c ../tex/nvn_fmt_mtl.c ../tex/nvn_deswizzle.c ../../host/game_profile.c ../../host/crash.c -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers -lz
+ t_pso_archive: $(OBJ_DIR)/t/t_pso_archive.m.o $(OBJ_DIR)/up2/host/hle_lifecycle.c.o $(MTL_T_OBJ) | t_gpuarchiver
+ 	clang $(CFLAGS) -fobjc-arc -o $@ $^ $(FW)
+ .PHONY: check_t_pso_archive
 diff --git a/dm/gfx/tests/t_shmap_warm.m b/dm/gfx/tests/t_shmap_warm.m
-index d731d47..237bfd2 100644
+index b7be1a0..25174f1 100644
 --- a/dm/gfx/tests/t_shmap_warm.m
 +++ b/dm/gfx/tests/t_shmap_warm.m
 @@ -160,6 +160,97 @@ int main(void) { @autoreleasepool {
@@ -704,7 +744,7 @@ index d731d47..237bfd2 100644
 +        setenv("DM_ROMFS", rom_path.fileSystemRepresentation, 1);
 +        setenv("DM_MSL_DIR", [dir stringByAppendingPathComponent:@"msl_override"].fileSystemRepresentation, 1);
 +
-+        shmap_read();
++        shmap_read_once();
 +        EXPECT_EQ("shmap_read validates c1_full.tsv from DM_ROMFS trailer inputs.tsv", 1, g_c1_full_valid);
 +        EXPECT_EQ("msl_has finds trailer entry", 1, msl_has([g_msl_dir stringByAppendingPathComponent:@"inputs.tsv"]));
 +        EXPECT_EQ("msl_has reports absent trailer entry", 0, msl_has([g_msl_dir stringByAppendingPathComponent:@"missing.metallib"]));
@@ -1026,10 +1066,10 @@ index 687b41c..8c9853e 100644
      }
  }
 diff --git a/dm/host/tests/t_fs.c b/dm/host/tests/t_fs.c
-index b76f3f8..027c655 100644
+index f24080b..319bafc 100644
 --- a/dm/host/tests/t_fs.c
 +++ b/dm/host/tests/t_fs.c
-@@ -563,6 +563,82 @@ int main(void) {
+@@ -564,6 +564,82 @@ int main(void) {
          }
          f = fopen(ip, "wb"); fwrite(img, 1, 39 + 50, f); fclose(f);   // cut off inside the index, as a copy stopped partway
          CHECK(!img_open(ip), "a cut-off image is refused");

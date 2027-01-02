@@ -78,6 +78,106 @@ REFUSED_OPTIONS = {
 }
 
 
+_OODLE_VM_RESERVE_BYTES = 1536 << 20   # ~1.5 GiB commit headroom per concurrent Unicorn VM
+
+
+def _available_memory_bytes() -> int | None:
+    """Return conservative available RAM/commit bytes on Windows, or `None` elsewhere."""
+    if os.name != 'nt':
+        return None
+    try:
+        class _MemoryStatusEx(ctypes.Structure):
+            _fields_ = [
+                ('dwLength', ctypes.c_uint32),
+                ('dwMemoryLoad', ctypes.c_uint32),
+                ('ullTotalPhys', ctypes.c_uint64),
+                ('ullAvailPhys', ctypes.c_uint64),
+                ('ullTotalPageFile', ctypes.c_uint64),
+                ('ullAvailPageFile', ctypes.c_uint64),
+                ('ullTotalVirtual', ctypes.c_uint64),
+                ('ullAvailVirtual', ctypes.c_uint64),
+                ('ullAvailExtendedVirtual', ctypes.c_uint64),
+            ]
+
+        st = _MemoryStatusEx()
+        st.dwLength = ctypes.sizeof(_MemoryStatusEx)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return None
+        vals = [v for v in (int(st.ullAvailPhys), int(st.ullAvailPageFile)) if v > 0]
+        return min(vals) if vals else None
+    except Exception:
+        return None
+
+
+def _oodle_worker_cap(
+    env: dict | None = None,
+    *,
+    cpu_count: int | None = None,
+    avail_mem_bytes: int | None = None,
+) -> int:
+    """Compute a safe upper bound on simultaneous emulated Oodle worker processes."""
+    env_map = env if env is not None else os.environ
+    explicit = str(env_map.get('NSPB_OODLE_WORKERS') or os.environ.get('NSPB_OODLE_WORKERS') or '').strip()
+    if explicit.isdigit() and int(explicit) > 0:
+        return max(1, min(8, int(explicit)))
+    mem = avail_mem_bytes if avail_mem_bytes is not None else _available_memory_bytes()
+    if mem is None:
+        return 8
+    cpus = max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 4)))
+    mem_cap = max(1, int(mem) // _OODLE_VM_RESERVE_BYTES)
+    return max(1, min(8, cpus, mem_cap))
+
+
+def _extract_oodle_failure_detail(text: str, *, max_lines: int = 12) -> str:
+    """Extract the first `[RED]` Oodle failure block including multiline `[dm]` host diagnostics."""
+    lines = text.splitlines()
+    start: int | None = None
+    for idx, ln in enumerate(lines):
+        if ln.startswith('[RED] ') and (
+            'Oodle- or LZ5-compressed game files: set DM_OODLE_HOST' in ln
+            or "the game's decoder in the Mac host" in ln
+        ):
+            start = idx
+            break
+    if start is None:
+        for idx, ln in enumerate(lines):
+            if ln.startswith('[RED] '):
+                start = idx
+                break
+    if start is None:
+        return ''
+    out = [lines[start].removeprefix('[RED] ')]
+    for ln in lines[start + 1:]:
+        if len(out) >= max_lines:
+            break
+        stripped = ln.strip()
+        if stripped == '(its shaders are left out)':
+            break
+        if ln.startswith('[RED] ') and not ln.startswith('[RED] DM_OODLE_'):
+            break
+        if not stripped:
+            continue
+        out.append(ln)
+    return '\n'.join(out)
+
+
+def _format_oodle_split_error(text: str, log) -> str:
+    """Build an accurate Windows error message for Oodle/LZ5 shader-split failures."""
+    detail = _extract_oodle_failure_detail(text)
+    prefix = f'{detail}\n' if detail else ''
+    if 'Oodle- or LZ5-compressed game files: set DM_OODLE_HOST' in text and 'win/oodle_emu.py' not in text:
+        return (
+            f'{prefix}this game\'s shader archives use Oodle or LZ5 compression, which '
+            'must be decoded by booting the game\'s own arm64 code in a Mac host '
+            f'(each file in {log})'
+        )
+    return (
+        f'{prefix}Windows Oodle/LZ5 decoder emulation failed during shader split '
+        f'(full log: {log}). Check the [dm] lines above for timeout, memory, or native crash details, '
+        'or configure a native Windows oo2core_*_win64.dll in Dependencies.'
+    )
+
+
 def diagnose_empty_shader_log(log_text: str) -> str:
     """Return a concise root-cause string from a `dmsh_build.log` that yielded zero metallibs."""
     if not log_text:
@@ -1382,12 +1482,13 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                         env.pop('DM_EXPERIMENTAL_BUILDER', None)
                 else:
                     if oodle_emu.find_native_oodle_dll() is None:
+                        cap = _oodle_worker_cap(env)
                         try:
-                            cur_j = int(env.get('J') or 8)
+                            cur_j = int(env.get('J') or cap)
                         except ValueError:
-                            cur_j = 8
-                        if cur_j > 8:
-                            env = dict(env, J='8')
+                            cur_j = cap
+                        if cur_j > cap:
+                            env = dict(env, J=str(cap))
                     _orig_oodle = oodle
 
                     def _win_oodle():
@@ -1539,12 +1640,7 @@ def patch(mod: ModuleType, repo: Path, *, j: int | None = None) -> None:
                     or 'the game\'s decoder in the Mac host' in text):
                 if len(cmd) >= 5 and Path(cmd[4]).parent.name.endswith('.partial'):
                     mod.rmtree(Path(cmd[4]).parent)
-                m = re.search(r'^\[RED\] (.+)$', text, re.M)
-                detail = f'{m.group(1)}\n' if m else ''
-                raise BuildError(
-                    f'{detail}this game\'s shader archives use Oodle or LZ5 compression, which '
-                    'must be decoded by booting the game\'s own arm64 code in a Mac host '
-                    f'(each file in {log})')
+                raise BuildError(_format_oodle_split_error(text, log))
         return res
 
     mod.run = run_ipa

@@ -14,7 +14,7 @@ Issue: LNPANDY/NX2Apple#2041
  3 files changed, 51 insertions(+), 2 deletions(-)
 
 diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
-index 20f599a..7f0eede 100644
+index ab4b27b..3852748 100644
 --- a/dm/host/hle_oe.c
 +++ b/dm/host/hle_oe.c
 @@ -135,6 +135,7 @@ int dm_oe_request_exit(void (*done)(void)) {
@@ -48,7 +48,7 @@ index 20f599a..7f0eede 100644
  }
  void dm_set_opmode(int m) {   // called by the front end (overheat downgrade etc.): change the state and push 30 / 31 according to the switches the game has turned on
      int old = dm_opmode(); if (old == m) return;
-@@ -679,3 +696,18 @@ HLE_FORCE("_ZN2nn2oe17GetPseudoDeviceIdEPNS_4util4UuidE", "pseudo device ID; a f
+@@ -683,3 +700,18 @@ HLE_FORCE("_ZN2nn2oe17GetPseudoDeviceIdEPNS_4util4UuidE", "pseudo device ID; a f
      static const uint8_t k[16] = {0x78, 0x62, 0x6c, 0x00, 0x53, 0x57, 0x4e, 0x41, 0x54, 0x49, 0x56, 0x45, 0x31, 0x30, 0x30, 0x31};
      memcpy(uuid, k, 16);
  }
@@ -58,7 +58,7 @@ index 20f599a..7f0eede 100644
 +    g_applets = 0;
 +    atomic_store(&g_focus, 1);
 +    atomic_store(&g_focus_in_ns, 0);
-+    atomic_store(&g_focus_mode, -1);
++    atomic_store(&g_focus_mode, 0);
 +    atomic_store(&g_seen, 1);
 +    applet_suspend_sync();
 +    pthread_mutex_unlock(&g_seen_lock);
@@ -68,10 +68,10 @@ index 20f599a..7f0eede 100644
 +    (void)g_oe_once;   // DM_OE_SCRIPT debug hook stays process-once across shared-shell launches
 +}
 diff --git a/dm/host/tests/t_oe.c b/dm/host/tests/t_oe.c
-index 36ba76c..bfd0748 100644
+index dba7ca5..d958552 100644
 --- a/dm/host/tests/t_oe.c
 +++ b/dm/host/tests/t_oe.c
-@@ -269,11 +269,27 @@ static void exit_request_checks(void) {
+@@ -271,11 +271,27 @@ static void exit_request_checks(void) {
      }
      CHECK(race_ok, "concurrent LeaveExitRequestHandlingSection vs dm_oe_request_exit is race-free");
  
@@ -93,7 +93,7 @@ index 36ba76c..bfd0748 100644
 +    CHECK(g_mq_ev == NULL && g_mqh == 0 && g_mqn == 0 && empty(), "dm_oe_teardown clears notification queue and event pointer");
 +    CHECK(atomic_load(&g_opmode) == -1 && atomic_load(&g_ntf_opmode) == 0 && atomic_load(&g_ntf_perfmode) == 0,
 +          "dm_oe_teardown resets opmode to -1 and clears opmode/perfmode notification flags");
-+    CHECK(atomic_load(&g_focus) == 1 && atomic_load(&g_seen) == 1 && atomic_load(&g_focus_mode) == -1 && g_applets == 0 && !applet_suspended,
++    CHECK(atomic_load(&g_focus) == 1 && atomic_load(&g_seen) == 1 && atomic_load(&g_focus_mode) == 0 && g_applets == 0 && !applet_suspended,
 +          "dm_oe_teardown resets focus state, focus mode, applet nesting, and applet clock freeze");
 +    CHECK(h_oe_InactivityMode() == 0 && !h_oe_NoSleepQ() && !h_oe_CpuOc(),
 +          "dm_oe_teardown clears inactivity mode, auto-sleep section, and CPU overclock flag");
@@ -101,10 +101,10 @@ index 36ba76c..bfd0748 100644
      h_oe_EnterExit();
      CHECK(dm_oe_request_exit(exit_done_cb) == 1, "dm_oe_teardown clears asked flag so next game can defer exit again");
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index f1e52c7..d255365 100644
+index 468cdd0..146e1d0 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -1055,7 +1055,7 @@ void front_screenshot_take(void) {
+@@ -1056,7 +1056,7 @@ void front_screenshot_take(void) {
  static _Atomic int g_quitting;
  static _Atomic int g_quit_started;
  static _Atomic int g_quit_finishing;
@@ -113,7 +113,7 @@ index f1e52c7..d255365 100644
  static _Atomic uint64_t g_quit_timeout_ns = 15ull * NSEC_PER_SEC;
  __attribute__((weak)) void dm_teardown_park_self(void);
  static void ios_shell_quit_prepare_main(void);
-@@ -1450,6 +1450,7 @@ static void front_ios_teardown(void) {
+@@ -1451,6 +1451,7 @@ static void front_ios_teardown(void) {
      g_hdr_mode = 0;
      g_rotation_was[0] = 0;
      atomic_fetch_add(&g_quit_epoch, 1);

@@ -6021,7 +6021,7 @@ class OodleEmuWinTest(unittest.TestCase):
         tools_dir = self.repo / 'dm' / 'gfx' / 'tools'
         texts = '\n'.join(
             p.read_text(encoding='utf-8', errors='replace')
-            for p in sorted(tools_dir.glob('*.py'))
+            for p in sorted(tools_dir.rglob('*.py'))
         )
         self.assertIn('Oodle- or LZ5-compressed game files: set DM_OODLE_HOST', texts)
         # In shader_split.py the single-quoted f-string escapes the apostrophe as `game\'s`

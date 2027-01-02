@@ -11,20 +11,28 @@ Upstream-Status: fork-only (declined seedds/nxnative#1303)
 Reason: Speed up runtime and offline Metal shader compilation on macOS
 Issue: none
 ---
- dm/gfx/nvn/nvn_mtl.m                    |  8 ++++++
+ dm/gfx/nvn/nvn_device.m                 |  9 ++++++
  dm/gfx/tests/Makefile                   |  6 ++++
  dm/gfx/tests/t_mtl_concurrent_compile.m | 37 +++++++++++++++++++++++++
- 3 files changed, 51 insertions(+)
+ 3 files changed, 52 insertions(+)
  create mode 100644 dm/gfx/tests/t_mtl_concurrent_compile.m
 
-diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 96c98af..e1a8edd 100644
---- a/dm/gfx/nvn/nvn_mtl.m
-+++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -1624,6 +1624,14 @@ static void mtl_init_once(void) {
-     g_dev = MTLCreateSystemDefaultDevice();
-     if (!g_dev) MDIE("no Metal device");
-     if (!g_dev.hasUnifiedMemory) MDIE("needs a unified-memory device (zero-copy memory pools)");
+diff --git a/dm/gfx/nvn/nvn_device.m b/dm/gfx/nvn/nvn_device.m
+index 6b896e4..7acbcc8 100644
+--- a/dm/gfx/nvn/nvn_device.m
++++ b/dm/gfx/nvn/nvn_device.m
+@@ -2,6 +2,7 @@
+ #import "nvn_device.h"
+ #include "../../host/dm.h"
+ #include <errno.h>
++#include <TargetConditionals.h>
+ #include <mach/mach.h>
+ #include <pthread.h>
+ #include <stdio.h>
+@@ -428,6 +429,14 @@ int nvn_device_init_core(void) {
+     g_dev = g_device_factory ? g_device_factory() : MTLCreateSystemDefaultDevice();
+     if (!g_dev) DDIE("no Metal device");
+     if (!g_dev.hasUnifiedMemory) DDIE("needs a unified-memory device (zero-copy memory pools)");
 +#if TARGET_OS_OSX
 +    if (@available(macOS 13.3, *)) {
 +        if ([g_dev respondsToSelector:@selector(setShouldMaximizeConcurrentCompilation:)]) {
@@ -33,11 +41,11 @@ index 96c98af..e1a8edd 100644
 +        }
 +    }
 +#endif
-     mem_pressure_start();
      g_q = [g_dev newCommandQueue];
-     g_present_readbacks = dispatch_group_create();
+     NSError *re = nil; const char *no4 = NULL;
+     if (getenv("DM_TEST_NO_METAL4")) no4 = "DM_TEST_NO_METAL4";
 diff --git a/dm/gfx/tests/Makefile b/dm/gfx/tests/Makefile
-index 68721b3..448d119 100644
+index 5be0229..b6e9703 100644
 --- a/dm/gfx/tests/Makefile
 +++ b/dm/gfx/tests/Makefile
 @@ -222,6 +222,12 @@ check_t_mtl_init: t_mtl_init

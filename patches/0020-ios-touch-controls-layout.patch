@@ -1096,7 +1096,7 @@ index 0000000..d2efd77
 +
 +NS_ASSUME_NONNULL_END
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 250cf2e..5d620fa 100644
+index 9433521..6661236 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -108,6 +108,7 @@ - (void)updateConstraints {
@@ -1107,7 +1107,7 @@ index 250cf2e..5d620fa 100644
  @property (nonatomic, strong) DmGameView *game;
  @property (nonatomic, strong) UIView *pad;
  @property (nonatomic, strong) UILabel *fps;
-@@ -248,10 +249,14 @@ - (void)finishStartGame {
+@@ -249,10 +250,14 @@ - (void)finishStartGame {
      self.pictureScale = picture_number(getenv("DM_VIEWPORT_SCALE"), 1);
      self.pictureX = picture_number(getenv("DM_VIEWPORT_X"), 0);
      self.pictureY = picture_number(getenv("DM_VIEWPORT_Y"), 0);
@@ -1124,7 +1124,7 @@ index 250cf2e..5d620fa 100644
      g_layer = (CAMetalLayer *)self.game.layer;
      if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) { g_layer.developerHUDProperties = @{@"mode": @"default"}; LOG("front end: Metal performance HUD on (DM_METAL_HUD)"); }   // Apple's HUD over the game: frame rate, frame and GPU time, memory
      else if (front_ios_hud_enabled_from_saved_choice()) g_layer.developerHUDProperties = @{@"mode": @"disabled"};   // the launcher switched off a HUD enabled by the saved choice
-@@ -284,12 +289,23 @@ - (void)viewDidLayoutSubviews {
+@@ -285,12 +290,23 @@ - (void)viewDidLayoutSubviews {
  #endif
      BOOL duoPortrait = b.size.height > b.size.width && (self.hingeStatus != 0 || !CGRectIsNull(division));
      UIEdgeInsets gameInsets = dm_game_safe_insets(b, self.view.safeAreaInsets, duoPortrait);
@@ -1150,7 +1150,7 @@ index 250cf2e..5d620fa 100644
      NSString *line = [NSString stringWithFormat:@"%@, hinge %ld%s, divisions %@, picture %@, controls %@", onTV ? @"pad only (picture on the TV)" : layout.separated ? @"split" : layout.customPicture ? @"overlay, Custom" : @"overlay",
                        (long)self.hingeStatus, self.partiallyOpen ? " (half open)" : "", regionLog, NSStringFromCGRect(layout.game), NSStringFromCGRect(layout.controls)];
      if (![line isEqualToString:self.layoutLog]) { self.layoutLog = line; LOG("front end: layout %s", line.UTF8String); }
-@@ -380,7 +396,11 @@ static void tv_attach(void) {
+@@ -381,7 +397,11 @@ static void tv_attach(void) {
  }
  static void tv_detach(void) {
      DmGameView *v = g_root.game; g_tv = nil; v.maxPixelWidth = 0;
@@ -1163,7 +1163,7 @@ index 250cf2e..5d620fa 100644
      if (g_tv_mode_was >= 0) { dm_set_opmode(g_tv_mode_was); g_tv_mode_was = -1; dm_gamepad_opmode_changed(); }
      LOG("front end: TV disconnected, the picture is back on the phone");
  }
-@@ -575,7 +595,8 @@ void front_edr_poll(void) {
+@@ -576,7 +596,8 @@ void front_edr_poll(void) {
  // shown (DmGamepad.m hitTest); the page takes them as a click on what they land on, and the gamepad and controllers drive it as on the Switch
  void front_web_attach(UIView *box) {
      UIView *v = g_root.view; box.frame = v.bounds;

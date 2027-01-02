@@ -1292,7 +1292,7 @@ index 3ba87b3..69ef4dc 100644
      }
      printf("t_home_quit_mac: %d checks, %d failed\n", checks, fails);
 diff --git a/docs/frontends.md b/docs/frontends.md
-index e3f242f..81bba2e 100644
+index 5cf1b68..61bd53c 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -64,7 +64,9 @@ A Mac app shows its own settings window before the game, drawn from its `launche
@@ -1307,7 +1307,7 @@ index e3f242f..81bba2e 100644
  Settings a player chose in a front end and wants kept, also for a start from Finder or the Dock, go in the app's saved choices ([Saved choices](#saved-choices)), not in its environment.
  
 diff --git a/docs/playing.md b/docs/playing.md
-index 59cbc26..38bc006 100644
+index ebc5488..4501d63 100644
 --- a/docs/playing.md
 +++ b/docs/playing.md
 @@ -79,7 +79,7 @@ With [Press a button to join](settings.md#press-a-button-to-join) on in the sett

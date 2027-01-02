@@ -1574,10 +1574,10 @@ index 4c26e39..031a128 100644
          "DM_RUMBLE": "water.waves",
          "DM_RUMBLE_GAIN": "dial.medium",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 4191813..2888d05 100644
+index b8cb230..53b8fac 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -341,6 +341,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -342,6 +342,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1591,7 +1591,7 @@ index 4191813..2888d05 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -1336,6 +1343,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1337,6 +1344,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1599,7 +1599,7 @@ index 4191813..2888d05 100644
          quit_now();
          break;
      }
-@@ -1405,3 +1413,90 @@ void front_ios_quit_controllers(void) {
+@@ -1406,3 +1414,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }
@@ -2238,7 +2238,7 @@ index c86acc0..328867c 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 219b6f7..8b1a2c5 100644
+index a7e2657..9f82922 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -194,6 +194,12 @@ class LauncherSettingsTests(unittest.TestCase):

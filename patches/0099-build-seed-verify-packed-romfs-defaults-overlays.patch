@@ -51,7 +51,7 @@ index f85b293..e77df77 100755
              romfs_id = _normalize_romfs_identity(prev_seed.get('romfs_identity'))
  
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 0f8ce5d..2cf8a94 100644
+index 9a71981..8f95372 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -218,8 +218,8 @@ def _romfs_image_identity(img_path, title='', version='', build=''):

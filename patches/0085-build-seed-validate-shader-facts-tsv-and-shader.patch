@@ -40,7 +40,7 @@ index e1b4650..8b5ab25 100755
  
          for tname in ('c1_full.tsv', 'cb_extent.tsv', 'shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'geo_pairs.tsv'):
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 6a8df34..1d6fd33 100644
+index 205b62f..13736f6 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -526,6 +526,17 @@ def _prepare_from_seed(args, from_seed_arg, seed_root, prefill_msl, gamemod, env

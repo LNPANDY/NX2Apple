@@ -45,10 +45,10 @@ public enum BackupExclusion {
         return urls.filter { isGameData($0, fileManager: fm) }.sorted { $0.path < $1.path }
     }
 
-    /// The old single-game names at the top of `Documents`: a RomFS image or tree in any letter case, `aoc` and `temp`.
+    /// The old single-game names at the top of `Documents`: a RomFS image or tree in any letter case, `aoc`, `temp`, and `pso_archive`.
     static func isLegacyTopLevelData(_ name: String) -> Bool {
         let lower = name.lowercased()
-        return lower.hasPrefix("romfs") || lower == "aoc" || lower == "temp"
+        return lower.hasPrefix("romfs") || lower == "aoc" || lower == "temp" || lower == "pso_archive"
     }
 
     /// Marks the game data under `appDataRoot` (`Documents/games`) and the single-game names in `Documents`. Returns what was newly

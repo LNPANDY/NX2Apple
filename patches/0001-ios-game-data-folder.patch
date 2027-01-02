@@ -316,7 +316,7 @@ index 513914b..84c716e 100644
                      )
                  }
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 1da69f6..05672f6 100644
+index 167c8ab..ad62628 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -42,6 +42,7 @@
@@ -351,7 +351,7 @@ index 1da69f6..05672f6 100644
      const char *net = getenv("DM_NETWORK");
      if (net && !strcmp(net, "lan")) {
          dm_lan_apply_saved_peers();
-@@ -298,7 +309,8 @@ - (void)viewDidAppear:(BOOL)a {
+@@ -299,7 +310,8 @@ - (void)viewDidAppear:(BOOL)a {
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
@@ -362,7 +362,7 @@ index 1da69f6..05672f6 100644
  }
  - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
-index 4a1d08e..0aa3755 100644
+index c546ac6..73d8ec4 100644
 --- a/dm/ios/Sources/main.m
 +++ b/dm/ios/Sources/main.m
 @@ -12,6 +12,7 @@

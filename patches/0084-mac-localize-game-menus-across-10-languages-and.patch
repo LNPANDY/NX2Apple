@@ -14,14 +14,14 @@ Issue: none
  dm/host/front_mac_settings.h            |   86 ++
  dm/host/hle_audio_teardown.inc          |    1 +
  dm/host/mac_menu_l10n.h                 |  858 +++++++++++++
- dm/host/tests/Makefile                  |    7 +-
+ dm/host/tests/Makefile                  |    9 +-
  dm/host/tests/t_audio_spsc.c            |   41 +-
  dm/host/tests/t_mac_menu_l10n.m         |  608 +++++++++
  dm/mac/launcher.c                       |   14 +
  dm/mac/mac_menu_l10n.json               | 1562 +++++++++++++++++++++++
  dm/mac/pack_app.py                      |   84 +-
  dm/tools/tests/test_nsp_mac_app.py      |   17 +-
- 13 files changed, 3703 insertions(+), 74 deletions(-)
+ 13 files changed, 3704 insertions(+), 75 deletions(-)
  create mode 100644 dm/host/front_mac_live_settings_mac.inc
  create mode 100644 dm/host/front_mac_settings.h
  create mode 100644 dm/host/mac_menu_l10n.h
@@ -1674,9 +1674,18 @@ index 0000000..4e80b4c
 +}
 +#endif
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 6f19761..a974205 100644
+index 1ef6ab4..a172fac 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
+@@ -109,7 +109,7 @@ run-media: $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_movie_vpx $(B)/t_codec_opu
+ 	$(B)/t_codec_opus
+ 	$(B)/t_codec_video
+ 	$(B)/t_movie_avc
+-run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $(B)/t_home_quit_mac $(B)/t_err_dialog_mac $(B)/t_user_select_mac $(B)/t_ctrl_prompt $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_jc1 $(B)/t_hid $(B)/t_pad_hid $(B)/t_pad_gip $(B)/t_pad_xusb $(B)/t_pad_steam $(B)/t_pad_ds3 $(B)/t_pad_hid_mac $(B)/t_kbd_hid_mac $(B)/t_pad_gip_mac $(B)/t_pad_pro $(B)/t_stick_deadzone $(B)/t_switch2 $(B)/t_gmem_map $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_front_role $(B)/t_front_input $(B)/t_input_map $(B)/t_front_present $(B)/t_front_hdr $(B)/t_pad_map $(B)/t_pad_motion $(B)/t_controllers_mac | $(B)
++run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $(B)/t_home_quit_mac $(B)/t_err_dialog_mac $(B)/t_user_select_mac $(B)/t_ctrl_prompt $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_jc1 $(B)/t_hid $(B)/t_pad_hid $(B)/t_pad_gip $(B)/t_pad_xusb $(B)/t_pad_steam $(B)/t_pad_ds3 $(B)/t_pad_hid_mac $(B)/t_kbd_hid_mac $(B)/t_pad_gip_mac $(B)/t_pad_pro $(B)/t_stick_deadzone $(B)/t_switch2 $(B)/t_gmem_map $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_front_role $(B)/t_front_input $(B)/t_input_map $(B)/t_front_present $(B)/t_front_hdr $(B)/t_pad_map $(B)/t_pad_motion $(B)/t_controllers_mac $(B)/t_mac_menu_l10n | $(B)
+ 	$(B)/t_motion
+ 	$(B)/t_motion_apple
+ 	$(B)/t_pad_apple
 @@ -141,6 +141,7 @@ run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $
  	$(B)/t_input_map
  	$(B)/t_front_present

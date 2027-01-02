@@ -26,10 +26,10 @@ import Testing
     @Test func theOldSingleGameNamesInDocumentsAreMarked() throws {
         let box = try Sandbox()
         let documents = box.appData.deletingLastPathComponent()
-        for name in ["romfs", "ROMFS.img", "aoc", "temp"] { try box.write("x", to: documents.appendingPathComponent(name + "/f")) }
+        for name in ["romfs", "ROMFS.img", "aoc", "temp", "pso_archive"] { try box.write("x", to: documents.appendingPathComponent(name + "/f")) }
         try box.write("x", to: documents.appendingPathComponent("log.txt"))
         BackupExclusion.apply(appDataRoot: box.appData)
-        for name in ["romfs", "ROMFS.img", "aoc", "temp"] { #expect(BackupExclusion.isExcluded(documents.appendingPathComponent(name)), Comment(rawValue: name)) }
+        for name in ["romfs", "ROMFS.img", "aoc", "temp", "pso_archive"] { #expect(BackupExclusion.isExcluded(documents.appendingPathComponent(name)), Comment(rawValue: name)) }
         #expect(!BackupExclusion.isExcluded(documents.appendingPathComponent("log.txt")))
     }
 

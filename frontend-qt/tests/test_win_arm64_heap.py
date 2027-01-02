@@ -363,7 +363,11 @@ class Arm64HeapGrowthTests(unittest.TestCase):
         self.assertEqual(OE._call_timeout_us(0), E.DEFAULT_CALL_TIMEOUT_US)
         self.assertEqual(OE._call_timeout_us(512 << 10), E.DEFAULT_CALL_TIMEOUT_US)
         self.assertGreater(OE._call_timeout_us(70_786_896), E.DEFAULT_CALL_TIMEOUT_US)
-        self.assertEqual(OE._call_timeout_us(70_786_896), (30 + (70_786_896 >> 20)) * 1_000_000)
+        self.assertEqual(
+            OE._call_timeout_us(5_599_344),
+            E.DEFAULT_CALL_TIMEOUT_US + (5_599_344 >> 20) * OE._CALL_TIMEOUT_US_PER_MIB,
+        )
+        self.assertEqual(OE._call_timeout_us(70_786_896), OE._MAX_CALL_TIMEOUT_US)
         self.assertEqual(OE._call_timeout_us(1 << 30), OE._MAX_CALL_TIMEOUT_US)
 
         # Verify Decoder.run passes scaled timeout_us and shrinks heap in finally

@@ -232,7 +232,7 @@ index 0000000..bb199d5
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 0f908bc..c0e285e 100755
+index 45cf4d1..9dea8d7 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -106,6 +106,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt
