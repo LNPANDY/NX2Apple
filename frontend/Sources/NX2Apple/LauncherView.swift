@@ -656,7 +656,7 @@ struct LauncherView: View {
         }
         m.applyKnownTitleID(game.titleID)
         m.macAppPath = game.appPath
-        m.outDir = game.outputDirectory
+        m.outDir = ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: library.folder)
         m.done = false; m.doneNote = ""; m.stages = []
         m.target = m.isMacOnlyUpstreamSelected ? BuildTarget.mac : game.lastTarget   // nxkit and MacNativeGames build for the Mac only
         page = .builds

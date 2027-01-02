@@ -1026,15 +1026,17 @@ def _can_adopt_legacy_work_dir(work_dir: str) -> tuple[bool, str, bool | None]:
 
 
 def _resolve_game_out_dir(game: lib.LibraryGame, default_out_dir: str = '') -> str:
-    if game.output_dir:
+    if game.output_dir and os.path.isdir(game.output_dir):
         return game.output_dir
     if game.app_path and os.path.exists(game.app_path):
         return os.path.dirname(game.app_path)
-    if game.archive_path and Path(game.archive_path).parent.name == 'games':
+    if game.archive_path and os.path.exists(game.archive_path) and Path(game.archive_path).parent.name == 'games':
         return str(Path(game.archive_path).parent.parent)
     base = (game.inputs.get('base') or [''])[0]
     if base:
-        return os.path.dirname(base)
+        base_dir = os.path.dirname(base)
+        if os.path.isdir(base_dir):
+            return base_dir
     return default_out_dir
 
 

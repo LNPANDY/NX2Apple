@@ -588,16 +588,26 @@ extension View {
                     stores: stores,
                     libraryFolder: library.folder,
                     onRebuildWithSeed: { targets, reusedImgPath in
+                        let latest = library.games.first(where: { $0.id == game.id }) ?? game
                         rebuildGame.wrappedValue = nil
-                        onRebuildWithSeed(game, targets, reusedImgPath)
+                        onRebuildWithSeed(latest, targets, reusedImgPath)
                     },
                     onChooseImg: { targets in
+                        let latest = library.games.first(where: { $0.id == game.id }) ?? game
                         rebuildGame.wrappedValue = nil
-                        onRebuildChooseImg(game, targets)
+                        onRebuildChooseImg(latest, targets)
                     },
                     onRebuildFromPackage: { target in
+                        let latest = library.games.first(where: { $0.id == game.id }) ?? game
                         rebuildGame.wrappedValue = nil
-                        onRebuildFromPackage(game, target)
+                        onRebuildFromPackage(latest, target)
+                    },
+                    onDestinationChanged: { dir in
+                        library.setOutputDirectory(dir, for: game.id)
+                        if var current = rebuildGame.wrappedValue, current.id == game.id {
+                            current.outputDirectory = dir
+                            rebuildGame.wrappedValue = current
+                        }
                     },
                     close: { rebuildGame.wrappedValue = nil }
                 )

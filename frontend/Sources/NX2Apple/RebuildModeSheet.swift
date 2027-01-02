@@ -35,12 +35,14 @@ struct RebuildModeSheet: View {
     let onRebuildWithSeed: (Set<String>, String?) -> Void
     let onChooseImg: (Set<String>) -> Void
     let onRebuildFromPackage: (String?) -> Void
+    var onDestinationChanged: (String) -> Void = { _ in }
     let close: () -> Void
 
     @EnvironmentObject var loc: Localizer
     @EnvironmentObject private var pad: PadFocus
 
     @State private var selectedScope: RefreshTargetScope = .both
+    @State private var destinationFolder = ""
     @State private var probing = true
     @State private var probeGeneration = 0
     @State private var hasUsableSeed = false
@@ -87,6 +89,13 @@ struct RebuildModeSheet: View {
         return bestReusableImgPath != nil
     }
 
+    private var effectiveDestinationFolder: String {
+        if !destinationFolder.isEmpty { return destinationFolder }
+        let resolved = ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: libraryFolder)
+        if !resolved.isEmpty { return resolved }
+        return !stores.build.outDir.isEmpty ? stores.build.outDir : stores.build.refreshBuildsRoot
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             DSSheetHeader(
@@ -102,6 +111,7 @@ struct RebuildModeSheet: View {
                     if isDualPlatform {
                         platformSelectorCard
                     }
+                    destinationCard
                     seedAndImgCard
                     originalPackageCard
                     autoFetchCheatsCard
@@ -125,6 +135,9 @@ struct RebuildModeSheet: View {
         .padScope("rebuildMode", pad)
         .onAppear {
             pad.scope = "rebuildMode"
+            if destinationFolder.isEmpty {
+                destinationFolder = effectiveDestinationFolder
+            }
             probeRebuildResources()
             if pad.visible {
                 DispatchQueue.main.async { pad.show(default: "rebuildMode.seedPrimary") }
@@ -156,6 +169,37 @@ struct RebuildModeSheet: View {
                 }, adjust: { delta in
                     cycleTargetScope(by: delta >= 0 ? 1 : -1)
                 })
+            }
+        }
+    }
+
+    private var destinationCard: some View {
+        let currentPath = effectiveDestinationFolder
+        let displayPath = (currentPath as NSString).abbreviatingWithTildeInPath
+        let pickAction = {
+            if let picked = stores.build.chooseFolder(), !picked.isEmpty {
+                destinationFolder = picked
+                onDestinationChanged(picked)
+                probeRebuildResources()
+            }
+        }
+        return DSCard {
+            HStack(alignment: .center, spacing: DS.Space.s) {
+                VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                    Text(loc.t("build.saveTo"))
+                        .font(DS.Font.bodyStrong)
+                        .foregroundStyle(DS.Color.textPrimary)
+                    Text(displayPath)
+                        .font(DS.Font.callout)
+                        .foregroundStyle(DS.Color.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(currentPath)
+                }
+                Spacer(minLength: DS.Space.s)
+                Button(loc.t("data.change"), action: pickAction)
+                    .buttonStyle(DSRowButtonStyle())
+                    .padTarget("rebuildMode.destination", scope: "rebuildMode", activate: pickAction)
             }
         }
     }
@@ -318,8 +362,7 @@ struct RebuildModeSheet: View {
         let gen = probeGeneration
         probing = true
         let gameSnapshot = game
-        let outDir = ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: libraryFolder)
-        let effectiveOutDir = !outDir.isEmpty ? outDir : (!stores.build.outDir.isEmpty ? stores.build.outDir : stores.build.refreshBuildsRoot)
+        let effectiveOutDir = effectiveDestinationFolder
         let seedRoot = stores.build.seedCacheRoot
         let repoPath = stores.repo.path
         let driveFolder = stores.deviceStore.driveFolder

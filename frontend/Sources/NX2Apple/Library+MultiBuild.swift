@@ -256,6 +256,11 @@ extension GameLibrary {
                 game.ipaPath = ""
             }
             if game.appPath != prevApp || game.ipaPath != prevIPA { changed = true }
+            if isGone(game.outputDirectory) {
+                let liveMacDir = Self.liveOutputDirectoryForMovedApp(game, fm: fm)
+                game.outputDirectory = liveMacDir ?? ""
+                changed = true
+            }
             games[index] = game
         }
         if changed && persist {
@@ -279,6 +284,7 @@ extension GameLibrary {
             game.titleNames = app.titleNames
         }
         let existingEntry = game.macBuilds[upstream.rawValue]
+        let previousAppPath = existingEntry?.appPath ?? (game.appPath.isEmpty ? nil : game.appPath)
         let keepExisting = existingEntry.map { entry in
             !entry.appPath.isEmpty
                 && entry.appPath != path
@@ -291,10 +297,48 @@ extension GameLibrary {
                 toolsCommit: existingEntry?.appPath == path ? existingEntry?.toolsCommit ?? "" : "",
                 lastUpdated: existingEntry?.appPath == path ? existingEntry?.lastUpdated : nil
             )
+            let newParent = url.deletingLastPathComponent().standardizedFileURL.path
+            if !newParent.isEmpty && newParent != "/" && !Self.isApplicationsFolder(newParent) {
+                let currentOut = game.outputDirectory
+                let currentOutDead = !currentOut.isEmpty
+                    && !Self.onUnmountedVolume(currentOut)
+                    && !FileManager.default.fileExists(atPath: currentOut)
+                let matchedPreviousAppParent: Bool = {
+                    guard let previousAppPath, !previousAppPath.isEmpty, !currentOut.isEmpty else { return false }
+                    let prevParent = URL(fileURLWithPath: previousAppPath).deletingLastPathComponent().standardizedFileURL.path
+                    let curStd = URL(fileURLWithPath: currentOut).standardizedFileURL.path
+                    return prevParent == curStd
+                }()
+                if currentOut.isEmpty || currentOutDead || matchedPreviousAppParent {
+                    game.outputDirectory = newParent
+                }
+            }
         }
         game.syncActiveBuilds(defaults: preferenceDefaults)
         upsert(game)
         return game.id
+    }
+
+    private static func isApplicationsFolder(_ path: String) -> Bool {
+        let std = URL(fileURLWithPath: path).standardizedFileURL.path
+        let userApps = URL(fileURLWithPath: (NSHomeDirectory() as NSString).appendingPathComponent("Applications")).standardizedFileURL.path
+        return std == "/Applications" || std == userApps
+    }
+
+    private static func liveOutputDirectoryForMovedApp(_ game: LibraryGame, fm: FileManager) -> String? {
+        let candidates = [game.nxnativeMacBuildForRefresh?.appPath, game.sortedMacBuilds.first?.appPath, game.appPath.isEmpty ? nil : game.appPath].compactMap { $0 }
+        guard let liveApp = candidates.first(where: { !$0.isEmpty && fm.fileExists(atPath: $0) }) else { return nil }
+        let parent = URL(fileURLWithPath: liveApp).deletingLastPathComponent().standardizedFileURL.path
+        return (!parent.isEmpty && parent != "/" && !isApplicationsFolder(parent)) ? parent : nil
+    }
+
+    /// Updates the remembered build destination folder for a library game.
+    func setOutputDirectory(_ path: String, for id: UUID) {
+        guard var game = games.first(where: { $0.id == id }) else { return }
+        let cleaned = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard game.outputDirectory != cleaned else { return }
+        game.outputDirectory = cleaned
+        upsert(game)
     }
 
     /// Sets the preferred default Mac engine for a game and updates `DefaultBuildPreference` + `appPath`.

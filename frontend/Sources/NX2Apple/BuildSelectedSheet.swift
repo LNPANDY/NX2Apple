@@ -416,6 +416,6 @@ extension QueueEntry {
     init(game: LibraryGame, engineID: String, target: String? = nil, batch: UUID = UUID(), packageAfter: Bool = false, exportIPA: Bool? = nil, exportFramework: Bool? = nil, autoFetchCheats: Bool? = nil, separateRomfs: Bool? = nil) {
         self.init(gameID: game.id, titleID: game.titleID, name: game.name, target: target ?? game.lastTarget,
                   inputs: game.inputs.filter { $0.key != GameLibrary.folderInput }, gameFolder: game.inputs[GameLibrary.folderInput]?.first,
-                  outputDirectory: game.outputDirectory, engineID: engineID, batch: batch, packageAfter: packageAfter, exportIPA: exportIPA, exportFramework: exportFramework, autoFetchCheats: autoFetchCheats, separateRomfs: separateRomfs)
+                  outputDirectory: ToolsAge.resolvedOutputDirectory(for: game), engineID: engineID, batch: batch, packageAfter: packageAfter, exportIPA: exportIPA, exportFramework: exportFramework, autoFetchCheats: autoFetchCheats, separateRomfs: separateRomfs)
     }
 }
