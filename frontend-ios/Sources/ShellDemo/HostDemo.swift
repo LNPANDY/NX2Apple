@@ -298,6 +298,14 @@ struct HostDemoScreen: View {
                        initialDetailOpen: ProcessInfo.processInfo.arguments.firstIndex(of: "--screen")
             .flatMap { ProcessInfo.processInfo.arguments.indices.contains($0 + 1) ? ProcessInfo.processInfo.arguments[$0 + 1] : nil } == "settings")
             .background(ShellPalette.background)
+            #if DEBUG
+            .environment(\.cheatNameFixtures, ProcessInfo.processInfo.arguments.contains("--mock-translation") ? [
+                "zh": ["Player Stats": "玩家属性", "Infinite Health": "无限生命", "Max Rupees": "卢比最大",
+                       "Movement & Combat": "移动与战斗", "Moon Jump": "月球跳", "Auto Refill Stamina": "自动恢复体力"],
+                "fr": ["Player Stats": "Statistiques du joueur", "Infinite Health": "Santé infinie", "Max Rupees": "Rubis au maximum",
+                       "Movement & Combat": "Déplacement et combat", "Moon Jump": "Saut lunaire", "Auto Refill Stamina": "Récupération automatique d’endurance"]
+            ] : nil)
+            #endif
     }
 }
 

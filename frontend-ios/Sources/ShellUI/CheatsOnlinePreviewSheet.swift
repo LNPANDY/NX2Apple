@@ -14,6 +14,7 @@ public struct CheatsOnlinePreviewSheet: View {
     public var onMerge: () -> Void
     public var onReplace: () -> Void
 
+    @State private var translations: [String: String] = [:]
     @State private var mode: ViewMode = .list
     @State private var expandedEntryIDs: Set<String> = []
     @State private var focus = FocusAppearance(id: "chp.keep", visible: false)
@@ -85,6 +86,9 @@ public struct CheatsOnlinePreviewSheet: View {
                     }
                 }
             }
+        }
+        .background {
+            CheatNameTranslation(names: preview.entries.map(\.name), translations: $translations)
         }
         .coordinateSpace(name: "shell")
         .environment(\.shellFocus, focus)
@@ -256,7 +260,7 @@ public struct CheatsOnlinePreviewSheet: View {
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.name)
+                        CheatName(original: entry.name, translation: translations[entry.name])
                             .shellType(ShellType.settingLabel)
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)

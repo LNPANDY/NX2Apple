@@ -225,6 +225,54 @@ import XCTest
         XCTAssertTrue(fixedPill.exists)
     }
 
+    func testCheatNamesFollowPreferredLanguageAndKeepRawKeys() {
+        for lang in ["zh-Hans", "fr"] {
+            XCUIDevice.shared.orientation = .portrait
+            app.launchArguments = ["-AppleLanguages", "(\(lang))", "-AppleLocale", lang,
+                                   "--host", "--select", "0100000000010000", "--screen", "settings",
+                                   "--mock-cheat-preloaded", "--mock-cheat-fetch", "--mock-translation"]
+            app.launch()
+            let entry = app.buttons["set.cheats"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 10))
+            entry.tap()
+            let scroll = app.scrollViews.element(boundBy: app.scrollViews.count - 1)
+            let health = app.switches["cheats.toggle.Infinite Health"]
+            XCTAssertTrue(health.waitForExistence(timeout: 6))
+            let translated = lang == "fr" ? "Santé infinie" : "无限生命"
+            XCTAssertTrue(health.label.contains(translated), health.label)
+            XCTAssertTrue(health.label.contains("Infinite Health"))
+            for _ in 0..<5 where !health.isHittable { scroll.swipeUp() }
+            XCTAssertTrue(app.staticTexts[translated].exists)
+            XCTAssertTrue(app.staticTexts["Infinite Health"].exists)
+            func capture(_ view: String) {
+                let image = XCTAttachment(screenshot: app.screenshot())
+                image.name = "\(lang)-\(view)"
+                image.lifetime = .keepAlways
+                add(image)
+            }
+            capture("list")
+            XCTAssertEqual(health.value as? String, "1")
+            health.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+            XCTAssertEqual(health.value as? String, "0")
+            for _ in 0..<5 where !app.buttons["cheats.fetch"].isHittable { scroll.swipeDown() }
+            app.buttons["cheats.fetch"].tap()
+            XCTAssertTrue(app.buttons["cheats.preview.entry.Auto Refill Stamina"].waitForExistence(timeout: 10))
+            let stamina = app.buttons["cheats.preview.entry.Auto Refill Stamina"]
+            XCTAssertTrue(stamina.label.contains(lang == "fr" ? "Récupération automatique d’endurance" : "自动恢复体力"), stamina.label)
+            XCTAssertTrue(stamina.label.contains("Auto Refill Stamina"))
+            capture("preview")
+            app.buttons["cheats.preview.modeRaw"].tap()
+            let raw = app.staticTexts["cheats.preview.rawText"]
+            XCTAssertTrue(raw.waitForExistence(timeout: 5))
+            XCTAssertTrue(raw.label.contains("[Infinite Health]"))
+            XCTAssertFalse(raw.label.contains(translated))
+            app.buttons["cheats.preview.keep"].tap()
+            XCTAssertTrue(health.waitForExistence(timeout: 5))
+            XCTAssertEqual(health.value as? String, "0")
+            app.terminate()
+        }
+    }
+
     func testCheatsOnlineFetchAndDeleteWorkflow() {
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en", "--host", "--select", "0100000000010000", "--screen", "settings", "--mock-cheat-fetch"]
