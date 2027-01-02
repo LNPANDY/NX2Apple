@@ -344,6 +344,49 @@ class DiscoveryResult:
     keys_path: str = ''
 
 
+def _default_games_output_dir(model: Any) -> str:
+    """Preferred default output directory for new / batch builds on a model-like object."""
+    fn = getattr(model, 'default_games_output_dir', None)
+    if callable(fn):
+        return str(fn() or '')
+    library = getattr(model, 'library', None)
+    games_folder = str(getattr(library, 'games_folder', '') or '').strip()
+    if games_folder and os.path.isdir(games_folder):
+        return games_folder
+    out_dir = str(getattr(model, 'out_dir', '') or '').strip()
+    if out_dir and os.path.isdir(out_dir):
+        return out_dir
+    return ''
+
+
+def resolve_batch_out_dir(
+    game: DiscoveredGame,
+    *,
+    library: lib.GameLibrary | None = None,
+    default_out_dir: str = '',
+) -> str:
+    """Resolve output directory for a batch-enqueued game.
+
+    - Matching built or manually-configured library games keep their in-place / chosen directory.
+    - Unbuilt games prefer the configured Games folder / default output directory when available.
+    - When no usable default output directory is set, falls back to the source package folder.
+    """
+    tid_up = (game.title_id or '').strip().upper()
+    if library is not None and tid_up:
+        for lib_game in getattr(library, 'games', []):
+            if (lib_game.title_id or '').strip().upper() == tid_up:
+                return lib.resolve_game_output_dir(lib_game, default_out_dir=default_out_dir)
+    if default_out_dir and os.path.isdir(default_out_dir):
+        return default_out_dir
+    if game.game_dir and os.path.isdir(game.game_dir):
+        return game.game_dir
+    if game.base_path:
+        base_dir = game.base_path if os.path.isdir(game.base_path) else os.path.dirname(game.base_path)
+        if base_dir and os.path.isdir(base_dir):
+            return base_dir
+    return default_out_dir
+
+
 def _resolve_display_name(
     tid: str,
     fallback_path: str,
@@ -1687,8 +1730,13 @@ if HAS_QT:
             return out
 
         def _make_probe_entry(self, g: DiscoveredGame, batch_id: str = '') -> QueueEntry:
+            out_dir = resolve_batch_out_dir(
+                g,
+                library=getattr(self.m, 'library', None),
+                default_out_dir=_default_games_output_dir(self.m),
+            )
             return g.to_queue_entry(
-                out_dir=getattr(self.m, 'out_dir', ''),
+                out_dir=out_dir,
                 target=getattr(self.m, 'target', 'ios'),
                 ipa_kind=getattr(self.m, 'ipa_kind', 'shared'),
                 separate_romfs=bool(getattr(self.m, 'separate_romfs', False)),

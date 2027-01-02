@@ -1026,18 +1026,7 @@ def _can_adopt_legacy_work_dir(work_dir: str) -> tuple[bool, str, bool | None]:
 
 
 def _resolve_game_out_dir(game: lib.LibraryGame, default_out_dir: str = '') -> str:
-    if game.output_dir and os.path.isdir(game.output_dir):
-        return game.output_dir
-    if game.app_path and os.path.exists(game.app_path):
-        return os.path.dirname(game.app_path)
-    if game.archive_path and os.path.exists(game.archive_path) and Path(game.archive_path).parent.name == 'games':
-        return str(Path(game.archive_path).parent.parent)
-    base = (game.inputs.get('base') or [''])[0]
-    if base:
-        base_dir = os.path.dirname(base)
-        if os.path.isdir(base_dir):
-            return base_dir
-    return default_out_dir
+    return lib.resolve_game_output_dir(game, default_out_dir=default_out_dir)
 
 
 def has_readable_game_inputs(game: lib.LibraryGame, default_keys_path: str = '') -> bool:
@@ -2106,7 +2095,8 @@ if HAS_QT:
         ) -> QFrame:
             g = entry.game
             a = entry.assessment
-            out_d = entry.out_dir or _resolve_game_out_dir(g, getattr(self.m, 'out_dir', ''))
+            fallback_out = getattr(self.m, 'out_dir', '') or getattr(getattr(self.m, 'library', None), 'games_folder', '')
+            out_d = entry.out_dir or _resolve_game_out_dir(g, fallback_out)
 
             card = QFrame()
             card.setObjectName('card')
@@ -2258,7 +2248,8 @@ if HAS_QT:
             self.game = game
             self.assessment = assessment
             self._drive_folder = drive_folder
-            self._out_dir = _resolve_game_out_dir(game, getattr(model, 'out_dir', ''))
+            fallback_out = getattr(model, 'out_dir', '') or getattr(getattr(model, 'library', None), 'games_folder', '')
+            self._out_dir = _resolve_game_out_dir(game, fallback_out)
             self._default_games_dir = os.path.join(self._out_dir or str(Path.home()), 'games')
             self._gen = 0
             self._pull_cancel = threading.Event()

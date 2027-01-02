@@ -1427,13 +1427,19 @@ class GameLibrary:
             arch = archives.get(tid, '')
             if not arch:
                 arch = find_game_archive_dir(base_dir, tid, gname)
+            built_out_dir = ''
+            if ipa:
+                built_out_dir = os.path.dirname(ipa)
+            elif arch:
+                arch_p = Path(arch)
+                built_out_dir = str(arch_p.parent.parent) if arch_p.parent.name == 'games' else str(arch_p.parent)
             results.append(
                 LibraryGame(
                     title_id=tid,
                     name=gname,
                     ipa_path=ipa,
                     archive_path=arch,
-                    output_dir=base_dir,
+                    output_dir=built_out_dir,
                     inputs=slots,
                 )
             )
@@ -1445,6 +1451,41 @@ class GameLibrary:
                     seen_paths.add(norm)
                     out_skipped.append(item)
         return results
+
+
+def resolve_game_output_dir(game: LibraryGame, default_out_dir: str = '') -> str:
+    """Resolve the build output directory for a library game.
+
+    Priority (mirrors Mac ToolsAge.resolvedOutputDirectory):
+    1. Explicit / remembered game.output_dir (when existing on disk).
+    2. Existing build artifacts (in-place rebuild for .app, archive, or .ipa).
+    3. Configured default Games folder / output directory (when existing on disk).
+    4. Source package folder fallback.
+    5. default_out_dir as final fallback.
+    """
+    if game.output_dir and os.path.isdir(game.output_dir):
+        return game.output_dir
+    if game.app_path and os.path.exists(game.app_path):
+        app_dir = os.path.dirname(game.app_path)
+        if app_dir and os.path.isdir(app_dir):
+            return app_dir
+    if game.archive_path and os.path.exists(game.archive_path):
+        arch_p = Path(game.archive_path)
+        arch_dir = str(arch_p.parent.parent) if arch_p.parent.name == 'games' else str(arch_p.parent)
+        if arch_dir and os.path.isdir(arch_dir):
+            return arch_dir
+    if game.ipa_path and os.path.exists(game.ipa_path):
+        ipa_dir = os.path.dirname(game.ipa_path)
+        if ipa_dir and os.path.isdir(ipa_dir):
+            return ipa_dir
+    if default_out_dir and os.path.isdir(default_out_dir):
+        return default_out_dir
+    base = (game.inputs.get('base') or [''])[0]
+    if base:
+        base_dir = base if os.path.isdir(base) else os.path.dirname(base)
+        if base_dir and os.path.isdir(base_dir):
+            return base_dir
+    return default_out_dir
 
 
 # ---------------------------------------------------------------------------

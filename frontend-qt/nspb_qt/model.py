@@ -674,14 +674,25 @@ class Model(QObject):
             return False
         return self.build_queue.enqueue([entry], auto_start=auto_start) > 0
 
+    def default_games_output_dir(self) -> str:
+        """Default output folder for new and batch builds: Settings Games folder first, then active out_dir."""
+        games_folder = (getattr(self.library, 'games_folder', '') or '').strip()
+        if games_folder and os.path.isdir(games_folder):
+            return games_folder
+        out_dir = (self.out_dir or '').strip()
+        if out_dir and os.path.isdir(out_dir):
+            return out_dir
+        return ''
+
     def enqueue_discovered_games(self, games: list[bq.DiscoveredGame], *, auto_start: bool = False) -> int:
         if not games:
             return 0
         import uuid as _uuid
         batch_id = _uuid.uuid4().hex
+        default_out = self.default_games_output_dir()
         entries = [
             g.to_queue_entry(
-                out_dir=self.out_dir,
+                out_dir=bq.resolve_batch_out_dir(g, library=self.library, default_out_dir=default_out),
                 target=self.target,
                 ipa_kind=self.ipa_kind,
                 separate_romfs=self.separate_romfs,
@@ -775,7 +786,9 @@ class Model(QObject):
             keys = (game.inputs.get('keys') or [''])[0]
             if keys:
                 self.keys_path = keys
-        self.out_dir = game.output_dir or ''
+        games_folder = (getattr(self.library, 'games_folder', '') or '').strip()
+        default_out = games_folder if (games_folder and os.path.isdir(games_folder)) else ''
+        self.out_dir = lib.resolve_game_output_dir(game, default_out_dir=default_out)
         self.ipa_path = game.ipa_path if game.has_ipa else ''
         arch = game.archive_path if game.has_archive else ''
         if (not arch or Path(arch).name == 'romfs') and re.fullmatch(r'[0-9A-Fa-f]{16}', game.title_id or ''):
