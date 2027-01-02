@@ -184,6 +184,11 @@ import XCTest
             let selected = LauncherView.resolvedLaunchGame(target, in: library.games)
             let expected = engine == .nxnative ? overlay : nil
             XCTAssertEqual(selected.modEnvironment(mods)["DM_ROMFS_OVERLAY"], expected)
+            let rows = selected.desktopSettings(repo: "", labels: { $0 }) ?? []
+            let selection = LaunchSelection(game: selected, rows: rows, personal: .load(testDefaults))
+            let preview = GameStart.resolve(selection, settings: rows, library: library, controls: controls,
+                                            labels: { $0 }, defaults: testDefaults)
+            XCTAssertEqual(preview.environment["DM_ROMFS_OVERLAY"], expected)
             let desktop = GameStart.environment(for: selected, library: library, controls: controls, repo: "",
                                                 labels: { $0 }, defaults: testDefaults)
             XCTAssertEqual(desktop["DM_ROMFS_OVERLAY"], expected)
@@ -265,6 +270,11 @@ import XCTest
                 XCTAssertEqual(ConsoleGameOptionsList<LiveConsoleDriver>.firstTarget(withCheats), "console.cheats.master")
                 driver.setMod(gameID: id, name: "Lighting", on: false)
                 library.setMod("Textures", on: false, for: game.id)
+                let selected = try XCTUnwrap(library.games.first)
+                let initial = LaunchSelection(game: selected, rows: [], personal: .load(testDefaults))
+                var draft = LaunchDraft()
+                draft.mods = []
+                XCTAssertFalse(draft.apply(to: library, initial: initial, rows: []))
                 XCTAssertEqual(library.games.first?.mods, game.mods)
             } else {
                 XCTAssertTrue(console.mods.allSatisfy(\.on))

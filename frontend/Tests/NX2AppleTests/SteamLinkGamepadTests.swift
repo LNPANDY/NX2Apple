@@ -37,6 +37,41 @@ import GameController
         XCTAssertEqual(actions, expected.map(\.1))
     }
 
+    func testLaunchRequiresAFreshReleaseOnContinueAndLeavesOtherTargetsAlone() async {
+        let source = SteamLinkGamepads(observeSystem: false)
+        let pad = LauncherGamepad(steam: source, hid: nil, observeSystem: false, appIsActive: { true })
+        let input = LaunchReadyInput(active: { true })
+        var normal = 0, launches = 0
+        var onContinue = true
+        pad.perform = { _ in normal += 1 }
+        defer { input.stop(); pad.deactivate() }
+        send(button(1), source: source)
+        await drain()
+        input.start(pad: pad, primaryFocused: { onContinue }) { launches += 1 }
+        input.ready()
+        input.click()
+        send(SteamVirtualGamepad(), source: source)
+        await drain()
+        XCTAssertEqual(launches, 0)
+        onContinue = false
+        send(button(1), source: source)
+        send(SteamVirtualGamepad(), source: source)
+        await drain()
+        XCTAssertEqual(normal, 2)
+        onContinue = true
+        send(button(1), source: source)
+        await drain()
+        NotificationCenter.default.post(name: .steamLinkPadsChanged, object: source, userInfo: ["removed": "steam-test"])
+        send(button(1), source: source)
+        await drain()
+        XCTAssertEqual(launches, 0)
+        send(SteamVirtualGamepad(), source: source)
+        await drain()
+        XCTAssertEqual(launches, 1)
+        XCTAssertEqual(normal, 2)
+        XCTAssertNil(pad.confirmEdge)
+    }
+
     func testCaptureUsesSameControllerIDAsInventory() async {
         let source = SteamLinkGamepads(observeSystem: false)
         let pad = LauncherGamepad(steam: source, observeSystem: false, appIsActive: { true })

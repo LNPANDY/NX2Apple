@@ -192,7 +192,7 @@ import XCTest
             .write(to: app.appendingPathComponent("Contents/Info.plist"))
         try #"{"settings":[{"env":"DM_RUMBLE","kind":"toggle","label":"Rumble","note":"","default":"1","on":"1","off":"0","section":"Game"}]}"#
             .write(to: dm.appendingPathComponent("launcher.json"), atomically: true, encoding: .utf8)
-        let library = GameLibrary(file: root.appendingPathComponent("library.json"))
+        let library = GameLibrary(file: root.appendingPathComponent("library.json"), defaults: testDefaults)
         library.selectedID = try library.addApp(app)
         let focus = PadFocus(), gamepad = LauncherGamepad(), stores = LauncherStores(defaults: testDefaults)
         let window = OffscreenWindow(size: .init(width: 1100, height: 800))
@@ -207,9 +207,17 @@ import XCTest
         XCTAssertEqual(focus.scope, "tested")
         gamepad.perform(.b); settle(0.6)
         XCTAssertEqual(focus.scope, "launch", "Back must leave Launch options open")
-        XCTAssertTrue(focus.frames["launch", default: []].contains { $0.id == "opt.done" })
+        let choices = SavedChoices(domain: domain)
+        XCTAssertTrue(focus.frames["launch", default: []].contains { $0.id == "opt.apply" })
+        XCTAssertNil(choices.raw("DM_RUMBLE"), "A toggle stays in the draft")
+        focus.focused = "opt.review"; gamepad.perform(.a); settle()
+        XCTAssertTrue(focus.frames["launch", default: []].contains { $0.id == "review.primary" })
+        gamepad.perform(.b); settle()
+        XCTAssertEqual(focus.scope, "launch", "Back from Changes returns to the draft")
+        XCTAssertTrue(focus.frames["launch", default: []].contains { $0.id == "launch.cancel" })
         gamepad.perform(.b); settle(0.6)
         XCTAssertEqual(focus.scope, "main")
+        XCTAssertNil(choices.raw("DM_RUMBLE"), "Back from Options discards the draft")
     }
 
     func testRawControllerPacketsScrollLongGridAndKeepMenusModal() throws {
