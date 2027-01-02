@@ -252,6 +252,27 @@ import XCTest
         })
     }
 
+    func testFastRefreshUsesSelectedBuildWorkspaceWithoutChangingOutputFolder() throws {
+        let runner = StartRecordingRunner()
+        let store = makeStore(runner: runner)
+        let repoDir = temporary.appendingPathComponent("repo-workspace").path
+        try setupMockRepo(in: repoDir)
+        self.repo.path = repoDir
+
+        let workspace = temporary.appendingPathComponent("external-workspace").path
+        defaults.set(workspace, forKey: BuildCacheRoots.workKey)
+        store.outDir = temporary.appendingPathComponent("internal-output").path
+        store.spaceAvailable = { _ in 2_000_000_000 }
+
+        let tid = "0100444400004444"
+        store.startFastRefresh(titleID: tid, target: 0)
+
+        let expectedWorkDir = workspace + "/" + tid + "_build"
+        XCTAssertTrue(runner.launches.contains { $0.arguments.contains(expectedWorkDir) })
+        XCTAssertEqual(store.effectiveOutputFolder, store.outDir)
+        XCTAssertTrue(fm.fileExists(atPath: workspace))
+    }
+
     func testResolvedOutDirDoesNotPolluteOtherGameBasePath() throws {
         let runner = StartRecordingRunner()
         let store = makeStore(runner: runner)

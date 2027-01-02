@@ -41,6 +41,20 @@ final class BuildCacheRootsTests: XCTestCase {
         XCTAssertFalse(BuildCacheRoots.seedRootFromEnvironment(["DM_SEED_CACHE_DIR": ""]))
     }
 
+    func testOptionalBuildWorkspaceRootIsSavedAndDetectsMissingDrive() throws {
+        XCTAssertNil(BuildCacheRoots.workRoot(defaults: defaults))
+        let root = "/Volumes/NX2Build/Builds"
+        defaults.set(root, forKey: BuildCacheRoots.workKey)
+        XCTAssertEqual(BuildCacheRoots.workRoot(defaults: defaults), root)
+        XCTAssertTrue(BuildCacheRoots.unreachable(root, volumes: "/tmp/nonexistent-volumes"))
+        let volumes = FileManager.default.temporaryDirectory.path + "/nspb-work-volumes-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: volumes) }
+        try FileManager.default.createDirectory(atPath: volumes + "/NX2Build", withIntermediateDirectories: true)
+        XCTAssertFalse(BuildCacheRoots.unreachable(volumes + "/NX2Build/Builds", volumes: volumes))
+        defaults.removeObject(forKey: BuildCacheRoots.workKey)
+        XCTAssertNil(BuildCacheRoots.workRoot(defaults: defaults))
+    }
+
     func testSavingTheDefaultPlaceLeavesNoValue() {
         let home = "/Users/p"
         BuildCacheRoots.save("/Volumes/T7/NX2Apple-nxkit", key: BuildCacheRoots.nxkitKey, default: BuildCacheRoots.defaultNxkitRoot(home: home), defaults: defaults)

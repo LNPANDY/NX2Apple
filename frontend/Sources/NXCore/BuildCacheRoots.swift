@@ -21,6 +21,8 @@ package enum BuildCacheRoots {
     /// The defaults keys of the saved roots.
     package static let nxkitKey = "nxkitWorkRoot"
     package static let seedKey = "buildSeedRoot"
+    package static let workKey = "buildWorkRoot"
+    package static func workRoot(defaults: UserDefaults) -> String? { saved(defaults, workKey) }
     /// The folder a move makes inside the folder the player picked.
     package static let nxkitFolderName = "NX2Apple-nxkit"
     package static let seedFolderName = "NX2Apple-build-seeds"

@@ -112,6 +112,7 @@ struct SettingsPage: View {
                   shellCache: {
                       ShellCacheRow(build: build)
                       BuildCacheRows(build: build)
+                      BuildWorkspaceRow(build: build)
                       if let seedCompression {
                           CardDivider()
                           SeedCompressionSettingsRow(store: seedCompression, buildRunning: build.running)
@@ -192,5 +193,33 @@ struct LibraryFoldersCard: View {
                     .padTarget("set.folder", scope: "main") { onAddFolder() }
             }
         }
+    }
+}
+
+
+/// Optional location for intermediate workspaces across the build engines. Finished apps remain in the output folder.
+package struct BuildWorkspaceRow: View {
+    @ObservedObject var build: BuildStore
+    @AppStorage("buildWorkRoot") private var workRoot = ""
+    @EnvironmentObject var loc: Localizer
+    package init(build: BuildStore) { self.build = build }
+    package var body: some View {
+        let missing = !workRoot.isEmpty && BuildCacheRoots.unreachable(workRoot)
+        CardRow(loc.t("buildWorkspace.row"), detail: loc.t("buildWorkspace.note"),
+                detail2: workRoot.isEmpty ? loc.t("buildWorkspace.default") :
+                    (missing ? workRoot + " · " + loc.t("buildWorkspace.disconnected") : workRoot)) {
+            Button(loc.t("buildWorkspace.choose"), action: chooseFolder).buttonStyle(LauncherSecondaryButtonStyle()).disabled(build.running)
+            if !workRoot.isEmpty {
+                Button(loc.t("buildWorkspace.reset")) { workRoot = "" }
+                    .buttonStyle(LauncherSecondaryButtonStyle()).disabled(build.running)
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        panel.directoryURL = workRoot.isEmpty ? nil : URL(fileURLWithPath: workRoot)
+        panel.message = loc.t("buildWorkspace.pickMessage"); panel.prompt = loc.t("buildWorkspace.choose")
+        if panel.runModal() == .OK, let url = panel.url { workRoot = url.standardizedFileURL.path }
     }
 }
