@@ -43,3 +43,4 @@
 0098-ios-menu-align-gamemenu-swift-launch-key-locking.patch
 0099-build-seed-verify-packed-romfs-defaults-overlays.patch
 0100-gfx-nvn-release-pool-buffers-after-their-last-fe.patch
+0101-nvn-queue-poll-texture-writes-across-coalesced-g.patch
