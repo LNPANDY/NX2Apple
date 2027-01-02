@@ -174,7 +174,8 @@ extension BuildMetadataHero where Trailing == EmptyView {
             }
             return ([String(format: t("build.header.building"), target)] + [stage?.displayName(t), eta].compactMap { $0 }).joined(separator: " · ")
         }
-        if build.failure != nil || build.stages.contains(where: { $0.state == .failed }) {
+        // A finished build stays "built" when only the optional first-start check failed or timed out.
+        if build.failure != nil || (!build.done && build.stages.contains(where: { $0.state == .failed })) {
             return ([t("build.header.failed")] + [build.stages.last { $0.state == .failed }?.displayName(t)].compactMap { $0 }).joined(separator: " · ")
         }
         if build.done || build.completionStatus != nil { return String(format: t("build.header.built"), target) }
