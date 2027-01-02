@@ -396,6 +396,7 @@ struct BuildSelectedSheet: View {
                     engineID: engineID,
                     target: target,
                     batch: batch,
+                    libraryFolder: library.folder,
                     packageAfter: !standaloneIOS && packagesSharedApp && isIOS,
                     exportIPA: standaloneIOS ? true : (isIOS && exportsFramework ? true : nil),
                     exportFramework: standaloneIOS ? false : (isIOS && exportsFramework ? true : nil),
@@ -413,9 +414,9 @@ extension QueueEntry {
     /// The snapshot of a library game for the build queue: the inputs and output folder the library holds for it now, and the target.
     /// The hero's "Rebuild" is `stores.queue.enqueue([QueueEntry(game: game, engineID: engine.selection.engineID)])`, "Rebuild all" the
     /// same for `library.games.filter { toolsAge.older.contains($0.id) }`.
-    init(game: LibraryGame, engineID: String, target: String? = nil, batch: UUID = UUID(), packageAfter: Bool = false, exportIPA: Bool? = nil, exportFramework: Bool? = nil, autoFetchCheats: Bool? = nil, separateRomfs: Bool? = nil) {
+    init(game: LibraryGame, engineID: String, target: String? = nil, batch: UUID = UUID(), libraryFolder: String = "", packageAfter: Bool = false, exportIPA: Bool? = nil, exportFramework: Bool? = nil, autoFetchCheats: Bool? = nil, separateRomfs: Bool? = nil) {
         self.init(gameID: game.id, titleID: game.titleID, name: game.name, target: target ?? game.lastTarget,
                   inputs: game.inputs.filter { $0.key != GameLibrary.folderInput }, gameFolder: game.inputs[GameLibrary.folderInput]?.first,
-                  outputDirectory: ToolsAge.resolvedOutputDirectory(for: game), engineID: engineID, batch: batch, packageAfter: packageAfter, exportIPA: exportIPA, exportFramework: exportFramework, autoFetchCheats: autoFetchCheats, separateRomfs: separateRomfs)
+                  outputDirectory: ToolsAge.resolvedOutputDirectory(for: game, libraryFolder: libraryFolder), engineID: engineID, batch: batch, packageAfter: packageAfter, exportIPA: exportIPA, exportFramework: exportFramework, autoFetchCheats: autoFetchCheats, separateRomfs: separateRomfs)
     }
 }

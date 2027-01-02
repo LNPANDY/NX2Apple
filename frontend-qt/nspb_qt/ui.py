@@ -1194,7 +1194,7 @@ class MainWindow(QMainWindow):
         gen = self._assess_gen
         bridge = self._assess_bridge
         shell_cache = self.m.shell_cache_path
-        def_out = self.m.out_dir
+        def_out = self.m.out_dir or self.m.library.games_folder
         def_keys = self.m.keys_path
         snapshot = list(built_games)
 
@@ -1257,7 +1257,7 @@ class MainWindow(QMainWindow):
         external_img_path: str | None = None,
         force_full_ios: bool = False,
     ) -> list[rf.RefreshQueueItem]:
-        out_d = rf._resolve_game_out_dir(game, self.m.out_dir)
+        out_d = rf._resolve_game_out_dir(game, self.m.out_dir or self.m.library.games_folder)
         base_in = (game.inputs.get('base') or [''])[0]
         upd_in = (game.inputs.get('update') or [''])[0]
         dlc_in = tuple(game.inputs.get('dlc') or ())
@@ -1406,7 +1406,7 @@ class MainWindow(QMainWindow):
                 entries.append(rf.BatchRefreshEntry(
                     game=g,
                     assessment=a,
-                    out_dir=rf._resolve_game_out_dir(g, self.m.out_dir),
+                    out_dir=rf._resolve_game_out_dir(g, self.m.out_dir or self.m.library.games_folder),
                 ))
         dlg = rf.BatchRefreshDialog(self.m, entries, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:

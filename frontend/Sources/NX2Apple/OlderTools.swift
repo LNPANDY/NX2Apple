@@ -216,6 +216,11 @@ final class ToolsAge: ObservableObject {
         func isDeadOnMounted(_ path: String) -> Bool {
             !path.isEmpty && !GameLibrary.onUnmountedVolume(path, volumes: volumes) && !fm.fileExists(atPath: path)
         }
+        func isUsableDirectory(_ path: String) -> Bool {
+            guard !path.isEmpty else { return false }
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+        }
         func isApplicationsFolder(_ path: String) -> Bool {
             let std = URL(fileURLWithPath: path).standardizedFileURL.path
             let userApps = (NSHomeDirectory() as NSString).appendingPathComponent("Applications")
@@ -237,13 +242,6 @@ final class ToolsAge: ObservableObject {
         if let liveMacDir {
             return liveMacDir
         }
-        if !game.sourceFolder.isEmpty && !isDeadOnMounted(game.sourceFolder) {
-            return game.sourceFolder
-        }
-        if let base = game.inputs["base"]?.first, !base.isEmpty {
-            let baseDir = (base as NSString).deletingLastPathComponent
-            if !isDeadOnMounted(baseDir) { return baseDir }
-        }
         if !game.archivePath.isEmpty && !isDeadOnMounted(game.archivePath) {
             let parent = (game.archivePath as NSString).deletingLastPathComponent
             if (parent as NSString).lastPathComponent == "games" {
@@ -259,6 +257,16 @@ final class ToolsAge: ObservableObject {
         }
         if !game.ipaPath.isEmpty && !isDeadOnMounted(game.ipaPath) {
             return (game.ipaPath as NSString).deletingLastPathComponent
+        }
+        if isUsableDirectory(libraryFolder) {
+            return libraryFolder
+        }
+        if !game.sourceFolder.isEmpty && !isDeadOnMounted(game.sourceFolder) {
+            return game.sourceFolder
+        }
+        if let base = game.inputs["base"]?.first, !base.isEmpty {
+            let baseDir = (base as NSString).deletingLastPathComponent
+            if !isDeadOnMounted(baseDir) { return baseDir }
         }
         return libraryFolder
     }

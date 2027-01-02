@@ -180,7 +180,7 @@ extension LiveConsoleDriver {
     func buildGame(_ gameID: String, queueOnly: Bool) {
         guard let game = libraryGame(gameID), state.games.contains(where: { $0.id == gameID && $0.status == .needsBuild }),
               let queue = buildQueue, let builds else { return }
-        let entry = QueueEntry(game: game, engineID: buildEngineID(), target: BuildTarget.mac)
+        let entry = QueueEntry(game: game, engineID: buildEngineID(), target: BuildTarget.mac, libraryFolder: library.folder)
         if let folder = entry.gameFolder, case .failure(let problem) = GameFolder.scan(GameFolder.resolve(folder)) {
             showToast(builds.gameFolderProblemText(problem)); return
         }

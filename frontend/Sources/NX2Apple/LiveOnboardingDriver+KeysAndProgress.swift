@@ -127,7 +127,7 @@ extension LiveOnboardingDriver {
             library.games.first(where: { $0.titleID == imported.titleID }) ?? imported
         }.flatMap { game in
             targets.map { target in QueueEntry(game: game, engineID: stores.engineSync.selection.engineID, target: target,
-                batch: batch, packageAfter: target == BuildTarget.ios && !model.exportsOneGame) }
+                batch: batch, libraryFolder: library.folder, packageAfter: target == BuildTarget.ios && !model.exportsOneGame) }
         }
         guard !entries.isEmpty else { return }
         stores.queue.enqueue(entries)

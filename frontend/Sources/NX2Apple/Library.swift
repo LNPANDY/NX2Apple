@@ -368,7 +368,6 @@ final class GameLibrary: ObservableObject {
             var game = LibraryGame(titleID: f.titleIDHex, name: title(for: f.folder, repo: repo, titleID: f.titleIDHex))
             game.inputs = [GameLibrary.folderInput: [f.folder], "base": [f.basePath]]
             game.sourceFolder = f.folder
-            game.outputDirectory = f.folder
             return ([game], [])
         }
         guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles], errorHandler: { _, _ in true }) else {
@@ -388,7 +387,6 @@ final class GameLibrary: ObservableObject {
                         var game = LibraryGame(titleID: f.titleIDHex, name: title(for: f.folder, repo: repo, titleID: f.titleIDHex))
                         game.inputs = [GameLibrary.folderInput: [f.folder], "base": [f.basePath]]
                         game.sourceFolder = f.folder
-                        game.outputDirectory = f.folder
                         result[f.titleIDHex] = game
                     }
                     continue
@@ -401,7 +399,6 @@ final class GameLibrary: ObservableObject {
                 var game = LibraryGame(titleID: f.titleIDHex, name: title(for: url.path, repo: repo, titleID: f.titleIDHex))
                 game.inputs = [GameLibrary.folderInput: [url.path], "base": [url.path]]
                 game.sourceFolder = f.folder
-                game.outputDirectory = f.folder
                 result[f.titleIDHex] = game
                 continue
             }
@@ -474,7 +471,6 @@ final class GameLibrary: ObservableObject {
                     game.name = folderName
                 }
             }
-            game.outputDirectory = url.deletingLastPathComponent().path
             result[tid] = game
         }
         let sortedGames = result.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

@@ -666,7 +666,8 @@ import NXModel
         XCTAssertEqual(mario.inputs["update"]?.map(Self.canon), [Self.canon(update.path)], "the update beside the base's folder is found")
         XCTAssertEqual(mario.inputs["dlc"]?.map(Self.canon), [Self.canon(dlc.path)], "so is the DLC")
         XCTAssertEqual(mario.inputs["keys"]?.map(Self.canon), [Self.canon(game.appendingPathComponent("prod.keys").path)])
-        XCTAssertEqual(Self.canon(mario.outputDirectory), Self.canon(base.path), "the build folder stays where the build page puts it today")
+        XCTAssertTrue(mario.outputDirectory.isEmpty, "scanned unbuilt games leave outputDirectory empty so default Games folder applies")
+        XCTAssertEqual(Self.canon(ToolsAge.resolvedOutputDirectory(for: mario)), Self.canon(game.path), "without a default Games folder, falls back to the game's source folder")
 
         let zelda = try XCTUnwrap(games.first { $0.titleID == "0100F2C0115B6000" })
         XCTAssertEqual(Self.canon(zelda.sourceFolder), Self.canon(other.path))
