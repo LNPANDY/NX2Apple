@@ -57,7 +57,7 @@ extension LiveConsoleDriver {
         let mng = game.isMacNativeGamesBuild
         state.games[i].isMacNativeGames = mng
         let mods = mng ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
-        state.games[i].mods = mods.map { ConsoleMod(name: $0.name, usable: $0.usable, on: $0.usable && game.mods.contains($0.name)) }
+        state.games[i].mods = mods.map { ConsoleMod(name: $0.name, usable: $0.usable, on: $0.usable && game.mods.contains($0.name), needsBuild: $0.recipeFolder != nil) }
         state.games[i].cheats = cheats(game)
         let settings = state.games[i].settings
         state.games[i].canReset = game.hasLauncherOptions || SavedChoices(app: game.appPath, titleID: game.titleID).hasChoices(settings)

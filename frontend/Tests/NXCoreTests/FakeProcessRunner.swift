@@ -14,6 +14,7 @@ final class FakeProcessRunner: ProcessRunner, @unchecked Sendable {
     var lineStatus: Int32? = 0
     /// What `start` reports: the output chunks, then the exit status. nil: it fails to start.
     var startOutput: [String]? = []
+    var onStart: ((ProcessLaunch) -> Void)?
     var startStatus: Int32 = 0
 
     var launches: [ProcessLaunch] { lock.lock(); defer { lock.unlock() }; return recorded }
@@ -40,6 +41,7 @@ final class FakeProcessRunner: ProcessRunner, @unchecked Sendable {
 
     func start(_ launch: ProcessLaunch, onOutput: @escaping (Data) -> Void, onExit: @escaping (Int32) -> Void) throws -> RunningProcess {
         record(launch)
+        onStart?(launch)
         guard let output = startOutput else { throw CocoaError(.fileNoSuchFile) }
         output.forEach { onOutput(Data($0.utf8)) }
         onExit(startStatus)

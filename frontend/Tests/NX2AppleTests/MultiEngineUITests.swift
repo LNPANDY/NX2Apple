@@ -211,6 +211,11 @@ import XCTest
         defer { NSApplication.shared.accessibilitySetValue(previous ?? false, forAttribute: enhanced) }
         let library = try modLibrary()
         let game = try XCTUnwrap(library.games.first)
+        let recipe = GameMod.folder(for: game, library: library.folder).appendingPathComponent("Translation")
+        try fm.createDirectory(at: recipe, withIntermediateDirectories: true)
+        let manifest = #"{"needs":["Mals"],"build":["build.py","{game}","{out}"]}"#
+        try Data(manifest.utf8).write(to: recipe.appendingPathComponent(ModRecipe.filename))
+        try Data("pass".utf8).write(to: recipe.appendingPathComponent("build.py"))
         let id = game.id.uuidString
         let lang = CaptureLanguage.current(.en)
         let stores = LauncherStores(localizer: Localizer(lang), defaults: testDefaults)
@@ -249,16 +254,21 @@ import XCTest
                 .environment(\.dsSheetMaxHeight, 860).frame(width: LauncherSheet.width, height: 860), scope: "launch", mng: mng)
             XCTAssertTrue(desktop.contains("opt.cheats"))
             XCTAssertTrue(desktop.contains("opt.amiibo"))
-            for action in ["mod.Lighting", "mods.refresh", "mods.open", "mods.saves"] {
+            for action in ["mod.Lighting", "mod.Translation", "mods.refresh", "mods.open", "mods.saves"] {
                 XCTAssertEqual(desktop.contains(action), !mng, action)
             }
             let console = try XCTUnwrap(driver.state.games.first)
             XCTAssertNotNil(console.cheats)
-            XCTAssertEqual(console.mods.map(\.name), mng ? [] : ["Lighting", "Textures"])
+            XCTAssertEqual(console.mods, mng ? [] : [
+                ConsoleMod(name: "Lighting", usable: true, on: true),
+                ConsoleMod(name: "Textures", usable: true, on: true),
+                ConsoleMod(name: "Translation", usable: false, on: false, needsBuild: true)
+            ])
             let targets = try actions(ConsoleGameOptionsList(driver: driver, game: console, lang: lang, compact: false,
                 editing: .constant(nil)).padding(24).frame(width: 900), scope: "console.options", mng: mng)
             XCTAssertTrue(targets.contains("console.options.details"))
             XCTAssertEqual(targets.contains("console.mod.Lighting"), !mng)
+            XCTAssertFalse(targets.contains("console.mod.Translation"))
             if mng {
                 var withCheats = console
                 withCheats.cheats = ConsoleCheats()
@@ -267,7 +277,6 @@ import XCTest
                 library.setMod("Textures", on: false, for: game.id)
                 XCTAssertEqual(library.games.first?.mods, game.mods)
             } else {
-                XCTAssertTrue(console.mods.allSatisfy(\.on))
                 driver.setMod(gameID: id, name: "Lighting", on: false)
                 XCTAssertEqual(library.games.first?.mods, ["Textures"])
             }

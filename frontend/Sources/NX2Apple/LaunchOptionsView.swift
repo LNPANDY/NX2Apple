@@ -34,6 +34,7 @@ struct LaunchOptionsView: View {
     @State private var initializedSelection = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choicesRevision = 0   // bumped by a change: the values are read from the store again
+    @StateObject private var recipes = ModBuildStore()
     @State private var modsRevision = 0   // bumped by Refresh: the folder is read again
     @State private var frameTimesRevision = 0   // bumped by the switch and Refresh: the recordings are read again
     @EnvironmentObject private var focus: PadFocus
@@ -107,6 +108,15 @@ struct LaunchOptionsView: View {
             // The launcher owns routing when embedded, while standalone sheets keep the same scope behavior.
             if controllerMappingPresentation == nil { focus.scope = open ? "controls" : "launch" }
         }
+        .sheet(item: Binding(get: { recipes.request }, set: { if $0 == nil, recipes.request != nil { recipes.cancel() } })) { request in
+            ModBuildPrompt(recipe: request.recipe, cancel: recipes.cancel) {
+                recipes.confirm(request.id, builder: ModBuilder(runner: m.runner),
+                                python: BundledTools.python() ?? m.deps.pythonPath, log: m.log, loc: loc)
+            }
+            .environmentObject(focus).environmentObject(loc)
+        }
+        .onChange(of: recipes.request?.id) { id in focus.scope = id == nil ? "launch" : "modBuild" }
+        .onDisappear { recipes.cancel() }
         .sheet(isPresented: $askingTested) {
             if let game, let settings {
                 let count = Self.changed(settings, value: { value($0, game) }).count
@@ -521,22 +531,26 @@ struct LaunchOptionsView: View {
                     .padding(.horizontal, 18).padding(.vertical, 13)
                 } else {
                     ForEach(list) { mod in
-                        HStack(spacing: 16) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(mod.name).font(DS.Font.body).lineLimit(1)
-                                if !mod.usable {
-                                    Text(loc.t("launch.modCode")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                        if let folder = mod.recipeFolder {
+                            recipeRow(folder, game: game)
+                        } else {
+                            HStack(spacing: 16) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(mod.name).font(DS.Font.body).lineLimit(1)
+                                    if !mod.usable {
+                                        Text(loc.t("launch.modCode")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
+                                    }
                                 }
+                                Spacer(minLength: 12)
+                                Toggle(mod.name, isOn: Binding(get: { mod.usable && game.mods.contains(mod.name) },
+                                                         set: { library.setMod(mod.name, on: $0, for: gameID) }))
+                                    .labelsHidden().toggleStyle(LauncherSwitchStyle()).disabled(!mod.usable)
                             }
-                            Spacer(minLength: 12)
-                            Toggle(mod.name, isOn: Binding(get: { mod.usable && game.mods.contains(mod.name) },
-                                                     set: { library.setMod(mod.name, on: $0, for: gameID) }))
-                                .labelsHidden().toggleStyle(LauncherSwitchStyle()).disabled(!mod.usable)
+                            .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 52)
+                            .padTarget("mod." + mod.name, scope: "launch", radius: 10, enabled: mod.usable,
+                                       activate: { if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } },
+                                       adjust: { _ in if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } })
                         }
-                        .padding(.horizontal, 18).padding(.vertical, 13).frame(minHeight: 52)
-                        .padTarget("mod." + mod.name, scope: "launch", radius: 10, enabled: mod.usable,
-                                   activate: { if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } },
-                                   adjust: { _ in if mod.usable { library.setMod(mod.name, on: !game.mods.contains(mod.name), for: gameID) } })
                         divider
                     }
                 }
@@ -556,6 +570,31 @@ struct LaunchOptionsView: View {
             Text(loc.t(list.count > 1 ? "launch.modsNoteOrder" : "launch.modsNote")).font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary)
                 .padding(.leading, 2).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func recipeRow(_ folder: URL, game: LibraryGame) -> some View {
+        let name = folder.lastPathComponent
+        let busy = recipes.active == name
+        let enabled = busy || (recipes.active == nil && !m.running)
+        let error = recipes.failure.flatMap { $0.name == name ? $0.message : nil }
+        let action: () -> Void = {
+            if busy { recipes.cancel(); return }
+            guard !m.running else { return }
+            let source = ModGame(app: game.appPath, output: game.outputDirectory, titleID: game.titleID)
+            recipes.prepare(folder, game: source, log: m.log, loc: loc)
+        }
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(DS.Font.body).lineLimit(1)
+                Text(error ?? loc.t(busy ? "launch.modBuilding" : "launch.modNeedsBuild"))
+                    .font(DS.Font.callout).foregroundStyle(DS.Color.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Button(loc.t(busy ? "build.cancel" : "launch.modBuild"), action: action)
+                .buttonStyle(LauncherSecondaryButtonStyle()).disabled(!enabled).fixedSize()
+        }
+        .padding(.horizontal, 18).padding(.vertical, 13)
+        .padTarget("mod." + name, scope: "launch", radius: 10, enabled: enabled, activate: action)
     }
 
     // ---- frame times ----

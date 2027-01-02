@@ -7,6 +7,7 @@ import NXCore
 struct GameMod: Identifiable, Equatable {
     let name: String
     let romfs: String?
+    var recipeFolder: URL?
     var id: String { name }
     var usable: Bool { romfs != nil }
 
@@ -26,6 +27,16 @@ struct GameMod: Identifiable, Equatable {
             var dir: ObjCBool = false
             let mod = folder.appendingPathComponent(name)
             guard fm.fileExists(atPath: mod.path, isDirectory: &dir), dir.boolValue else { return nil }
+            // A recipe is never a loose overlay, even if malformed, disabled or previously switched on.
+            var info = stat()
+            if lstat(mod.appendingPathComponent(ModRecipe.filename).path, &info) == 0 {
+                let output = mod.appendingPathComponent("romfs")
+                if !mod.path.contains(":"), lstat(mod.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+                   lstat(output.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
+                    return GameMod(name: name, romfs: output.path)
+                }
+                return GameMod(name: name, romfs: nil, recipeFolder: mod)
+            }
             let candidates = ["romfs", "atmosphere/contents/\(titleID)/romfs", "contents/\(titleID)/romfs"].map { mod.appendingPathComponent($0).path }
             if let found = candidates.first(where: { fm.fileExists(atPath: $0) }) { return GameMod(name: name, romfs: found) }
             let top = ((try? fm.contentsOfDirectory(atPath: mod.path)) ?? []).filter { !$0.hasPrefix(".") }
