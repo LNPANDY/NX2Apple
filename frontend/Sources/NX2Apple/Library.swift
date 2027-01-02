@@ -53,6 +53,9 @@ struct LibraryGame: Codable, Identifiable, Equatable {
     }
     var isReady: Bool { playableMacBundle != nil }
 
+    /// A one-off launch can target a different app from this title's default build.
+    var isMacNativeGamesBuild: Bool { playableMacBundle?.upstream == .macNativeGames }
+
     /// The package Play opens, never the newer source inputs or an iPhone build.
     var playVersion: String? { playableMacBundle?.version }
 
@@ -139,6 +142,7 @@ extension LibraryGame {
     /// DM_ROMFS_OVERLAY for the mods switched on that can be used, in the list's order: where two replace one file, the
     /// one higher in the list wins (the host looks in the folders in order).
     func modEnvironment(_ available: [GameMod]) -> [String: String] {
+        guard !available.isEmpty, !isMacNativeGamesBuild else { return [:] }
         let paths = available.filter { mods.contains($0.name) }.compactMap(\.romfs)
         return paths.isEmpty ? [:] : ["DM_ROMFS_OVERLAY": paths.joined(separator: ":")]
     }
@@ -654,7 +658,7 @@ final class GameLibrary: ObservableObject {
 
     /// A mod switched on or off for one game.
     func setMod(_ name: String, on: Bool, for id: UUID) {
-        guard var game = games.first(where: { $0.id == id }) else { return }
+        guard var game = games.first(where: { $0.id == id }), !game.isMacNativeGamesBuild else { return }
         game.mods.removeAll { $0 == name }
         if on { game.mods.append(name) }
         upsert(game)

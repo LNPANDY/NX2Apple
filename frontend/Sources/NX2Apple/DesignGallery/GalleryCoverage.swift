@@ -133,7 +133,7 @@ enum GalleryCoverage {
         "ConsoleAllGamesPage": [.consoleAllGames], "ConsoleGridTile": [.consoleAllGames], "ConsoleSearchPage": [.consoleSearch],
         "ConsoleKeyButton": [.consoleSearch], "ConsoleSegmentedControl": [.consoleGamePage, .consoleAllGames],
         "ConsoleGamePage": [.consoleGamePage], "ConsoleStatsCard": [.consoleGamePage], "ConsoleCheatsSection": [.consoleGameCheats],
-        "ConsoleSwitchRow": [.consoleGameCheats], "ConsoleManagePanel": [.console(C.manage)], "ConsoleGameOptionsList": [.consoleOptions],
+        "ConsoleSwitchRow": [.consoleGameCheats], "ConsoleManagePanel": [.console(C.manage)], "ConsoleGameOptionsList": [.consoleOptions, .console(C.mngMods)],
         "ConsoleOptionRow": [.consoleOptions], "ConsoleValueStepper": [.consoleOptions], "ConsoleSwitch": [.consoleOptions, .console(C.mappingStandard)],
         "ConsolePageLayout": [.consoleOptions], "ConsoleArtColumn": [.consoleOptions], "ConsoleHintBar": [.consoleOptions],
         "ConsoleSectionHeading": [.consoleOptions], "ConsoleFocused": [.consoleOptionsStepperFocus], "ConsoleMenuRow": [.console(C.menu)],
@@ -196,6 +196,7 @@ enum GalleryCoverage {
         "library.skippedBanner": [.libraryNoticeWarning], "hero.signature": [.desktop(D.heroSignature)], "hero.refresh": [.libraryEngineUpdate],
         "hero.switch2": [.librarySwitch2], "hero.gatekeeper": [.libraryGatekeeper], "hero.resign": [.desktop(D.heroResign)],
         "build.setup": [.buildsSetupHint],
+        "launch.modsMNG": [.desktop(D.mngMods)],
     ]
 
     /// Every case of `stateEnums`, as "<enum>.<case>", and the scenes that show it.

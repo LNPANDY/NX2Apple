@@ -23,6 +23,10 @@ extension GalleryFixtures {
         case .mngLibrary:
             _ = makeMNGApp(for: 0, in: library)
             return launcher(GalleryLauncher())
+        case .mngMods:
+            let id = makeMNGApp(for: 0, in: library)
+            return AnyView(LaunchOptionsView(m: build, library: library, gameID: id ?? UUID(), initialCategory: .mods)
+                .environmentObject(stores.saveSettings).environmentObject(stores.players))
         case .mngRecommend, .mngRecommendInstalled:
             if scene == .mngRecommendInstalled { build.macNativeGamesPath = makeMNGTree().path }
             configureMNGTitle(stores)

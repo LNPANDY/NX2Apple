@@ -11,8 +11,9 @@ Issue: LNPANDY/NX2Apple#1977
  dm/tools/build_seed.py                        |  16 ++
  dm/tools/build_seed_hooks.py                  |  33 +++-
  dm/tools/romfs_image.py                       | 158 ++++++++++++++++++
+ dm/tools/tests/test_build_seed.py             |   2 +-
  dm/tools/tests/test_build_seed_romfs_guard.py | 141 ++++++++++++++++
- 4 files changed, 342 insertions(+), 6 deletions(-)
+ 5 files changed, 343 insertions(+), 7 deletions(-)
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
 index f85b293..e77df77 100755
@@ -304,6 +305,19 @@ index adc7004..dbab736 100755
  def _order_trailer_args(first, second):
      if os.path.isdir(first) and os.path.isfile(second):
          return second, first
+diff --git a/dm/tools/tests/test_build_seed.py b/dm/tools/tests/test_build_seed.py
+index 2810397..336f9e6 100644
+--- a/dm/tools/tests/test_build_seed.py
++++ b/dm/tools/tests/test_build_seed.py
+@@ -869,7 +869,7 @@ class SeededNvnTrinityOverlayPipelineTests(unittest.TestCase):
+                 run_calls = []
+                 captured_overlay = {}
+ 
+-                def _fake_packed_romfs(_repo, _game, _app, *, trinity_overlay=None, source=None):
++                def _fake_packed_romfs(_repo, _game, _app, *, profile_dir=None, trinity_overlay=None, source=None):
+                     captured_overlay['fn'] = trinity_overlay
+                     if trinity_overlay is not None:
+                         trinity_overlay(Path('/fake/romfs.img'), work / 'overlay')
 diff --git a/dm/tools/tests/test_build_seed_romfs_guard.py b/dm/tools/tests/test_build_seed_romfs_guard.py
 index ec4fbae..78764e9 100644
 --- a/dm/tools/tests/test_build_seed_romfs_guard.py

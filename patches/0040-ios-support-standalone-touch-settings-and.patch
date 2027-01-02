@@ -23,9 +23,12 @@ Issue: LNPANDY/NX2Apple#1110
  dm/ios/tests/duo/project.yml                  |    2 +
  dm/tools/tests/test_launcher_settings.py      |    8 +-
  14 files changed, 1946 insertions(+), 20 deletions(-)
+ create mode 100644 dm/ios/Sources/GameMenuCheats.swift
+ create mode 100644 dm/ios/tests/duo/Sources/DuoStubsCheats.m
+ create mode 100644 dm/ios/tests/duo/Tests/DuoHarnessTests-Bridging-Header.h
 
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 039a89d..db61774 100644
+index a180328..9a8a282 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
 @@ -39,6 +39,8 @@ DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negati
@@ -1571,10 +1574,10 @@ index 4c26e39..031a128 100644
          "DM_RUMBLE": "water.waves",
          "DM_RUMBLE_GAIN": "dial.medium",
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index e342b60..cc2fc9c 100644
+index 4191813..2888d05 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -305,6 +305,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@@ -341,6 +341,13 @@ - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
  - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }   // Edge gestures need two swipes, to avoid accidental exits
  - (BOOL)prefersStatusBarHidden { return YES; }
  - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return dm_rotation_vc_mask(); }
@@ -1588,7 +1591,7 @@ index e342b60..cc2fc9c 100644
  @end
  UIViewController *front_ios_root(void) { return [DmRootVC new]; }
  
-@@ -1186,6 +1193,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
+@@ -1336,6 +1343,7 @@ static void quit_changed(hq_phase was, hq_phase now, GCController *holder) {
          if (was == HQ_SETTLE) dm_gamepad_pads_read();   // the game reads the controllers again, as they are now
          break;
      case HQ_QUIT:
@@ -1596,7 +1599,7 @@ index e342b60..cc2fc9c 100644
          quit_now();
          break;
      }
-@@ -1255,3 +1263,90 @@ void front_ios_quit_controllers(void) {
+@@ -1405,3 +1413,90 @@ void front_ios_quit_controllers(void) {
  #endif
      static int said; if (!said++) LOG("front end: the Home button setting is read on iOS 27, the Home hold works where the system lets the press through");
  }
@@ -1700,7 +1703,7 @@ index 1a9326e..323bd24 100644
        - path: Sources/CloudSaves.m
        - path: Sources/DataBookmark.m
 diff --git a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
-index 5adc9e0..78df2a0 100644
+index 008ad35..06c6c90 100644
 --- a/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 +++ b/dm/ios/tests/duo/Sources/DuoHarnessRuntime.h
 @@ -46,4 +46,23 @@ int duo_harness_shutdown_after_flush(void);
@@ -1728,7 +1731,7 @@ index 5adc9e0..78df2a0 100644
 +
  FOUNDATION_EXPORT NSString * const DuoHarnessInputDidChangeNotification;
 diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
-index f321e19..3540ac6 100644
+index 7ab8e01..70f2770 100644
 --- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 +++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
 @@ -26,10 +26,19 @@ DuoHarnessState duo_harness_state(void) {
@@ -2215,10 +2218,10 @@ index 0000000..dfa426e
 +#import "DuoHarnessRuntime.h"
 +#import "DmGameMenu.h"
 diff --git a/dm/ios/tests/duo/project.yml b/dm/ios/tests/duo/project.yml
-index 53ed1df..f76ecb0 100644
+index c86acc0..328867c 100644
 --- a/dm/ios/tests/duo/project.yml
 +++ b/dm/ios/tests/duo/project.yml
-@@ -14,6 +14,7 @@ targets:
+@@ -16,6 +16,7 @@ targets:
        - path: ../../Sources/DmHostingController.swift
        - path: ../../Sources/GameMenu.swift
        - path: ../../Sources/PrewarmUpload.swift
@@ -2226,7 +2229,7 @@ index 53ed1df..f76ecb0 100644
        - path: ../../Sources/LauncherSettings.swift
        - path: ../../Sources/DmGamepad.m
        - path: ../../Sources/front_ios.m
-@@ -93,6 +94,7 @@ targets:
+@@ -98,6 +99,7 @@ targets:
            - $(SRCROOT)/Sources
          TEST_HOST: $(BUILT_PRODUCTS_DIR)/DuoHarness.app/DuoHarness
          BUNDLE_LOADER: $(TEST_HOST)
@@ -2235,7 +2238,7 @@ index 53ed1df..f76ecb0 100644
          CODE_SIGN_STYLE: Automatic
          DEVELOPMENT_TEAM: ""
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 6c5c442..7a7d132 100644
+index 219b6f7..8b1a2c5 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -194,6 +194,12 @@ class LauncherSettingsTests(unittest.TestCase):

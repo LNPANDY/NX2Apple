@@ -126,7 +126,10 @@ struct LaunchDraft {
         guard edits.keys.allSatisfy({ key in
             guard let row = rows.first(where: { $0.env == key }) else { return false }
             return current.value(row) == initial.value(row)
-        }), mods == nil || current.game.mods == game.mods else { return false }
+        }) else { return false }
+        if mods != nil {
+            guard current.game.mods == game.mods, !game.isMacNativeGamesBuild, !NxkitLaunch.isNxkit(app: game.appPath) else { return false }
+        }
         let result = applying(to: current, rows: rows)
         var proposed = library.games
         proposed[i] = result.game

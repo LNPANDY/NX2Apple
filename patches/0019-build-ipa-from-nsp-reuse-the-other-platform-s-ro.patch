@@ -35,10 +35,10 @@ Issue: LNPANDY/NX2Apple#708
  create mode 100644 dm/tools/tests/test_nsp_romfs_reuse.py
 
 diff --git a/dm/mac/pack_app.py b/dm/mac/pack_app.py
-index ee048b61..f98f2f61 100755
+index 428274a..4de1be3 100755
 --- a/dm/mac/pack_app.py
 +++ b/dm/mac/pack_app.py
-@@ -568,7 +568,7 @@ def pack(a):
+@@ -570,7 +570,7 @@ def pack(a):
          commit = source_commit()   # The reuse key and Info.plist name the same checkout snapshot.
          # where the record is kept (--key) is not an input of the app
          inputs = {'options': {k: v for k, v in vars(a).items() if k != 'key'}, 'source_commit': commit, 'files': [as_packed(file_row(p, True), last.get(str(p)), moved) if p in large else file_row(p) for p in files + sources],
@@ -47,7 +47,7 @@ index ee048b61..f98f2f61 100755
                    'runtime_python': inventory(runtime_python) if runtime_python else None,
                    'tools': [[str(c), c.stat().st_mode, c.stat().st_size, c.stat().st_mtime_ns, c.stat().st_ctime_ns, run([c, '--version']).strip()] for c in (clang, swiftc)] + [
                              str(sdk), run(['xcrun', '--sdk', 'macosx', '--show-sdk-version']).strip(),
-@@ -661,6 +661,8 @@ def pack(a):
+@@ -665,6 +665,8 @@ def pack(a):
          if pso: place('PipelineArchive', 'pso', 'pipeline archive', [took[str(p)] for p in pso], lambda d: (d.mkdir(parents=True), copy(pso, d, clone['pso'])))
          rtop = 'romfs.img' if romfs.is_file() else 'romfs'
          place('GameData', rtop, 'game files', romfs_rows, lambda d: copy([romfs], d, clone['romfs']))
@@ -57,10 +57,10 @@ index ee048b61..f98f2f61 100755
          if has_html: copy([Path(a.html)], res / 'html', False)   # the offline pages (passed as DM_HTML by the launcher and programs.tsv)
          if trees['programs']: place('GameDataPrograms', PROGRAM_ROMFS, 'other programs\' game files', inventory(sib), lambda d: copy([sib], d, clone['programs']))
 diff --git a/dm/tools/tests/test_nsp_mac_app.py b/dm/tools/tests/test_nsp_mac_app.py
-index 2515b5e5..9dac3f1a 100644
+index 9692573..e3c69c2 100644
 --- a/dm/tools/tests/test_nsp_mac_app.py
 +++ b/dm/tools/tests/test_nsp_mac_app.py
-@@ -439,6 +439,18 @@ class PackReuse(unittest.TestCase):
+@@ -443,6 +443,18 @@ class PackReuse(unittest.TestCase):
          (source / 'marker').write_text('new bytes'); romfs_image.pack(source, image)
          self.assert_repacked()
  
@@ -81,7 +81,7 @@ index 2515b5e5..9dac3f1a 100644
          for name, value in [('name', 'New Game'), ('version', '2.0'), ('bundle_id', 'org.test.new'), ('category', 'public.app-category.action-games'),
 diff --git a/dm/tools/tests/test_nsp_romfs_reuse.py b/dm/tools/tests/test_nsp_romfs_reuse.py
 new file mode 100644
-index 00000000..bb199d5c
+index 0000000..bb199d5
 --- /dev/null
 +++ b/dm/tools/tests/test_nsp_romfs_reuse.py
 @@ -0,0 +1,146 @@
@@ -232,10 +232,10 @@ index 00000000..bb199d5c
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 872837b1..9f5aa259 100755
+index 0f908bc..c0e285e 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -104,6 +104,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt
+@@ -106,6 +106,7 @@ PROFILE_OUT = ''                        # where a provisional profile goes (empt
  PROGRAM_INDEX = 0                       # a multi-program application (Super Mario 3D All-Stars: a launcher and one program per game): which program to pack, 0 = the application's own; its title ID is the application's + the index.
                                          #   A game of several programs (its profile's key programs) is packed as one from program 0: this setting packs one of them alone, for bring-up.
                                          #   A NUP holding several programs (a Switch 2 Edition of a Switch 1 game) packs its highest program unless this or --program names another; the other programs' RomFS go beside it
@@ -243,7 +243,7 @@ index 872837b1..9f5aa259 100755
  ALLOW_DAMAGED = False                   # a damaged NSP (files failing the NCA's hash check: an incomplete copy or a broken download), or files whose bytes do not start as their names promise (a .zs that is no zstd stream: a NUP or a dump has no hashes), stop the build; True writes those files as read and goes on
  ALLOW_SHADER_REGRESSIONS = False        # shaders that translated in this game's previous build and fail with the current translation chain stop the build (logs/shader_regressions.log lists them);
                                          #   True packs the app without them
-@@ -1887,6 +1888,89 @@ def extracted(log):   # (files, bytes) from the summary lines nx_extract wrote t
+@@ -1906,6 +1907,89 @@ def extracted(log):   # (files, bytes) from the summary lines nx_extract wrote t
      return (sum(int(n) for n, _ in rows), int(sum(float(mb) for _, mb in rows) * 2**20)) if rows else None
  
  
@@ -333,7 +333,7 @@ index 872837b1..9f5aa259 100755
  def extract(nx, keys, ex, name, base, upd, logs, app, repo, marker=None, nsz=None):
      """One version of the packages (base, and upd when it has an update) → <ex>/<name>/: ExeFS/ and RomFS.img. The build IDs are checked by the caller (build_mismatch); app: the application
      read from the packages (--app). Reused while its key (<name>/extract.key, extraction_key: nx_extract, the source packages, the options) is that of the extraction that made it; a folder with no
-@@ -1908,12 +1992,14 @@ def extract(nx, keys, ex, name, base, upd, logs, app, repo, marker=None, nsz=Non
+@@ -1927,12 +2011,14 @@ def extract(nx, keys, ex, name, base, upd, logs, app, repo, marker=None, nsz=Non
      def poll():
          n, b_sz = tree_size(tmp); return {'done': b_sz, 'note': f'{n:,} files'}
      PROG.stage(f'extract {name}', poll=poll, unit='B', total=last[1] if last else b.stat().st_size + (u.stat().st_size if u and u != b else 0), est=not last)
@@ -350,7 +350,7 @@ index 872837b1..9f5aa259 100755
      return dst
  
  
-@@ -4805,6 +4891,8 @@ def parse_args(argv):
+@@ -4970,6 +5056,8 @@ def parse_args(argv):
      ap.add_argument('--xcode-workspace', help='workspace collecting prepared games (default: NxNative.xcworkspace beside the NSP folder; use with --prepare-xcode)')
      ap.add_argument('-l', '--language', help='game language, a code or a name: ja, fr, de, es, it, nl, pt, ru, ko, zh-Hans, zh-Hant, en-GB, fr-CA, es-419, pt-BR, pl, th, Japanese, ... (default: the LANGUAGE setting, else English); '
                      'it must be one the game supports, which the console lists')
@@ -359,7 +359,7 @@ index 872837b1..9f5aa259 100755
      ap.add_argument('--keep-extracted', action=argparse.BooleanOptionalAction, help='keep the extracted game files after the IPA is built, for the next build (default: the KEEP_EXTRACTED setting, on)')
      ap.add_argument('--work-dir', help='the game\'s build folder, used as it is (default: the WORK_DIR setting, else <title ID>_build in the NSP folder); the extracted files, shader cache and temporary files live there, and the IPA or Mac app defaults to the folder holding it')
      ap.add_argument('--build-root', metavar='DIR', help='one folder for every game\'s build folders, in place of the NSP folder: DIR/<title ID>_build '
-@@ -5032,6 +5120,7 @@ def _main(args, cleanup):
+@@ -5201,6 +5289,7 @@ def _main(args, cleanup):
      global PROGRAM_INDEX; PROGRAM_INDEX = args.program if args.program is not None else PROGRAM_INDEX
      if PROGRAM_INDEX < 0: raise BuildError(f'--program / PROGRAM_INDEX must be a non-negative integer: {PROGRAM_INDEX}')
      explicit_program = PROGRAM_INDEX if args.program is not None or PROGRAM_INDEX else None

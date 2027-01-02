@@ -51,7 +51,7 @@ enum GalleryDesktopScene: String, CaseIterable {
     case dropdownList, engineDropdown
     // MacNativeGames, LNPANDY/NX2Apple#1473 (GalleryMacNativeGames.swift)
     case mngLibrary, mngRecommend, mngRecommendInstalled, mngBlocked, mngDropdownDisabled, mngUpdateAvailable
-    case mngDownloadOffered, mngDownloadingSettings
+    case mngDownloadOffered, mngDownloadingSettings, mngMods
     // Mac fast shader build (--seen-shaders)
     case macSeenShaders
     // Seed compression settings row in Settings > Tools > Storage
@@ -140,6 +140,7 @@ enum GalleryDesktopScene: String, CaseIterable {
         case .dropdownList: return "Dropdown open"
         case .engineDropdown: return "Build engine dropdown open"
         case .mngLibrary: return "MacNativeGames: built with it, MNG tag"
+        case .mngMods: return "MacNativeGames: mods and cheats"
         case .mngRecommend: return "MacNativeGames: recommended, Download & Switch"
         case .mngRecommendInstalled: return "MacNativeGames: recommended, Switch"
         case .mngBlocked: return "MacNativeGames: title it does not maintain"
@@ -155,6 +156,7 @@ enum GalleryDesktopScene: String, CaseIterable {
     var group: GalleryScene.Group {
         switch self {
         case .filterOwned, .filterMac, .filterIOS, .sortName: return .allGames
+        case .mngMods: return .sheets
         case .completionExported, .completionNeedsData, .sendSending, .sendSent, .sendAppNotFound, .sendChooseApp, .sendRefused, .sendFailed,
              .sendCopying, .sendCopied, .queueEveryState, .queueRunning, .transfersEveryState, .logOpen,
              .footerVerifying, .footerExporting, .footerInstalling, .footerRenewing, .footerSending, .mngRecommend, .mngRecommendInstalled, .engineDropdown, .macSeenShaders: return .builds
@@ -184,6 +186,7 @@ enum GalleryDesktopScene: String, CaseIterable {
     var isSheet: Bool { group == .sheets }
     var sheetSize: CGSize? {
         switch self {
+        case .mngMods: return CGSize(width: LauncherSheet.width, height: 720)
         case .savesNoDevices, .savesNotConnected, .savesNotInstalled, .savesReading, .savesReady, .savesFailed, .savesTimedOut: return CGSize(width: 640, height: 700)
         case .freeSpaceRunning, .freeSpaceFailed: return CGSize(width: 560, height: 690)
         case .sendSelectedDrive, .controllerMapping: return CGSize(width: 680, height: 720)
@@ -517,7 +520,7 @@ extension GalleryFixtures {
             }
             try? rows.joined(separator: "\n").write(to: tsv, atomically: true, encoding: .utf8)
             return AnyView(DSCard { FrameTimesRecordingView(file: tsv, t: t) }.padding(DS.Space.l))
-        case .mngLibrary, .mngRecommend, .mngRecommendInstalled, .mngBlocked, .mngDropdownDisabled, .mngUpdateAvailable,
+        case .mngLibrary, .mngMods, .mngRecommend, .mngRecommendInstalled, .mngBlocked, .mngDropdownDisabled, .mngUpdateAvailable,
              .mngDownloadOffered, .mngDownloadingSettings:
             return macNativeGamesView(scene, stores: stores, library: library, launcher: launcher)
         case .dropdownList:   // the list a dropdown opens, as the launcher's dropdown layer draws it under its button

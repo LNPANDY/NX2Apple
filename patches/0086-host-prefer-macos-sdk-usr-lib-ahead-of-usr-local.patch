@@ -12,24 +12,24 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1808
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index bb1a05eb..8ee5aed0 100644
+index 4294358..1a7adb3 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
-@@ -110,6 +110,8 @@ FORCE:
- # lists the headers its source read (-MMD; -MP: a removed header is no error), so an edit rebuilds the objects that include it and the link; the Makefile (CFLAGS, these lines)
- # rebuilds them all. The generated headers come first (order-only: the dependency files name them for the sources that read them). The NSP script builds gen/<id>/dmhost and takes it
- HOST_CFLAGS = $(CFLAGS) -I../gfx/nvn/include -I$(dir $(MSL_H)) -Igen -I../third_party/vulkan-headers/include -I$(dir $(GAME_H)) -I$(VPX) -I$(DAV1D)/include -I$(OPUS)/include -I../third_party/stb_vorbis -fobjc-arc
+@@ -107,6 +107,8 @@ FORCE:
+ # The host: one universal object tree in gen/obj compiled on every core, linked into gen/dmhost with its dSYM. Each object lists the headers its source read (-MMD; -MP),
+ # so an edit rebuilds only affected objects and the link. When GAME is set, gen/<id>/dmhost and dmhost mirror gen/dmhost with gen/<id>/game_profile.tsv beside them (zero recompilation).
+ HOST_CFLAGS = $(CFLAGS) -I. -I../gfx/nvn/include -I$(dir $(MSL_H)) -Igen -I../third_party/vulkan-headers/include -I$(VPX) -I$(DAV1D)/include -I$(OPUS)/include -I../third_party/stb_vorbis -fobjc-arc
 +MACOS_SDK := $(shell xcrun --sdk macosx --show-sdk-path 2>/dev/null)
 +HOST_SDK_LIBDIR = $(if $(MACOS_SDK),-L"$(MACOS_SDK)/usr/lib")
  HOST_FRAMEWORKS = -framework Cocoa -framework Security -framework WebKit -framework UserNotifications -framework QuartzCore -framework Metal -framework MetalFX -framework GameController -framework CoreBluetooth -framework IOBluetooth -framework CoreHaptics -framework IOKit -framework IOUSBHost -framework AudioToolbox -framework CoreAudio -framework AVFAudio -framework CoreFoundation -framework CoreGraphics -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework ImageIO -framework UniformTypeIdentifiers -framework Foundation -framework Network
  HOST_SRC = $(SRC) $(GFX)
  ifneq ($(filter ../%,$(filter-out ../gfx/%,$(HOST_SRC))),)
-@@ -129,7 +131,7 @@ $(OBJ_DIR)/gfx/%.o: ../gfx/% Makefile ../mac/min_os.mk | $(GAME_H) $(MSL_H)
+@@ -126,7 +128,7 @@ $(OBJ_DIR)/gfx/%.o: ../gfx/% Makefile ../mac/min_os.mk | $(MSL_H)
  	@mkdir -p $(dir $@)
  	$(CCACHE) clang $(HOST_CFLAGS) -MMD -MP -c $< -o $@
- $(HOST_BIN): $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) Makefile ../mac/min_os.mk
+ $(UNIVERSAL_BIN): $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) Makefile ../mac/min_os.mk
 -	clang $(HOST_CFLAGS) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) -lc++ $(HOST_FRAMEWORKS)
 +	clang $(HOST_CFLAGS) $(HOST_SDK_LIBDIR) -o $@ $(HOST_OBJ) $(VPX_LIB) $(DAV1D_LIB) $(OPUS_LIB) $(SPIRV_CROSS_LIB) -lc++ $(HOST_FRAMEWORKS)
  	./$@ --check-tables || { rm -f $@; exit 1; }
  	dsymutil $@
- ifneq ($(strip $(GAME)),)
+ -include $(HOST_OBJ:.o=.d)
