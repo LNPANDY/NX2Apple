@@ -23,7 +23,8 @@ enum GameStart {
         let mappings = SavedChoices.appReadsControllerMappings(app: game.appPath) ? game.controllerPreferences() : nil
         // nxkit's host reads no DM_ROMFS_OVERLAY or DM_KBD_PLAYER: an app it built starts without the mods or Mac keyboard player mode
         let isNxkit = NxkitLaunch.isNxkit(app: game.appPath)
-        let mods = isNxkit ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
+        // MacNativeGames installs its own version-specific mods. Leave its mod paths to the app.
+        let mods = isNxkit || game.isMacNativeGamesBuild ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
         let store = SavedChoices(app: game.appPath, titleID: game.titleID)
         var controlEnv = controls.environment
         if isNxkit || controls.padMerge || Self.hasExplicitKeyboardPlayerChoice(store: store, game: game) {

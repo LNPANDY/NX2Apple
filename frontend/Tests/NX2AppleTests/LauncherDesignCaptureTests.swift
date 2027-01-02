@@ -88,7 +88,7 @@ import NXModel
         XCTAssertEqual(Set(rendered.values), Set(OnboardingStep.allCases), "every step has a scene")
     }
 
-    private static func texts(in node: NSObject) -> Set<String> {
+    static func texts(in node: NSObject) -> Set<String> {
         var labels: Set<String> = []
         func visit(_ node: NSObject) {
             for selector in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {

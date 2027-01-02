@@ -2180,6 +2180,7 @@
   "launch.modCode": "Ändert den Code des Spiels (exefs): nicht unterstützt",
   "launch.mods": "Mods",
   "launch.modsHow": "Lege jede Mod in einen eigenen Ordner im Mods-Ordner („Mods-Ordner öffnen“). Mods, die den Code des Spiels (exefs) ändern, werden nicht unterstützt.",
+  "launch.modsMNG": "Füge unterstützte Mods für diese MacNativeGames-Version im MNG Launcher hinzu.",
   "launch.modsNone": "Noch keine Mods",
   "launch.modsNote": "Eine Mod ändert die Dateien, die das Spiel liest. Sichere die Spielstände, bevor du eine Mod ein- oder ausschaltest: Ein Spielstand, der mit einer Mod entstanden ist, lässt sich ohne sie womöglich nicht laden.",
   "launch.modsNoteOrder": "Eine Mod ändert die Dateien, die das Spiel liest. Sichere die Spielstände, bevor du eine Mod ein- oder ausschaltest: Ein Spielstand, der mit einer Mod entstanden ist, lässt sich ohne sie womöglich nicht laden. Ersetzen zwei Mods dieselbe Datei, gewinnt die weiter oben in der Liste.",

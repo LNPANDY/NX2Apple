@@ -2178,6 +2178,7 @@
   "launch.modCode": "Changes the game’s code (exefs): not supported",
   "launch.mods": "Mods",
   "launch.modsHow": "Put each mod in a folder of its own in the mods folder (Open mods folder). Mods that change the game’s code (exefs) are not supported.",
+  "launch.modsMNG": "Use MNG Launcher to add supported mods to this MacNativeGames build.",
   "launch.modsNone": "No mods yet",
   "launch.modsNote": "A mod changes the files the game reads. Back up the saves before switching a mod on or off: a save made with a mod may not load without it.",
   "launch.modsNoteOrder": "A mod changes the files the game reads. Back up the saves before switching a mod on or off: a save made with a mod may not load without it. Where two mods replace the same file, the one higher in the list wins.",
