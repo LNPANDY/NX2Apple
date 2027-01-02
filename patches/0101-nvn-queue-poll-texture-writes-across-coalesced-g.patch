@@ -1,0 +1,424 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LNPANDY <lnp-andy@hotmail.com>
+Date: Sat, 2 Jan 2027 17:48:36 +0800
+Subject: [PATCH] nvn/queue: poll texture writes across coalesced guest
+ submissions
+
+Backport upstream seedds/nxnative@1aed85e0618e onto 28ae8bfb8f25: track guest-submission texture reuse with g_pkg_sub_serial, poll treg_sampled_pkg_notes(0) and nvn_ft_poll() on coalesced job boundaries, re-check mtl_sub_can_coalesce under nq_mu, clear g_pkg_sub_serial in nvn_teardown.inc, and add coalesced texture-write regression tests.
+
+Upstream-Status: backport seedds/nxnative@1aed85e0618e
+Reason: Poll CPU texture writes and advance packaged-texture submission tracking across coalesced guest submission boundaries so later coalesced draws do not sample stale textures.
+Issue: seedds/nxnative@1aed85e0618e
+
+---
+ dm/gfx/nvn/nvn_mtl.h             |   2 +-
+ dm/gfx/nvn/nvn_mtl.m             |  35 ++++---
+ dm/gfx/nvn/nvn_queue.inc         |   7 +-
+ dm/gfx/nvn/nvn_teardown.inc      |   2 +-
+ dm/gfx/tests/t_queue_lifetime.m  | 152 ++++++++++++++++++++++++++++++-
+ dm/gfx/tests/t_sparse_seg.m      |   2 +-
+ dm/gfx/tests/t_unwritten_store.m |   2 +-
+ 7 files changed, 180 insertions(+), 22 deletions(-)
+
+diff --git a/dm/gfx/nvn/nvn_mtl.h b/dm/gfx/nvn/nvn_mtl.h
+index b9bc9dcd..5be864be 100644
+--- a/dm/gfx/nvn/nvn_mtl.h
++++ b/dm/gfx/nvn/nvn_mtl.h
+@@ -97,7 +97,7 @@ void mtl_sub_counter(uint64_t addr, uint32_t type);                       // Wri
+ void mtl_sub_report_value(uint64_t addr, uint32_t v);                     // Write a 16-byte NVNcounterData { (uint64_t)v, timestamp } after completion
+ uint64_t mtl_sub_commit(void);
+ int mtl_sub_can_coalesce(int has_write);               // whether another queued NQ_COMMANDS node can continue the open Metal submission without breaking ordering or submission-start syncs
+-void mtl_sub_coalesce_step(int sync_barrier, int ub_changed, int queue_switch); // advance per-submit encode caches and intra-submission barriers before executing a coalesced NQ_COMMANDS node
++void mtl_sub_coalesce_step(int sync_barrier, int ub_changed, int queue_switch, int new_job); // advance per-submit encode caches, texture write polls, and intra-submission barriers before executing a coalesced NQ_COMMANDS node
+ uint64_t mtl_reg_gen_now(void);                        // current descriptor/pool registration generation (g_reg_gen)
+ void mtl_sub_set_reg_gen(uint64_t rg);                 // freeze submission registration floor during nq_worker replay (0 = live)
+ 
+diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
+index 2adf13c3..372d67e3 100644
+--- a/dm/gfx/nvn/nvn_mtl.m
++++ b/dm/gfx/nvn/nvn_mtl.m
+@@ -3783,7 +3783,8 @@ static void up_owner_check(const char *where) {
+ static void *g_sub_pool;
+ static void treg_finish_submission(void);
+ 
+-static uint64_t g_sub_serial;   // Submission index (used by the parallel precompile's 'predict only once per submission')
++static uint64_t g_sub_serial;   // Metal submission index (used by the parallel precompile's 'predict only once per submission' and Metal-CB lifetimes)
++static uint64_t g_pkg_sub_serial;   // Guest submission index for packaged/movie texture per-submission reuse (advances at mtl_sub_begin and coalesced new_job)
+ static _Atomic uint64_t g_sub_serial_pub;   // atomic copy for completion-thread readers (gml_read)
+ static int g_pkg_kept;   // a texture written during this submission kept its texture (tex_mtl_): noted at next mtl_sub_begin
+ static uint64_t g_pkg_kept_sers[64];
+@@ -3850,7 +3851,7 @@ static inline int rpw_has(void *root) {
+ static int g_prim_pend, g_rp_wrote_buf;   // deferred ORDER_PRIMITIVES pre-fragment barrier; any draw pass since the last full barrier wrote a storage buffer/image, global memory, transform feedback or buffer-backed/sparse attachment
+ static int g_fb_tiled_bar;   // the last fragment-ordering barrier in this pass's target sequence had ORDER_FRAGMENTS_TILED without ORDER_FRAGMENTS or ORDER_PRIMITIVES (fb_tile_plan 'tiled' calls)
+ void mtl_sub_begin(void) {
+-    mtl_init(); g_sub_serial++; atomic_store_explicit(&g_sub_serial_pub, g_sub_serial, memory_order_relaxed); g_seg = 0; g_seg_work = 0; g_vis_need = 1; g_fb_tiled_bar = 0;   // until its first samples-passed reset or report (vis_need_scan)
++    mtl_init(); g_sub_serial++; g_pkg_sub_serial++; atomic_store_explicit(&g_sub_serial_pub, g_sub_serial, memory_order_relaxed); g_seg = 0; g_seg_work = 0; g_vis_need = 1; g_fb_tiled_bar = 0;   // until its first samples-passed reset or report (vis_need_scan)
+     big_retired_chunks_flush();   // buffer-backed textures over chunks retired by lengthening or fallback promotion
+     { void nvn_shadow_sync(void); void nvn_shadow_sub_begin(uint64_t, uint64_t); uint64_t nvn_shadow_trim(uint64_t, uint64_t, uint64_t);
+       nvn_shadow_sync();   // CPU writes behind per-run shadowed sparse mappings, before any texture or shader read of this submission
+@@ -7692,7 +7693,7 @@ static void pkg_share_put(const tex_t *t, NvPkg *pk) {
+ // A sparse texture's CPU-write check walks its page table (nvn_sparse_since). A submission sees the CPU writes and the mappings made before it (as NVN's: a map is a CPU call,
+ // not a command), so the replay checks each one once a submission (sub: the submission, g_sub_serial, of its last check). Games remap streamed pages all the time, so the
+ // mapping generation alone rarely let the check be skipped: Mario Kart World's terrain targets walked theirs at nearly every lookup
+-static inline int sparse_checked(const NvPkg *pk) { return pk->sub == g_sub_serial && pk->own == nvn_dirty_own_writes(); }
++static inline int sparse_checked(const NvPkg *pk) { return pk->sub == g_pkg_sub_serial && pk->own == nvn_dirty_own_writes(); }
+ static uint64_t g_pkg_uploads, g_pkg_reuploads, g_pkg_miss, g_pkg_edge_skips;
+ static uint64_t g_pfv_upgrades;
+ // DM_NVN_DIRTYCHECK=1 (diagnostic, compared against ground truth): fully hash the pool content on every use; changed but not detected by dirty-page tracking = a missed detection
+@@ -11068,11 +11069,11 @@ static int movie_tex_resolve(const tex_t *t, int off, id<MTLTexture> __strong *o
+         if (!g_pool_walk) pk->used_tu = g_tu_now;
+         int lost = atomic_load_explicit(&g_up_lost_n, memory_order_relaxed) && up_lost_take(pk->tex);
+         int need_up = pk->movie_gen != cur_gen || lost;
+-        if (need_up && !lost && pk->movie_gen && atomic_load_explicit(&g_sub_open, memory_order_relaxed) && pk->sub == g_sub_serial) {
++        if (need_up && !lost && pk->movie_gen && atomic_load_explicit(&g_sub_open, memory_order_relaxed) && pk->sub == g_pkg_sub_serial) {
+             movie_kept_add(t->serial);
+             *out = tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned); return 1;
+         }
+-        if (!need_up) { pk->sub = g_sub_serial; *out = tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned); return 1; }
++        if (!need_up) { pk->sub = g_pkg_sub_serial; *out = tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned); return 1; }
+     }
+     NvMovieSlot *slot = nil; uint64_t up_gen = 0; movie_notes_t notes = {0};
+     pthread_mutex_lock(&g_movie_mu);
+@@ -11094,7 +11095,7 @@ static int movie_tex_resolve(const tex_t *t, int off, id<MTLTexture> __strong *o
+         if (v) {
+             if (pk) {
+                 id<MTLTexture> old = pk->tex;
+-                pkg_replace_texture(pk, v); pk->fmt = t->d.format; pk->stored = 0; pk->part = 0; pk->span = NULL; pkg_edges_drop(pk); pk->movie_gen = cur_gen; pk->sub = g_sub_serial; atomic_store_explicit(&pk->wt_ok, 0, memory_order_release);
++                pkg_replace_texture(pk, v); pk->fmt = t->d.format; pk->stored = 0; pk->part = 0; pk->span = NULL; pkg_edges_drop(pk); pk->movie_gen = cur_gen; pk->sub = g_pkg_sub_serial; atomic_store_explicit(&pk->wt_ok, 0, memory_order_release);
+                 if (old && old != v) {
+                     if (old.parentTexture) defer_obj_unref(old);
+                     else {
+@@ -11105,7 +11106,7 @@ static int movie_tex_resolve(const tex_t *t, int off, id<MTLTexture> __strong *o
+                 own_note(t->serial);
+             } else {
+                 pk = [NvPkg new]; pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size; pk->fmt = t->d.format; pk->used_tu = g_tu_now;
+-                pk->lost_gen = atomic_load(&g_up_lost_gen); pk->sub = g_sub_serial; pk->tex = v; pk->movie_gen = cur_gen;
++                pk->lost_gen = atomic_load(&g_up_lost_gen); pk->sub = g_pkg_sub_serial; pk->tex = v; pk->movie_gen = cur_gen;
+                 tex_put(t->serial, pk);
+                 if (!(t->pool && nvn_sparse_pool(t->pool))) pkg_share_put(t, pk);
+             }
+@@ -11127,7 +11128,7 @@ static int movie_tex_resolve(const tex_t *t, int off, id<MTLTexture> __strong *o
+     if (!nt) { *out = pk ? tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned) : NULL; return 1; }
+     if (pk) {
+         id<MTLTexture> old = pk->tex;
+-        pkg_replace_texture(pk, nt); pk->stored = 0; pk->part = 0; pk->span = NULL; pkg_edges_drop(pk); pk->movie_gen = up_gen; pk->sub = g_sub_serial; atomic_store_explicit(&pk->wt_ok, 0, memory_order_release);
++        pkg_replace_texture(pk, nt); pk->stored = 0; pk->part = 0; pk->span = NULL; pkg_edges_drop(pk); pk->movie_gen = up_gen; pk->sub = g_pkg_sub_serial; atomic_store_explicit(&pk->wt_ok, 0, memory_order_release);
+         if (old.parentTexture) {
+             defer_obj_unref(old);
+         } else {
+@@ -11138,7 +11139,7 @@ static int movie_tex_resolve(const tex_t *t, int off, id<MTLTexture> __strong *o
+     } else {
+         pk = [NvPkg new];
+         pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size; pk->fmt = t->d.format; pk->used_tu = g_tu_now;
+-        pk->lost_gen = atomic_load(&g_up_lost_gen); pk->sub = g_sub_serial;
++        pk->lost_gen = atomic_load(&g_up_lost_gen); pk->sub = g_pkg_sub_serial;
+         pk->tex = nt; pk->movie_gen = up_gen;
+         g_pkg_uploads++;
+         tex_put(t->serial, pk);
+@@ -12470,7 +12471,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+         if (pk) {   // Already uploaded: check the covered pages only if there has been a guest write since the last check
+             if (!g_pool_walk) pk->used_tu = g_tu_now;   // a walk's lookup is not a use (pkg_evict_idle)
+             if (atomic_load_explicit(&pk->wt_gen, memory_order_acquire) != pk->wt_flushed &&
+-                (!atomic_load_explicit(&g_sub_open, memory_order_relaxed) || pk->sub != g_sub_serial || !g_cb ||
++                (!atomic_load_explicit(&g_sub_open, memory_order_relaxed) || pk->sub != g_pkg_sub_serial || !g_cb ||
+                  atomic_load_explicit(&pk->wt_own_gen, memory_order_acquire) != pk->wt_own_flushed)) wt_flush_one_pkg(pk);
+             if (gsb_held(t->mem, t->L.size)) return tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned);   // its storage lacks a GPU write this command buffer stores through any texture over those bytes (gsb_store): uploaded at its next use if the CPU wrote it
+             uint64_t now = nvn_dirty_now(), own = nvn_dirty_own_writes();
+@@ -12484,12 +12485,12 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+             // submission (a present) every look reads the pages
+             int written = !tracked || (now != pk->seen && nvn_dirty_since_span(pk->span, t->mem, t->L.size, pk->stamp));
+             // Untracked storage needs a fresh upload in each submission, and after ordered writes, just like a range that is always dirty.
+-            int kept = written && !pk->sparse && atomic_load_explicit(&g_sub_open, memory_order_relaxed) && pk->sub == g_sub_serial && pk->own == own;
++            int kept = written && !pk->sparse && atomic_load_explicit(&g_sub_open, memory_order_relaxed) && pk->sub == g_pkg_sub_serial && pk->own == own;
+             int clean = !written || kept;
+             // Only the pages it shares with other data, its bytes there as uploaded: clean, and no write generation started for a neighbour's writes (pkg_edges_clean protects
+             // the storage again, so not while a page inside it is being written)
+             if (kept && (pk->edge_n[0] || pk->edge_n[1]) && !pkg_inner_written(pk, t) && pkg_edges_clean(pk, t)) return tex_mtl_result(pkg_tex_for(pk, t, 0, owned != NULL), owned);
+-            if (kept) { now = pk->seen; pkg_kept_add(t->serial); } else if (!pk->sparse) { pk->sub = g_sub_serial; pk->own = own; }
++            if (kept) { now = pk->seen; pkg_kept_add(t->serial); } else if (!pk->sparse) { pk->sub = g_pkg_sub_serial; pk->own = own; }
+             // Checked already in this submission: seen, wseen, and vseen stay those of that check, so a write or mapping another thread makes during replay is found at the next submission's
+             if (pk->sparse && sparse_checked(pk)) {
+                 uint64_t sw = nvn_dirty_sparse_writes(), sg_ = nvn_sparse_gen();
+@@ -12498,7 +12499,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+             } else if (pk->sparse) {
+                 uint64_t sw = nvn_dirty_sparse_writes(), g = nvn_sparse_gen();
+                 clean = (!pk->sp_untracked && sw == pk->wseen && g == pk->vseen) || !nvn_sparse_since(t->pool, (uint64_t)(uintptr_t)t->mem, t->L.size, pk->vgen, pk->stamp);
+-                pk->wseen = sw; pk->vseen = g; pk->sub = g_sub_serial; pk->own = own;
++                pk->wseen = sw; pk->vseen = g; pk->sub = g_pkg_sub_serial; pk->own = own;
+             }
+             pk->seen = now;
+             // Images copied from a predecessor are only as good as its upload, and the report of a dropped batch comes after later uploads were encoded
+@@ -12538,7 +12539,7 @@ - (void)dealloc { if (buf) defer_obj_release(buf); }
+         pk = [NvPkg new];
+         pk->sparse = t->pool && nvn_sparse_pool(t->pool); pk->vgen = pk->vseen = nvn_sparse_gen(); pk->wseen = nvn_dirty_sparse_writes(); pk->used_tu = g_tu_now; pk->mem = (uintptr_t)t->mem; pk->pool = t->pool; pk->size = t->L.size; pk->fmt = t->d.format;
+         pk->lost_gen = atomic_load(&g_up_lost_gen);
+-        pk->sub = g_sub_serial; pk->own = nvn_dirty_own_writes();
++        pk->sub = g_pkg_sub_serial; pk->own = nvn_dirty_own_writes();
+         pk->tex = pkg_upload(t, &pk->stamp, nil, 0, nil, NULL, 0, NULL);
+         if (!pk->tex) return NULL;
+         pk->sp_untracked = (uint8_t)g_up_sparse_untracked;
+@@ -44363,8 +44364,12 @@ int mtl_sub_can_coalesce(int has_write) {
+     { int nvn_shadow_pending(void); if (nvn_shadow_pending()) return 0; }
+     return 1;
+ }
+-void mtl_sub_coalesce_step(int sync_barrier, int ub_changed, int queue_switch) {
++void mtl_sub_coalesce_step(int sync_barrier, int ub_changed, int queue_switch, int new_job) {
+     if (ub_changed) { g_ubs_gen++; g_ubo_rc_gen++; }
++    if (new_job) {
++        g_pkg_sub_serial++;
++        treg_sampled_pkg_notes(0);
++    }
+     g_mdx_epoch++; g_mdx_stop = NULL; g_trst_scan_gen++;
+     if (sync_barrier) {
+         sub_flush_passes();
+diff --git a/dm/gfx/nvn/nvn_queue.inc b/dm/gfx/nvn/nvn_queue.inc
+index ed558470..8e9e8f90 100644
+--- a/dm/gfx/nvn/nvn_queue.inc
++++ b/dm/gfx/nvn/nvn_queue.inc
+@@ -526,7 +526,9 @@ static void *nq_worker(void *unused) {
+                         nq_node *on = oq->first->first;
+                         if (nq_node_ready_locked(on) && (oq->first->frame < j_frame || on->kind == NQ_PRESENT)) other_urgent = 1;
+                     }
+-                    if (!fenced && !nq_test_held && !other_urgent) {
++                    // Re-check mtl_sub_can_coalesce under nq_mu so WriteTexels, sparse maps, or shadow writes
++                    // published before a newly queued submission are observed before popping it.
++                    if (!fenced && !nq_test_held && !other_urgent && mtl_sub_can_coalesce(cur->wreceipt != NULL)) {
+                         int p_sync = 0, p_job = 0;
+                         nq_node *target = nq_peek_queue_locked(cur_q, j_frame, local_fences, nlocal_fences, NULL, 0, NQ_COALESCE_MAX, &p_sync, &p_job);
+                         if (target) {
+@@ -580,7 +582,8 @@ static void *nq_worker(void *unused) {
+                     co_nodes++;
+                     int ub_changed = crossed_job || cur->ubq != NULL || nx->ubq != NULL;
+                     // End any open render pass and preserve cur_q bindings before activating picked_q.
+-                    mtl_sub_coalesce_step(crossed_sync, ub_changed, picked_q != cur_q);
++                    mtl_sub_coalesce_step(crossed_sync, ub_changed, picked_q != cur_q, crossed_job);
++                    if (crossed_job) nvn_ft_poll();
+                     if (picked_q != cur_q) {
+                         mtl_queue_activate(picked_q->serial);
+                         mtl_set_queue_origin_lower_left(picked_q->origin);
+diff --git a/dm/gfx/nvn/nvn_teardown.inc b/dm/gfx/nvn/nvn_teardown.inc
+index 342cf852..dcca8036 100644
+--- a/dm/gfx/nvn/nvn_teardown.inc
++++ b/dm/gfx/nvn/nvn_teardown.inc
+@@ -867,7 +867,7 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+     atomic_store(&g_pre_running, 0); atomic_store(&g_pre_flushing, 0); atomic_store(&g_pre_next, 0); atomic_store(&g_pre_done, 0);
+     atomic_store(&g_pre_built, 0); atomic_store(&g_pre_archived, 0); atomic_store(&g_pre_skipped, 0); atomic_store(&g_pre_failed, 0);
+     memset(g_za, 0, sizeof g_za); g_za_key = "none"; g_za_n = 0; g_za_total = 0; g_za_sh = NULL;
+-    g_line_fence = 0; g_line_end = 0; g_sub_serial = 0;
++    g_line_fence = 0; g_line_end = 0; g_sub_serial = 0; g_pkg_sub_serial = 0;
+     g_sub_ready = 0; g_fb_mode = -1;
+     for (int i = 0; i < 8; i++) g_fbc[i] = (fb_cache_t){0};
+     g_fbc_use = 0; g_fb_bar = 0; g_fb_reuse = 0; g_fb_split = 0; g_fb_split_pool = 0;
+diff --git a/dm/gfx/tests/t_queue_lifetime.m b/dm/gfx/tests/t_queue_lifetime.m
+index 8c69f9da..36b8244c 100644
+--- a/dm/gfx/tests/t_queue_lifetime.m
++++ b/dm/gfx/tests/t_queue_lifetime.m
+@@ -11,6 +11,7 @@
+ module_t *module_of(const void *p) { (void)p; return NULL; }
+ module_t *g_mod; int g_nmod;
+ void svc_thread_dump(void) {}
++void crash_install(void);
+ uint64_t now_ns(void) { return bp_now(); }
+ static int checks, failures;
+ #define CHECK(c, name) do { int check_ok = !!(c); checks++; failures += !check_ok; printf("%s: %s\n", check_ok ? "PASS" : "FAIL", name); } while (0)
+@@ -54,6 +55,15 @@ static int pixels(unsigned offset, unsigned r, unsigned g, unsigned b) {
+     for (int i = 0; i < W * H; i++) if (memcmp(memory + OUTPUT + offset + i * 4, want, 4)) return 0;
+     return 1;
+ }
++static int pixels_rgba(unsigned offset, unsigned r, unsigned g, unsigned b, unsigned a) {
++    const uint8_t want[] = {r, g, b, a};
++    for (int i = 0; i < W * H; i++) if (memcmp(memory + OUTPUT + offset + i * 4, want, 4)) return 0;
++    return 1;
++}
++static void fill_rgba(uint8_t *dst, size_t bytes, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
++    const uint8_t px[4] = {r, g, b, a};
++    for (size_t i = 0; i + 4 <= bytes; i += 4) memcpy(dst + i, px, 4);
++}
+ static void init_texture(NVNtexture *texture, unsigned offset) {
+     NVNtextureBuilder tb = {0}; P(nvnTextureBuilderSetDefaults)(&tb); P(nvnTextureBuilderSetDevice)(&tb, &device);
+     P(nvnTextureBuilderSetTarget)(&tb, NVN_TEXTURE_TARGET_2D); P(nvnTextureBuilderSetSize2D)(&tb, W, H);
+@@ -79,10 +89,12 @@ static NVNcommandHandle record(NVNtexture *texture, NVNprogram *program, int wai
+     return P(nvnCommandBufferEndRecording)(&command);
+ }
+ int main(void) { @autoreleasepool {
+-    if (setvbuf(stdout, NULL, _IONBF, 0)) abort(); mtl_init(); NSError *error = nil;
++    if (setvbuf(stdout, NULL, _IONBF, 0)) abort(); crash_install(); mtl_init(); NSError *error = nil;
+     id<MTLLibrary> library = [g_dev newLibraryWithSource:@"#include <metal_stdlib>\nusing namespace metal;\n"
++        "struct SampleArgs { texture2d<float> t [[id(0)]]; };\n"
+         "vertex float4 v(uint i [[vertex_id]]) { const float2 p[] = {float2(-1,-1),float2(3,-1),float2(-1,3)}; return float4(p[i],0.5,1); }\n"
+         "fragment float4 red() { return float4(1,0,0,1); } fragment float4 green() { return float4(0,1,0,1); }\n"
++        "fragment float4 sample_tex(constant SampleArgs &a [[buffer(0)]]) { return a.t.read(uint2(0,0), 0); }\n"
+         options:nil error:&error];
+     if (!library) fprintf(stderr, "%s\n", error.localizedDescription.UTF8String);
+     require(library != nil, "synthetic shaders compile");
+@@ -218,6 +230,144 @@ int main(void) { @autoreleasepool {
+     submit(0, ordinary, &sync); finish(&sync);
+     CHECK(pixels(0, 0, 0, 255), "an ordinary upload still reads the live buffer in command order");
+ 
++    puts("CASE coalesced submissions see CPU texture writes (protected page, dirty upload)");
++    {
++        P(nvnQueueFinish)(&queues[0]); P(nvnQueueFinish)(&queues[1]);
++        size_t pg = (size_t)getpagesize();
++        size_t tpool_len = pg * 8;
++        uint8_t *tmem = mmap(NULL, tpool_len, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
++        require(tmem != MAP_FAILED, "coalesce texture pool storage mapped");
++        memset(tmem, 0, tpool_len);
++        NVNmemoryPool tpool;
++        NVNmemoryPoolBuilder tpb = {0}; P(nvnMemoryPoolBuilderSetDefaults)(&tpb); P(nvnMemoryPoolBuilderSetDevice)(&tpb, &device);
++        P(nvnMemoryPoolBuilderSetStorage)(&tpb, tmem, tpool_len);
++        P(nvnMemoryPoolBuilderSetFlags)(&tpb, NVN_MEMORY_POOL_FLAGS_CPU_CACHED | NVN_MEMORY_POOL_FLAGS_GPU_CACHED);
++        require(P(nvnMemoryPoolInitialize)(&tpool, &tpb), "coalesce texture pool initialized");
++
++        NVNtexturePool tex_pool;
++        require(P(nvnTexturePoolInitialize)(&tex_pool, &pool, 0xd0000, 64), "texture descriptor pool initialized");
++
++        NvShader *fs_sample = [NvShader new];
++        fs_sample->stage = 1; fs_sample->rf.color_mask = 1;
++        fs_sample->fn = [library newFunctionWithName:@"sample_tex"];
++        snprintf(fs_sample->key, sizeof fs_sample->key, "0000000000000099_b");
++        fs_sample->ae = [fs_sample->fn newArgumentEncoderWithBufferIndex:0];
++        fs_sample->arg_len = fs_sample->ae.encodedLength;
++        fs_sample->rf.nb = 1;
++        fs_sample->rf.b[0] = (nvn_rbind){.kind = NVN_RB_TEX, .dtt = MTLTextureType2D, .dpf = NVN_DPF_FLOAT, .reg = 0, .aid = 0};
++        NvProg *sample_p = [NvProg new]; sample_p->sh[0] = vs; sample_p->sh[1] = fs_sample;
++        NVNprogram sample_prog; init_program(&sample_prog, sample_p);
++
++        NVNtexture rt0, rt1, prot_tex, ft_tex;
++        init_texture(&rt0, 0xb0000);
++        init_texture(&rt1, 0xc0000);
++
++        NVNpackagedTextureLayout pkg_layout = {0};
++        NVNtextureBuilder tb = {0}; P(nvnTextureBuilderSetDefaults)(&tb); P(nvnTextureBuilderSetDevice)(&tb, &device);
++        P(nvnTextureBuilderSetTarget)(&tb, NVN_TEXTURE_TARGET_2D); P(nvnTextureBuilderSetSize2D)(&tb, W, H);
++        P(nvnTextureBuilderSetFormat)(&tb, NVN_FORMAT_RGBA8);
++        P(nvnTextureBuilderSetPackagedTextureLayout)(&tb, &pkg_layout);
++        P(nvnTextureBuilderSetStorage)(&tb, &tpool, pg * 2);
++        require(P(nvnTextureInitialize)(&prot_tex, &tb), "protected packaged texture initialized");
++
++        NVNtextureBuilder ftb = {0}; P(nvnTextureBuilderSetDefaults)(&ftb); P(nvnTextureBuilderSetDevice)(&ftb, &device);
++        P(nvnTextureBuilderSetTarget)(&ftb, NVN_TEXTURE_TARGET_2D); P(nvnTextureBuilderSetSize2D)(&ftb, W, H);
++        P(nvnTextureBuilderSetFormat)(&ftb, NVN_FORMAT_RGBA8);
++        P(nvnTextureBuilderSetStorage)(&ftb, &tpool, pg * 4);
++        require(P(nvnTextureInitialize)(&ft_tex, &ftb), "dirty-upload texture initialized");
++
++        fill_rgba(tmem + pg * 2, ((const tex_t *)&prot_tex)->L.size, 255, 0, 0, 255);
++        memset(tmem + pg * 4, 0, ((const tex_t *)&ft_tex)->L.size);
++
++        P(nvnTexturePoolRegisterTexture)(&tex_pool, 2, &prot_tex, NULL);
++        P(nvnTexturePoolRegisterTexture)(&tex_pool, 3, &ft_tex, NULL);
++
++        NVNcommandHandle (^rec_sample)(NVNtexture *, int, unsigned, int) = ^NVNcommandHandle(NVNtexture *dst_rt, int tid, unsigned out_off, int bind_tex) {
++            P(nvnCommandBufferBeginRecording)(&command);
++            const NVNtexture *ca[] = {dst_rt}; const float vp[] = {0, 0, W, H}, blk[] = {0, 0, 0, 1};
++            P(nvnCommandBufferSetRenderTargets)(&command, 1, ca, NULL, NULL, NULL);
++            P(nvnCommandBufferSetViewports)(&command, 0, 1, vp); P(nvnCommandBufferSetScissor)(&command, 0, 0, W, H);
++            P(nvnCommandBufferClearColor)(&command, 0, blk, 15);
++            P(nvnCommandBufferBindProgram)(&command, &sample_prog, 3);
++            if (bind_tex) P(nvnCommandBufferBindTexture)(&command, NVN_SHADER_STAGE_FRAGMENT, 0, (NVNtextureHandle)tid);
++            P(nvnCommandBufferDrawArrays)(&command, NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
++            P(nvnCommandBufferCopyTextureToBuffer)(&command, dst_rt, NULL, &region, output + out_off, 0);
++            return P(nvnCommandBufferEndRecording)(&command);
++        };
++
++        submit(0, rec_sample(&rt0, 2, 0, 1), &sync); finish(&sync);
++        CHECK(pixels(0, 255, 0, 0), "protected texture initial sample is red");
++        P(nvnQueueFinish)(&queues[0]); P(nvnQueueFinish)(&queues[1]);
++
++        uint64_t (^pool_rid_of)(int) = ^uint64_t(int tid) {
++            __unsafe_unretained id<MTLBuffer> pb = nil;
++            os_unfair_lock_lock(&g_rmu);
++            pool_gpu(0, MTLTextureType2D, NVN_DPF_FLOAT, 0, &pb);
++            os_unfair_lock_unlock(&g_rmu);
++            return pb ? ((const uint64_t *)((const uint8_t *)pb.contents + DMSH_POOL_HEAD))[tid] : 0;
++        };
++
++        // Case B: protected-page write to a texture already resolved by submission 1 in the same coalesced Metal submission.
++        {
++            fill_rgba(tmem + pg * 2, ((const tex_t *)&prot_tex)->L.size, 255, 0, 0, 255);
++            submit(0, rec_sample(&rt0, 2, 0, 1), &sync); finish(&sync);
++            P(nvnQueueFinish)(&queues[0]);
++            NVNcommandHandle h1 = rec_sample(&rt0, 2, 0, 1);
++            NVNcommandHandle h2 = rec_sample(&rt1, 2, BYTES, 0);
++            uint8_t *l1 = nvn_rec_linear(h1, NULL), *l2 = nvn_rec_linear(h2, NULL);
++            memset(memory + OUTPUT, 0x5a, BYTES * 2);
++
++            pthread_mutex_lock(&g_sub_mu);
++            mtl_sub_begin(); nvn_ft_poll(); state_reset(); memset(&R, 0, sizeof R);
++            uint64_t rid_before = pool_rid_of(2);
++            mtl_exec(l1);
++            CHECK(mtl_sub_can_coalesce(0), "first protected-texture list is coalescable");
++            fill_rgba(tmem + pg * 2, ((const tex_t *)&prot_tex)->L.size, 0, 0, 255, 255);
++            mtl_sub_coalesce_step(0, 1, 0, 1);
++            nvn_ft_poll();
++            uint64_t rid_after = pool_rid_of(2);
++            mtl_exec(l2);
++            uint64_t f = mtl_sub_commit();
++            pthread_mutex_unlock(&g_sub_mu);
++            CHECK(mtl_wait(f, 5000000000ull), "coalesced protected-texture submission completed");
++            CHECK(rid_after != 0 && rid_after != rid_before, "coalesced protected write updated bindless pool RID");
++            CHECK(pixels(0, 255, 0, 0) && pixels(BYTES, 0, 0, 255), "coalesced submission 1 read red and submission 2 read blue from protected texture");
++            free(l1); free(l2);
++        }
++
++        // Case C: DM_NVN_DIRTY_UPLOAD (nvn_ft_poll) texture written by CPU between coalesced guest submissions.
++        {
++            NVNcommandHandle h1 = rec_sample(&rt0, 3, 0, 1);
++            NVNcommandHandle h2 = rec_sample(&rt1, 3, BYTES, 0);
++            uint8_t *l1 = nvn_rec_linear(h1, NULL), *l2 = nvn_rec_linear(h2, NULL);
++            memset(memory + OUTPUT, 0x5a, BYTES * 2);
++
++            pthread_mutex_lock(&g_sub_mu);
++            mtl_sub_begin(); nvn_ft_poll(); state_reset(); memset(&R, 0, sizeof R);
++            mtl_exec(l1);
++            CHECK(mtl_sub_can_coalesce(0), "first dirty-upload list is coalescable");
++            fill_rgba(tmem + pg * 4, ((const tex_t *)&ft_tex)->L.size, 255, 255, 0, 255);
++            mtl_sub_coalesce_step(0, 1, 0, 1);
++            nvn_ft_poll();
++            mtl_exec(l2);
++            uint64_t f = mtl_sub_commit();
++            pthread_mutex_unlock(&g_sub_mu);
++            CHECK(mtl_wait(f, 5000000000ull), "coalesced dirty-upload submission completed");
++            CHECK(pixels_rgba(0, 0, 0, 0, 0) && pixels(BYTES, 255, 255, 0), "coalesced submission 2 saw CPU write promoted by nvn_ft_poll");
++            free(l1); free(l2);
++        }
++
++        P(nvnQueueFinish)(&queues[0]); P(nvnQueueFinish)(&queues[1]);
++        mtl_reg_tex(2, NULL, NULL); mtl_reg_tex(3, NULL, NULL);
++        P(nvnTextureFinalize)(&rt0); P(nvnTextureFinalize)(&rt1);
++        P(nvnTextureFinalize)(&prot_tex); P(nvnTextureFinalize)(&ft_tex);
++        P(nvnTexturePoolFinalize)(&tex_pool);
++        P(nvnProgramFinalize)(&sample_prog);
++        P(nvnMemoryPoolFinalize)(&tpool);
++        mtl_drain();
++        munmap(tmem, tpool_len);
++    }
++
+     P(nvnQueueFinish)(&queues[0]); P(nvnQueueFinish)(&queues[1]);
+     P(nvnProgramFinalize)(&reused); P(nvnProgramFinalize)(&stable_red); P(nvnProgramFinalize)(&stable_green);
+     P(nvnTextureFinalize)(&target); P(nvnTextureFinalize)(&replacement); P(nvnCommandBufferFinalize)(&command);
+diff --git a/dm/gfx/tests/t_sparse_seg.m b/dm/gfx/tests/t_sparse_seg.m
+index fbb4b53e..c0b7fea7 100644
+--- a/dm/gfx/tests/t_sparse_seg.m
++++ b/dm/gfx/tests/t_sparse_seg.m
+@@ -1100,7 +1100,7 @@ int main(void) { @autoreleasepool {
+             CHECK("rp_end() bumped g_mdx_epoch and mdx_live() stayed valid", g_mdx_epoch > ep_before && mdx_live());
+             // Also verify mtl_sub_coalesce_step() invalidates cached mdx entries and g_mdx_stop
+             g_mdx_stop = (const uint8_t *)0x1234;
+-            mtl_sub_coalesce_step(0, 1, 0);
++            mtl_sub_coalesce_step(0, 1, 0, 1);
+             CHECK("mtl_sub_coalesce_step invalidates mdx_live and clears g_mdx_stop", !mdx_live() && g_mdx_stop == NULL);
+             finish();
+             memset(px, 0, sizeof px);
+diff --git a/dm/gfx/tests/t_unwritten_store.m b/dm/gfx/tests/t_unwritten_store.m
+index a3b258fb..3ea22f75 100644
+--- a/dm/gfx/tests/t_unwritten_store.m
++++ b/dm/gfx/tests/t_unwritten_store.m
+@@ -363,7 +363,7 @@ int main(int argc,char **argv) { @autoreleasepool {
+ 
+                 mtl_exec((const uint8_t *)&list1);
+                 CHECK(g_enc != nil && mtl_sub_can_coalesce(0), "list1 leaves pass open and coalescable");
+-                mtl_sub_coalesce_step(0, 1, 0);
++                mtl_sub_coalesce_step(0, 1, 0, 1);
+                 mtl_exec((const uint8_t *)&list2);
+             } else {
+                 // Single list with a zero-sized direct OP_DISPATCH mid-pass (no-op that leaves g_enc open).
