@@ -2179,6 +2179,7 @@
   "launch.modCode": "Modifica il codice del gioco (exefs): non supportata",
   "launch.mods": "Mod",
   "launch.modsHow": "Fai clic su «Apri cartella mod» e inserisci ogni mod in una sottocartella separata. Poi fai clic su «Aggiorna». Le mod che modificano il codice eseguibile del gioco (ExeFS) non sono supportate.",
+  "launch.modsMNG": "Usa MNG Launcher per aggiungere mod compatibili a questa versione di MacNativeGames.",
   "launch.modsNone": "Nessuna mod trovata",
   "launch.modsNote": "Una mod modifica i file letti dal gioco. Fai un backup dei salvataggi prima di attivare o disattivare una mod: un salvataggio creato con una mod potrebbe non caricarsi senza.",
   "launch.modsNoteOrder": "Una mod modifica i file letti dal gioco. Fai un backup dei salvataggi prima di attivare o disattivare una mod: un salvataggio creato con una mod potrebbe non caricarsi senza. Se due mod sostituiscono lo stesso file, vince quella più in alto nell’elenco.",

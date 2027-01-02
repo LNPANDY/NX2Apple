@@ -4,7 +4,7 @@ Written by `GalleryCoverageTests` from `GalleryCoverage.swift`: every View type 
 popover and alert, every notice and every case of the state enums the views switch on, with the gallery's scenes
 (`GalleryScene.id`) that show it, or the reason none can. After a change:
 `NX_WRITE_COVERAGE=1 swift test --package-path frontend --filter GalleryCoverageTests`. The gallery has
-350 scenes.
+352 scenes.
 
 ## Views: 246 of 256 in a scene
 
@@ -82,7 +82,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `ConsoleDemoView` | Reason: The app's roots: they choose the onboarding, the launcher or the console demo, whose scenes show what they draw. |
 | `ConsoleFlatButton` | `consoleControllers` |
 | `ConsoleFocused` | `consoleOptionsStepperFocus` |
-| `ConsoleGameOptionsList` | `consoleOptions` |
+| `ConsoleGameOptionsList` | `consoleOptions`, `console-mngMods` |
 | `ConsoleGamePadPage` | `console-gamePad` |
 | `ConsoleGamePage` | `consoleGamePage` |
 | `ConsoleGameTile` | `consoleHome` |
@@ -316,7 +316,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `ToolsCard.swift .sheet DSSheet` | `invalidXcode` |
 | `ToolsCard.swift .sheet LauncherConfirmSheet` | `confirmEngineChannel` |
 
-## Notices: 9 of 10 in a scene
+## Notices: 10 of 11 in a scene
 
 | Notice | Scenes |
 |---|---|
@@ -329,6 +329,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `hero.resign` | `desktop-heroResign` |
 | `hero.signature` | `desktop-heroSignature` |
 | `hero.switch2` | `librarySwitch2` |
+| `launch.modsMNG` | `desktop-mngMods` |
 | `library.skippedBanner` | `libraryNoticeWarning` |
 
 ## States: 285 of 285 in a scene
