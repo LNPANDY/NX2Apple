@@ -2199,6 +2199,7 @@
   "launch.modWarning": "请仅运行你信任的模组作者提供的代码。脚本可以读取模组和这些副本。生成的文件将安装到模组的 romfs 文件夹中。",
   "launch.mods": "模组",
   "launch.modsHow": "把每个模组放进模组文件夹中自己的文件夹（打开模组文件夹）。修改游戏代码的模组（exefs）不受支持。",
+  "launch.modsMNG": "请在 MNG Launcher 中添加此 MacNativeGames 版本支持的模组。",
   "launch.modsNone": "还没有模组",
   "launch.modsNote": "模组会改变游戏读取的文件。开关模组前请先备份存档：用模组存的档，去掉模组后可能无法读取。",
   "launch.modsNoteOrder": "模组会改变游戏读取的文件。开关模组前请先备份存档：用模组存的档，去掉模组后可能无法读取。两个模组替换同一个文件时，列表中靠上的生效。",

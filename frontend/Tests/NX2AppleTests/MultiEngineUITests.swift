@@ -152,6 +152,137 @@ import XCTest
         XCTAssertEqual(switched, [.macNativeGames])
     }
 
+    private func modLibrary() throws -> GameLibrary {
+        let library = GameLibrary(file: root.appendingPathComponent("library.json"), defaults: testDefaults)
+        library.setFoldersForGallery([root.path])
+        let titleID = "0100000000002070"
+        for engine in [EngineUpstreamKind.nxnative, .macNativeGames] {
+            let app = try makeBundle(name: engine.rawValue + ".app", titleID: titleID, upstream: engine)
+            _ = try library.mergeDiscoveredApp(app)
+        }
+        var game = try XCTUnwrap(library.games.first)
+        game.customName = "Sample Adventure"
+        game.mods = ["Textures", "Lighting"]
+        let folder = GameMod.folder(for: game, library: library.folder)
+        for name in game.mods {
+            try fm.createDirectory(at: folder.appendingPathComponent(name + "/romfs"), withIntermediateDirectories: true)
+        }
+        library.upsert(game)
+        return library
+    }
+
+    func testModOverlaysFollowTheLaunchedAppInsteadOfTheDefaultEngine() throws {
+        let library = try modLibrary()
+        let game = try XCTUnwrap(library.games.first)
+        let folder = GameMod.folder(for: game, library: library.folder)
+        let mods = GameMod.list(in: folder, titleID: game.titleID)
+        let overlay = ["Lighting", "Textures"].map { folder.appendingPathComponent($0 + "/romfs").path }.joined(separator: ":")
+        let controls = ControlLayout(defaults: testDefaults)
+        for engine in [EngineUpstreamKind.macNativeGames, .nxnative] {
+            library.setPreferredMacUpstream(engine == .nxnative ? .macNativeGames : .nxnative, for: game.id)
+            let target = try XCTUnwrap(library.games.first?.targetingMacBuild(engine))
+            let selected = LauncherView.resolvedLaunchGame(target, in: library.games)
+            let expected = engine == .nxnative ? overlay : nil
+            XCTAssertEqual(selected.modEnvironment(mods)["DM_ROMFS_OVERLAY"], expected)
+            let desktop = GameStart.environment(for: selected, library: library, controls: controls, repo: "",
+                                                labels: { $0 }, defaults: testDefaults)
+            XCTAssertEqual(desktop["DM_ROMFS_OVERLAY"], expected)
+            XCTAssertNil(desktop["TOTK_ROMFS_MODS"])
+            XCTAssertEqual(desktop["DM_LAUNCHER"], "0")
+
+            let opened = expectation(description: engine.rawValue)
+            let driver = LiveConsoleDriver(launchGracePeriod: 0, library: library, controls: controls, repo: { "" },
+                lang: { .en }, labels: { $0 }, pads: { [] }, launch: { app, environment, _ in
+                    XCTAssertEqual(app.appPath, target.appPath)
+                    XCTAssertEqual(environment["DM_ROMFS_OVERLAY"], expected)
+                    XCTAssertNil(environment["TOTK_ROMFS_MODS"])
+                    opened.fulfill()
+                }, artwork: { _, _ in nil }, observeSystem: false)
+            driver.launchWithMacEngine(game.id.uuidString, upstream: engine)
+            wait(for: [opened], timeout: 3)
+            XCTAssertEqual(library.games.first?.mods, game.mods)
+        }
+    }
+
+    func testModActionsFollowTheSelectedBuildInBothOptionsViews() throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        let previous = NSApplication.shared.accessibilityAttributeValue(enhanced)
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(previous ?? false, forAttribute: enhanced) }
+        let library = try modLibrary()
+        let game = try XCTUnwrap(library.games.first)
+        let recipe = GameMod.folder(for: game, library: library.folder).appendingPathComponent("Translation")
+        try fm.createDirectory(at: recipe, withIntermediateDirectories: true)
+        let manifest = #"{"needs":["Mals"],"build":["build.py","{game}","{out}"]}"#
+        try Data(manifest.utf8).write(to: recipe.appendingPathComponent(ModRecipe.filename))
+        try Data("pass".utf8).write(to: recipe.appendingPathComponent("build.py"))
+        let id = game.id.uuidString
+        let lang = CaptureLanguage.current(.en)
+        let stores = LauncherStores(localizer: Localizer(lang), defaults: testDefaults)
+        let driver = LiveConsoleDriver(library: library, controls: ControlLayout(defaults: testDefaults), repo: { "" },
+            lang: { lang }, labels: { L10n.string($0, lang) }, pads: { [] }, artwork: { _, _ in nil }, observeSystem: false)
+        driver.openOptions(id)
+
+        func actions(_ view: some View, scope: String, mng: Bool) throws -> Set<String> {
+            let pad = PadFocus()
+            let host = NSHostingView(rootView: view.padScope(scope, pad).environmentObject(pad)
+                .environmentObject(stores.localizer).background(LauncherPalette.background).preferredColorScheme(.dark))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let window = OffscreenWindow(size: host.frame.size)
+            window.contentView = host
+            window.orderFront(nil)
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let labels = GalleryCatalogTests.texts(in: window)
+            XCTAssertEqual(labels.contains(L10n.string("launch.modsMNG", lang)), mng)
+            if mng, let dir = ProcessInfo.processInfo.environment["NX_LAUNCHER_CAPTURE_DIR"], !dir.isEmpty {
+                let output = URL(fileURLWithPath: dir)
+                try fm.createDirectory(at: output, withIntermediateDirectories: true)
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                    .write(to: output.appendingPathComponent("\(scope)-\(lang.code).png"))
+            }
+            return Set(pad.frames[scope, default: []].map(\.id))
+        }
+
+        for engine in [EngineUpstreamKind.macNativeGames, .nxnative] {
+            driver.setDefaultMacEngine(id, upstream: engine)
+            let mng = engine == .macNativeGames
+            let desktop = try actions(LaunchOptionsView(m: stores.build, library: library, gameID: game.id, initialCategory: .mods)
+                .environmentObject(stores.saveSettings).environmentObject(stores.players)
+                .environment(\.dsSheetMaxHeight, 860).frame(width: LauncherSheet.width, height: 860), scope: "launch", mng: mng)
+            XCTAssertTrue(desktop.contains("opt.cheats"))
+            XCTAssertTrue(desktop.contains("opt.amiibo"))
+            for action in ["mod.Lighting", "mod.Translation", "mods.refresh", "mods.open", "mods.saves"] {
+                XCTAssertEqual(desktop.contains(action), !mng, action)
+            }
+            let console = try XCTUnwrap(driver.state.games.first)
+            XCTAssertNotNil(console.cheats)
+            XCTAssertEqual(console.mods, mng ? [] : [
+                ConsoleMod(name: "Lighting", usable: true, on: true),
+                ConsoleMod(name: "Textures", usable: true, on: true),
+                ConsoleMod(name: "Translation", usable: false, on: false, needsBuild: true)
+            ])
+            let targets = try actions(ConsoleGameOptionsList(driver: driver, game: console, lang: lang, compact: false,
+                editing: .constant(nil)).padding(24).frame(width: 900), scope: "console.options", mng: mng)
+            XCTAssertTrue(targets.contains("console.options.details"))
+            XCTAssertEqual(targets.contains("console.mod.Lighting"), !mng)
+            XCTAssertFalse(targets.contains("console.mod.Translation"))
+            if mng {
+                var withCheats = console
+                withCheats.cheats = ConsoleCheats()
+                XCTAssertEqual(ConsoleGameOptionsList<LiveConsoleDriver>.firstTarget(withCheats), "console.cheats.master")
+                driver.setMod(gameID: id, name: "Lighting", on: false)
+                library.setMod("Textures", on: false, for: game.id)
+                XCTAssertEqual(library.games.first?.mods, game.mods)
+            } else {
+                driver.setMod(gameID: id, name: "Lighting", on: false)
+                XCTAssertEqual(library.games.first?.mods, ["Textures"])
+            }
+        }
+    }
+
     func testConsoleModeMultiBuildSwitchAndPerEngineLaunch() throws {
         let defaults = TestDefaults.make("console-multi")
         let nxURL = try makeBundle(name: "BOTW.app", titleID: botwTID, upstream: .nxnative)
@@ -272,6 +403,7 @@ import XCTest
 
     func testAllNewLocalizationKeysExistWithoutSemicolons() throws {
         let keys = [
+            "launch.modsMNG",
             "library.engineActive.help",
             "library.engineBuiltSummary.help",
             "library.switchBuild.menu",

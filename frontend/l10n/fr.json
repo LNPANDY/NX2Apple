@@ -2199,6 +2199,7 @@
   "launch.modWarning": "N’exécutez ce code que si vous faites confiance à l’auteur du mod. Le script peut lire le mod et ces copies. Les fichiers générés seront installés dans le dossier romfs du mod.",
   "launch.mods": "Mods",
   "launch.modsHow": "Placez chaque mod dans son propre dossier, dans le dossier des mods (bouton Dossier des mods). Les mods qui modifient le code du jeu (exefs) ne sont pas pris en charge.",
+  "launch.modsMNG": "Utilisez MNG Launcher pour ajouter des mods compatibles à cette version de MacNativeGames.",
   "launch.modsNone": "Aucun mod pour l’instant",
   "launch.modsNote": "Un mod modifie les fichiers lus par le jeu. Sauvegardez vos parties avant d’activer ou de désactiver un mod : une sauvegarde faite avec un mod peut ne pas se charger sans lui.",
   "launch.modsNoteOrder": "Un mod modifie les fichiers lus par le jeu. Sauvegardez vos parties avant d’activer ou de désactiver un mod : une sauvegarde faite avec un mod peut ne pas se charger sans lui. Quand deux mods remplacent le même fichier, celui placé le plus haut dans la liste l’emporte.",

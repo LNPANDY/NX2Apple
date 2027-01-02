@@ -106,6 +106,8 @@ struct ConsoleSwitchRow: View {
     static func firstTarget(_ game: ConsoleGame) -> String {
         if game.status == .needsBuild { return "console.options.build" }
         if let first = game.basicSettings.first { return "console.option." + first.env }
+        // Keep the mod notice in view instead of scrolling past a long list of cheats.
+        if game.isMacNativeGames, let first = ConsoleGamePage<Driver>.tabTarget(.cheats, game: game) { return first }
         if game.hasControllerSettings { return "console.options.gamePad" }
         if !game.advancedSettings.isEmpty { return "console.options.advanced" }
         return "console.options.details"
@@ -113,7 +115,7 @@ struct ConsoleSwitchRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Console.Space.xl) {
-            if game.optionSettings.isEmpty && !game.hasControllerSettings && game.mods.isEmpty && game.cheats == nil {
+            if game.optionSettings.isEmpty && !game.hasControllerSettings && game.mods.isEmpty && !game.isMacNativeGames && game.cheats == nil {
                 Text(t("console.noOptions")).font(DS.Console.Font.body).foregroundStyle(DS.Color.textSecondary)
             }
             if game.status != .ready, let key = game.status.explanationKey {
@@ -184,7 +186,9 @@ struct ConsoleSwitchRow: View {
     // MARK: Mods
 
     @ViewBuilder private var mods: some View {
-        if !game.mods.isEmpty {
+        if game.isMacNativeGames {
+            ConsoleNoticeCard(tone: .info, title: t("launch.mods"), detail: t("launch.modsMNG"))
+        } else if !game.mods.isEmpty {
             ConsoleGroupedList(title: t("launch.mods"), footer: t("launch.modsNote")) {
                 ForEach(Array(game.mods.enumerated()), id: \.element.id) { index, mod in
                     if index > 0 { ConsoleRowDivider() }

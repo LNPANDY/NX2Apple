@@ -54,7 +54,9 @@ extension LiveConsoleDriver {
     func loadDetails(_ gameID: String) {
         guard let game = libraryGame(gameID), let i = state.games.firstIndex(where: { $0.id == gameID }) else { return }
         state.games[i].icon = GameLibrary.appIcon(for: game, banners: library.artworkDirectory)
-        let mods = GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
+        let mng = game.isMacNativeGamesBuild
+        state.games[i].isMacNativeGames = mng
+        let mods = mng ? [] : GameMod.list(in: GameMod.folder(for: game, library: library.folder), titleID: game.titleID)
         state.games[i].mods = mods.map { ConsoleMod(name: $0.name, usable: $0.usable, on: $0.usable && game.mods.contains($0.name), needsBuild: $0.recipeFolder != nil) }
         state.games[i].cheats = cheats(game)
         let settings = state.games[i].settings

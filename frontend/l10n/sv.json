@@ -2199,6 +2199,7 @@
   "launch.modWarning": "Kör bara kod från en moddskapare du litar på. Skriptet kan läsa modden och de här kopiorna. Resultatet installeras i moddens romfs-mapp.",
   "launch.mods": "Moddar",
   "launch.modsHow": "Lägg varje modd i en egen mapp i moddmappen (Öppna moddmapp). Moddar som ändrar spelets kod (exefs) stöds inte.",
+  "launch.modsMNG": "Lägg till moddar som stöds i den här versionen av MacNativeGames via MNG Launcher.",
   "launch.modsNone": "Inga moddar ännu",
   "launch.modsNote": "En modd ändrar filerna som spelet läser. Säkerhetskopiera sparfilerna innan du slår på eller av en modd: en sparfil från en modd kanske inte kan läsas utan den.",
   "launch.modsNoteOrder": "En modd ändrar filerna som spelet läser. Säkerhetskopiera sparfilerna innan du slår på eller av en modd: en sparfil från en modd kanske inte kan läsas utan den. När två moddar ersätter samma fil gäller den som ligger högre i listan.",

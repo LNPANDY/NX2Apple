@@ -19,7 +19,7 @@ enum GalleryConsoleScene: String, CaseIterable {
     // the button mapping
     case mappingStandard, mappingByLabel, mappingAuto, mappingCustom, mappingButton, mappingGame, confirmMapping
     // a game's options and pages over them
-    case gamePad, advanced, confirmReset, manage, cloudSaveQuestion, cloudSaveUnreadable, mngMigration
+    case gamePad, advanced, confirmReset, manage, cloudSaveQuestion, cloudSaveUnreadable, mngMigration, mngMods
     // All games and the search
     case allReady, allNotBuilt, allNeedsData, allByName, searchNoResults
     // the builds
@@ -70,6 +70,7 @@ enum GalleryConsoleScene: String, CaseIterable {
         case .cloudSaveQuestion: return "Cloud save: both changed"
         case .cloudSaveUnreadable: return "Cloud save: cannot be read"
         case .mngMigration: return "MNG shared save: migration"
+        case .mngMods: return "MacNativeGames: mods in Options"
         case .allReady: return "All games: Ready on Mac"
         case .allNotBuilt: return "All games: Not built"
         case .allNeedsData: return "All games: Needs game data"
@@ -160,6 +161,13 @@ extension GalleryFixtures {
             driver.openGameMapping(played)
         case .gamePad: driver.openOptions(played); driver.openGamePad(played)
         case .advanced: driver.openOptions(played); driver.openAdvanced(played)
+        case .mngMods:
+            driver.openOptions(played)
+            if let i = driver.state.games.firstIndex(where: { $0.id == played }) {
+                driver.state.games[i].isMacNativeGames = true
+                driver.state.games[i].settings = []
+                driver.state.games[i].mods = []
+            }
         case .confirmReset:
             driver.setOption(gameID: played, setting: "DM_FPS_TARGET", value: "30")
             driver.openOptions(played)

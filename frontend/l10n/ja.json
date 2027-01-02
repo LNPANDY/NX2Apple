@@ -2198,6 +2198,7 @@
   "launch.modWarning": "信頼できる Mod 作者のコードだけを実行してください。スクリプトは Mod とこれらのコピーを読み取れます。出力は Mod の romfs フォルダにインストールされます。",
   "launch.mods": "Mod",
   "launch.modsHow": "各 Mod を mods フォルダ内の専用のフォルダに入れてください（「mods フォルダを開く」）。ゲームのコード（exefs）を変更する Mod はサポートされていません。",
+  "launch.modsMNG": "この MacNativeGames ビルドに対応する Mod は、MNG Launcher で追加してください。",
   "launch.modsNone": "まだ Mod がありません",
   "launch.modsNote": "Mod はゲームが読み込むファイルを変更します。Mod のオン/オフを切り替える前に、セーブデータをバックアップしてください。Mod を使って作ったセーブデータは、Mod なしでは読み込めない場合があります。",
   "launch.modsNoteOrder": "Mod はゲームが読み込むファイルを変更します。Mod のオン/オフを切り替える前に、セーブデータをバックアップしてください。Mod を使って作ったセーブデータは、Mod なしでは読み込めない場合があります。2 つの Mod が同じファイルを置き換える場合、一覧で上にある方が優先されます。",

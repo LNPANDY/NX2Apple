@@ -504,9 +504,18 @@ struct LaunchOptionsView: View {
 
     // ---- mods ----
 
+    @ViewBuilder private func modsSection(_ game: LibraryGame) -> some View {
+        if game.isMacNativeGamesBuild {
+            LauncherNotice(LauncherNoticeItem(id: "launch.modsMNG", tone: .info, title: loc.t("launch.mods"),
+                                              detail: loc.t("launch.modsMNG")), scope: "launch")
+        } else {
+            overlayModsSection(game)
+        }
+    }
+
     /// The game's mods folder as switches. A mod changes the files the game reads, saves included: the note says so, and
     /// Show saves opens the folder to back them up before switching one.
-    @ViewBuilder private func modsSection(_ game: LibraryGame) -> some View {
+    @ViewBuilder private func overlayModsSection(_ game: LibraryGame) -> some View {
         let list = mods
         VStack(alignment: .leading, spacing: 10) {
             heading(loc.t("launch.mods"))
