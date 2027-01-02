@@ -43,7 +43,7 @@ index 9a8a282..68b264e 100644
  DM_TOUCH_SIZE	choice	small=Small,medium=Medium,large=Large	medium	platform:ios	Controls	Size	The size of the on-screen controls. Controls move toward medium when a size does not fit the screen.
  DM_TOUCH_STICK	choice	corner=Corner,higher=Higher,inward=Inward	corner	platform:ios	Controls	Left stick	Where the left stick of the on-screen controls sits.
 diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index 769b86a..0d057d8 100644
+index c69f28a..d899c60 100644
 --- a/dm/host/hle_audio.c
 +++ b/dm/host/hle_audio.c
 @@ -19,6 +19,8 @@ enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, STAGED
@@ -71,7 +71,7 @@ index 769b86a..0d057d8 100644
      uint64_t pos;                      // Bytes already played of the current block
      uint8_t staged[STAGED_FRAMES * sizeof(int16_t) * 8]; // Up to 10 ms of PCM for at most eight channels
      size_t staged_pos, staged_size;    // Owned by the active consumer, like pos
-@@ -74,6 +85,45 @@ static pthread_t g_wd_th;
+@@ -77,6 +88,45 @@ static pthread_t g_wd_th;
  static int g_wd_on;
  static int g_suspended;
  static int g_paused;   // No device or silent sink may consume queued PCM.
@@ -117,7 +117,7 @@ index 769b86a..0d057d8 100644
  // Process-wide mute (DM_AUDIO_MUTE; live toggle via dm_audio_mute_set): -1 reads DM_AUDIO_MUTE lazily on first use
  // so callers that set the environment inside main (iOS launcher, unit tests) are seen, while au_render reads it lock-free.
  static _Atomic int g_muted = -1;
-@@ -143,6 +193,39 @@ static inline uint8_t *aout_buf_data(const aout_buf *b) {
+@@ -146,6 +196,39 @@ static inline uint8_t *aout_buf_data(const aout_buf *b) {
      return (uint8_t *)b->ptr;
  }
  
@@ -157,7 +157,7 @@ index 769b86a..0d057d8 100644
  // Copy PCM to the active consumer and return buffers once the host no longer needs their memory.
  static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
      int released = 0;
-@@ -165,29 +248,39 @@ static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
+@@ -168,29 +251,39 @@ static void pull_pcm(aout *a, uint8_t *dst, uint64_t n, int stage_tail) {
              memset(dst, 0, n); break; }
          aout_buf *b = a->q[qh & (QMAX - 1)];
          uint8_t *bdata = aout_buf_data(b);
@@ -205,7 +205,7 @@ index 769b86a..0d057d8 100644
          }
      }
      if (requested != n)
-@@ -282,9 +375,50 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
+@@ -285,9 +378,50 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
          atomic_store_explicit(&a->device_pulling, 0, memory_order_release);
          memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize);
      } else {
@@ -259,7 +259,7 @@ index 769b86a..0d057d8 100644
      }
      return noErr;
  }
-@@ -582,6 +716,7 @@ static void aout_free(aout *a) {
+@@ -613,6 +747,7 @@ static void aout_free(aout *a) {
      if (a->notify_sem) dispatch_release(a->notify_sem);
      if (a->rel_sem) dispatch_release(a->rel_sem);
      if (a->dump) fclose(a->dump);
@@ -267,7 +267,7 @@ index 769b86a..0d057d8 100644
      pthread_mutex_destroy(&a->m); free(a);
  }
  static void au_request_start(aout *a);
-@@ -785,23 +920,28 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
+@@ -816,23 +951,28 @@ static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *par
      pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch; a->rate = rate ? rate : RATE; a->dev_ch = ch;
      a->sink_pcm = source == AU_DEVICE_SINK;
      a->allow_early_release = source == AU_GUEST_AUDIO_OUT;
@@ -298,7 +298,7 @@ index 769b86a..0d057d8 100644
              return RES_FAIL;
          }
          hle_bind_system_event(ev, 1);   // Buffer release event: bind a kernel event on the guest thread (auto-clear), afterwards signaled by the audio thread
-@@ -842,6 +982,7 @@ static Result au_start_at(void *g, void *lr) {
+@@ -873,6 +1013,7 @@ static Result au_start_at(void *g, void *lr) {
      aout *a = ao(g);
      pthread_mutex_lock(&g_aos_lock);
      int was = atomic_exchange_explicit(&a->state, STATE_STARTED, memory_order_acq_rel);
@@ -306,7 +306,7 @@ index 769b86a..0d057d8 100644
      au_note(a, was == STATE_STARTED ? "Start (already playing)"
              : g_paused ? "Start (paused: playback waits for resume)"
              : g_suspended ? "Start (app in the background: the silent sink takes over for now)" : "Start", lr);
-@@ -864,16 +1005,26 @@ static bool au_release_pending(aout *a) {
+@@ -895,16 +1036,26 @@ static bool au_release_pending(aout *a) {
      pthread_mutex_lock(&a->m);
      uint32_t qh = atomic_load_explicit(&a->q_head, memory_order_relaxed), qt = atomic_load_explicit(&a->q_tail, memory_order_acquire);
      uint32_t rr = atomic_load_explicit(&a->rel_head, memory_order_acquire), rw = atomic_load_explicit(&a->rel_tail, memory_order_relaxed);
@@ -338,7 +338,7 @@ index 769b86a..0d057d8 100644
      pthread_mutex_unlock(&a->m);
      if (released) { if (a->event) notify_release(a); if (a->rel_sem) dispatch_semaphore_signal(a->rel_sem); }
      return flushed;
-@@ -936,7 +1087,12 @@ HLE_FORCE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output
+@@ -967,7 +1118,12 @@ HLE_FORCE("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output
  HLE_FORCE("_ZN2nn5audio16GetAudioOutStateEPKNS0_8AudioOutE", "playback state", int, h_au_State, const void *g) { return atomic_load_explicit(&ao(g)->state, memory_order_acquire); }
  // Pokémon Legends: Z-A (SDK 19): Wwise's sink wakeup thread (main+0x30faae8) asks after every release event and marks the sink starved at 0; the SDK's own version read the audout session the host never made
  HLE_FORCE("_ZN2nn5audio22GetAudioOutBufferCountEPKNS0_8AudioOutE", "buffers appended and not yet played to the end (the one playing included)", unsigned, h_au_BufCount, const void *g) {
@@ -352,7 +352,7 @@ index 769b86a..0d057d8 100644
  }
  // The SDK looks up a service session that does not exist for host-owned outputs. Use the host
  // consumer's count, shared by CoreAudio and the silent sink, including staged PCM only as it plays.
-@@ -990,24 +1146,62 @@ static void audio_dump(aout *a, const aout_buf *b) {
+@@ -1021,24 +1177,62 @@ static void audio_dump(aout *a, const aout_buf *b) {
  }
  HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBufferE", "append a buffer to play", unsigned, h_au_Append, void *g, aout_buf *b) {
      aout *a = ao(g);
@@ -422,7 +422,7 @@ index 769b86a..0d057d8 100644
  }
  static aout_buf *au_pop_released(aout *a, int *more) {
      aout_buf *b = NULL;
-@@ -1018,7 +1212,10 @@ static aout_buf *au_pop_released(aout *a, int *more) {
+@@ -1049,7 +1243,10 @@ static aout_buf *au_pop_released(aout *a, int *more) {
      if (rr != rw) {
          b = a->rel[rr & (RELMAX - 1)];
          atomic_store_explicit(&a->rel_head, rr + 1, memory_order_release);
@@ -740,7 +740,7 @@ index 0000000..90bbb28
 +#endif
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index c5ccafd..46d861b 100644
+index e2b8b95..27a80bf 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
 @@ -31,6 +31,7 @@
@@ -759,7 +759,7 @@ index c5ccafd..46d861b 100644
  const char *front_ios_boot_message(void);   // main.m: why a build that keeps the game files off the IPA found none usable (NULL = the generic hint)
  const char *front_ios_device_check(void);   // main.m: why this device cannot run the games (its GPU has no BC textures; NULL = supported)
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
-@@ -492,6 +494,14 @@ bool dm_setting_live(const char *env, const char *value) {
+@@ -493,6 +495,14 @@ bool dm_setting_live(const char *env, const char *value) {
      if (!strcmp(env, "DM_SHOW_FPS")) { if (value) [g_root showFPS:atoi(value) != 0]; return true; }
      if (!strcmp(env, "DM_TOUCH_HAPTICS")) { if (value) dm_gamepad_touch_feedback(atoi(value) != 0); return true; }
      if (!strcmp(env, "DM_RUMBLE")) { if (value) { dm_haptics_set_enabled(atoi(value) != 0); LOG("front end: game rumble %s (in-game menu)", atoi(value) ? "on" : "off"); } return true; }
@@ -774,7 +774,7 @@ index c5ccafd..46d861b 100644
      if (!strcmp(env, "DM_AUDIO_MUTE")) {
          if (value) {
              int m = atoi(value) != 0;
-@@ -1074,7 +1084,7 @@ void front_save_failed(int err) {
+@@ -1075,7 +1085,7 @@ void front_save_failed(int err) {
  
  // Audio session: the frames RemoteIO asks for in each callback follow the I/O buffer duration, about 21 ms by default on iOS (1024 frames at 48 kHz). The game keeps only 4 blocks × 5 ms = 20 ms in flight,
  // so every callback came up 1.3 ms short and was zero-filled, about 47 gaps per second (crackling; reproducible on the Mac by forcing 1024-frame callbacks: 1999 underruns in 2000 callbacks). Ask for 5 ms and the system picks the nearest it supports;
@@ -783,7 +783,7 @@ index c5ccafd..46d861b 100644
  // Set once at boot and again on return to the foreground (the system may reset it after an interruption)
  static pthread_mutex_t g_session_lock = PTHREAD_MUTEX_INITIALIZER;
  static int g_session_off;   // under g_session_lock: the last activation failed (another app or a call still held the session): tried again when the app becomes active
-@@ -1097,6 +1107,7 @@ static void front_ios_audio_channels(AVAudioSession *s) {
+@@ -1098,6 +1108,7 @@ static void front_ios_audio_channels(AVAudioSession *s) {
          LOG("[RED] audio session: %ld output channels could not be set: %s", (long)plan.want, e.localizedDescription.UTF8String);
      LOG("audio session: route %s, output channels %ld (route maximum %ld)", s.currentRoute.outputs.firstObject.portType.UTF8String ?: "(none)", (long)s.outputNumberOfChannels, (long)most);
  }
@@ -791,7 +791,7 @@ index c5ccafd..46d861b 100644
  static AVAudioSessionCategoryOptions front_ios_session_options(unsigned mask) {
      AVAudioSessionCategoryOptions opts = 0;
      if (mask & DM_IOS_AUDIO_OPT_MIX) opts |= AVAudioSessionCategoryOptionMixWithOthers;
-@@ -1108,12 +1119,14 @@ static AVAudioSessionCategoryOptions front_ios_session_options(unsigned mask) {
+@@ -1109,12 +1120,14 @@ static AVAudioSessionCategoryOptions front_ios_session_options(unsigned mask) {
  }
  static int front_ios_audio_session_locked(void) {
      AVAudioSession *s = AVAudioSession.sharedInstance; NSError *e = nil;
@@ -808,7 +808,7 @@ index c5ccafd..46d861b 100644
      if (![s setCategory:cat mode:AVAudioSessionModeDefault options:opts error:&e]) {
          LOG("[RED] audio session category (%s) could not be set: %s", plan.play_and_record ? "PlayAndRecord" : "Playback", e.localizedDescription.UTF8String);
          if (plan.play_and_record) return -1;
-@@ -1122,7 +1135,10 @@ static int front_ios_audio_session_locked(void) {
+@@ -1123,7 +1136,10 @@ static int front_ios_audio_session_locked(void) {
      if (![s setPreferredIOBufferDuration:0.005 error:&e]) LOG("[RED] audio session I/O buffer duration could not be set: %s", e.localizedDescription.UTF8String);
      g_session_off = ![s setActive:YES error:&e];
      if (g_session_off) LOG("[RED] audio session activation failed: %s", e.localizedDescription.UTF8String);
@@ -1016,7 +1016,7 @@ index 0000000..270855c
 +if __name__ == "__main__":
 +    unittest.main()
 diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
-index 8b1a2c5..dbae2a9 100644
+index 9f82922..bca5c03 100644
 --- a/dm/tools/tests/test_launcher_settings.py
 +++ b/dm/tools/tests/test_launcher_settings.py
 @@ -222,7 +222,7 @@ class LauncherSettingsTests(unittest.TestCase):

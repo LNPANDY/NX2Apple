@@ -23,7 +23,7 @@ Issue: LNPANDY/NX2Apple#221
  dm/host/pad_map.h                  |   17 +
  dm/host/pad_motion.h               |   36 +
  dm/host/steam_input.h              |   97 +++
- dm/host/tests/Makefile             |   10 +
+ dm/host/tests/Makefile             |   12 +-
  dm/host/tests/t_controllers_mac.m  |  679 +++++++++++++++
  dm/host/tests/t_hid.c              |  253 +++++-
  dm/host/tests/t_input_map.c        |    5 +-
@@ -37,7 +37,7 @@ Issue: LNPANDY/NX2Apple#221
  docs/frontends.md                  |   31 +
  docs/mac-controllers.md            |  250 ++++++
  docs/reference/services.md         |   36 +-
- 26 files changed, 3259 insertions(+), 728 deletions(-)
+ 26 files changed, 3260 insertions(+), 729 deletions(-)
  create mode 100644 dm/host/controllers_mac.h
  create mode 100644 dm/host/controllers_mac.m
  create mode 100644 dm/host/input_preferences_mac.h
@@ -2768,7 +2768,7 @@ index 0000000..797a0a2
 +    return value;
 +}
 diff --git a/dm/host/pad_hid_mac.h b/dm/host/pad_hid_mac.h
-index ff8043b..868f72b 100644
+index 4957959..b1bad8f 100644
 --- a/dm/host/pad_hid_mac.h
 +++ b/dm/host/pad_hid_mac.h
 @@ -49,11 +49,10 @@
@@ -2945,7 +2945,7 @@ index ff8043b..868f72b 100644
      hidpad_attach(d);
      if (d->proto) hidpad_nin_ask(d);
      else hidpad_lights(d, hidpad_player(d));
-@@ -451,6 +492,7 @@ static void hidpad_pro_begin(hid_pad *d) {
+@@ -453,6 +494,7 @@ static void hidpad_pro_begin(hid_pad *d) {
      jc1_output_report(out, d->pro_counter++, JC1_SUB_VIBRATION, &on, 1);
      hidpad_write(d, out, hidpad_pro_out_len(d));
      hidpad_rumble_sync();
@@ -2953,7 +2953,7 @@ index ff8043b..868f72b 100644
      hidpad_attach(d);
      id device = (__bridge id)d->hid;
      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)HIDPAD_NIN_STEP_NS), dispatch_get_main_queue(), ^{
-@@ -491,23 +533,19 @@ static void hidpad_unobserve(hid_pad *d) {
+@@ -493,23 +535,19 @@ static void hidpad_unobserve(hid_pad *d) {
      d->obs_buttons = 0;
      IOHIDDeviceRegisterInputValueCallback(d->hid, NULL, NULL);
      // Keep the device open if hidpad_listen is watching its reports for twin counting.
@@ -2980,7 +2980,7 @@ index ff8043b..868f72b 100644
  }
  static void hidpad_gc_event(GCController *c) {
      if (!c) return;
-@@ -670,6 +708,7 @@ static void hidpad_steam_found(hid_pad *d) {
+@@ -672,6 +710,7 @@ static void hidpad_steam_found(hid_pad *d) {
      if (!hidpad_open(d)) { hidpad_drop(d); return; }   // after the checks above: one left to Steam is not opened, so over Bluetooth it needs no Input Monitoring
      d->next = g_hidpads_steam_idle; g_hidpads_steam_idle = d;
      IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_steam_report, d);
@@ -2988,7 +2988,7 @@ index ff8043b..868f72b 100644
      if (d->pid != PAD_STEAM_PID_RECEIVER) { hidpad_steam_live(d, 1); return; }
      uint8_t cmd[PAD_STEAM_LEN]; pad_steam_cmd(cmd, PAD_STEAM_CMD_WIRELESS_STATE); hidpad_steam_send(d, cmd, 0);   // answered with a connect or disconnect event
  }
-@@ -705,6 +744,7 @@ static void hidpad_ds3_found(hid_pad *d) {
+@@ -707,6 +746,7 @@ static void hidpad_ds3_found(hid_pad *d) {
      }
      if (!hidpad_open(d)) { hidpad_drop(d); return; }
      IOHIDDeviceRegisterInputReportCallback(d->hid, d->report, sizeof d->report, hidpad_ds3_report, d);
@@ -2996,7 +2996,7 @@ index ff8043b..868f72b 100644
      uint8_t f2[64] = {0}; CFIndex n = sizeof f2;
      IOReturn e = IOHIDDeviceGetReport(d->hid, kIOHIDReportTypeFeature, 0xF2, f2, &n);
      if (e == kIOReturnSuccess) {
-@@ -776,19 +816,27 @@ static void hidpad_found(void *ctx, IOReturn result, void *sender, IOHIDDeviceRe
+@@ -778,19 +818,27 @@ static void hidpad_found(void *ctx, IOReturn result, void *sender, IOHIDDeviceRe
      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(HIDPAD_GC_WAIT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
          hid_pad *w = hidpad_unlink(&g_hidpads_waiting, hid); if (!w) return;   // removed meanwhile
          if (hidpad_gc_listed(w->name)) { hidpad_keep_gc(w); hidpad_models_changed(); return; }
@@ -3026,7 +3026,7 @@ index ff8043b..868f72b 100644
  }
  // A GCController connected (front_mac.m, before its pads_changed): a HID pad of its name that GameController had only promised is read through it from now on.
  // ponytail: matched by name, so two pads of one model that both fell back to HID are both given back when GameController lists one; a per-device link would need an API
-@@ -805,9 +853,8 @@ static void hidpad_gc_connected(GCController *c) {
+@@ -807,9 +855,8 @@ static void hidpad_gc_connected(GCController *c) {
          if (d->virtual_auto && hidpad_gc_matches(c, d)) hidpad_observe_virtual(d);
  }
  
@@ -3037,7 +3037,7 @@ index ff8043b..868f72b 100644
  static int hidpad_gc_is_model(GCController *c, const hid_pad *d) {
      if (!c.extendedGamepad) return 0;
      if (hidpad_is_pro(d)) return [c.productCategory isEqualToString:@"Switch Pro Controller"];
-@@ -898,12 +945,13 @@ static void hidpad_twins_take(GCController *gone) {
+@@ -900,12 +947,13 @@ static void hidpad_twins_take(GCController *gone) {
          }
          if (!at) return;
          hid_pad *d = *at; *at = d->next;
@@ -3052,7 +3052,7 @@ index ff8043b..868f72b 100644
          d->twin = 1; d->next = g_hidpads; g_hidpads = d;
          if (pro) {
              hidpad_pro_begin(d);
-@@ -912,6 +960,7 @@ static void hidpad_twins_take(GCController *gone) {
+@@ -914,6 +962,7 @@ static void hidpad_twins_take(GCController *gone) {
          uint8_t has[PH_AXES]; memcpy(has, d->st.has, sizeof has);   // the axes hidpad_found saw
          pad_hid_init(&d->st, getenv("DM_HID_MAP"), d->st.layout); memcpy(d->st.has, has, sizeof has);   // nothing held from an earlier turn
          IOHIDDeviceRegisterInputValueCallback(d->hid, hidpad_value, d);
@@ -3229,9 +3229,18 @@ index 0000000..a252573
 +    memset(out, 0, 64); out[0] = 1; out[1] = 0x87; out[2] = 3; out[3] = 48; out[4] = enabled ? 0x18 : 0;
 +}
 diff --git a/dm/host/tests/Makefile b/dm/host/tests/Makefile
-index 92e3c85..b859f31 100644
+index 92e3c85..ae696c2 100644
 --- a/dm/host/tests/Makefile
 +++ b/dm/host/tests/Makefile
+@@ -108,7 +108,7 @@ run-media: $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_movie_vpx $(B)/t_codec_opu
+ 	$(B)/t_codec_opus
+ 	$(B)/t_codec_video
+ 	$(B)/t_movie_avc
+-run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $(B)/t_home_quit_mac $(B)/t_err_dialog_mac $(B)/t_user_select_mac $(B)/t_ctrl_prompt $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_jc1 $(B)/t_hid $(B)/t_pad_hid $(B)/t_pad_gip $(B)/t_pad_xusb $(B)/t_pad_steam $(B)/t_pad_ds3 $(B)/t_pad_hid_mac $(B)/t_kbd_hid_mac $(B)/t_pad_gip_mac $(B)/t_pad_pro $(B)/t_stick_deadzone $(B)/t_switch2 $(B)/t_gmem_map $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_front_role $(B)/t_front_input $(B)/t_input_map $(B)/t_front_present $(B)/t_front_hdr | $(B)
++run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $(B)/t_home_quit_mac $(B)/t_err_dialog_mac $(B)/t_user_select_mac $(B)/t_ctrl_prompt $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_jc1 $(B)/t_hid $(B)/t_pad_hid $(B)/t_pad_gip $(B)/t_pad_xusb $(B)/t_pad_steam $(B)/t_pad_ds3 $(B)/t_pad_hid_mac $(B)/t_kbd_hid_mac $(B)/t_pad_gip_mac $(B)/t_pad_pro $(B)/t_stick_deadzone $(B)/t_switch2 $(B)/t_gmem_map $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_front_role $(B)/t_front_input $(B)/t_input_map $(B)/t_front_present $(B)/t_front_hdr $(B)/t_pad_map $(B)/t_pad_motion $(B)/t_controllers_mac | $(B)
+ 	$(B)/t_motion
+ 	$(B)/t_motion_apple
+ 	$(B)/t_pad_apple
 @@ -140,6 +140,9 @@ run-input: $(B)/t_motion $(B)/t_motion_apple $(B)/t_pad_apple $(B)/t_home_quit $
  	$(B)/t_input_map
  	$(B)/t_front_present
@@ -4329,7 +4338,7 @@ index 32df3de..7426feb 100644
            "host skips only the bad entry in a mixed map");
  
 diff --git a/dm/host/tests/t_pad_hid_mac.m b/dm/host/tests/t_pad_hid_mac.m
-index 5a5716c..b40496e 100644
+index a81ed42..7434061 100644
 --- a/dm/host/tests/t_pad_hid_mac.m
 +++ b/dm/host/tests/t_pad_hid_mac.m
 @@ -195,6 +195,7 @@ static void advance_timers(uint64_t ns) {
@@ -4543,10 +4552,10 @@ index 74817ff..428274a 100755
      if getattr(a, 'prewarm_upload_url', None) and Path(a.msl).name not in ('vk', 'gl'):
          p['DMPrewarmUploadURL'] = a.prewarm_upload_url
 diff --git a/dm/tools/impact_map.tsv b/dm/tools/impact_map.tsv
-index 4e29de8..595079f 100644
+index 4e1db46..40c94ea 100644
 --- a/dm/tools/impact_map.tsv
 +++ b/dm/tools/impact_map.tsv
-@@ -241,6 +241,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
+@@ -252,6 +252,15 @@ dm/host/motion_pro_mac.h	hle:*SixAxisSensor*	Mac Switch Pro, DualShock 4 and 8Bi
  dm/host/switch2_proto.h	hle:*hid*	Switch 2 controller protocol: reports, sticks, buttons, motion maps
  dm/host/pad_switch2_apple.h	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
  dm/host/pad_switch2_apple.m	hle:*hid*	Switch 2 controllers over Bluetooth LE (off unless DM_SW2=1)
@@ -4657,7 +4666,7 @@ index d1bcf2f..592a45c 100644
  
  With an Apple developer account, Xcode can sign and install the app itself:
 diff --git a/docs/frontends.md b/docs/frontends.md
-index 525e49c..5532e24 100644
+index fdcd782..ac3cfb7 100644
 --- a/docs/frontends.md
 +++ b/docs/frontends.md
 @@ -117,6 +117,37 @@ Each app keeps the player's choices in its own preferences domain, its bundle ID
@@ -4955,7 +4964,7 @@ index 0000000..66d6aa4
 +first. For repeated development builds, the packer's existing `--mac-sign`
 +option can use a stable signing identity, see [Mac app signing](development.md#a-mac-app).
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index cf96c46..c5fdef3 100644
+index 04bf25e..39d6be4 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
 @@ -645,6 +645,27 @@ Most service calls can be found before they crash, before the first boot or the

@@ -16,7 +16,7 @@ Issue: https://github.com/LNPANDY/NX2Apple/issues/1818 https://github.com/LNPAND
  create mode 100644 dm/tools/tests/test_build_seed_1818_1820.py
 
 diff --git a/dm/tools/build_seed.py b/dm/tools/build_seed.py
-index 8b5ab255..f85b2931 100755
+index 8b5ab25..f85b293 100755
 --- a/dm/tools/build_seed.py
 +++ b/dm/tools/build_seed.py
 @@ -574,6 +574,87 @@ def shader_pkg_has_unkeyed_records(pkg_dir):
@@ -412,7 +412,7 @@ index 8b5ab255..f85b2931 100755
      # 4. Stage multi-program sub-trees if present
      progs_root = os.path.join(src_seed, 'programs')
 diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
-index 13736f63..9a71981e 100644
+index 13736f6..9a71981 100644
 --- a/dm/tools/build_seed_hooks.py
 +++ b/dm/tools/build_seed_hooks.py
 @@ -174,7 +174,17 @@ def _dedupe_paths(paths):
@@ -664,7 +664,7 @@ index 13736f63..9a71981e 100644
  def require_seed_jit(game):
 diff --git a/dm/tools/tests/test_build_seed_1818_1820.py b/dm/tools/tests/test_build_seed_1818_1820.py
 new file mode 100644
-index 00000000..dd610aee
+index 0000000..dd610ae
 --- /dev/null
 +++ b/dm/tools/tests/test_build_seed_1818_1820.py
 @@ -0,0 +1,706 @@
@@ -1375,7 +1375,7 @@ index 00000000..dd610aee
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index fad8d743..9d45f43b 100755
+index 0cb78d2..48f38f1 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
 @@ -5294,7 +5294,8 @@ def parse_args(argv):

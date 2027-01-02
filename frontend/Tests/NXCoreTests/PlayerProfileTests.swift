@@ -9,15 +9,15 @@ final class PlayerProfileTests: XCTestCase {
         XCTAssertEqual(PlayerProfile.slug(for: "Default", taken: []), "player")
     }
 
-    func testDefaultPlayerAddsNothingUnlessRenamed() {
+    func testDefaultPlayerEmitsSlotOneAndAddsNickWhenRenamed() {
         let base = URL(fileURLWithPath: "/Users/x/Library/Application Support/nxnative/0100000000010000/save")
         let player = PlayerProfile(id: PlayerProfile.defaultID, name: "", slot: 1)
         XCTAssertEqual(player.saveFolder(base: base), base)
-        XCTAssertEqual(player.environment(base: base), [:])
+        XCTAssertEqual(player.environment(base: base), ["DM_USER": "1"])
 
         let renamed = PlayerProfile(id: PlayerProfile.defaultID, name: "Link", slot: 1)
         XCTAssertEqual(renamed.saveFolder(base: base), base)
-        XCTAssertEqual(renamed.environment(base: base), ["DM_NICK": "Link"])
+        XCTAssertEqual(renamed.environment(base: base), ["DM_USER": "1", "DM_NICK": "Link"])
     }
 
     func testDmOtherPlayerUsesNativeSlotAndKeepsCloudSyncEnabled() {
@@ -49,11 +49,23 @@ final class PlayerProfileTests: XCTestCase {
         XCTAssertEqual(ana.legacySaveFolder(base: base).path, "/Games/save/profiles/ana/0100000000010000")
     }
 
-    func testExistingExplicitDmUserWins() {
+    func testExistingExplicitDmUserWinsAndEmptyOverrideFallsBackToProfileSlot() {
         let env = PlayerProfile(id: "ana", name: "Ana", slot: 2).environment(
             base: URL(fileURLWithPath: "/s/save"),
             existing: ["DM_USER": "5"]
         )
         XCTAssertNil(env["DM_USER"])
+
+        let emptyOverride = PlayerProfile(id: "ana", name: "Ana", slot: 2).environment(
+            base: URL(fileURLWithPath: "/s/save"),
+            existing: ["DM_USER": "   "]
+        )
+        XCTAssertEqual(emptyOverride["DM_USER"], "2")
+
+        let defaultEmpty = PlayerProfile(id: PlayerProfile.defaultID, name: "", slot: 1).environment(
+            base: URL(fileURLWithPath: "/s/save"),
+            existing: ["DM_USER": ""]
+        )
+        XCTAssertEqual(defaultEmpty["DM_USER"], "1")
     }
 }

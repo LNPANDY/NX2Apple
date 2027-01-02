@@ -14,7 +14,7 @@ Issue: none
  3 files changed, 159 insertions(+), 18 deletions(-)
 
 diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
-index d79affdc..71c57c32 100644
+index d79affd..71c57c3 100644
 --- a/dm/tools/cheat_bake.py
 +++ b/dm/tools/cheat_bake.py
 @@ -1271,6 +1271,53 @@ def check_dataflow_bypass(
@@ -160,7 +160,7 @@ index d79affdc..71c57c32 100644
                  v_pc = here_fn()
                  tidx = tbnz_idxs[bit]
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 0cd8f350..d4b4dbad 100644
+index 2267065..a59d3c0 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
 @@ -74,9 +74,11 @@ if _relayout_D:
@@ -176,7 +176,7 @@ index 0cd8f350..d4b4dbad 100644
  HAS_CHEAT_BAKE = bool(CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.needs_state_page)
  # Every jump between the patch area and the code is a B (±128 MB). A patch area appended after the image (with bss) cannot reach the code when it would start beyond 112 MB (leaving 16 MB for the patch area): Metroid Dread's main has about 1.8 GB of bss (the engine's static heap); Engage's main starts its patch area at about 103 MB and keeps it after the image.
  # The patch area then sits FRONT bytes before the module base (PATCH_OFF is negative), and the output file holds only text + ro + data (FILE_IMAGE_LEN) followed by the patch area; the loader supplies zero pages for bss and the key page (IMAGE_SIZE is the whole image).
-@@ -309,7 +311,7 @@ if HAS_CHEAT_BAKE and NAME == 'main':
+@@ -315,7 +317,7 @@ if HAS_CHEAT_BAKE and NAME == 'main':
  CHEAT_CAVE_ADDRS = set()
  if CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.cave_code:
      for _coff, _cword in sorted(CHEAT_PRE_PLAN.cave_code.items()):
@@ -185,7 +185,7 @@ index 0cd8f350..d4b4dbad 100644
              struct.pack_into('<I', IMG, _coff, _cword)
              CHEAT_CAVE_ADDRS.add(_coff)
  
-@@ -2710,7 +2712,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2742,7 +2744,7 @@ if CHEAT_PATH is not None and NAME == 'main':
              if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', ORIG_TEXT, _o)[0] | 0x8000):
                  _protected.add(_o)
      _cheat_entries = cheat_bake.parse_cheat_file(CHEAT_PATH)
@@ -194,7 +194,7 @@ index 0cd8f350..d4b4dbad 100644
      if CHEAT_PLAN.needs_state_page:
          assert CHEAT_STATE_OFF != 0 and (FAR or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= PATCH_OFF), 'cheat state page not reserved'
          assert not TWO or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= BACK_OFF, 'cheat state page overlaps back patch area'
-@@ -2723,7 +2725,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+@@ -2755,7 +2757,7 @@ if CHEAT_PATH is not None and NAME == 'main':
                  if _coff in CHEAT_CAVE_ADDRS and _coff not in kinds and _coff not in done:
                      struct.pack_into('<I', IMG, _coff, _cword)
          cheat_bake.emit_trampolines(
@@ -204,10 +204,10 @@ index 0cd8f350..d4b4dbad 100644
          )
          stat('cheat_trampolines')
 diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
-index 3d2e002d..41d5b7a0 100644
+index c3f09c7..38d3b20 100644
 --- a/dm/tools/tests/test_cheat_bake.py
 +++ b/dm/tools/tests/test_cheat_bake.py
-@@ -829,6 +829,86 @@ class CheatBakeTests(unittest.TestCase):
+@@ -939,6 +939,86 @@ class CheatBakeTests(unittest.TestCase):
          self.assertEqual(entries[0].cheat_key, expected)
          self.assertEqual(entries[1].cheat_key, f'{expected} #2')
  

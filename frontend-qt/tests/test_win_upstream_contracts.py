@@ -181,7 +181,7 @@ class UpstreamNativeCAndDylibContractTests(unittest.TestCase):
         'dm/tools/proc_group.py': 'libproc guarded by sys.platform == darwin; driver replaces Group with _WinProcGroup',
         'dm/tools/vol_space.py': 'CoreFoundation/statfs64 guarded by sys.platform == darwin',
         'dm/gfx/tools/dmsh_mtlcache.py': 'uses getattr(CDLL(None), "clonefile", None); safe fallback on Windows',
-        'dm/gfx/tools/shader_split.py': 'known TODO: VFS3 libzstd.dylib loader (Windows fallback via backports.zstd pending)',
+        'dm/gfx/tools/split/formats.py': 'known TODO: VFS3 libzstd.dylib loader (Windows fallback via backports.zstd pending)',
         'dm/gfx/tools/forge.py': 'optional liblzo2.dylib loader for Forge archives',
         'dm/gfx/tools/lzham.py': 'on-demand clang++ shared library for LZHAM archives',
         'dm/gfx/tools/vk_gro.py': 'macOS-only xcrun clang++ helper',
@@ -225,7 +225,7 @@ class UpstreamNativeCAndDylibContractTests(unittest.TestCase):
                     discovered[rel] = sorted(set(hits))
 
         self.assertIn('scripts/build_ipa_from_nsp.py', discovered)
-        self.assertIn('dm/gfx/tools/shader_split.py', discovered)
+        self.assertIn('dm/gfx/tools/split/formats.py', discovered)
 
         unexpected = {k: v for k, v in discovered.items() if k not in self.KNOWN_ALLOWLIST}
         self.assertEqual(
@@ -1317,6 +1317,69 @@ class WinP0P1HardeningBehaviorTests(unittest.TestCase):
                 False,
                 f'model.py:{lineno} calls find_shell_template without allow_build=False on UI thread',
             )
+
+
+    def test_shim_patches_split_compression_oodle_supposed_and_uepak_engines(self) -> None:
+        import subprocess
+        from nspb_qt.win import shim
+
+        with tempfile.TemporaryDirectory() as td:
+            old_local = os.environ.get('LOCALAPPDATA')
+            os.environ['LOCALAPPDATA'] = td
+            try:
+                env = shim.build_env(python_exe=sys.executable)
+                sd = shim.shim_dir()
+                sc = (sd / 'sitecustomize.py').read_text(encoding='utf-8').replace(
+                    "if os.name == 'nt'", "if True", 1)
+                (sd / 'sitecustomize.py').write_text(sc, encoding='utf-8')
+                env.pop('DM_OODLE_HOST', None)
+                env.pop('DM_OODLE_MODULES', None)
+                probe = (
+                    'import os, struct, sys\n'
+                    f'sys.path.insert(0, {str(ENGINE / "dm/gfx/tools")!r})\n'
+                    f'sys.path.insert(0, {str(ENGINE / "dm/tools")!r})\n'
+                    'from split import compression as C, engines as E\n'
+                    'import uepak\n'
+                    'assert getattr(C.oodle_supposed, "_nspb_patched", False), "split.compression not patched"\n'
+                    'assert C.oodle_supposed(b"\\x8c\\x0b\\x00\\x00", 128) is None\n'
+                    'fp = (struct.pack("<I", 1) + b"\\x11" * 20 + struct.pack("<I", 1) '
+                    '+ struct.pack("<I", 8) + b"\\x8c\\x0b\\x00\\x00\\x01\\x02\\x03\\x04" '
+                    '+ struct.pack("<IB", 30650, 0))\n'
+                    'out = []\n'
+                    'E.ue_inline_shaders(fp, "/Fake.pak#Test.uexp", out)\n'
+                    'assert out == [], out\n'
+                    'print("SPLIT_SHIM_OK")\n'
+                )
+                r = subprocess.run([sys.executable, '-c', probe], env=env,
+                                   capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, f'stdout={r.stdout}\nstderr={r.stderr}')
+                self.assertIn('SPLIT_SHIM_OK', r.stdout)
+            finally:
+                if old_local is None:
+                    os.environ.pop('LOCALAPPDATA', None)
+                else:
+                    os.environ['LOCALAPPDATA'] = old_local
+
+    def test_host_sources_includes_all_nvn_objc_units(self) -> None:
+        from nspb_qt.win import build_app
+
+        with tempfile.TemporaryDirectory() as td:
+            files, _incs = build_app.host_sources(ENGINE, Path(td))
+            names = {p.name for p in files}
+            expected_nvn = {p.name for p in (ENGINE / 'dm' / 'gfx' / 'nvn').glob('*.m')}
+            self.assertGreaterEqual(len(expected_nvn), 8)
+            for fname in (
+                'nvn_arch_file.m',
+                'nvn_device.m',
+                'nvn_mem.m',
+                'nvn_present.m',
+                'nvn_pso.m',
+                'nvn_shader.m',
+                'nvn_tex_mtl.m',
+                'nvn_mtl.m',
+            ):
+                self.assertIn(fname, expected_nvn)
+                self.assertIn(fname, names, f'build_app.host_sources() missed {fname}')
 
 
 if __name__ == '__main__':

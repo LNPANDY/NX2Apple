@@ -42,6 +42,7 @@ class TargetSpec:
     source: str
     teardown_includes: tuple[str, ...] = ()
     teardown_functions: tuple[str, ...] = ()
+    teardown_function_sources: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,17 +63,49 @@ class AllowEntry:
 
 DEFAULT_TARGETS: tuple[TargetSpec, ...] = (
     TargetSpec('dm/gfx/nvn/nvn_mtl.m', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_arch_file.m'),
+    TargetSpec('dm/gfx/nvn/nvn_device.m', (), ('nvn_device_teardown_drain', 'nvn_device_teardown')),
+    TargetSpec('dm/gfx/nvn/nvn_mem.m', (), ('nvn_mem_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_shader.m', (), ('nvn_shader_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_tex_mtl.m', (), ('nvn_tex_mtl_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_pso.m', (), ('nvn_pso_teardown_wake', 'nvn_pso_teardown_drain', 'nvn_pso_teardown')),
+    TargetSpec('dm/gfx/nvn/nvn_present.m', (), ('mtl_wake_teardown', 'nvn_present_teardown_drain', 'nvn_present_teardown_threads', 'nvn_present_teardown')),
+    TargetSpec(
+        'dm/gfx/nvn/nvn_fg.inc',
+        (),
+        (),
+        (('dm/gfx/nvn/nvn_present.m', ('mtl_wake_teardown', 'nvn_present_teardown_drain', 'nvn_present_teardown_threads', 'nvn_present_teardown')),),
+    ),
+    TargetSpec('dm/gfx/nvn/nvn_upload.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_descriptors.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_args.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_pass_lookahead.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_pass_feedback.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_draw_expand.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_compute_copy.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_alias_upscale.inc', ('dm/gfx/nvn/nvn_teardown.inc',)),
+    TargetSpec('dm/gfx/nvn/nvn_accel.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('as_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_raytrace_dispatch.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('rtd_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_queue.inc', (), ('nq_teardown', 'nq_wake_teardown')),
+    TargetSpec('dm/gfx/nvn/nvn_geometry.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('geo_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_tess.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('tess_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_wline.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('wl_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_pv_mesh.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('pvm_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_ndve.inc', ('dm/gfx/nvn/nvn_teardown.inc',), ('ndve_teardown',)),
+    TargetSpec('dm/gfx/nvn/host_msl.m', (), ('host_msl_teardown',)),
     TargetSpec('dm/gfx/nvn/hle_nvn.c', ('dm/gfx/nvn/hle_nvn_teardown.inc',)),
     TargetSpec('dm/gfx/nvn/nvn_dirty.c', (), ('nvn_dirty_teardown',)),
-    TargetSpec('dm/gfx/nvn/nvn_owner.m', (), ('own_teardown',)),
+    TargetSpec('dm/gfx/nvn/nvn_owner.m', (), ('own_teardown', 'own_defer_teardown')),
     TargetSpec('dm/gfx/vk/hle_vk.m', ('dm/gfx/vk/hle_vk_teardown.inc',)),
     TargetSpec('dm/gfx/gl/hle_gl.m', ('dm/gfx/gl/hle_gl_teardown.inc',)),
     TargetSpec('dm/host/hle_audio.c', ('dm/host/hle_audio_teardown.inc',), ('dm_audio_stop_all',)),
+    TargetSpec('dm/host/audio_input_ios.m', (), ('dm_audio_input_platform_close', 'input_cleanup_locked')),
     TargetSpec('dm/host/hle_audren.c', (), ('dm_audren_stop_all', 'dm_audren_teardown_post')),
     TargetSpec('dm/host/hle_svc.c', ('dm/host/hle_svc_teardown.inc',), ('dm_guest_memory_release',)),
     TargetSpec('dm/host/hle_thread.c', ('dm/host/hle_thread_teardown.inc',), ('dm_threads_park_all',)),
     TargetSpec('dm/host/hle_oe.c', (), ('dm_oe_teardown', 'oe_teardown_extra')),
     TargetSpec('dm/host/loader.c', ('dm/host/loader_teardown.inc',), ('dm_modules_teardown',)),
+    TargetSpec('dm/host/game_profile.c', (), ('dm_game_teardown',)),
 )
 
 
@@ -688,6 +721,16 @@ def verify_targets(
                 errors.append(f'{inc}: missing teardown include file under {engine_root}')
                 continue
             teardown_idents.update(extract_identifiers(inc_path.read_text(encoding='utf-8', errors='replace')))
+        for fn_src, fn_names in spec.teardown_function_sources:
+            fn_path = engine_root / fn_src
+            if not fn_path.is_file():
+                errors.append(f'{fn_src}: missing teardown function source file under {engine_root}')
+                continue
+            _, ext_bodies = scan_source_file(
+                fn_path.read_text(encoding='utf-8', errors='replace'), fn_src, fn_names
+            )
+            for body in ext_bodies:
+                teardown_idents.update(IDENT_RE.findall(body))
 
         seen_in_file: set[str] = set()
         for var in statics:

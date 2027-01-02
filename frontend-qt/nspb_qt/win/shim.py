@@ -706,18 +706,107 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             mod.find_dir = _win_find_dir
 
     def _patch_shader_split_module(mod):
-        if getattr(mod, '_nspb_patched', False) or not hasattr(mod, 'oodle_supposed'):
+        if mod is None or getattr(mod, '_nspb_patched', False):
+            return
+        comp_mod = getattr(mod, '_comp', None)
+        if comp_mod is not None and comp_mod is not mod:
+            _patch_shader_split_module(comp_mod)
+        if not hasattr(mod, 'oodle_supposed') and not hasattr(mod, 'oodle_ask'):
             return
         mod._nspb_patched = True
-        _orig_oodle_supposed = mod.oodle_supposed
+        if hasattr(mod, 'oodle_supposed'):
+            _orig_oodle_supposed = mod.oodle_supposed
+            if not getattr(_orig_oodle_supposed, '_nspb_patched', False):
+                def _win_oodle_supposed(comp, n, _orig=_orig_oodle_supposed):
+                    if not os.environ.get('DM_OODLE_HOST') or not os.environ.get('DM_OODLE_MODULES'):
+                        return None
+                    return _orig(comp, n)
 
-        def _win_oodle_supposed(comp, n):
-            if not os.environ.get('DM_OODLE_HOST') or not os.environ.get('DM_OODLE_MODULES'):
-                return None
-            return _orig_oodle_supposed(comp, n)
+                _win_oodle_supposed._nspb_patched = True
+                mod.oodle_supposed = _win_oodle_supposed
+        if hasattr(mod, 'oodle_ask') and hasattr(mod, '_OODLE'):
+            _orig_oodle_ask = mod.oodle_ask
+            if not getattr(_orig_oodle_ask, '_nspb_patched', False):
+                _MAX_OODLE_RESTARTS = 2
+                _PERMANENT_HOST_ERRORS = (
+                    'no streaming decoder to find',
+                    'has no "LZ5_decompress_safe"',
+                    'no main NSO',
+                    'no extracted ExeFS',
+                )
+                _state = {'restarts': 0, 'last_rc': None}
+                if hasattr(mod, '_oodle_close'):
+                    _orig_oodle_close = mod._oodle_close
+                    if not getattr(_orig_oodle_close, '_nspb_patched', False):
+                        def _win_oodle_close(p, _orig_c=_orig_oodle_close, _st=_state):
+                            try:
+                                return _orig_c(p)
+                            finally:
+                                _st['last_rc'] = getattr(p, 'returncode', None)
 
-        _win_oodle_supposed._nspb_patched = True
-        mod.oodle_supposed = _win_oodle_supposed
+                        _win_oodle_close._nspb_patched = True
+                        mod._oodle_close = _win_oodle_close
+
+                def _append_exit_code(err_fh, rc):
+                    if err_fh is None or rc is None:
+                        return
+                    try:
+                        err_fh.seek(0, os.SEEK_END)
+                        err_fh.write(
+                            f'[dm] DM_OODLE_SERVE: host process exited with code {rc} '
+                            f'({rc & 0xFFFFFFFF:#010x})\n'.encode('utf-8', 'replace')
+                        )
+                        err_fh.flush()
+                    except OSError:
+                        pass
+
+                def _err_text(err_fh):
+                    if err_fh is None:
+                        return ''
+                    try:
+                        err_fh.seek(0)
+                        return err_fh.read().decode('utf-8', 'replace')
+                    except OSError:
+                        return ''
+
+                def _win_oodle_ask(comp, n, *, legacy_lzna=False, _orig=_orig_oodle_ask, _m=mod):
+                    while True:
+                        _state['last_rc'] = None
+                        prev_pair = getattr(_m, '_OODLE', None)
+                        prev_proc = prev_pair[0] if isinstance(prev_pair, tuple) and prev_pair else None
+                        out, gone = _orig(comp, n, legacy_lzna=legacy_lzna)
+                        if out is not None or not gone:
+                            return out, gone
+                        cur_pair = getattr(_m, '_OODLE', None)
+                        cur_err = cur_pair[1] if isinstance(cur_pair, tuple) and len(cur_pair) > 1 else None
+                        rc = _state['last_rc']
+                        if rc is None:
+                            rc = getattr(prev_proc, 'returncode', None)
+                        if rc is None and isinstance(cur_pair, tuple) and cur_pair[0] is not None:
+                            rc = getattr(cur_pair[0], 'returncode', None)
+                        if rc is not None and rc != 0:
+                            _append_exit_code(cur_err, rc)
+                        said = _err_text(cur_err)
+                        if (
+                            _state['restarts'] >= _MAX_OODLE_RESTARTS
+                            or not os.environ.get('DM_OODLE_HOST')
+                            or not os.environ.get('DM_OODLE_MODULES')
+                            or any(tok in said for tok in _PERMANENT_HOST_ERRORS)
+                        ):
+                            return None, True
+                        _state['restarts'] += 1
+                        if cur_err is not None:
+                            try:
+                                cur_err.close()
+                            except OSError:
+                                pass
+                        _m._OODLE = None
+
+                _win_oodle_ask._nspb_patched = True
+                mod.oodle_ask = _win_oodle_ask
+                _ss = sys.modules.get('shader_split')
+                if _ss is not None and getattr(_ss, 'oodle_ask', None) is _orig_oodle_ask:
+                    _ss.oodle_ask = _win_oodle_ask
 
     def _patch_uepak_module(mod):
         if getattr(mod, '_nspb_patched', False) or not hasattr(mod, 'shader_map_entries'):
@@ -727,15 +816,19 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
 
         def _win_shader_map_entries(d, proved=lambda _: True):
             g = getattr(proved, '__globals__', None)
-            if isinstance(g, dict) and 'oodle_supposed' in g:
-                orig_fn = g['oodle_supposed']
-                if not getattr(orig_fn, '_nspb_patched', False):
-                    def _win_oodle_supposed(comp, n, _orig=orig_fn):
-                        if not os.environ.get('DM_OODLE_HOST') or not os.environ.get('DM_OODLE_MODULES'):
-                            return None
-                        return _orig(comp, n)
-                    _win_oodle_supposed._nspb_patched = True
-                    g['oodle_supposed'] = _win_oodle_supposed
+            if isinstance(g, dict):
+                comp_mod = g.get('_comp')
+                if comp_mod is not None and hasattr(comp_mod, 'oodle_supposed'):
+                    _patch_shader_split_module(comp_mod)
+                if 'oodle_supposed' in g:
+                    orig_fn = g['oodle_supposed']
+                    if not getattr(orig_fn, '_nspb_patched', False):
+                        def _win_oodle_supposed(comp, n, _orig=orig_fn):
+                            if not os.environ.get('DM_OODLE_HOST') or not os.environ.get('DM_OODLE_MODULES'):
+                                return None
+                            return _orig(comp, n)
+                        _win_oodle_supposed._nspb_patched = True
+                        g['oodle_supposed'] = _win_oodle_supposed
             return _orig_shader_map_entries(d, proved)
 
         mod.shader_map_entries = _win_shader_map_entries
@@ -764,7 +857,7 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
             _patch_ios_metal_module(module)
         elif name == 'game' or name.endswith('.game'):
             _patch_game_module(module)
-        elif name == 'shader_split' or name.endswith('.shader_split'):
+        elif name in ('shader_split', 'split.compression') or name.endswith(('.shader_split', '.split.compression')):
             _patch_shader_split_module(module)
         elif name == 'uepak' or name.endswith('.uepak'):
             _patch_uepak_module(module)
@@ -784,8 +877,9 @@ if os.name == 'nt' and not os.environ.get('NSPB_SHIM_OFF'):
         _patch_game_module(sys.modules['game'])
     if 'ios_metal' in sys.modules:
         _patch_ios_metal_module(sys.modules['ios_metal'])
-    if 'shader_split' in sys.modules:
-        _patch_shader_split_module(sys.modules['shader_split'])
+    for _ss_name in ('split.compression', 'shader_split'):
+        if _ss_name in sys.modules:
+            _patch_shader_split_module(sys.modules[_ss_name])
     if 'uepak' in sys.modules:
         _patch_uepak_module(sys.modules['uepak'])
 

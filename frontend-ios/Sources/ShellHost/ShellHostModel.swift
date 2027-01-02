@@ -2507,15 +2507,19 @@ public struct ShellHostConfig: Sendable {
             env["DM_KEYMAP"] = KeyMap.merged(global: shellSettings.keyMap,
                                              game: GameKeyMapStore(defaults: config.defaults(id)).entries).envValue
         }
-        // Native multi-user preselection (`DM_USER` / `DM_NICK`), honoring explicit per-game `env.txt` overrides.
+        // Native multi-user preselection (`DM_USER` / `DM_NICK`), honoring explicit non-empty per-game `env.txt` overrides.
         // Always emit `DM_USER` (including slot 1) so `front_ios.m` never falls back to a stale `account.user` default.
         let activePlayer = shellSettings.activePlayer
-        if envOverrides["DM_USER"] == nil && env["DM_USER"] == nil {
+        let overrideUser = envOverrides["DM_USER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let existingUser = env["DM_USER"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if overrideUser.isEmpty && existingUser.isEmpty {
             env["DM_USER"] = String(activePlayer.slot)
             if activePlayer.slot == 1 {
                 let trimmedNick = activePlayer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let overrideNick = envOverrides["DM_NICK"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let existingNick = env["DM_NICK"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !trimmedNick.isEmpty, ShellPlayerValidation.isValidNickname(trimmedNick),
-                   envOverrides["DM_NICK"] == nil, env["DM_NICK"] == nil {
+                   overrideNick.isEmpty, existingNick.isEmpty {
                     env["DM_NICK"] = trimmedNick
                 }
             }
