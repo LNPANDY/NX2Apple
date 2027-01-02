@@ -571,7 +571,7 @@ final class GameLibrary: ObservableObject {
         if model.fastRefreshActive, let titleID = model.gameTitleID?.uppercased(), !titleID.isEmpty {
             var game = games.first { $0.titleID.caseInsensitiveCompare(titleID) == .orderedSame }
                 ?? LibraryGame(titleID: titleID, name: model.gameName)
-            if game.outputDirectory.isEmpty && !model.effectiveOutputFolder.isEmpty {
+            if !model.effectiveOutputFolder.isEmpty && (game.outputDirectory.isEmpty || model.effectiveOutputFolder != model.refreshBuildsRoot) {
                 game.outputDirectory = model.effectiveOutputFolder
             }
             game.lastTarget = model.target

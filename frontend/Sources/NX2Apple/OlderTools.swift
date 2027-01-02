@@ -207,23 +207,57 @@ final class ToolsAge: ObservableObject {
         return bases.allSatisfy { !$0.isEmpty && fm.isReadableFile(atPath: $0) }
     }
 
-    nonisolated static func resolvedOutputDirectory(for game: LibraryGame, libraryFolder: String = "") -> String {
-        if !game.outputDirectory.isEmpty { return game.outputDirectory }
-        if !game.sourceFolder.isEmpty { return game.sourceFolder }
-        if let base = game.inputs["base"]?.first, !base.isEmpty {
-            return (base as NSString).deletingLastPathComponent
+    nonisolated static func resolvedOutputDirectory(
+        for game: LibraryGame,
+        libraryFolder: String = "",
+        fm: FileManager = .default,
+        volumes: String = "/Volumes"
+    ) -> String {
+        func isDeadOnMounted(_ path: String) -> Bool {
+            !path.isEmpty && !GameLibrary.onUnmountedVolume(path, volumes: volumes) && !fm.fileExists(atPath: path)
         }
-        if !game.archivePath.isEmpty {
+        func isApplicationsFolder(_ path: String) -> Bool {
+            let std = URL(fileURLWithPath: path).standardizedFileURL.path
+            let userApps = (NSHomeDirectory() as NSString).appendingPathComponent("Applications")
+            return std == "/Applications" || std == URL(fileURLWithPath: userApps).standardizedFileURL.path
+        }
+        let macCandidates: [String] = [
+            game.nxnativeMacBuildForRefresh?.appPath,
+            game.sortedMacBuilds.first?.appPath,
+            game.appPath.isEmpty ? nil : game.appPath
+        ].compactMap { $0 }
+        let liveMacDir: String? = macCandidates.first(where: { !$0.isEmpty && fm.fileExists(atPath: $0) }).flatMap { appPath in
+            let dir = (appPath as NSString).deletingLastPathComponent
+            return (!dir.isEmpty && dir != "/" && !isApplicationsFolder(dir)) ? dir : nil
+        }
+
+        if !game.outputDirectory.isEmpty && !isDeadOnMounted(game.outputDirectory) {
+            return game.outputDirectory
+        }
+        if let liveMacDir {
+            return liveMacDir
+        }
+        if !game.sourceFolder.isEmpty && !isDeadOnMounted(game.sourceFolder) {
+            return game.sourceFolder
+        }
+        if let base = game.inputs["base"]?.first, !base.isEmpty {
+            let baseDir = (base as NSString).deletingLastPathComponent
+            if !isDeadOnMounted(baseDir) { return baseDir }
+        }
+        if !game.archivePath.isEmpty && !isDeadOnMounted(game.archivePath) {
             let parent = (game.archivePath as NSString).deletingLastPathComponent
             if (parent as NSString).lastPathComponent == "games" {
                 return (parent as NSString).deletingLastPathComponent
             }
             return parent
         }
-        if let macPath = game.nxnativeMacBuildForRefresh?.appPath ?? game.sortedMacBuilds.first?.appPath ?? (game.appPath.isEmpty ? nil : game.appPath) {
-            return (macPath as NSString).deletingLastPathComponent
+        if let macPath = macCandidates.first {
+            let macDir = (macPath as NSString).deletingLastPathComponent
+            if !isDeadOnMounted(macDir) && !isApplicationsFolder(macDir) {
+                return macDir
+            }
         }
-        if !game.ipaPath.isEmpty {
+        if !game.ipaPath.isEmpty && !isDeadOnMounted(game.ipaPath) {
             return (game.ipaPath as NSString).deletingLastPathComponent
         }
         return libraryFolder
