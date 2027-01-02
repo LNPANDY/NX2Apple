@@ -76,6 +76,16 @@ final class DesignRulesTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ratio, minimum, "\(token) on \(surface) is \(String(format: "%.2f", ratio)):1")
             }
         }
+        // A player's colour reads on every surface, and their black initial reads on it
+        let players = try XCTUnwrap(colours["player"] as? [String: Any]).keys.filter { !$0.hasPrefix("$") }
+        XCTAssertEqual(players.count, 8, "one colour per Switch user slot")
+        for player in players {
+            let fill = try value("player." + player)
+            for surface in surfaces {
+                XCTAssertGreaterThanOrEqual(Self.contrast(fill, on: try value(surface)), 3, "player.\(player) on \(surface)")
+            }
+            XCTAssertGreaterThanOrEqual(Self.contrast(try value("accentOn"), on: fill), 4.5, "an initial on player.\(player)")
+        }
         XCTAssertGreaterThanOrEqual(Self.contrast(try value("accentOn"), on: try value("accent")), 4.5, "text on the accent")
         XCTAssertGreaterThanOrEqual(Self.contrast(try value("status.errorOn"), on: try value("status.errorFill")), 4.5, "text on the destructive fill")
     }

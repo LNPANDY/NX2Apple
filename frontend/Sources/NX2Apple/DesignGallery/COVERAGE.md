@@ -227,6 +227,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `OutcomeCard` | `buildFinishedMac`, `buildFinishedIOS` |
 | `PadModeSection` | `controlsSheet` |
 | `PersonalDefaultsCard` | `settings` |
+| `PlayerAvatar` | `libraryGames` |
 | `PlayerNameSheet` | `playerName` |
 | `PlayerPicker` | `libraryGames` |
 | `PlayersCard` | `desktop-players` |
